@@ -52,8 +52,16 @@ mock.module("@/components/app/notify", () => ({
     toasts.push({ title, opts });
   },
 }));
+/** How often a write asked the page to be read again. */
+let refreshes = 0;
+mock.module("@/hooks/useBackgroundRefresh", () => ({
+  useBackgroundRefresh: () => () => {
+    refreshes += 1;
+  },
+}));
+let wide = true;
 mock.module("@/hooks/useMediaQuery", () => ({
-  useMediaQuery: () => true,
+  useMediaQuery: () => wide,
   breakpointUp: () => "(min-width: 900px)",
 }));
 
@@ -62,6 +70,12 @@ const queries: Vars[] = [];
 const mutations: Vars[] = [];
 /** How many import sends to refuse before answering. */
 let refuseImports = 0;
+/** Bottles someone opened after they were added. */
+const opened: string[] = [];
+const idsOf = (rowIndex: number, quantity: number) =>
+  Array.from({ length: quantity }, (_, n) =>
+    n === 0 ? `ci-${rowIndex}` : `ci-${rowIndex}-${n + 1}`,
+  );
 type Row = { rowIndex: number; name: string };
 let answer: (row: Row) => { status: string; ids: string[] } = () => ({
   status: "NEW",
@@ -111,12 +125,26 @@ const handlers = {
       refuseImports -= 1;
       return { data: null, errors: [{ message: "The cellar is busy" }] };
     }
-    if (typeof vars.cellarItemId === "string") {
+    if (Array.isArray(vars.cellarItemIds)) {
+      const ids = vars.cellarItemIds as string[];
       return {
         data: {
-          removeItemFromCellar: {
-            __typename: "RemovedCellarItem",
-            id: vars.cellarItemId,
+          takeBackCellarItems: {
+            __typename: "TakenBackCellarItems",
+            removedIds: ids.filter((id) => !opened.includes(id)),
+            keptIds: ids.filter((id) => opened.includes(id)),
+            missingIds: [],
+          },
+        },
+      };
+    }
+    if (typeof vars.onboardingId === "string") {
+      return {
+        data: {
+          discardDraft: {
+            __typename: "ItemOnboarding",
+            id: vars.onboardingId,
+            status: "DISCARDED",
           },
         },
       };
@@ -125,7 +153,7 @@ const handlers = {
       rows: { rowIndex: number; itemId?: string; quantity: number }[];
     };
     // As the actor answers: `added` counts bottles (a row's quantity), and
-    // each row names only its first bottle (cellar-import.ts).
+    // each row names every bottle it filed (cellar-import.ts).
     return {
       data: {
         importCellarItems: {
@@ -140,6 +168,8 @@ const handlers = {
                 rowIndex: r.rowIndex,
                 cellarItemId:
                   r.itemId === undefined ? null : `ci-${r.rowIndex}`,
+                cellarItemIds:
+                  r.itemId === undefined ? [] : idsOf(r.rowIndex, r.quantity),
                 draftId: r.itemId === undefined ? `d-${r.rowIndex}` : null,
               },
             })),
@@ -208,6 +238,9 @@ describe("ImportScreen", () => {
     mutations.length = 0;
     toasts.length = 0;
     refuseImports = 0;
+    refreshes = 0;
+    opened.length = 0;
+    wide = true;
     host = document.createElement("div");
     document.body.appendChild(host);
     root = createRoot(host);
@@ -259,7 +292,7 @@ describe("ImportScreen", () => {
     assert.equal(queries[0]?.cellarId, "home");
 
     await act(async () => {
-      button(/^Add 1 to Home Cellar$/).click();
+      button(/^Add 2 to Home Cellar$/).click();
     });
     await settle();
 
@@ -293,7 +326,7 @@ describe("ImportScreen", () => {
     );
     assert.equal(mutations.length, 0);
     await act(async () => {
-      button(/^Add 12 to Home Cellar$/).click();
+      button(/^Add 1188 to Home Cellar$/).click();
     });
     await settle();
     const sent = mutations.map((m) =>
@@ -546,22 +579,108 @@ describe("ImportScreen", () => {
       undo();
     });
     await settle(10);
-    assert.deepEqual(mutations.map((m) => m.cellarItemId).sort(), [
-      "ci-0",
-      "ci-1",
+    assert.deepEqual(mutations, [
+      { cellarId: "home", cellarItemIds: ["ci-0", "ci-1"] },
     ]);
   });
 
-  test("F-30: with more bottles than rows, the toast still counts rows and says the bottles", async () => {
+  test("CAPTURE-15: rows of several bottles come back out whole, but for one opened since, and the page is read again", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render("import", "home");
     await load("Name,Qty\nAlpha,2\nBeta,1\n");
     await act(async () => {
-      button(/^Add 2 to Home Cellar$/).click();
+      button(/^Add 3 to Home Cellar$/).click();
     });
     await settle();
-    assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
-    assert.match(String(toasts[0]?.opts.description), /3 bottles/);
+    assert.equal(toasts[0]?.title, "Added 3 to Home Cellar");
+    opened.push("ci-0-2");
+    mutations.length = 0;
+    const before = refreshes;
+    await act(async () => (toasts[0]?.opts.undo as () => void)());
+    await settle(10);
+    assert.deepEqual(mutations, [
+      { cellarId: "home", cellarItemIds: ["ci-0", "ci-0-2", "ci-1"] },
+    ]);
+    assert.equal(
+      toasts[1]?.title,
+      "Took back 2. 1 has been opened or logged, so it stayed.",
+    );
+    assert.equal(refreshes, before + 1, "the shelf and its counts re-read");
+  });
+
+  const previewed = () =>
+    [
+      ...document.body.querySelectorAll(
+        '[aria-label^="Preview of"] tbody tr, ul[aria-label^="Preview of"] > li',
+      ),
+    ].map((row) => row.textContent ?? "");
+
+  test("CAPTURE-14, CAPTURE-17: every row is shown, the ones to check first, a doubtful count among them", async () => {
+    answer = (row) =>
+      row.name === "Unsure"
+        ? { status: "CHECK", ids: ["b1", "b2"] }
+        : { status: "MATCH", ids: ["a"] };
+    render("import", "home");
+    const plain = Array.from({ length: 12 }, (_, i) => `Wine ${i},1`);
+    await load(
+      `Name,Qty\n${plain.join("\n")}\nCase,5000\nUnsure,1\nVague,lots\n`,
+    );
+    const rows = previewed();
+    assert.equal(rows.length, 15);
+    assert.match(rows[0] ?? "", /^Case5000Adds 99Check bottles$/);
+    assert.match(rows[1] ?? "", /^Unsure1Which one\?$/);
+    assert.match(rows[2] ?? "", /^VaguelotsAdds 1Check bottles$/);
+    assert.match(rows[3] ?? "", /^Wine 01Matches$/);
+    // 12 + 99 + 1: what will land, in bottles.
+    button(/^Add 112 to Home Cellar$/);
+  });
+
+  test("CAPTURE-20: a phone maps columns in a list and stacks each row", async () => {
+    wide = false;
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load("Wine,Maker,Qty\nAlpha,Ridge,2\n");
+    assert.equal(document.body.querySelector("table"), null);
+    assert.equal(
+      document.body.querySelectorAll('ul[aria-label="Columns"] > li').length,
+      3,
+    );
+    assert.deepEqual(previewed(), ["AlphaRidge · 2 bottlesMatches"]);
+    button(/^Add 2 to Home Cellar$/);
+  });
+
+  test("CAPTURE-18: a semicolon file is read by its columns", async () => {
+    answer = () => ({ status: "MATCH", ids: ["a"] });
+    render("import", "home");
+    await load('Name;Qty;"Notes, mine"\nAlpha, late;2;x\n');
+    assert.match(previewed()[0] ?? "", /^Alpha, late2x/);
+    button(/^Add 2 to Home Cellar$/);
+  });
+
+  test("CAPTURE-19: a file that isn't text is named, with what to do", async () => {
+    render("import", "home");
+    await load("PK\u0003\u0004zip", "cellar.xlsx");
+    assert.match(
+      document.body.textContent ?? "",
+      /cellar\.xlsx is an Excel file\. Save it as CSV first\./,
+    );
+    await load("%PDF-1.7", "cellar.pdf");
+    assert.match(
+      document.body.textContent ?? "",
+      /cellar\.pdf is a PDF\. .*save that as CSV first\./,
+    );
+    // A workbook under the wrong name is told by how it starts.
+    await load("PK\u0003\u0004zip", "cellar.csv");
+    assert.match(document.body.textContent ?? "", /cellar\.csv is an Excel/);
+  });
+
+  test("V1-30: Type it says which cellar it adds to, and can change it", async () => {
+    render("type", "basement");
+    assert.ok(
+      document.body.querySelector(
+        'header button[aria-label="Add to Basement Racks, change cellar"]',
+      ),
+    );
   });
 
   test("F-62: a send that failed part-way, a row edited, a resend: the toast says the edited row did not go in", async () => {
@@ -609,6 +728,9 @@ describe("ImportScreen", () => {
                   cellarItemId: before.has(r.rowIndex)
                     ? `ci-${r.rowIndex}`
                     : null,
+                  cellarItemIds: before.has(r.rowIndex)
+                    ? idsOf(r.rowIndex, r.quantity)
+                    : [],
                   draftId: r.itemId === undefined ? `d-${r.rowIndex}` : null,
                 },
               })),
@@ -671,10 +793,9 @@ describe("ImportScreen", () => {
         undo();
       });
       await settle(10);
-      assert.deepEqual(
-        mutations.map((m) => m.cellarItemId),
-        ["ci-0"],
-      );
+      assert.deepEqual(mutations, [
+        { cellarId: "basement", cellarItemIds: ["ci-0"] },
+      ]);
     } finally {
       handlers.mutation = real;
     }
@@ -698,8 +819,22 @@ describe("ImportScreen", () => {
             toFinish: 0,
             rows: {
               edges: [
-                { node: { rowIndex: 0, cellarItemId: "ci-0", draftId: null } },
-                { node: { rowIndex: 1, cellarItemId: null, draftId: null } },
+                {
+                  node: {
+                    rowIndex: 0,
+                    cellarItemId: "ci-0",
+                    cellarItemIds: ["ci-0"],
+                    draftId: null,
+                  },
+                },
+                {
+                  node: {
+                    rowIndex: 1,
+                    cellarItemId: null,
+                    cellarItemIds: [],
+                    draftId: null,
+                  },
+                },
               ],
             },
           },
@@ -743,7 +878,7 @@ describe("ImportScreen", () => {
     render("import", "home");
     await load("Name,Type\nAlpha,Red\nGamma,Red\n");
     button(/^Add 1 to Home Cellar$/);
-    assert.match(document.body.textContent ?? "", /1 go to To finish/);
+    assert.match(document.body.textContent ?? "", /1 goes to To finish/);
   });
 
   test("FR-12: an empty type table never says Add 0", async () => {
@@ -773,36 +908,7 @@ describe("ImportScreen", () => {
     );
   });
 
-  test("F-134: Back with rows typed warns first, then leaves", async () => {
-    answer = () => ({ status: "NEW", ids: [] });
-    render("type", "basement");
-    await typeInto(nameCell(1), "Alpha");
-    const back = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-label="Back to Add"]',
-    );
-    assert.ok(back);
-    await act(async () => {
-      back.click();
-    });
-    await settle();
-    assert.equal(backs, 0);
-    assert.equal(replaced.length, 0);
-    assert.match(
-      document.body.textContent ?? "",
-      /Back again discards 1 row(?!s)/,
-    );
-    await act(async () => {
-      back.click();
-    });
-    await settle();
-    assert.equal(backs + replaced.length, 1);
-  });
-
-  test("F-134: an outside click with rows typed warns first, then leaves", async () => {
-    answer = () => ({ status: "NEW", ids: [] });
-    render("type", "basement");
-    await typeInto(nameCell(1), "Alpha");
-    // A press and its click on the scrim: Radix dismisses on the click.
+  describe("V2-1: closing Type it keeps what was typed", () => {
     const outside = () =>
       act(async () => {
         const scrim =
@@ -813,58 +919,96 @@ describe("ImportScreen", () => {
         );
         scrim.dispatchEvent(new MouseEvent("click", { bubbles: true }));
       });
-    // The match list is the top layer; close it first, so the press below
-    // lands on the dialog's outside.
-    if (document.body.querySelector('[role="listbox"]') !== null) {
-      await press(nameCell(1), "Escape");
-      assert.equal(document.body.querySelector('[role="listbox"]'), null);
-    }
-    await outside();
-    await settle();
-    assert.equal(backs + replaced.length, 0);
-    assert.match(
-      document.body.textContent ?? "",
-      /Close again discards 1 row(?!s)/,
-    );
-    await outside();
-    await settle();
-    assert.equal(backs + replaced.length, 1);
-  });
+    const click = (selector: string) =>
+      act(async () => {
+        const found =
+          document.body.querySelector<HTMLButtonElement>(selector) ?? null;
+        assert.ok(found, `no ${selector}`);
+        found.click();
+      });
+    const kept = () =>
+      (
+        mutations[0]?.input as {
+          cellarId: string;
+          rows: {
+            name: string;
+            itemId?: string;
+            itemType?: string;
+            quantity: number;
+          }[];
+        }
+      ).rows.map((r) => [r.name, r.itemId, r.itemType, r.quantity]);
+    const typeTwo = async () => {
+      answer = (row) =>
+        row.name === "Alpha"
+          ? { status: "MATCH", ids: ["a"] }
+          : { status: "NEW", ids: [] };
+      render("type", "basement");
+      await typeInto(nameCell(1), "Alpha");
+      await typeInto(nameCell(2), "Nobody's");
+      const bottles = document.body.querySelector<HTMLInputElement>(
+        'input[aria-label="Bottles, row 2"]',
+      );
+      assert.ok(bottles);
+      await typeInto(bottles, "3");
+      if (document.body.querySelector('[role="listbox"]') !== null) {
+        await press(bottles, "Escape");
+      }
+    };
 
-  test("F-134: typing after the warning takes it back; Escape keeps its own two steps", async () => {
-    answer = () => ({ status: "NEW", ids: [] });
-    render("type", "basement");
-    await typeInto(nameCell(1), "Alpha");
-    const back = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-label="Back to Add"]',
-    );
-    assert.ok(back);
-    await act(async () => {
-      back.click();
-    });
-    await settle();
-    await press(nameCell(1), "a");
-    assert.doesNotMatch(document.body.textContent ?? "", /Back again/);
-    await act(async () => {
-      back.click();
-    });
-    await settle();
-    assert.equal(backs + replaced.length, 0, "warned again, not left");
-
-    // The match list is open: Escape closes it, then the table's own two
-    // steps (F-24) run unchanged, with no third step added here.
-    if (document.body.querySelector('[role="listbox"]') !== null) {
-      await press(nameCell(1), "Escape");
-      assert.equal(document.body.querySelector('[role="listbox"]'), null);
+    for (const [how, close] of [
+      ["its Back arrow", () => click('button[aria-label="Back to Add"]')],
+      ["an outside click", outside],
+      ["X", () => click('button[data-slot="dialog-close"]')],
+      ["Escape", () => press(nameCell(1), "Escape")],
+    ] as const) {
+      test(`${how}: both rows go to To finish in the picked cellar, a match and one with no kind too`, async () => {
+        await typeTwo();
+        await close();
+        // A second press while it saves keeps nothing twice.
+        if (how === "its Back arrow") {
+          await click('button[aria-label="Back to Add"]');
+        }
+        await settle(20);
+        assert.equal(mutations.length, 1);
+        assert.equal(
+          (mutations[0]?.input as { cellarId: string }).cellarId,
+          "basement",
+        );
+        assert.deepEqual(kept(), [
+          ["Alpha", undefined, "WINE", 1],
+          ["Nobody's", undefined, undefined, 3],
+        ]);
+        assert.equal(backs + replaced.length, 1);
+        assert.equal(toasts[0]?.title, "Kept 2 in To finish");
+        assert.equal(toasts[0]?.opts.actionLabel, "Discard");
+        assert.equal(refreshes, 1);
+        mutations.length = 0;
+        await act(async () => (toasts[0]?.opts.undo as () => void)());
+        await settle(10);
+        assert.deepEqual(mutations.map((m) => m.onboardingId).sort(), [
+          "d-0",
+          "d-1",
+        ]);
+      });
     }
-    await press(nameCell(1), "Escape");
-    assert.equal(backs + replaced.length, 0);
-    assert.match(
-      document.body.textContent ?? "",
-      /Escape again discards 1 row/,
-    );
-    await press(nameCell(1), "Escape");
-    assert.equal(backs + replaced.length, 1, "two Escapes leave, not three");
+
+    test("when they can't be kept the table stays and says so; closing again leaves", async () => {
+      await typeTwo();
+      refuseImports = 1;
+      await outside();
+      await settle(20);
+      assert.equal(backs + replaced.length, 0);
+      assert.equal(nameCell(1).value, "Alpha");
+      assert.match(
+        document.body.textContent ?? "",
+        /Not saved\. Close again to leave without it\./,
+      );
+      await outside();
+      await settle(20);
+      assert.equal(backs + replaced.length, 1);
+      assert.equal(mutations.length, 1);
+    });
   });
 
   test("F-134: with nothing typed, Back leaves at once", async () => {
@@ -986,7 +1130,7 @@ describe("ImportScreen", () => {
       assert.deepEqual(takeAddReturn(), { cellar: "basement" });
     });
 
-    test("Esc Esc with rows typed: the same one step, and Add stays closed", async () => {
+    test("Esc with rows typed: the same one step, and Add stays closed", async () => {
       answer = () => ({ status: "NEW", ids: [] });
       render("type", "basement");
       await typeInto(nameCell(1), "Alpha");
@@ -994,7 +1138,7 @@ describe("ImportScreen", () => {
         await press(nameCell(1), "Escape");
       }
       await press(nameCell(1), "Escape");
-      await press(nameCell(1), "Escape");
+      await settle(20);
       await land();
       await land();
       await settle();

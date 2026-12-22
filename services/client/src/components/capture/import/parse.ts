@@ -16,6 +16,20 @@ export const SHEET_ACCEPT = [
   "text/tab-separated-values",
 ] as const;
 
+/**
+ * What the drop zone and the chooser take: the files this reads, and the
+ * ones it can only name, so a workbook is answered in words rather than
+ * ignored (CAPTURE-19).
+ */
+export const SHEET_OFFERED = [
+  ...SHEET_ACCEPT,
+  ".xlsx",
+  ".xls",
+  ".numbers",
+  ".ods",
+  ".pdf",
+] as const;
+
 export type Sheet = {
   /** The file's first row, one per column ("Wine", "Producer"). */
   headers: string[];
@@ -26,17 +40,64 @@ export type Sheet = {
 };
 
 export type ParseOutcome =
-  { ok: true; sheet: Sheet } | { ok: false; reason: "empty" | "format" };
+  | { ok: true; sheet: Sheet }
+  | { ok: false; reason: "empty" | "format" }
+  /** Not text: what it is, and what to do about it (CAPTURE-19). */
+  | { ok: false; reason: "kind"; is: string; fix: string };
 
-/** Tab when the name says so, or when the first line has more tabs than commas. */
-export const delimiterFor = (text: string, fileName: string): "," | "\t" => {
-  const lower = fileName.toLowerCase();
-  if (lower.endsWith(".tsv")) return "\t";
-  if (lower.endsWith(".csv")) return ",";
-  const first = text.split(/\r?\n/, 1)[0] ?? "";
-  const tabs = first.split("\t").length;
-  const commas = first.split(",").length;
-  return tabs > commas ? "\t" : ",";
+const SAVE_AS_CSV = "Save it as CSV first.";
+
+/** Files people pick that hold a sheet, or look like one, but aren't text. */
+const OTHER_KINDS: readonly {
+  extension: RegExp;
+  /** How the file starts, for one with a wrong or missing extension. */
+  start?: string;
+  is: string;
+  fix: string;
+}[] = [
+  { extension: /\.numbers$/, is: "a Numbers file", fix: SAVE_AS_CSV },
+  { extension: /\.ods$/, is: "an OpenDocument file", fix: SAVE_AS_CSV },
+  {
+    extension: /\.pdf$/,
+    start: "%PDF",
+    is: "a PDF",
+    fix: "Open the spreadsheet it came from and save that as CSV first.",
+  },
+  {
+    extension: /\.xls[xmb]?$/,
+    // A workbook is a zip; the older .xls is told by its name alone.
+    start: "PK\u0003\u0004",
+    is: "an Excel file",
+    fix: SAVE_AS_CSV,
+  },
+];
+
+const otherKindOf = (text: string, fileName: string) => {
+  const name = fileName.toLowerCase();
+  return (
+    OTHER_KINDS.find((kind) => kind.extension.test(name)) ??
+    OTHER_KINDS.find(
+      (kind) => kind.start !== undefined && text.startsWith(kind.start),
+    )
+  );
+};
+
+/**
+ * The separator the header row uses most, outside quotes: a comma, a
+ * semicolon (a spreadsheet saved where the comma is the decimal mark) or a
+ * tab. A header with none is one column; a `.tsv` is then still tabs.
+ */
+export const delimiterFor = (
+  text: string,
+  fileName: string,
+): "," | ";" | "\t" => {
+  const header = (text.split(/\r?\n|\r/, 1)[0] ?? "").replace(/"[^"]*"/g, "");
+  const uses = (mark: string) => header.split(mark).length - 1;
+  const [best] = ([",", ";", "\t"] as const)
+    .map((mark) => ({ mark, count: uses(mark) }))
+    .sort((a, b) => b.count - a.count);
+  if (best !== undefined && best.count > 0) return best.mark;
+  return fileName.toLowerCase().endsWith(".tsv") ? "\t" : ",";
 };
 
 /**
@@ -95,6 +156,12 @@ const blank = (row: readonly string[]) =>
 
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
 export function parseSheet(text: string, fileName: string): ParseOutcome {
+  const other = otherKindOf(text, fileName);
+  if (other !== undefined) {
+    return { ok: false, reason: "kind", is: other.is, fix: other.fix };
+  }
+  // A null byte is never in a text file.
+  if (text.includes("\u0000")) return { ok: false, reason: "format" };
   const records = parseDelimited(text, delimiterFor(text, fileName)).filter(
     (row) => !blank(row),
   );

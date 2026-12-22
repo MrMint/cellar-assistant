@@ -12,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { feedback } from "@/lib/feedback";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportMatches } from "./api";
@@ -25,11 +26,13 @@ import {
 } from "./columns";
 import type { Commit } from "./ImportScreen";
 import { IntoCellar } from "./IntoCellar";
-import { MAX_IMPORT_ROWS, parseSheet, SHEET_ACCEPT, type Sheet } from "./parse";
-import { planOf, type RowMatch, tallyOf } from "./plan";
-
-/** The board's preview is eight rows. */
-export const PREVIEW_ROWS = 8;
+import {
+  MAX_IMPORT_ROWS,
+  parseSheet,
+  SHEET_OFFERED,
+  type Sheet,
+} from "./parse";
+import { goesToFinish, planOf, type RowMatch, tallyOf } from "./plan";
 
 /** A column's width in the map, by what it holds (the board's grid). */
 const WIDTH: Readonly<Record<Field, string>> = {
@@ -50,8 +53,9 @@ export const tallyWords = (tally: Record<"MATCH" | "NEW" | "CHECK", number>) =>
 /**
  * DSA-56 · Add-desktop `import-map`: a CSV or TSV (dropped or chosen), its
  * file chip, the counts, "Into <cellar>", a column map with a menu on each
- * header, an eight-row preview with each row's status, and "Add N to
- * <cellar>". Matches are re-asked when the map or the cellar changes.
+ * header, every row with its status, the ones to check first (CAPTURE-17),
+ * and "Add N to <cellar>". A phone maps the columns in a list and stacks each
+ * row (CAPTURE-20). Matches are re-asked when the map or the cellar changes.
  */
 export function SheetImport({
   cellars,
@@ -67,6 +71,7 @@ export function SheetImport({
   onNewImport: () => void;
   renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
 }) {
+  const desktop = useMediaQuery(breakpointUp("md"));
   const chooser = useRef<HTMLInputElement | null>(null);
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -89,7 +94,9 @@ export function SheetImport({
       setProblem(
         outcome.reason === "empty"
           ? `${file.name} has no rows under its header.`
-          : `${file.name} isn’t a CSV or TSV file this can read.`,
+          : outcome.reason === "kind"
+            ? `${file.name} is ${outcome.is}. ${outcome.fix}`
+            : `${file.name} isn’t a CSV or TSV file this can read.`,
       );
       return;
     }
@@ -103,7 +110,7 @@ export function SheetImport({
     <input
       ref={chooser}
       type="file"
-      accept={SHEET_ACCEPT.join(",")}
+      accept={SHEET_OFFERED.join(",")}
       hidden
       onChange={(event) => {
         const files = Array.from(event.target.files ?? []);
@@ -115,10 +122,10 @@ export function SheetImport({
 
   if (loaded === null) {
     return (
-      <div className="flex flex-col gap-3 px-6 pt-4 pb-6">
+      <div className="flex flex-col gap-3 px-6 pt-4 pb-6 max-md:px-4">
         {picker}
         <DropZone
-          accept={SHEET_ACCEPT}
+          accept={SHEET_OFFERED}
           onFiles={(files) => void take(files)}
           label="Drop the spreadsheet"
           name="Drop a spreadsheet here"
@@ -157,34 +164,53 @@ export function SheetImport({
   const plan = planOf(rows, answered);
   const tally = tallyOf(rows, answered);
   const skipped = loaded.sheet.rows.length - rows.length;
-  const preview = loaded.sheet.rows.slice(0, PREVIEW_ROWS);
-  const status = (rowIndex: number): { word: string; ok: boolean } => {
-    if (!map.includes("name")) return { word: "No name", ok: false };
+  const byRow = new Map(rows.map((row) => [row.rowIndex, row]));
+  const statusOf = (rowIndex: number): Status => {
+    const row = byRow.get(rowIndex);
+    if (row === undefined) return { words: ["No name"], ok: false, rank: 0 };
     const match = answered.get(rowIndex);
-    if (match === undefined) {
-      return {
-        word: rows.some((row) => row.rowIndex === rowIndex)
-          ? matches === null
-            ? "Checking"
-            : "–"
-          : "No name",
-        ok: false,
-      };
-    }
-    if (match.status === "MATCH") return { word: "Matches", ok: true };
-    return { word: match.status === "NEW" ? "New" : "Which one?", ok: false };
+    const said: Status =
+      match === undefined
+        ? { words: [matches === null ? "Checking" : "–"], ok: false, rank: 2 }
+        : match.status === "MATCH"
+          ? { words: ["Matches"], ok: true, rank: 3 }
+          : match.status === "NEW"
+            ? { words: ["New"], ok: false, rank: 2 }
+            : { words: ["Which one?"], ok: false, rank: 1 };
+    if (!row.checkBottles) return said;
+    // CAPTURE-14: a count this couldn't read never passes as "Matches".
+    return {
+      words: [...(said.rank === 1 ? said.words : []), "Check bottles"],
+      ok: false,
+      rank: 1,
+    };
+  };
+  // CAPTURE-17: every row, the ones to look at first, else the file's order.
+  const shown = loaded.sheet.rows
+    .map((cells, rowIndex) => ({ cells, rowIndex, said: statusOf(rowIndex) }))
+    .sort((a, b) => a.said.rank - b.said.rank || a.rowIndex - b.rowIndex);
+  /** The number a doubtful Bottles cell lands as. */
+  const landsAs = (rowIndex: number): string | null => {
+    const row = byRow.get(rowIndex);
+    return row?.checkBottles ? `Adds ${row.quantity}` : null;
+  };
+  const pickField = (column: number, next: Field) => {
+    if (next === map[column]) return;
+    // F-28: a new reading of the file is a new import.
+    onNewImport();
+    setMap((current) => assignField(current, column, next));
   };
 
   const notes = [
-    plan.drafts > 0 ? `${plan.drafts} go to To finish` : null,
+    plan.drafts > 0 ? goesToFinish(plan.drafts) : null,
     plan.held > 0 && matches !== null
-      ? `${plan.held} need a Kind column`
+      ? `${plan.held} ${plan.held === 1 ? "needs" : "need"} a Kind column`
       : null,
   ].filter((note) => note !== null);
 
   return (
     <>
-      <div className="flex min-h-0 flex-col gap-3 px-6 pt-4 pb-5">
+      <div className="flex min-h-0 flex-col gap-3 px-6 pt-4 pb-5 max-md:grow max-md:overflow-y-auto max-md:px-4">
         {picker}
         <div className="flex items-center gap-3 rounded-lg bg-raised py-2.5 pr-2 pl-3.5">
           <Document aria-hidden className="size-6 shrink-0 text-ink-2" />
@@ -193,7 +219,8 @@ export function SheetImport({
               {loaded.fileName}
             </span>
             <span className="t-cap tabular text-ink-2">
-              {loaded.sheet.rows.length} rows
+              {loaded.sheet.rows.length}{" "}
+              {loaded.sheet.rows.length === 1 ? "row" : "rows"}
               {loaded.sheet.over > 0 &&
                 ` · the first ${MAX_IMPORT_ROWS}; ${loaded.sheet.over} more not read`}
             </span>
@@ -226,94 +253,143 @@ export function SheetImport({
             onValueChange={onCellarChange}
           />
         </div>
-        <div className="min-h-0 overflow-auto">
-          <table
-            aria-label={`Preview of ${loaded.fileName}`}
-            className="w-full table-fixed border-separate border-spacing-x-1.5 border-spacing-y-0"
-          >
-            <colgroup>
-              {map.map((field, column) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                <col key={column} className={WIDTH[field]} />
-              ))}
-              <col className="w-26" />
-            </colgroup>
-            <thead>
-              <tr>
+        {desktop ? (
+          <div className="min-h-0 overflow-auto">
+            <table
+              aria-label={`Preview of ${loaded.fileName}`}
+              className="w-full table-fixed border-separate border-spacing-x-1.5 border-spacing-y-0"
+            >
+              <colgroup>
                 {map.map((field, column) => (
                   // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                  <th key={column} scope="col" className="p-0 font-normal">
+                  <col key={column} className={WIDTH[field]} />
+                ))}
+                <col className="w-26" />
+              </colgroup>
+              <thead className="sticky top-0 z-10 bg-surface-1">
+                <tr>
+                  {map.map((field, column) => (
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                    <th key={column} scope="col" className="p-0 font-normal">
+                      <ColumnMenu
+                        column={column}
+                        header={loaded.sheet.headers[column] ?? ""}
+                        field={field}
+                        onPick={(next) => pickField(column, next)}
+                      />
+                    </th>
+                  ))}
+                  <th
+                    scope="col"
+                    className="t-head h-10 pl-2.5 text-left font-medium text-ink-2"
+                  >
+                    Status
+                  </th>
+                </tr>
+                <tr>
+                  {loaded.sheet.headers.map((header, column) => (
+                    <td
+                      // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                      key={column}
+                      className="t-cap truncate py-2 pl-2.5 text-ink-3"
+                    >
+                      {header}
+                    </td>
+                  ))}
+                  <td />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(({ cells, rowIndex, said }) => (
+                  <tr key={rowIndex}>
+                    {cells.map((cell, column) => {
+                      const lands =
+                        map[column] === "bottles" ? landsAs(rowIndex) : null;
+                      return (
+                        <td
+                          // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                          key={column}
+                          className={cn(
+                            "t-body h-11 truncate border-edge border-t pl-2.5 text-ink",
+                            (map[column] === "year" ||
+                              map[column] === "bottles") &&
+                              "tabular",
+                            map[column] === "skip" && "text-ink-3",
+                          )}
+                        >
+                          {cell === "" ? "–" : cell}
+                          {lands !== null && (
+                            <span className="t-cap block text-ink-2">
+                              {lands}
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                    <td className="h-11 border-edge border-t pl-2.5">
+                      <StatusWords said={said} />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <ul aria-label="Columns" className="flex flex-col gap-2">
+              {map.map((field, column) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                <li key={column} className="flex items-center gap-3">
+                  <span className="t-body line-clamp-2 min-w-0 flex-1 text-ink-2">
+                    {loaded.sheet.headers[column] || `Column ${column + 1}`}
+                  </span>
+                  <span className="min-w-0 flex-1">
                     <ColumnMenu
                       column={column}
                       header={loaded.sheet.headers[column] ?? ""}
                       field={field}
-                      onPick={(next) => {
-                        if (next === field) return;
-                        // F-28: a new reading of the file is a new import.
-                        onNewImport();
-                        setMap((current) => assignField(current, column, next));
-                      }}
+                      onPick={(next) => pickField(column, next)}
                     />
-                  </th>
-                ))}
-                <th
-                  scope="col"
-                  className="t-head h-10 pl-2.5 text-left font-medium text-ink-2"
-                >
-                  Status
-                </th>
-              </tr>
-              <tr>
-                {loaded.sheet.headers.map((header, column) => (
-                  <td
-                    // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                    key={column}
-                    className="t-cap truncate py-2 pl-2.5 text-ink-3"
-                  >
-                    {header}
-                  </td>
-                ))}
-                <td />
-              </tr>
-            </thead>
-            <tbody>
-              {preview.map((cells, rowIndex) => {
-                const said = status(rowIndex);
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <ul aria-label={`Preview of ${loaded.fileName}`}>
+              {shown.map(({ cells, rowIndex, said }) => {
+                const cellOf = (field: Field) =>
+                  cells[map.indexOf(field)]?.trim() ?? "";
+                const bottles = cellOf("bottles");
+                const lands = landsAs(rowIndex);
+                const count = byRow.get(rowIndex)?.quantity ?? 1;
+                const facts = [
+                  cellOf("maker"),
+                  cellOf("year"),
+                  cellOf("kind"),
+                  lands !== null
+                    ? `“${bottles}” bottles`
+                    : `${count} ${count === 1 ? "bottle" : "bottles"}`,
+                  lands,
+                ].filter((fact) => fact !== null && fact !== "");
                 return (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a preview row's place in the file is its identity.
-                  <tr key={rowIndex}>
-                    {cells.map((cell, column) => (
-                      <td
-                        // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                        key={column}
-                        className={cn(
-                          "t-body h-11 truncate border-edge border-t pl-2.5 text-ink",
-                          (map[column] === "year" ||
-                            map[column] === "bottles") &&
-                            "tabular",
-                          map[column] === "skip" && "text-ink-3",
-                        )}
-                      >
-                        {cell === "" ? "–" : cell}
-                      </td>
-                    ))}
-                    <td
-                      className={cn(
-                        "t-cap h-11 border-edge border-t pl-2.5",
-                        said.ok ? "text-ink-2" : "font-semibold text-ink",
-                      )}
-                    >
-                      <span className="flex items-center gap-1">
-                        {said.ok && <Check aria-hidden className="size-3.5" />}
-                        {said.word}
+                  <li
+                    key={rowIndex}
+                    className="flex min-h-14 items-center gap-3 border-edge border-t py-2"
+                  >
+                    <span className="flex min-w-0 grow flex-col">
+                      <span className="t-body wrap-break-word text-ink">
+                        {cellOf("name") || `Row ${rowIndex + 1}`}
                       </span>
-                    </td>
-                  </tr>
+                      <span className="t-cap tabular wrap-break-word text-ink-2">
+                        {facts.join(" · ")}
+                      </span>
+                    </span>
+                    <StatusWords said={said} className="shrink-0" />
+                  </li>
                 );
               })}
-            </tbody>
-          </table>
-        </div>
+            </ul>
+          </>
+        )}
       </div>
       {renderFooter(
         {
@@ -326,6 +402,34 @@ export function SheetImport({
         ),
       )}
     </>
+  );
+}
+
+/** A row's status; the lowest rank is listed first. */
+type Status = { words: readonly string[]; ok: boolean; rank: number };
+
+function StatusWords({
+  said,
+  className,
+}: {
+  said: Status;
+  className?: string;
+}) {
+  return (
+    <span
+      className={cn(
+        "t-cap flex items-center gap-1",
+        said.ok ? "text-ink-2" : "font-semibold text-ink",
+        className,
+      )}
+    >
+      {said.ok && <Check aria-hidden className="size-3.5" />}
+      <span className="flex flex-col">
+        {said.words.map((word) => (
+          <span key={word}>{word}</span>
+        ))}
+      </span>
+    </span>
   );
 }
 

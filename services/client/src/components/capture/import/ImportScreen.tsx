@@ -1,6 +1,6 @@
 "use client";
 
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useMutation } from "urql";
 import { ChevronLeft } from "@/components/app/icons";
 import { canGoBack } from "@/components/app/nav-history";
@@ -12,17 +12,22 @@ import {
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { expectPop } from "@/components/app/traverse-transition";
 import { useNavigate } from "@/components/app/useNavigate";
-import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
+import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
-import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { unwrapResult } from "@/lib/api/result";
+import { cn } from "@/lib/utils";
 import { defaultAddCellar } from "../AddDialog";
 import { reopenAddOnReturn } from "../add/cold-add";
 import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
+import { IntoCellar } from "./IntoCellar";
 import type { ImportMode } from "./mode";
-import { capWarning, type Plan, runImport } from "./plan";
+import { capWarning, type Plan, runImport, type WriteRow } from "./plan";
 import { SheetImport } from "./SheetImport";
+import { takenBackWords, useTakeBack } from "./take-back";
 import { TypeTable } from "./TypeTable";
 
 /** What the footer's commit does, and what it says. */
@@ -32,6 +37,8 @@ export type Commit = {
   waiting: boolean;
   /** Why commit is off, when it is ("Pick a kind for row 6"). */
   why: string | null;
+  /** Type it's rows as drafts: what closing keeps (V2-1). */
+  typed?: readonly WriteRow[];
 };
 
 const newImportId = (): string =>
@@ -40,20 +47,18 @@ const newImportId = (): string =>
     : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
 
 /**
- * "Add 34 to Basement Racks", as the board draws it. With nothing to add and
+ * "Add 34 to Basement Racks", as the board draws it, counting bottles
+ * (V1-31, CAPTURE-14). With nothing to add and
  * rows going to To finish, "Send 3 to To finish": "Add 0" would not say what
  * the button does (FR-12).
  */
 export const commitWords = (plan: Plan, cellarName: string): string =>
   plan.adds > 0
-    ? `Add ${plan.adds} to ${cellarName}`
+    ? `Add ${plan.bottles} to ${cellarName}`
     : plan.drafts > 0
       ? `Send ${plan.drafts} to To finish`
       : // Nothing typed or read yet: never "Add 0" (FR-12).
         `Add to ${cellarName}`;
-
-const plural = (n: number, one: string, many: string) =>
-  `${n} ${n === 1 ? one : many}`;
 
 /**
  * F-62 (FR-10): rows the cellar did not take on a resend of a sheet it had
@@ -63,9 +68,6 @@ export const missingRowsLine = (rows: number): string =>
   rows === 1
     ? "1 row wasn’t added: this sheet was already sent. Add it by hand."
     : `${rows} rows weren’t added: this sheet was already sent. Add them by hand.`;
-
-/** The gesture that would drop typed rows, named in its warning. */
-type Discard = "Back" | "Close";
 
 /**
  * J-44 · Add-desktop's type table and `import-map`: the 880 dialog Add's
@@ -96,7 +98,10 @@ export function ImportScreen({
 }) {
   const navigate = useNavigate();
   const send = useImportSender();
-  const [, removeBottle] = useMutation(RemoveItemFromCellarMutation);
+  const takeBack = useTakeBack();
+  const refresh = useBackgroundRefresh();
+  const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const desktop = useMediaQuery(breakpointUp("md"));
   const [cellarId, setCellarId] = useState<string | null>(() =>
     defaultAddCellar(cellars, carriedCellarId),
   );
@@ -112,6 +117,10 @@ export function ImportScreen({
   const newImport = () => {
     setImportId(newImportId());
     setFailed(null);
+  };
+  const changeCellar = (next: string) => {
+    if (next !== cellarId) newImport();
+    setCellarId(next);
   };
 
   // F-206 (V2-b-11): leaving is one step to the page Add was open over,
@@ -138,55 +147,99 @@ export function ImportScreen({
     } else navigate.back();
   };
 
-  // F-134: with rows typed, Back, an outside click or Close only warns, and
-  // the next one leaves. Escape keeps the table's own two steps (F-24), and
-  // the browser's back has already popped the dialog's history entry, so
-  // neither is asked a second time here. Any key or a press inside the
-  // dialog takes the warning back.
-  const typed = useRef(0);
-  const [discard, setDiscard] = useState<Discard | null>(null);
-  const passThrough = useRef(false);
-  useEffect(() => {
-    const onEvent = (event: Event) => {
-      if (event instanceof KeyboardEvent) setDiscard(null);
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      passThrough.current = true;
-      setTimeout(() => {
-        passThrough.current = false;
-      }, 0);
-    };
-    window.addEventListener("keydown", onEvent, { capture: true });
-    window.addEventListener("popstate", onEvent, { capture: true });
-    return () => {
-      window.removeEventListener("keydown", onEvent, { capture: true });
-      window.removeEventListener("popstate", onEvent, { capture: true });
-    };
-  }, []);
-  const close = (by: Discard) => {
-    if (passThrough.current || typed.current === 0 || discard !== null) {
-      leave(by === "Back");
+  // V2-1 (L7): closing Type it any way at all (X, Escape, outside, either
+  // Back) keeps what was typed: every named row goes to To finish, and the
+  // toast can discard them. If they can't be kept the table stays and says
+  // so, and closing again with the same rows leaves without them.
+  const typed = useRef<readonly WriteRow[]>([]);
+  const keeping = useRef(false);
+  const letGo = useRef<string | null>(null);
+  const close = (toAdd: boolean) => {
+    // Leaving lands on popstates that close this again (F-206).
+    if (left.current) return;
+    const rows = typed.current;
+    if (rows.length === 0) {
+      leave(toAdd);
       return;
     }
-    setDiscard(by);
+    if (busy || keeping.current) return;
+    const what = JSON.stringify(rows);
+    if (letGo.current === what) {
+      leave(toAdd);
+      return;
+    }
+    keeping.current = true;
+    void keep(rows).then((kept) => {
+      keeping.current = false;
+      if (kept) leave(toAdd);
+      else letGo.current = what;
+    });
+  };
+
+  const keep = async (rows: readonly WriteRow[]): Promise<boolean> => {
+    if (cellar === undefined) {
+      setFailed("Pick a cellar to keep these, or close again to leave them.");
+      return false;
+    }
+    setFailed(null);
+    // The same import as a send that failed part-way, so a row that did
+    // land is not kept a second time.
+    const outcome = await runImport({
+      cellarId: cellar.id,
+      importId,
+      rows,
+      send,
+    });
+    if (!outcome.ok) {
+      setFailed("Not saved. Close again to leave without it.");
+      return false;
+    }
+    const { draftIds } = outcome;
+    refresh();
+    if (draftIds.length === 0) return true;
+    notify(
+      draftIds.length === 1
+        ? "Kept in To finish"
+        : `Kept ${draftIds.length} in To finish`,
+      {
+        actionLabel: "Discard",
+        undo: () => void discardKept(draftIds),
+      },
+    );
+    return true;
+  };
+
+  const discardKept = async (draftIds: readonly string[]) => {
+    const results = await Promise.all(
+      draftIds.map((onboardingId) =>
+        discardDraft({ onboardingId }).then(
+          ({ data }) => unwrapResult(data?.discardDraft, "ItemOnboarding").ok,
+          () => false,
+        ),
+      ),
+    );
+    refresh();
+    const stuck = results.filter((ok) => !ok).length;
+    if (stuck > 0) {
+      notify(
+        stuck === 1 && draftIds.length === 1
+          ? "It’s still in To finish."
+          : `${stuck} of ${draftIds.length} are still in To finish.`,
+        { tone: "error" },
+      );
+    }
   };
 
   const undoImport = async (into: AddableCellar, ids: readonly string[]) => {
-    const results = await Promise.allSettled(
-      ids.map((cellarItemId) =>
-        undoFiledBottle(removeBottle, { cellarId: into.id, cellarItemId }),
-      ),
-    );
-    const stuck = results.filter((r) => r.status === "rejected").length;
-    if (stuck === 0) {
-      notify(
-        `Took ${plural(ids.length, "bottle", "bottles")} out of ${into.name}`,
-      );
+    const back = await takeBack(into.id, ids);
+    if (back === null) {
+      notify("Couldn’t take them back", {
+        tone: "error",
+        description: `Remove them from ${into.name}.`,
+      });
       return;
     }
-    notify(`${plural(stuck, "bottle", "bottles")} couldn’t come out`, {
-      tone: "error",
-      description: "Remove them from the shelf.",
-    });
+    notify(takenBackWords(back));
   };
 
   const commit = async (plan: Plan) => {
@@ -204,8 +257,8 @@ export function ImportScreen({
       setFailed(outcome.message);
       return;
     }
-    // F-30: the toast counts rows, names the bottles when a row brought more
-    // than one, and takes them back on Undo. F-62, F-75 (FR-10): it counts
+    // The toast counts bottles, as the button did, and Undo takes them all
+    // back whatever each row brought (CAPTURE-15, V2-6). F-62, F-75 (FR-10): it counts
     // what landed, not what the button asked for. A resend of a page the
     // cellar already took writes nothing new, and the API then names a bottle
     // only for a row held as sent, and a draft only for a row it kept as one.
@@ -214,39 +267,33 @@ export function ImportScreen({
     const { adds } = plan;
     const bottles = outcome.added;
     const ids = outcome.cellarItemIds;
-    const landed = ids.length;
+    const landed = outcome.firstIds.length;
     const drafts = Math.min(plan.drafts, outcome.toFinish);
     const missing =
       Math.max(0, adds - landed) + Math.max(0, plan.drafts - drafts);
     const description = [
-      landed > 0 && bottles !== landed
-        ? plural(bottles, "bottle", "bottles")
-        : null,
       landed > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
       missing > 0 ? missingRowsLine(missing) : null,
     ]
       .filter((part) => part !== null)
       .join(" · ");
-    // Undo only when every bottle that landed is named: the API names each
-    // row's first bottle, so a row of two cannot be taken back whole yet.
-    const undoable = landed > 0 && bottles > 0 && ids.length === bottles;
     const into = cellar;
     notify(
       landed > 0
-        ? `Added ${landed} to ${cellar.name}`
+        ? `Added ${bottles} to ${cellar.name}`
         : drafts > 0
           ? `${drafts} in To finish`
           : `Nothing added to ${cellar.name}`,
       {
         ...(description === "" ? {} : { description }),
-        ...(undoable
+        ...(ids.length > 0
           ? { undo: () => void undoImport(into, ids) }
           : drafts > 0
             ? { actionLabel: "View", undo: () => navigate.push("/to-finish") }
             : {}),
       },
     );
-    const landedAt = landedHref(cellar.id, outcome.cellarItemIds);
+    const landedAt = landedHref(cellar.id, outcome.firstIds);
     if (onLeave === undefined) {
       navigate.replace(landedAt);
       return;
@@ -263,22 +310,13 @@ export function ImportScreen({
   };
 
   const footer = (commitState: Commit, lead: ReactNode) => {
-    const rowsTyped =
-      mode === "type"
-        ? commitState.plan.rows.length + commitState.plan.held
-        : 0;
-    typed.current = rowsTyped;
+    typed.current = commitState.typed ?? [];
     // F-39: a sheet over the per-call cap goes in as more than one send.
     const overCap = capWarning(commitState.plan.rows);
     return (
-      <footer className="flex min-h-18 items-center gap-3 border-hair border-t px-6 pt-3 pb-5">
-        {discard !== null && rowsTyped > 0 && (
-          <span role="status" className="t-cap text-ink">
-            {`${discard} again discards ${plural(rowsTyped, "row", "rows")}`}
-          </span>
-        )}
+      <footer className="flex min-h-18 items-center gap-3 border-hair border-t px-6 pt-3 pb-5 max-md:flex-wrap max-md:px-4 max-md:pb-0">
         {lead}
-        <span className="grow" />
+        <span className="grow max-md:hidden" />
         {overCap !== null && failed === null && (
           <span role="status" className="t-cap text-ink">
             {overCap}
@@ -320,35 +358,46 @@ export function ImportScreen({
     <ResponsiveDialog
       open
       onOpenChange={(open) => {
-        if (!open) close("Close");
+        if (!open) close(false);
       }}
       title={title}
       hideTitle
-      className="gap-0 p-0 sm:max-w-[880px]"
+      // CAPTURE-20: a phone gets the whole screen, still a sheet so its Back
+      // and its swipe close it here.
+      className={
+        desktop
+          ? "gap-0 p-0 sm:max-w-[880px]"
+          : "h-dvh rounded-none data-[vaul-drawer-direction=bottom]:max-h-dvh"
+      }
     >
       <div
         data-slot="import-screen"
-        className="flex max-h-[min(844px,calc(85dvh-2px))] flex-col"
-        onPointerDownCapture={(event) => {
-          if (
-            event.target instanceof Element &&
-            event.target.closest("[data-discard-back]") !== null
-          )
-            return;
-          setDiscard(null);
-        }}
+        className={cn(
+          "flex flex-col",
+          // The sheet pads its body; this screen pads its own.
+          desktop ? "max-h-[min(844px,calc(85dvh-2px))]" : "-mx-4 h-full",
+        )}
       >
-        <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-2 pl-3">
+        <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-2 pl-3 max-md:pr-4">
           <Button
             variant="ghost"
             size="icon"
             aria-label="Back to Add"
-            data-discard-back
-            onClick={() => close("Back")}
+            onClick={() => close(true)}
           >
             <ChevronLeft aria-hidden className="size-6" />
           </Button>
-          <h2 className="t-title line-clamp-1 text-ink">{title}</h2>
+          <h2 className="t-title text-ink max-md:grow md:shrink-0">{title}</h2>
+          {mode === "type" && (
+            <span className="flex min-w-0 grow justify-end">
+              <IntoCellar
+                verb="Add to"
+                cellars={cellars}
+                value={cellar?.id ?? null}
+                onValueChange={changeCellar}
+              />
+            </span>
+          )}
         </header>
         {mode === "type" ? (
           <TypeTable
@@ -360,10 +409,7 @@ export function ImportScreen({
           <SheetImport
             cellars={cellars}
             cellarId={cellar?.id ?? null}
-            onCellarChange={(next) => {
-              if (next !== cellarId) newImport();
-              setCellarId(next);
-            }}
+            onCellarChange={changeCellar}
             onNewImport={newImport}
             renderFooter={footer}
           />
