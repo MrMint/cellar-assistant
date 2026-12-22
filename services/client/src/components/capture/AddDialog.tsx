@@ -437,6 +437,7 @@ export function AddDialog({
                       ref={formClose}
                       type="button"
                       hidden
+                      aria-label="Close the form"
                       onClick={() => afterForm.current()}
                     />
                   }
