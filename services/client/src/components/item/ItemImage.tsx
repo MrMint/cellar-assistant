@@ -1,13 +1,32 @@
 "use client";
 
 import Image from "next/image";
-import { type ReactNode, useCallback, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useCallback,
+  useState,
+} from "react";
+import { thumbHashToApproximateAspectRatio } from "thumbhash";
 import { Camera } from "@/components/app/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { AddPhotoModal } from "./AddPhoto";
 import { PhotoViewer } from "./parts/PhotoViewer";
+
+/** A photo's width over height, as its stored ThumbHash has it; else null. */
+const photoRatio = (placeholder: string | null | undefined): number | null => {
+  if (!placeholder?.startsWith("th:")) return null;
+  try {
+    const ratio = thumbHashToApproximateAspectRatio(
+      Uint8Array.from(atob(placeholder.slice(3)), (c) => c.charCodeAt(0)),
+    );
+    return Number.isFinite(ratio) && ratio > 0 ? ratio : null;
+  } catch {
+    return null;
+  }
+};
 
 export type ItemImageProps = {
   /** Presigned `ItemImage.file.url`. */
@@ -75,6 +94,8 @@ export const ItemImage = ({
   const hasImage = imageUrl !== undefined;
   const canEdit = onCaptureImage !== undefined;
 
+  const ratio = hero && hasImage ? photoRatio(placeholder) : null;
+
   const picture = (
     <>
       {imageUrl !== undefined && (
@@ -97,7 +118,15 @@ export const ItemImage = ({
   const tile = cn(
     "relative block aspect-square w-full overflow-hidden rounded-lg bg-surface-1",
     className,
+    // A phone's hero takes a wide photo's own height, so no empty bands sit
+    // above and below it, up to the half screen a tall one has.
+    ratio !== null &&
+      "aspect-(--photo-ratio) h-auto max-h-[50svh] md:max-h-none",
   );
+  const shape =
+    ratio === null
+      ? undefined
+      : ({ "--photo-ratio": String(ratio) } as CSSProperties);
 
   const shown =
     hero && imageUrl !== undefined ? (
@@ -108,6 +137,7 @@ export const ItemImage = ({
           aria-haspopup="dialog"
           data-slot="view-photo"
           onClick={() => setViewing(true)}
+          style={shape}
           className={cn(
             tile,
             "cursor-zoom-in outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset",

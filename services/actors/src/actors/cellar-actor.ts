@@ -1235,6 +1235,15 @@ export class CellarActor
       input,
       current,
     );
+    // A day of slack: the person's own day may be ahead of this clock's.
+    const tomorrow = Date.now() + 86_400_000;
+    if (
+      patch.acquiredOn != null &&
+      patch.acquiredOn !== current.acquiredOn &&
+      Date.parse(patch.acquiredOn) > tomorrow
+    ) {
+      throw new ValidationError("acquiredOn must not be in the future");
+    }
     if (input.percentageRemaining !== undefined) {
       patch.percentageRemaining = requirePercentage(input.percentageRemaining);
     }
@@ -1243,6 +1252,13 @@ export class CellarActor
     }
     if (input.openAt !== undefined) {
       patch.openAt = parseInstant(input.openAt, "openAt");
+      if (
+        patch.openAt !== null &&
+        patch.openAt.getTime() !== current.openAt?.getTime() &&
+        patch.openAt.getTime() > tomorrow
+      ) {
+        throw new ValidationError("openAt must not be in the future");
+      }
     }
     if (input.emptyAt !== undefined) {
       patch.emptyAt = parseInstant(input.emptyAt, "emptyAt");
@@ -2256,7 +2272,7 @@ const parseInstant = (
 /* ux-c L02: a bottle's own dates, price and place ------------------------- */
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
-const CURRENCY = /^[A-Z]{3}$/;
+const CURRENCIES = new Set(Intl.supportedValuesOf("currency"));
 
 /** A `yyyy-mm-dd` that names a real day, or null; anything else refuses. */
 const parseCalendarDate = (
@@ -2326,7 +2342,7 @@ const freshnessColumns = (
   }
   if (input.priceCurrency !== undefined && input.priceCurrency !== null) {
     const code = String(input.priceCurrency).trim().toUpperCase();
-    if (!CURRENCY.test(code)) {
+    if (code !== current?.priceCurrency && !CURRENCIES.has(code)) {
       throw new ValidationError(
         "priceCurrency must be a three-letter ISO 4217 code",
       );

@@ -378,6 +378,15 @@ const brandRowToDto = (type: ItemType, row: ItemBrandRow): ItemBrandDto => ({
 /** The longest name an item may have. The client's `ITEM_NAME_MAX` matches. */
 export const ITEM_NAME_MAX = 200;
 
+/** The oldest vintage an item may have. The client's `EARLIEST_YEAR` matches. */
+const EARLIEST_YEAR = 1700;
+
+/** This year, or the next one where the day has already turned. */
+const isPastYear = (year: number): boolean =>
+  Number.isInteger(year) &&
+  year >= EARLIEST_YEAR &&
+  year <= new Date(Date.now() + 86_400_000).getUTCFullYear();
+
 const isRealDate = (value: unknown): boolean => {
   const date = typeof value === "string" ? value.slice(0, 10) : "";
   return (
@@ -412,13 +421,22 @@ export const requireItemLimits = (
       if (!isRealDate(value)) {
         throw new ValidationError(`${key} must be a date`);
       }
+      if (!isPastYear(Number(String(value).slice(0, 4)))) {
+        throw new ValidationError(
+          `${key} must be from ${EARLIEST_YEAR} to this year`,
+        );
+      }
     } else if (kind === "year") {
-      if (!Number.isInteger(number) || number < 1000 || number > 9999) {
-        throw new ValidationError(`${key} must be a year`);
+      if (!isPastYear(number)) {
+        throw new ValidationError(
+          `${key} must be a year from ${EARLIEST_YEAR} to this one`,
+        );
       }
     } else if (kind === "integer") {
-      if (!Number.isInteger(number) || Math.abs(number) > 1_000_000) {
-        throw new ValidationError(`${key} must be a whole number`);
+      if (!Number.isInteger(number) || number < 0 || number > 1000) {
+        throw new ValidationError(
+          `${key} must be a whole number from 0 to 1000`,
+        );
       }
     } else if (kind === "decimal") {
       // Sake's decimals are all `numeric(4,2)`: rounded to 100, they overflow.

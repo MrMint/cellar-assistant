@@ -25,6 +25,7 @@ import {
   type ItemType,
   itemAttributeEntries,
   userCtx,
+  ValidationError,
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
@@ -171,4 +172,52 @@ describe.skipIf(skip)("ItemActor · every spec attribute round-trips", () => {
       });
     }
   }
+
+  const refusals: readonly (readonly [string, ItemType, object])[] = [
+    ["a wine from 3024", "WINE", { vintage: "3024-01-01" }],
+    ["a wine from 1650", "WINE", { vintage: "1650-01-01" }],
+    ["a strength over 100", "WINE", { alcoholContentPercentage: 126.4 }],
+    ["a bitterness of 99999", "BEER", { internationalBitternessUnit: 99_999 }],
+    ["a negative bitterness", "BEER", { internationalBitternessUnit: -1 }],
+  ];
+  it.each(refusals)(
+    "an edit refuses %s (ITEM-8, ITEM-16)",
+    async (_, type, values) => {
+      await withTestDb(async (db) => {
+        const user = await seedUser(db);
+        const ctx = userCtx(user, "itemspec-limits");
+        const { bag } = ITEM_TYPE_SPECS[type];
+        const actor = await activate(
+          newItemActor(`${type.toLowerCase()}:${randomUUID()}`, db),
+        );
+        await actor.create(ctx, (await baseInput(db, type, user)) as never);
+        const before = await actor.get(ctx);
+        await expect(
+          actor.update(ctx, { [bag]: values }),
+        ).rejects.toBeInstanceOf(ValidationError);
+        expect(await actor.get(ctx)).toEqual(before);
+      });
+    },
+  );
+
+  it("an edit clears a field with null and leaves the rest (ITEM-3)", async () => {
+    await withTestDb(async (db) => {
+      const user = await seedUser(db);
+      const ctx = userCtx(user, "itemspec-clear");
+      const actor = await activate(newItemActor(`beer:${randomUUID()}`, db));
+      const input = await baseInput(db, "BEER", user);
+      const { bag } = ITEM_TYPE_SPECS.BEER;
+      Object.assign(input[bag] as object, {
+        alcoholContentPercentage: 8,
+        internationalBitternessUnit: 40,
+      });
+      await actor.create(ctx, input as never);
+      await actor.update(ctx, { [bag]: { alcoholContentPercentage: null } });
+      expect(await actor.get(ctx)).toMatchObject({
+        name: input.name,
+        alcoholContentPercentage: null,
+        internationalBitternessUnit: 40,
+      });
+    });
+  });
 });

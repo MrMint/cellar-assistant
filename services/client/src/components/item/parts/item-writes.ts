@@ -83,7 +83,7 @@ export async function moveBottle(
   }
   const send = async (
     from: string,
-    input: { cellarId: string } | { location: string },
+    input: { cellarId: string; location?: string },
   ): Promise<WriteResult> => {
     const response = await update({
       cellarId: from,
@@ -99,14 +99,11 @@ export async function moveBottle(
   const location = bottle.location ?? null;
   return {
     ok: true,
-    undo: async () => {
-      const back = await send(to, { cellarId: bottle.cellarId });
-      if (!back.ok || location === null) return back;
-      const placed = await send(bottle.cellarId, { location });
-      return placed.ok
-        ? placed
-        : refused(`It moved back, but set “${location}” on it again.`);
-    },
+    undo: () =>
+      send(to, {
+        cellarId: bottle.cellarId,
+        ...(location === null ? {} : { location }),
+      }),
   };
 }
 
