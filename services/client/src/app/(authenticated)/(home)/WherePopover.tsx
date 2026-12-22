@@ -300,7 +300,11 @@ export function WherePopover({
                       {place.name}
                     </span>
                     <span className="t-cap truncate text-ink-2">
-                      {foundLine(place.primaryCategory, place.locality, place.closedPermanently)}
+                      {foundLine(
+                        place.primaryCategory,
+                        place.locality,
+                        place.closedPermanently,
+                      )}
                     </span>
                   </span>
                   <Radio on={place.id === selected} />
