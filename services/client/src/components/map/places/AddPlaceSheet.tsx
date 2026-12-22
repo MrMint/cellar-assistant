@@ -144,7 +144,9 @@ function AddPlaceDialog({
   onCancel: () => void;
   onOpenPlace: (placeId: string) => void;
 }) {
-  const [spot, setSpot] = useState<StripPoint>({ latitude, longitude });
+  // Where the person dragged the pin; until then it is the big map's centre.
+  const [dragged, setDragged] = useState<StripPoint | null>(null);
+  const spot = dragged ?? { latitude, longitude };
   // F-251 (FR-24): a raw ui/dialog, so the shared return is wired here; Esc
   // or Cancel hands focus back to what opened it (Map options).
   const returnFocus = useReturnFocus(true);
@@ -183,7 +185,7 @@ function AddPlaceDialog({
         <DialogDescription className="sr-only">
           Drag the map to move the pin, then name the place and pick its kind.
         </DialogDescription>
-        <AddPlaceMapStrip start={spot} onMove={setSpot} />
+        <AddPlaceMapStrip start={spot} onMove={setDragged} />
         {/* F-248: the body scrolls; the form pins its foot to the bottom. */}
         <div
           data-slot="dialog-body"

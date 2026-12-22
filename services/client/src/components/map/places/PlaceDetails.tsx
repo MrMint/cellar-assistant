@@ -25,14 +25,7 @@ import { useUnits } from "@/components/user/units";
  */
 
 import { useSearchParams } from "next/navigation";
-import {
-  type ReactNode,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "urql";
 import { AppBar, type AppBarOverflowItem } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
@@ -41,7 +34,7 @@ import { ShareSheet } from "@/components/app/overlays/ShareSheet";
 import { Page } from "@/components/app/Page";
 import type { Band } from "@/components/app/parts/Rank";
 import { useNavigate } from "@/components/app/useNavigate";
-import { cookieValue } from "@/components/capture/where";
+import { useCookieLocation } from "@/components/capture/where";
 import { PhotoViewer } from "@/components/item/parts/PhotoViewer";
 import { LoadError } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
@@ -49,10 +42,6 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { unwrapResult } from "@/lib/api/result";
 import { formatDistance } from "@/lib/capture/menu-place";
-import {
-  GEOLOCATION_COOKIE_NAME,
-  parseGeolocationCookie,
-} from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { AddToTierListModal } from "../../tier-list/AddToTierListModal";
 import { CLOSED_FOR_GOOD } from "../core/map-places";
@@ -141,25 +130,13 @@ function usePlaceRank(
   };
 }
 
-const noSubscribe = () => () => {};
-const readLocationCookie = (): string | null =>
-  typeof document === "undefined"
-    ? null
-    : (cookieValue(document.cookie, GEOLOCATION_COOKIE_NAME) ?? null);
-const onServer = (): null => null;
-
 /** How far the place is from the viewer's last known position, in metres. */
 function useDistanceMeters(lat: number, lng: number): number | null {
-  const cookie = useSyncExternalStore(
-    noSubscribe,
-    readLocationCookie,
-    onServer,
-  );
+  const here = useCookieLocation();
   return useMemo(() => {
-    const here = parseGeolocationCookie(cookie ?? undefined);
     if (here === null) return null;
     return metersBetween(here, { latitude: lat, longitude: lng });
-  }, [cookie, lat, lng]);
+  }, [here, lat, lng]);
 }
 
 /**

@@ -4,7 +4,9 @@ import Image from "next/image";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
@@ -22,6 +24,7 @@ import {
   useWhere,
   useWhereCellars,
   useWherePick,
+  WHERE_PLACE_WITHIN_METERS,
 } from "@/components/capture/where";
 import { locationPrePromptVisible } from "@/components/map/hooks/geolocation-store";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
@@ -35,7 +38,13 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import type { CachedLocation } from "@/lib/geo-cookie/parse";
 import { cn } from "@/lib/utils";
 import { SEE_ALL_CLASS, SectionHead, SeeAllChevron } from "./HomeLayout";
-import { AT_PLACE_METRES, formatMetres } from "./landing";
+import {
+  AT_PLACE_METRES,
+  formatMetres,
+  metresBetween,
+  placeYouAreAt,
+} from "./landing";
+import { markNearOver, NEAR_HOLD_MS, nearIsOver } from "./NearLimit";
 import {
   NEAR_READ,
   type NearPlace,
@@ -79,11 +88,6 @@ export const nearChips = (places: readonly NearPlace[]): NearChip[] => {
   })).sort((a, b) => b.count - a.count);
 };
 
-/**
- * VB-3: how long what comes under a held Near waits for it. Past this it is
- * drawn, and the held height stays, so a late answer still moves nothing.
- */
-export const NEAR_HOLD_MS = 4000;
 /** {@link NearHold}'s height: head, chips (phone), six rows, Show more. */
 const HELD_HEIGHT = "min-h-135 md:min-h-122";
 
@@ -103,10 +107,17 @@ const useInBrowser = (): boolean =>
  * this browser, so the server's copy shows only by the mark on `<html>`
  * (`WHERE_KIND_SCRIPT`), as "You're at" does.
  */
-export function NearHold({ onLate }: { onLate?: () => void }) {
+export function NearHold({
+  onLate,
+  over = false,
+}: {
+  onLate?: () => void;
+  /** The wait ran out before this one took over: nothing waits again. */
+  over?: boolean;
+}) {
   const inBrowser = useInBrowser();
   const picked = useWherePick();
-  const [late, setLate] = useState(false);
+  const [late, setLate] = useState(over);
   useEffect(() => {
     const timer = setTimeout(() => {
       setLate(true);
@@ -118,7 +129,7 @@ export function NearHold({ onLate }: { onLate?: () => void }) {
   return (
     <section
       aria-hidden
-      data-near-hold={late ? "late" : inBrowser ? "on" : "marked"}
+      data-near-hold={!inBrowser ? "marked" : late ? "late" : "on"}
       className={cn(
         "flex-col gap-2",
         HELD_HEIGHT,
@@ -164,9 +175,12 @@ export function NearPending({
 }) {
   const [late, setLate] = useState(false);
   useEffect(() => {
-    const timer = setTimeout(() => setLate(true), NEAR_HOLD_MS);
+    const timer = setTimeout(() => {
+      setLate(true);
+      if (when === "always") markNearOver("all");
+    }, NEAR_HOLD_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [when]);
   return late ? null : <span hidden data-near-pending={when} />;
 }
 
@@ -220,9 +234,17 @@ export function NearbySection({
 }) {
   const geo = useGeolocation();
   const inBrowser = useInBrowser();
+  const placePicked = useWherePick()?.kind === "place";
+  const [asked, setAsked] = useState(false);
   const hasInitial = initialPlaces !== undefined && initialPlaces.length > 0;
+  const noPosition = !hasInitial && cachedLocation == null && !placePicked;
 
-  if (!hasInitial && cachedLocation == null && locationPrePromptVisible(geo)) {
+  // VL-4: whether the ask comes is known in a moment; Activity waits for it.
+  if (noPosition && geo.permission === "unknown") {
+    if (slot === "after-open") return <NearPending />;
+    return inBrowser ? null : <NearHold />;
+  }
+  if (noPosition && locationPrePromptVisible(geo)) {
     if (slot === "at-place") return null;
     return (
       <section aria-labelledby="nearby-heading" className="flex flex-col gap-2">
@@ -240,7 +262,13 @@ export function NearbySection({
             <Button variant="quiet" onClick={geo.dismiss}>
               Not now
             </Button>
-            <Button variant="secondary" onClick={geo.request}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setAsked(true);
+                geo.request();
+              }}
+            >
               Use my location
             </Button>
           </div>
@@ -254,6 +282,7 @@ export function NearbySection({
       initialPlaces={initialPlaces}
       cachedLocation={cachedLocation}
       slot={slot}
+      late={!hasInitial && !asked}
     />
   );
   // The server's copy carries both holds too, for the pick it can't see: a
@@ -283,16 +312,20 @@ function NearList({
   initialPlaces,
   cachedLocation,
   slot,
+  late: bornLate,
 }: {
   initialPlaces?: NearPlace[];
   cachedLocation?: CachedLocation | null;
   slot: NearSlot;
+  /** Not in the server's page: what it would push down is drawn (VL-2). */
+  late: boolean;
 }) {
   const geo = useGeolocation();
   // MC-where, as the where-block reads it: the place you are at, or the
   // cellar it names (F-182).
   const where = useWhere();
-  const nowhere = useWherePick()?.kind === "none";
+  const pick = useWherePick();
+  const nowhere = pick?.kind === "none";
   const cellars = useWhereCellars();
   const whereCellar =
     cellars?.find((cellar) => cellar.id === where.cellarId) ?? null;
@@ -304,8 +337,18 @@ function NearList({
   const [late, setLate] = useState(
     () =>
       typeof document !== "undefined" &&
-      document.querySelector('[data-near-hold="late"]') !== null,
+      (nearIsOver() ||
+        document.querySelector('[data-near-hold="late"]') !== null),
   );
+  // VL-2: what Near took up when it was first drawn, until the person acts.
+  const section = useRef<HTMLElement>(null);
+  const [first, setFirst] = useState<{
+    key: string;
+    rows: number;
+    chips: boolean;
+    height: number;
+  } | null>(null);
+  const [acted, setActed] = useState(false);
   const goLate = useCallback(() => setLate(true), []);
   // Home-desktop `home`: the right column has no room for the kind chips
   // (they move to Map, through Show more) and its head draws no count.
@@ -315,11 +358,13 @@ function NearList({
   // HOME-4: "Near <place>" reads around that place, wherever the phone is.
   // Standing at it (the first read has it at your feet), the first read is
   // already that one; else its point is read, and nothing draws until then.
-  const placeId = where.place?.id ?? null;
+  // A place the app only guessed is where you stand: read from you.
+  const placeId = pick?.kind === "place" ? pick.id : null;
+  const guess = placeId === null ? where.place : undefined;
   const here = initialPlaces?.find(
     (place) => place.id === placeId && place.distanceMeters <= AT_PLACE_METRES,
   );
-  const [located] = useQuery({
+  const [located, relocate] = useQuery({
     query: HomePlacePointQuery,
     variables: { id: placeId ?? "" },
     pause: placeId === null || here !== undefined,
@@ -339,8 +384,11 @@ function NearList({
     placeId !== null &&
     placePoint === null &&
     (located.fetching || located.operation?.variables.id !== placeId);
-  // A place that could not be read is not named: Near you, from where you are.
-  const wherePlace = placePoint === null ? null : (where.place ?? null);
+  // A place that isn't there is not named: Near you, from where you are.
+  const pickedPlace =
+    placePoint === null || pick?.kind !== "place"
+      ? null
+      : { id: pick.id, name: pick.name };
   // F-59: with no location, "Near <cellar>" reads around the cellar's place.
   const origin = nearOrigin({
     place: placePoint,
@@ -380,7 +428,22 @@ function NearList({
   const read = elsewhere
     ? undefined
     : (fetched ??
-      (wherePlace === null || here !== undefined ? initialPlaces : undefined));
+      (pickedPlace === null || here !== undefined ? initialPlaces : undefined));
+  // The guess names Near once the rows are from there, not from where you were.
+  const readAt = fetched
+    ? readFrom
+    : cachedLocation && {
+        lat: cachedLocation.latitude,
+        lng: cachedLocation.longitude,
+      };
+  const wherePlace =
+    pickedPlace ??
+    (guess !== undefined &&
+    point !== null &&
+    readAt != null &&
+    metresBetween(readAt, point) <= WHERE_PLACE_WITHIN_METERS
+      ? guess
+      : null);
   const view = useMemo(
     () =>
       nearView({
@@ -403,6 +466,38 @@ function NearList({
   );
   const places = view.places;
   const chips = useMemo(() => nearChips(places), [places]);
+  // VL-2: where Near goes is what you picked, else what the server saw when
+  // Home was drawn. A live location that comes later changes its rows and its
+  // name, never its place.
+  const pickFailed =
+    placeId !== null &&
+    placePoint === null &&
+    !locating &&
+    located.error !== undefined;
+  const homeSlot: NearSlot =
+    pickedPlace !== null || pickFailed
+      ? "at-place"
+      : !nowhere &&
+          cachedLocation != null &&
+          placeYouAreAt(initialPlaces ?? [], {
+            lat: cachedLocation.latitude,
+            lng: cachedLocation.longitude,
+          }) !== null
+        ? "at-place"
+        : "after-open";
+  const firstKey = `${desktop}|${pick?.at ?? ""}`;
+  const room = !acted && first?.key === firstKey ? first : null;
+  const drawnRows = Math.min(places.length, NEAR_ROWS, room?.rows ?? NEAR_ROWS);
+  useLayoutEffect(() => {
+    const height = section.current?.offsetHeight ?? 0;
+    if (acted || room !== null || height === 0 || places.length === 0) return;
+    setFirst({
+      key: firstKey,
+      rows: drawnRows,
+      chips: chips.length > 1,
+      height,
+    });
+  });
 
   // VB-3: at a picked place, Near is on its way until its read answers.
   const waiting =
@@ -412,9 +507,11 @@ function NearList({
       result.error === undefined &&
       point !== null &&
       (elsewhere || result.fetching || result.data === undefined));
-  if (slot === "at-place" && waiting) return <NearHold onLate={goLate} />;
-  if (point === null || locating) return null;
-  if (view.slot !== slot) return null;
+  if (slot === "at-place" && waiting) {
+    return <NearHold onLate={goLate} over={late} />;
+  }
+  if (locating || homeSlot !== slot) return null;
+  if (point === null && !pickFailed) return null;
   const held = late && slot === "at-place" ? HELD_HEIGHT : undefined;
   // The server can't see a picked place: its own answer gives way to the hold.
   const unlessPicked =
@@ -423,13 +520,14 @@ function NearList({
       : undefined;
   // Landing "offline" (F-37): a failed read with nothing to show keeps the
   // section, one row: "Couldn't load places", "You're offline", Try again.
-  if (places.length === 0) {
-    if (result.error === undefined) {
+  if (places.length === 0 || pickFailed) {
+    if (result.error === undefined && !pickFailed) {
       // Too late to close: what is under it is being read.
-      return held === undefined ? null : (
+      return held === undefined && room === null ? null : (
         <section
           aria-labelledby="nearby-heading"
           className={cn("flex flex-col gap-2", held)}
+          style={room === null ? undefined : { minHeight: room.height }}
         >
           <SectionHead id="nearby-heading" title={view.title} />
           <p className="t-body m-0 text-ink-2">No other places near here.</p>
@@ -439,12 +537,21 @@ function NearList({
     return (
       <section
         aria-labelledby="nearby-heading"
+        data-near-late={bornLate && slot === "after-open" ? "" : undefined}
         className={cn("flex flex-col gap-2", held)}
+        style={room === null ? undefined : { minHeight: room.height }}
       >
-        <SectionHead id="nearby-heading" title="Near you" />
+        <SectionHead
+          id="nearby-heading"
+          title={pick?.kind === "place" ? `Near ${pick.name}` : view.title}
+        />
         <LoadErrorRow
           what="places"
-          onRetry={() => reread({ requestPolicy: "network-only" })}
+          onRetry={() =>
+            pickFailed
+              ? relocate({ requestPolicy: "network-only" })
+              : reread({ requestPolicy: "network-only" })
+          }
           className="rounded-md bg-card px-3"
         />
       </section>
@@ -455,13 +562,24 @@ function NearList({
     kind === null
       ? places
       : places.filter((place) => place.primaryCategory === kind);
-  const rows = picked.slice(0, shown);
+  const rows = picked.slice(0, room === null ? shown : drawnRows);
+  const showChips =
+    chips.length > 1 && !desktop && (room === null || room.chips);
+  const guessAt =
+    guess && wherePlace === guess
+      ? read?.find((place) => place.id === guess.id)?.coordinates
+      : undefined;
+  const placeAt =
+    placePoint ?? (guessAt ? { lat: guessAt[1], lng: guessAt[0] } : null);
 
   return (
     <section
       aria-labelledby="nearby-heading"
-      data-near-slot={view.slot}
+      ref={section}
+      data-near-slot={slot}
+      data-near-late={bornLate && slot === "after-open" ? "" : undefined}
       className={cn("flex flex-col gap-2", held, unlessPicked)}
+      style={room === null ? undefined : { minHeight: room.height }}
     >
       <SectionHead
         id="nearby-heading"
@@ -470,7 +588,7 @@ function NearList({
         action={
           <PressLink
             href={nearMapHref(
-              placePoint ?? (cellarPlaceId === null ? null : point),
+              placeAt ?? (cellarPlaceId === null ? null : point),
               places,
             )}
             className={SEE_ALL_CLASS}
@@ -480,12 +598,13 @@ function NearList({
           </PressLink>
         }
       />
-      {chips.length > 1 && !desktop && (
+      {showChips && (
         <fieldset className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-0 [scrollbar-width:none] md:mx-0 md:px-0 [&::-webkit-scrollbar]:hidden">
           <legend className="sr-only">Kind of place</legend>
           <FilterChip
             selected={kind === null}
             onClick={() => {
+              setActed(true);
               setKind(null);
               setShown(NEAR_ROWS);
             }}
@@ -497,6 +616,7 @@ function NearList({
               key={chip.category}
               selected={kind === chip.category}
               onClick={() => {
+                setActed(true);
                 setKind(kind === chip.category ? null : chip.category);
                 setShown(NEAR_ROWS);
               }}
@@ -517,7 +637,11 @@ function NearList({
       {picked.length > rows.length && (
         <ShowMore
           pending={false}
-          onClick={() => setShown((count) => count + NEAR_ROWS)}
+          onClick={() => {
+            setActed(true);
+            // Rows kept back for want of room come first.
+            if (rows.length >= shown) setShown((count) => count + NEAR_ROWS);
+          }}
         />
       )}
     </section>

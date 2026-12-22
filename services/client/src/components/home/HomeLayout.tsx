@@ -41,10 +41,11 @@ export const HOME_ORDER = {
  * VB-3: while Near's place is held (`NearHold`), what comes under it is not
  * drawn: how tall Near will be is not known yet, and nothing already drawn
  * may move when it is. "marked" is the server's hold, which counts only once
- * the page's script has read a picked place (`WHERE_KIND_SCRIPT`).
+ * the page's script has read a picked place (`WHERE_KIND_SCRIPT`), and only
+ * until `NearLimit` marks `<html>` with `data-near-over`.
  */
 const UNDER_NEAR =
-  "group-has-[[data-near-hold=on]]/home:hidden [[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden";
+  "group-has-[[data-near-hold=on]]/home:hidden [:root:not([data-near-over])[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden";
 
 /** Each slot's own rules, past its place. */
 const SLOT_RULES: Partial<Record<keyof typeof HOME_ORDER, string>> = {
@@ -57,10 +58,12 @@ const SLOT_RULES: Partial<Record<keyof typeof HOME_ORDER, string>> = {
   nearAfterOpen: cn(
     UNDER_NEAR,
     "max-lg:[&:not(:has(>:not([data-near-pending],template)))]:hidden",
+    // VL-2: a Near that comes once Activity is drawn goes under it.
+    "max-lg:has-[[data-near-late]]:order-9 max-lg:[[data-near-over=all]_&]:order-9",
   ),
   // Under Near on a phone only; from `lg` it is the other column's.
   activity:
-    "max-lg:group-has-[[data-near-hold=on]]/home:hidden max-lg:[[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden max-lg:group-has-[[data-near-pending=always]]/home:hidden max-lg:[[data-where=none]_&]:group-has-[[data-near-pending=nowhere]]/home:hidden",
+    "max-lg:group-has-[[data-near-hold=on]]/home:hidden max-lg:[:root:not([data-near-over])[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden [:root:not([data-near-over])_&]:max-lg:group-has-[[data-near-pending=always]]/home:hidden max-lg:[:root:not([data-near-over])[data-where=none]_&]:group-has-[[data-near-pending=nowhere]]/home:hidden",
 };
 
 /**
@@ -80,7 +83,9 @@ export function HomeSlot({
     <div
       data-slot={`home-slot-${at}`}
       className={cn(
-        "flex min-w-0 flex-col empty:hidden lg:order-none",
+        "flex min-w-0 flex-col lg:order-none",
+        // A boundary that streamed in with nothing leaves its `template`.
+        "[&:not(:has(>:not(template,script)))]:hidden",
         HOME_ORDER[at],
         className,
         SLOT_RULES[at],
