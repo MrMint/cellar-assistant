@@ -58,6 +58,11 @@ export type ItemImageProps = {
    * tap opens it full screen, and "Update photo" sits under it.
    */
   hero?: boolean;
+  /**
+   * The item's name: what the photo shows (VD-9). Left out where the name is
+   * written beside it, and the picture is then decoration.
+   */
+  name?: string;
 };
 
 /**
@@ -76,6 +81,7 @@ export const ItemImage = ({
   url,
   fallback,
   placeholder,
+  name = "",
   onCaptureImage,
   className,
   startOpen = false,
@@ -95,6 +101,7 @@ export const ItemImage = ({
     async (image: File) => {
       if (onCaptureImage !== undefined) {
         await onCaptureImage(image);
+        heirIn.current = plate.current?.closest("main") ?? null;
         // Closed while it was saving (R-26): the close went by with nothing
         // saved yet, so it is told again.
         if (!wasOpen.current) onCameraClosed?.();
@@ -116,12 +123,29 @@ export const ItemImage = ({
 
   const ratio = hero && hasImage ? photoRatio(placeholder) : null;
 
+  // VD-6: the first photo replaces the plate that had focus, here or in a
+  // tile of its own, so focus goes on to Update photo.
+  const plate = useRef<HTMLButtonElement>(null);
+  const heirIn = useRef<HTMLElement | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: it runs as the plate goes, by either way.
+  useEffect(
+    () => () => {
+      const page = heirIn.current;
+      heirIn.current = null;
+      if (page === null || document.activeElement !== document.body) return;
+      page
+        .querySelector<HTMLElement>('[data-slot="update-photo"]')
+        ?.focus({ preventScroll: true });
+    },
+    [hasImage],
+  );
+
   const picture = (
     <>
       {imageUrl !== undefined && (
         <Image
           src={imageUrl}
-          alt="A picture of a glass"
+          alt={name}
           height={500}
           width={500}
           placeholder={getNextPlaceholder(placeholder)}
@@ -165,7 +189,12 @@ export const ItemImage = ({
         >
           {picture}
         </button>
-        <PhotoViewer url={imageUrl} open={viewing} onOpenChange={setViewing} />
+        <PhotoViewer
+          url={imageUrl}
+          label={name}
+          open={viewing}
+          onOpenChange={setViewing}
+        />
       </>
     ) : (
       <div className={tile}>{picture}</div>
@@ -193,6 +222,7 @@ export const ItemImage = ({
         </div>
       ) : (
         <button
+          ref={plate}
           type="button"
           aria-label="Add photo"
           onClick={() => setOpen(true)}

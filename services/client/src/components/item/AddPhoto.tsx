@@ -11,6 +11,7 @@ import {
   Warning,
 } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
+import { useReturnFocus } from "@/components/app/useReturnFocus";
 import {
   CaptureCamera,
   type LibraryWords,
@@ -79,6 +80,7 @@ export const AddPhotoModal = ({
 }: AddPhotoProps) => {
   // Back closes it; Radix answers its own Escape.
   useOverlayLayer(open, onClose);
+  const returnFocus = useReturnFocus(open);
   return (
     <DialogPrimitive.Root
       open={open}
@@ -90,6 +92,7 @@ export const AddPhotoModal = ({
         <DialogPrimitive.Content
           data-slot="add-photo"
           aria-describedby={undefined}
+          onCloseAutoFocus={returnFocus}
           className="fixed inset-0 z-50 overflow-y-auto bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] outline-none"
         >
           {open && (

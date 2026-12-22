@@ -141,7 +141,7 @@ test("Love replaces the heart", async ({ page }) => {
   expect(box?.height ?? 0).toBeGreaterThanOrEqual(44);
   await love.tap();
   await expect(
-    page.getByRole("button", { name: /: favorite — tap to remove$/ }),
+    page.getByRole("button", { name: /^Favorite / }),
   ).toHaveAttribute("aria-pressed", "true");
 
   await expect

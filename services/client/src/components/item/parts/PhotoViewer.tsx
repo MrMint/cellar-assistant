@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { Close } from "@/components/app/icons";
 import { useOverlayLayer } from "@/components/app/overlays/layers";
+import { useReturnFocus } from "@/components/app/useReturnFocus";
 import {
   Dialog,
   DialogClose,
@@ -13,30 +14,32 @@ import {
 /** A photo, whole, over the full screen. Close, Esc, Back or a tap. */
 export function PhotoViewer({
   url,
-  label = "The item",
+  label,
   open,
   onOpenChange,
 }: {
   url: string;
-  /** What the photo shows, for its alt text. */
-  label?: string;
+  /** What the photo shows: its alt text. */
+  label: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   useOverlayLayer(open, () => onOpenChange(false));
+  const returnFocus = useReturnFocus(open);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         data-slot="photo-viewer"
         aria-describedby={undefined}
         showCloseButton={false}
+        onCloseAutoFocus={returnFocus}
         onClick={() => onOpenChange(false)}
         className="top-0 left-0 block md:left-0 h-dvh w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-background p-0 sm:max-w-none"
       >
         <DialogTitle className="sr-only">Photo</DialogTitle>
         <Image
           src={url}
-          alt={`${label}, full screen`}
+          alt={label}
           width={1200}
           height={1200}
           className="absolute inset-0 size-full object-contain"

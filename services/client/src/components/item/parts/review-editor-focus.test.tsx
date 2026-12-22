@@ -68,7 +68,14 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 type Review = { id: string; score: number; text: string | null } | null;
 const render = async (myReview: Review) => {
   await act(async () => {
-    root.render(<AddReview itemId="i-1" type="BEER" myReview={myReview} />);
+    root.render(
+      <AddReview
+        itemId="i-1"
+        type="BEER"
+        name="Pale ale"
+        myReview={myReview}
+      />,
+    );
     await settle();
   });
 };
@@ -106,6 +113,24 @@ describe("the rating editor's focus (F-82)", () => {
         (b) => b.textContent === "Save",
       ),
       "the editor is still open",
+    );
+  });
+
+  test("closing it moves focus to the rating that takes its place (VD-7)", async () => {
+    await render({ id: "r-1", score: 2, text: null });
+    await press("r");
+    const cancel = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Cancel",
+    );
+    await act(async () => {
+      cancel?.focus();
+      cancel?.click();
+      await settle();
+    });
+    assert.equal(document.querySelector('[role="radiogroup"]'), null);
+    assert.equal(
+      document.activeElement?.getAttribute("aria-label"),
+      "Your rating for Pale ale, 2.0, change it",
     );
   });
 

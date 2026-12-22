@@ -248,8 +248,11 @@ describe("a save shows at once (polish § 4)", () => {
     await render(saved);
     await click("Change your rating");
     await click("pick 2");
+    button("Save").focus();
     await click("Save");
     await editorCloses();
+    // VD-7: Save went with the editor, so focus is on the saved rating.
+    assert.equal(document.activeElement, button("Change your rating"));
     // No new `myReview` yet: the refresh runs in the background.
     assert.ok(button("Change your rating"));
     assert.equal(

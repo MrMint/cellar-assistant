@@ -42,6 +42,8 @@ interface ItemImageWithCaptureClientProps {
   startOpen?: boolean;
   /** Passed to `ItemImage`: the page's big photo. */
   hero?: boolean;
+  /** Passed to `ItemImage`: the item's name. */
+  name: string;
 }
 
 /**
@@ -83,6 +85,7 @@ export function ItemImageWithCaptureClient({
   className,
   startOpen = false,
   hero = false,
+  name,
 }: ItemImageWithCaptureClientProps) {
   const client = useClient();
   const refreshAfterWrite = useRefreshAfterWrite();
@@ -184,6 +187,7 @@ export function ItemImageWithCaptureClient({
   return (
     <ItemImage
       url={url}
+      name={name}
       placeholder={placeholder}
       fallback={fallback ?? <AddPhotoPlate type={itemType} />}
       onCaptureImage={handleCaptureImage}

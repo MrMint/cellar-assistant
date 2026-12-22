@@ -30,6 +30,8 @@ import { LoadingButton } from "../item/LoadingButton";
 export type AddReviewProps = {
   itemId: string;
   type: ApiItemType;
+  /** The item's name, said by the stars' button (VD-8). */
+  name?: string;
   /**
    * `Item.myReview` (G7): the viewer's own review, which this form edits
    * rather than adding a second — the API allows one per viewer.
@@ -64,6 +66,7 @@ type Review = NonNullable<AddReviewProps["myReview"]>;
 export const AddReview = ({
   itemId,
   type,
+  name,
   myReview: given = null,
 }: AddReviewProps) => {
   const refreshAfterWrite = useRefreshAfterWrite();
@@ -91,6 +94,16 @@ export const AddReview = ({
     if (!open || !focusOnOpen.current) return;
     focusOnOpen.current = false;
     if (stars.current !== null) focusStars(stars.current);
+  }, [open]);
+  // VD-7: closing takes the focused Save or Cancel away, so focus goes to
+  // the rating that took the editor's place.
+  const rating = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(open);
+  useEffect(() => {
+    if (wasOpen.current && !open && document.activeElement === document.body) {
+      rating.current?.focus({ preventScroll: true });
+    }
+    wasOpen.current = open;
   }, [open]);
   // F-146 / F-147: the editor's draft. It is seeded from the saved review
   // each time the editor opens (`openEditor`), never once at mount, so it
@@ -237,10 +250,11 @@ export const AddReview = ({
       >
         <div className="flex items-center gap-4">
           <button
+            ref={rating}
             type="button"
             data-item-key="r"
             onClick={(event) => openEditor(tappedStar(event.target))}
-            aria-label={editing ? "Change your rating" : "Rate it"}
+            aria-label={ratingName(name, editing ? myReview.score : null)}
             className="-mx-1 inline-flex min-h-11 items-center rounded-md px-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
           >
             <Stars value={myReview?.score ?? null} size="lg" />
@@ -352,6 +366,15 @@ function tappedStar(target: EventTarget): number | undefined {
   if (star?.parentElement == null) return undefined;
   return Array.from(star.parentElement.children).indexOf(star) + 1;
 }
+
+/** The stars' button, named as the cellar's are. */
+const ratingName = (name: string | undefined, score: number | null): string => {
+  if (name === undefined)
+    return score === null ? "Rate it" : "Change your rating";
+  return score === null
+    ? `Rate ${name}`
+    : `Your rating for ${name}, ${formatKitScore(score)}, change it`;
+};
 
 /** The saved row, as the form reads a review. */
 function reviewOf(data: FragmentOf<typeof ItemReviewFragment>): Review {
