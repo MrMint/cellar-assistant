@@ -813,7 +813,7 @@ describe("NeedsDetailsScreen", () => {
       const save = sent.find(
         (s) => s.operationName === "SaveNeedsDetailsDraft",
       );
-      assert.equal((save?.variables.input as { quantity: number }).quantity, 2);
+      assert.partialDeepStrictEqual(save?.variables.input, { quantity: 2 });
     });
   });
 
