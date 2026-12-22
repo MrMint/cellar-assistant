@@ -32,7 +32,10 @@ type ScannerOptions = {
   ignore?: string;
 };
 let options: ScannerOptions | null = null;
+let readerFailed = false;
+const PHOTO = "data:image/jpeg;base64,AAAA";
 mock.module("@/hooks/useBarcodeScanner", () => ({
+  useReaderFailed: () => readerFailed,
   useBarcodeScanner: (given: ScannerOptions) => {
     options = given;
     return {
@@ -44,7 +47,7 @@ mock.module("@/hooks/useBarcodeScanner", () => ({
       toggleTorch: () => {},
       torchSupported: false,
       torchEnabled: false,
-      captureFrame: () => null,
+      captureFrame: () => PHOTO,
     };
   },
 }));
@@ -62,6 +65,8 @@ let root: ReturnType<typeof createRoot> | null = null;
 const mount = async (props: {
   barcode?: Barcode;
   onBarcode?: (barcode: Barcode) => void;
+  onCapture?: (image: string) => void;
+  overlay?: string;
 }) => {
   options = null;
   container = document.createElement("div");
@@ -77,6 +82,7 @@ after(async () => {
 });
 
 afterEach(async () => {
+  readerFailed = false;
   if (root === null) return;
   const mounted = root;
   await act(async () => mounted.unmount());
@@ -107,5 +113,57 @@ describe("capture camera barcode reader (X05)", () => {
   test("without onBarcode (the back-label retake) nothing is read", async () => {
     await mount({ barcode: first });
     assert.equal(options?.detect, false);
+  });
+});
+
+describe("a barcode reader that could not be loaded (H-83)", () => {
+  const live = async () => {
+    await act(async () => {
+      container.querySelector("video")?.dispatchEvent(new Event("loadeddata"));
+    });
+  };
+  const said = () =>
+    container.querySelector('[data-slot="no-reader"]')?.textContent;
+
+  test("says so, and the label can still be photographed", async () => {
+    readerFailed = true;
+    const taken: string[] = [];
+    await mount({ onBarcode: () => {}, onCapture: (i) => taken.push(i) });
+    await live();
+    assert.match(said() ?? "", /Barcode scanning isn’t working right now/);
+    await act(async () => {
+      container.querySelector<HTMLElement>('[data-slot="shutter"]')?.click();
+    });
+    assert.deepEqual(taken, [PHOTO]);
+  });
+
+  test("a working reader says nothing", async () => {
+    await mount({ onBarcode: () => {} });
+    await live();
+    assert.equal(said(), undefined);
+  });
+
+  test("nothing is said where no barcode is looked for, or one is in hand", async () => {
+    readerFailed = true;
+    await mount({});
+    await live();
+    assert.equal(said(), undefined);
+    await act(async () =>
+      root?.render(
+        <CaptureCamera
+          onCapture={() => {}}
+          onBarcode={() => {}}
+          barcode={first}
+        />,
+      ),
+    );
+    assert.equal(said(), undefined);
+  });
+
+  test("a caller with its own words (Search) is not said twice", async () => {
+    readerFailed = true;
+    await mount({ onBarcode: () => {}, overlay: "Type the number instead." });
+    await live();
+    assert.equal(said(), undefined);
   });
 });
