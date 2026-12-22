@@ -38,6 +38,19 @@ type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 /** This test's answers, by operation. */
 let answers: Record<string, unknown> = {};
+/** Unless a test says otherwise, no check-ins to compare an edit with. */
+const DEFAULTS: Record<string, unknown> = {
+  ItemDrinkLog: {
+    item: {
+      __typename: "QueryItemSuccess",
+      data: {
+        __typename: "Wine",
+        id: "w1",
+        checkIns: { totalCount: 0, edges: [] },
+      },
+    },
+  },
+};
 globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   const params = new URL(String(url), "http://localhost").searchParams;
   const body = (
@@ -51,10 +64,15 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   const operationName =
     /(?:mutation|query)\s+(\w+)/.exec(body.query ?? "")?.[1] ?? "";
   sent.push({ operationName, variables: body.variables ?? {} });
-  return new Response(JSON.stringify({ data: answers[operationName] ?? {} }), {
-    status: 200,
-    headers: { "content-type": "application/json" },
-  });
+  return new Response(
+    JSON.stringify({
+      data: answers[operationName] ?? DEFAULTS[operationName] ?? {},
+    }),
+    {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    },
+  );
 }) as typeof fetch;
 
 Object.defineProperty(navigator, "permissions", {

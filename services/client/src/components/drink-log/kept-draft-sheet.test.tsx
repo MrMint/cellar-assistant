@@ -53,8 +53,11 @@ const updates: { id: string; input: Record<string, unknown> }[] = [];
 let land: (refusal?: Error) => void = () => {};
 /** Stops that upload. */
 let upload: AbortSignal | undefined;
-/** The check-ins the server has; null: that read fails. */
+/** The check-ins the server has; null: as the edit opened with them. */
 let onServer: object[] | null = null;
+let openedWith: object = {};
+/** How a read of them goes wrong, if it does. */
+let readFails: "answer" | "offline" | "hangs" | null = null;
 const realFiles = { ...(await import("@/lib/api/files")) };
 mock.module("@/lib/api/files", () => ({
   ...realFiles,
@@ -84,7 +87,13 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
       { headers: { "content-type": "application/json" } },
     );
   }
-  if (body.includes("query ItemDrinkLog") && onServer !== null) {
+  if (body.includes("query ItemDrinkLog") && readFails !== null) {
+    if (readFails === "offline") throw new TypeError("Failed to fetch");
+    if (readFails === "hangs") await new Promise(() => {});
+    return new Response("{}", { status: 500 });
+  }
+  if (body.includes("query ItemDrinkLog")) {
+    const nodes = onServer ?? [entry(openedWith)];
     return new Response(
       JSON.stringify({
         data: {
@@ -94,8 +103,8 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
               __typename: "Wine",
               id: "w1",
               checkIns: {
-                totalCount: onServer.length,
-                edges: onServer.map((node) => ({ node })),
+                totalCount: nodes.length,
+                edges: nodes.map((node) => ({ node })),
               },
             },
           },
@@ -191,6 +200,7 @@ beforeEach(() => {
   updates.length = 0;
   opens.length = 0;
   onServer = null;
+  readFails = null;
   sessionStorage.clear();
   const host = document.createElement("div");
   document.body.append(host);
@@ -481,18 +491,21 @@ test("R-87: a kept photo can be removed, and is then not sent", async () => {
   assert.equal(sent[0]?.photoFileId ?? null, null);
 });
 
-const editing = (over: Partial<typeof EMPTY_DRAFT> = {}, entryId = "e1") => ({
-  mode: {
-    kind: "edit",
-    entryId,
-    initial: {
-      ...EMPTY_DRAFT,
-      note: "Saved",
-      drankAt: "2026-10-01T18:00:00.000Z",
-      ...over,
-    },
-  } satisfies Mode,
-});
+const editing = (over: Partial<typeof EMPTY_DRAFT> = {}, entryId = "e1") => {
+  openedWith = { ...over, id: entryId };
+  return {
+    mode: {
+      kind: "edit",
+      entryId,
+      initial: {
+        ...EMPTY_DRAFT,
+        note: "Saved",
+        drankAt: "2026-10-01T18:00:00.000Z",
+        ...over,
+      },
+    } satisfies Mode,
+  };
+};
 const saveEdit = () =>
   act(async () => {
     button("Save").click();
@@ -688,6 +701,35 @@ test("VJ-4: a save over a newer note writes nothing and offers the draft", async
   await saveEdit();
   assert.deepEqual(updates, [{ id: "e1", input: { note: "Desk words" } }]);
 });
+
+for (const how of ["answer", "offline", "hangs"] as const) {
+  test(
+    `VJ-4: a save that can't learn what the check-in is now says so (${how})`,
+    async () => {
+      onServer = [entry()];
+      await render(true, true, editing());
+      await write("Desk words");
+      readFails = how;
+      await saveEdit();
+      if (how === "hangs") {
+        assert.equal(button("Saving").disabled, true);
+        await act(() => new Promise((resolve) => setTimeout(resolve, 4100)));
+      }
+      assert.deepEqual(updates, [], "it was sent unchecked");
+      assert.deepEqual(opens, [], "the sheet closed");
+      assert.equal(note().value, "Desk words");
+      assert.ok(document.querySelector("[role=alert]")?.textContent);
+      assert.equal(button("Save").disabled, false);
+      // The next try is a request of its own, not the hung one again.
+      readFails = null;
+      onServer = [entry({ note: "From my phone" })];
+      await saveEdit();
+      assert.deepEqual(updates, []);
+      assert.ok(says(CHANGED), "the change made meanwhile is still caught");
+    },
+    { timeout: 15_000 },
+  );
+}
 
 test("VJ-4: a save beside somebody's change to another field goes through", async () => {
   onServer = [entry()];

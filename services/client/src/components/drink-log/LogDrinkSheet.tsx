@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { useClient, useMutation, useQuery } from "urql";
+import { type OperationResult, useClient, useMutation, useQuery } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
 import {
@@ -33,8 +33,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { useUnits } from "@/components/user/units";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { uploadFile } from "@/lib/api/files";
-import { readFragment } from "@/lib/api/graphql";
-import { type ApiFailure, unwrapResult } from "@/lib/api/result";
+import { type ResultOf, readFragment } from "@/lib/api/graphql";
+import {
+  type ApiFailure,
+  failureFromTransport,
+  unwrapResult,
+} from "@/lib/api/result";
 import { layOver } from "@/lib/drafts/lay-over";
 import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
@@ -105,6 +109,8 @@ const SUGGEST_AFTER_MS = 1200;
 const PLACE_SEARCH_AFTER_MS = 400;
 /** Your newest check-ins of the item, read to find the one being edited. */
 const ENTRIES_READ = 50;
+/** How long a save waits to hear what the check-in is now. */
+const READ_WITHIN_MS = 4000;
 
 export type LogDrinkMode =
   | { readonly kind: "new" }
@@ -173,6 +179,11 @@ type SavedEntry = {
   readonly draft: LogDraft;
   readonly photoUrl: string | null;
 };
+
+/** What the server said the check-in is; `entry` null: it has none such. */
+type EntryRead =
+  | { readonly ok: true; readonly entry: SavedEntry | null }
+  | { readonly ok: false; readonly error: ApiFailure };
 
 /**
  * VJ-4: whether saving `after` over `before` would take back something that
@@ -409,31 +420,52 @@ export function LogDrinkSheet({
     setRestored(edit?.stale === false);
     return edit?.stale === false ? edit.draft : now;
   };
-  /** The check-in as the server has it now; null when it can't be read. */
-  const readEntry = async (entryId: string): Promise<SavedEntry | null> => {
-    const { data } = await client
-      .query(
-        ItemDrinkLogQuery,
-        {
-          type: subject.itemType,
-          itemId: subject.itemId,
-          first: ENTRIES_READ,
-        },
-        { requestPolicy: "network-only" },
-      )
-      .toPromise();
+  /** The check-in as the server has it now, or why that isn't known. */
+  const readEntry = async (entryId: string): Promise<EntryRead> => {
+    const answer = client.query(
+      ItemDrinkLogQuery,
+      {
+        type: subject.itemType,
+        itemId: subject.itemId,
+        first: ENTRIES_READ,
+      },
+      { requestPolicy: "network-only" },
+    );
+    // Letting go of one that hangs also drops it from urql, which would
+    // otherwise hand the next try the same hung request.
+    const { data, error: failed } = await new Promise<
+      Partial<OperationResult<ResultOf<typeof ItemDrinkLogQuery>>>
+    >((resolve) => {
+      const late = setTimeout(() => {
+        asked.unsubscribe();
+        resolve({});
+      }, READ_WITHIN_MS);
+      const asked = answer.subscribe((result) => {
+        // The last answer, handed over while the new one is on its way.
+        if (result.stale) return;
+        clearTimeout(late);
+        resolve(result);
+      });
+    });
+    if (failed !== undefined && !data) {
+      return { ok: false, error: failureFromTransport(failed) };
+    }
     const read = unwrapResult(data?.item, "QueryItemSuccess");
-    if (!read.ok) return null;
+    if (!read.ok) return read;
     const entry = read.data.data.checkIns.edges
       .map((edge) => readFragment(DrinkLogEntryFragment, edge.node))
       .find((node) => node.id === entryId);
-    return entry === undefined
-      ? null
-      : {
-          entryId,
-          draft: draftFromEntry(entry),
-          photoUrl: entry.photo?.url ?? null,
-        };
+    return {
+      ok: true,
+      entry:
+        entry === undefined
+          ? null
+          : {
+              entryId,
+              draft: draftFromEntry(entry),
+              photoUrl: entry.photo?.url ?? null,
+            },
+    };
   };
   /**
    * VJ-4: the form shows the check-in as it is `now`, and what was written
@@ -486,8 +518,11 @@ export function LogDrinkSheet({
       reading.current += 1;
       if (mode.kind === "edit") {
         const read = reading.current;
-        void readEntry(mode.entryId).then((now) => {
-          if (now === null || read !== reading.current) return;
+        // Unread, the form keeps what it has: a save asks again first.
+        void readEntry(mode.entryId).then((answer) => {
+          if (!answer.ok || read !== reading.current) return;
+          const now = answer.entry;
+          if (now === null) return;
           if (draftChanged(live.current.initial, now.draft)) showNow(now);
         });
       }
@@ -603,9 +638,15 @@ export function LogDrinkSheet({
       }
       reading.current += 1;
       setChecking(true);
-      const now = await readEntry(mode.entryId).finally(() =>
+      const answer = await readEntry(mode.entryId).finally(() =>
         setChecking(false),
       );
+      // Not known is not "nothing changed": say so, and keep what is typed.
+      if (!answer.ok) {
+        setError(answer.error);
+        return;
+      }
+      const now = answer.entry;
       if (now !== null && wouldOverwrite(initial, whole, now.draft)) {
         showNow(now, true);
         return;
