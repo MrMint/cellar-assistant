@@ -5,7 +5,10 @@ import { useMutation } from "urql";
 import { ChevronLeft } from "@/components/app/icons";
 import { canGoBack } from "@/components/app/nav-history";
 import { notify } from "@/components/app/notify";
-import { onOverlayEntry } from "@/components/app/overlays/layers";
+import {
+  afterHistorySettles,
+  onOverlayEntry,
+} from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { expectPop } from "@/components/app/traverse-transition";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -243,7 +246,20 @@ export function ImportScreen({
             : {}),
       },
     );
-    navigate.replace(landedHref(cellar.id, outcome.cellarItemIds));
+    const landedAt = landedHref(cellar.id, outcome.cellarItemIds);
+    if (onLeave === undefined) {
+      navigate.replace(landedAt);
+      return;
+    }
+    // DESK-2: over a page, landing may be the page already there, so the
+    // dialog closes itself, and goes once its history entry is off.
+    left.current = true;
+    onLeave(false);
+    afterHistorySettles(() => {
+      if (window.location.pathname === landedHref(cellar.id, []))
+        navigate.replace(landedAt);
+      else navigate.push(landedAt);
+    });
   };
 
   const footer = (commitState: Commit, lead: ReactNode) => {
@@ -312,7 +328,7 @@ export function ImportScreen({
     >
       <div
         data-slot="import-screen"
-        className="flex max-h-[844px] flex-col"
+        className="flex max-h-[min(844px,calc(85dvh-2px))] flex-col"
         onPointerDownCapture={(event) => {
           if (
             event.target instanceof Element &&

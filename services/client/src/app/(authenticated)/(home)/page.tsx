@@ -13,6 +13,7 @@ import {
 import {
   CollectionLine,
   ContinueSectionServer,
+  FirstActivity,
   FriendsSection,
   NearbySectionServer,
   NewPersonGate,
@@ -55,8 +56,9 @@ const HOME_HEAD_ID = "home-head";
  * left; You're at, Open and Near at the right.
  *
  * A new person (no items yet) gets "Start with one item" and its one call
- * to action instead of 2–5 (Landing first-run); from `lg` the right column
- * keeps "Where are you?" and Activity's Invite a friend (`home-empty`).
+ * to action instead of 2–5 (Landing first-run), then their friends' Activity
+ * once they have a friend (START-16); from `lg` the right column keeps "Where
+ * are you?" and Activity's Invite a friend (`home-empty`).
  * Each section streams in, and fails, on its own
  * (`components/home/sections`); all their reads start at once
  * (`preloadHome`), so the gate's stats read is not a hop in front of them.
@@ -100,7 +102,8 @@ export default async function Today() {
     </HomeSlot>
   );
   return (
-    <Page wide className="pb-6 lg:max-w-none">
+    // From `md` the shell header's 32 px gutter, so the edges line up (HOME-25).
+    <Page wide className="pb-6 md:px-4 lg:max-w-none">
       <HomeCompactBar headId={HOME_HEAD_ID} />
       {/* A box of its own, not `contents`: the bar observes it. */}
       <div id={HOME_HEAD_ID} className="md:hidden">
@@ -128,11 +131,11 @@ export default async function Today() {
               }
               right={
                 <>
-                  {/* Landing first-run draws neither on a phone. */}
-                  <div className="hidden lg:contents">
-                    {where}
-                    {activity}
-                  </div>
+                  {/* Landing first-run draws no You're at on a phone. */}
+                  <div className="hidden lg:contents">{where}</div>
+                  <Suspense fallback={null}>
+                    <FirstActivity>{activity}</FirstActivity>
+                  </Suspense>
                 </>
               }
             />

@@ -1,8 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { stringifyDocument, useMutation, useQuery } from "urql";
+import {
+  type MouseEvent as ReactMouseEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { type OperationContext, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import {
@@ -28,8 +34,10 @@ import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { captureDrafts } from "@/components/capture/drafts";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
+import { failedDraftDoors } from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -41,7 +49,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { GRAPHQL_PROXY_PATH } from "@/lib/api/endpoints";
+import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
@@ -61,17 +69,18 @@ import {
   type Draft,
   type DraftRow,
   type Edits,
-  type FinishPlan,
   finishPlan,
   type MenuMatch,
   menuMatchAria,
   menuMatchHref,
   menuMatchTitle,
   orderRows,
+  photoOf,
   rowAria,
   rowOf,
   statusLine,
   verbAria,
+  waitsToRead,
   whenLabel,
 } from "./needs";
 import {
@@ -84,50 +93,11 @@ import { ToFinishPane } from "./ToFinishPane";
 
 type Row = DraftRow & { imageUrl?: string | null };
 
-/**
- * An added draft waiting out its Undo before it is filed as a bottle. A
- * deleted one is not held: it is discarded at once (F-7).
- */
-type Pending = {
-  readonly row: Row;
-  readonly plan: FinishPlan;
-  readonly index: number;
-};
-
 /** A label still being read on this device (the capture store). */
 type Reading = { readonly id: string; readonly photo: string | null };
 
 const SAVE_TOAST = "to-finish-save";
-
-/**
- * A pending add sent as the page goes, outside urql (its exchanges start the
- * request too late for an unloading page): a same-origin, cookie-authed POST,
- * as a beacon so the browser finishes it. Deletes never get here: F-7 sends
- * each one the moment it is made.
- */
-const sendOnLeave = (id: string, plan: FinishPlan): void => {
-  const body = JSON.stringify({
-    query: stringifyDocument(ConfirmNeedsDetailsDraftMutation),
-    operationName: "ConfirmNeedsDetailsDraft",
-    variables: { onboardingId: id, input: confirmInput(plan) },
-  });
-  // A beacon is the browser's own way to send as the page goes; where it
-  // is missing or refused, a `keepalive` fetch.
-  const queued =
-    typeof navigator.sendBeacon === "function" &&
-    navigator.sendBeacon(
-      GRAPHQL_PROXY_PATH,
-      new Blob([body], { type: "application/json" }),
-    );
-  if (queued) return;
-  void fetch(GRAPHQL_PROXY_PATH, {
-    method: "POST",
-    keepalive: true,
-    credentials: "same-origin",
-    headers: { "content-type": "application/json" },
-    body,
-  }).catch(() => undefined);
-};
+const UNDO_RETRY_MS = 1000;
 
 const rowId = (row: Row): string => row.draft.id;
 
@@ -205,8 +175,8 @@ const VERB = cn(
  * photos, then labels still reading on this device. Each row is a status
  * line (`status · when`) and one verb: `Finish` opens the draft sheet, `Add
  * new` lands a named draft as it is, `Retake` goes back to the camera. Adding
- * says `Added <name> · Undo`; a draft is filed only when its Undo runs out, so
- * Undo never has to delete a bottle.
+ * says `Added <name> · Undo`: the bottle is filed at once, and Undo takes it
+ * back out and lists the draft again.
  */
 export function NeedsDetailsScreen({
   cellar,
@@ -232,9 +202,10 @@ export function NeedsDetailsScreen({
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const [, runReopen] = useMutation(ReopenDraftMutation);
+  const [, runRemove] = useMutation(RemoveItemFromCellarMutation);
   const router = useRouter();
   const navigate = useNavigate();
-  // A ref: a new router object must not re-run the leave-the-page effect.
+  // A ref: a new router object must not re-run the reads-in-flight effect.
   const routerRef = useRef(router);
   routerRef.current = router;
   const [rows, setRows] = useState<Row[]>(() =>
@@ -253,7 +224,6 @@ export function NeedsDetailsScreen({
   // "Show more" asks for the page after this cursor; null when not asking.
   const [after, setAfter] = useState<string | null>(null);
   const loadingMore = after !== null;
-  const pending = useRef(new Map<string, Pending>());
 
   // Add-desktop `to-finish` (DSA-48, MC-sel): from `md` up the list keeps a
   // selection and the 440 pane beside it, in place of the phone's sheets.
@@ -356,112 +326,143 @@ export function NeedsDetailsScreen({
     };
   }, []);
 
-  const putBack = useCallback((entry: Omit<Pending, "plan">) => {
-    setRows((current) => {
-      if (current.some((row) => row.draft.id === entry.row.draft.id)) {
-        return current;
-      }
-      const next = [...current];
-      next.splice(Math.min(entry.index, next.length), 0, entry.row);
-      return next;
-    });
-    setCount((n) => n + 1);
-  }, []);
-
-  /**
-   * File one added draft whose Undo ran out. A refusal puts its row back.
-   */
-  const confirm = useCallback(
-    (id: string) => {
-      const entry = pending.current.get(id);
-      if (entry === undefined) return;
-      pending.current.delete(id);
-      const { plan } = entry;
-      void runConfirm({
-        onboardingId: id,
-        input: confirmInput(plan),
-      }).then((result) => {
-        const filed = unwrapResult(
-          result.data?.confirmItemOnboarding,
-          "ConfirmedItemOnboarding",
-        );
-        if (!filed.ok) {
-          putBack(entry);
-          notify(`Couldn't add ${entry.row.title}`, { tone: "error" });
-        }
-      });
-    },
-    [runConfirm, putBack],
-  );
-
-  const confirmAll = useCallback(() => {
-    for (const id of Array.from(pending.current.keys())) confirm(id);
-  }, [confirm]);
-
-  /**
-   * The page is going (a reload, a link away, the tab shut) with an add's
-   * Undo still running. A write through the urql client never left the page,
-   * so each pending add is sent here, at once, as a beacon, which the browser
-   * lets outlive the page. Deletes are not pending: see `discard`.
-   */
-  const flushOnLeave = useCallback(() => {
-    for (const [id, entry] of Array.from(pending.current)) {
-      pending.current.delete(id);
-      sendOnLeave(id, entry.plan);
-    }
-  }, []);
-
-  // Leaving the page (or the tab) never loses an added draft.
-  useEffect(() => {
-    window.addEventListener("pagehide", flushOnLeave);
-    return () => {
-      window.removeEventListener("pagehide", flushOnLeave);
-      confirmAll();
-    };
-  }, [confirmAll, flushOnLeave]);
-
-  /**
-   * Take an added row off the list until its Undo runs out. One toast at a
-   * time, so the last one's Undo ends here.
-   */
-  const setAside = (row: Row, plan: FinishPlan, message: string) => {
-    confirmAll();
-    followFrom(row.draft.id);
-    const index = rows.findIndex((r) => r.draft.id === row.draft.id);
-    pending.current.set(row.draft.id, { row, plan, index });
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
+  const drop = (id: string) => {
+    setRows((current) => current.filter((r) => r.draft.id !== id));
     setCount((n) => Math.max(0, n - 1));
-    setOpenId(null);
-    const id = row.draft.id;
-    notify(message, {
-      id: SAVE_TOAST,
-      undo: () => {
-        const entry = pending.current.get(id);
-        pending.current.delete(id);
-        if (entry !== undefined) putBack(entry);
-      },
-      onAutoClose: () => confirm(id),
-      onClose: () => confirm(id),
-    });
   };
 
   /**
-   * Land a draft (the sheet's `Add a bottle`, a row's `Add new`). Nothing is
-   * written until Undo runs out: then one confirm carries the edits, onto the
-   * draft's own cellar. Something still blocking is refused in words.
+   * Add or delete a draft: its row leaves the list and the write goes at
+   * once, so a reload or a link away never loses it (F-7, RESILIENCE-6).
+   * `keepalive` lets the browser finish it after the page has gone. A
+   * refusal puts the row back; so does Undo, which waits for the write to
+   * land, so it can't be overtaken by it, then reverses it.
+   */
+  const takeOff = <T,>(
+    row: Row,
+    act: {
+      said: string;
+      /** The write's answer, or null when it was refused. */
+      write: (context: Partial<OperationContext>) => Promise<T | null>;
+      refused: string;
+      /** What to say when it couldn't be reversed, else null. */
+      reverse: (done: T) => Promise<string | null>;
+    },
+  ) => {
+    setError(null);
+    followFrom(row.draft.id);
+    const id = row.draft.id;
+    const index = rows.findIndex((r) => r.draft.id === id);
+    drop(id);
+    setOpenId(null);
+    // Whether the row is back on the list (Undo, or a refusal).
+    let back = false;
+    const restore = () => {
+      if (back) return;
+      back = true;
+      setRows((current) => {
+        if (current.some((r) => r.draft.id === id)) return current;
+        const next = [...current];
+        next.splice(Math.min(index, next.length), 0, row);
+        return next;
+      });
+      setCount((n) => n + 1);
+    };
+    const sent = act
+      .write({ fetchOptions: { keepalive: true } })
+      .then((done) => {
+        if (done === null) {
+          restore();
+          notify(act.refused, { tone: "error" });
+        } else {
+          // The list and the count come from the server: read them again.
+          routerRef.current.refresh();
+        }
+        return done;
+      });
+    notify(act.said, {
+      id: SAVE_TOAST,
+      undo: () => {
+        if (back) return;
+        restore();
+        void sent.then(async (done) => {
+          if (done === null) return;
+          const stuck = await act.reverse(done);
+          if (stuck !== null) {
+            drop(id);
+            notify(stuck, { tone: "error" });
+          }
+          routerRef.current.refresh();
+        });
+      },
+    });
+  };
+
+  const reopen = async (onboardingId: string): Promise<boolean> => {
+    const result = await runReopen({ onboardingId });
+    return unwrapResult(result.data?.reopenDraft, "ItemOnboarding").ok;
+  };
+
+  /**
+   * Take back the bottle an add filed. The server files it just after it
+   * answers the add, so a quick Undo may ask before it is there: ask again.
+   */
+  const takeOut = async (bottle: {
+    cellarId: string;
+    cellarItemId: string;
+  }) => {
+    for (let tries = 0; tries < 4; tries += 1) {
+      if (tries > 0) await new Promise((r) => setTimeout(r, UNDO_RETRY_MS));
+      const out = await undoFiledBottle(runRemove, bottle).then(
+        () => true,
+        () => false,
+      );
+      if (out) return true;
+    }
+    return false;
+  };
+
+  /**
+   * Land a draft (the sheet's `Add a bottle`, a row's `Add new`): one confirm
+   * carries the edits, onto the draft's own cellar. Undo takes that bottle
+   * back out and reopens the draft. Something still blocking is refused in
+   * words.
    */
   const add = (row: Row, edits: Edits) => {
     const plan = finishPlan(row.draft, edits);
     if (!plan.complete) {
       feedback("refuse");
-      setError(blockedWords(plan.needs));
+      setError(blockedWords(plan.needs, row.draft.itemType));
       if (!desktop) setOpenId(row.draft.id);
       return;
     }
     feedback("success");
-    setError(null);
-    const name = plan.save.fields.name ?? row.title;
-    setAside(row, plan, `Added ${name}`);
+    const id = row.draft.id;
+    takeOff(row, {
+      said: `Added ${plan.save.fields.name ?? row.title}`,
+      write: async (context) => {
+        const result = await runConfirm(
+          { onboardingId: id, input: confirmInput(plan) },
+          context,
+        );
+        const filed = unwrapResult(
+          result.data?.confirmItemOnboarding,
+          "ConfirmedItemOnboarding",
+        );
+        return filed.ok ? filed.data : null;
+      },
+      refused: `Couldn't add ${row.title}`,
+      reverse: async ({ cellarItemId }) => {
+        const { cellarId } = row.draft;
+        if (cellarId !== null && cellarItemId != null) {
+          const out = await takeOut({ cellarId, cellarItemId });
+          if (!out) return `Couldn't take ${row.title} back out`;
+        }
+        return (await reopen(id))
+          ? null
+          : `${row.title} is out, but isn't back in To finish`;
+      },
+    });
   };
 
   /**
@@ -475,76 +476,27 @@ export function NeedsDetailsScreen({
   };
 
   /**
-   * F-65, F-7 (WALK-B-1): delete a draft. `discardDraft` is sent the moment
-   * the person deletes, so nothing is pending when the page goes (two quick
-   * deletes and a reload used to lose the second, whose discard waited on its
-   * toast). Undo is `reopenDraft`, which takes a discarded draft back to To
-   * finish as it was; it waits for the discard to land, so it cannot be
-   * overtaken by it.
+   * F-65, F-7 (WALK-B-1): delete a draft. Undo is `reopenDraft`, which takes
+   * a discarded draft back to To finish as it was.
    */
-  const discard = (row: Row) => {
-    // The sheet's Button gives the press cue.
-    setError(null);
-    // One toast at a time: an add whose Undo was running files now.
-    confirmAll();
-    followFrom(row.draft.id);
-    const entry = {
-      row,
-      index: rows.findIndex((r) => r.draft.id === row.draft.id),
-    };
-    setRows((current) => current.filter((r) => r.draft.id !== row.draft.id));
-    setCount((n) => Math.max(0, n - 1));
-    setOpenId(null);
-    const id = row.draft.id;
-    // Whether the row is back on the list (Undo, or a refused delete).
-    let back = false;
-    const restore = () => {
-      if (back) return;
-      back = true;
-      putBack(entry);
-    };
-    // `keepalive`: a reload right after the tap must not cancel it; the
-    // request is already out, and the browser lets it outlive the page.
-    const sent = runDiscard(
-      { onboardingId: id },
-      { fetchOptions: { keepalive: true } },
-    ).then((result) => {
-      const discarded = unwrapResult(
-        result.data?.discardDraft,
-        "ItemOnboarding",
-      );
-      if (!discarded.ok) {
-        restore();
-        notify(`Couldn't delete ${row.title}`, { tone: "error" });
-        return false;
-      }
-      // The list and the count come from the server, so read them again.
-      routerRef.current.refresh();
-      return true;
-    });
-    notify("Draft deleted", {
-      id: SAVE_TOAST,
-      undo: () => {
-        if (back) return;
-        restore();
-        void sent.then(async (deleted) => {
-          if (!deleted) return;
-          const result = await runReopen({ onboardingId: id });
-          const reopened = unwrapResult(
-            result.data?.reopenDraft,
-            "ItemOnboarding",
-          );
-          if (!reopened.ok) {
-            setRows((current) => current.filter((r) => r.draft.id !== id));
-            setCount((n) => Math.max(0, n - 1));
-            notify(`Couldn't bring back ${row.title}`, { tone: "error" });
-            return;
-          }
-          routerRef.current.refresh();
-        });
+  const discard = (row: Row) =>
+    takeOff(row, {
+      said: "Draft deleted",
+      write: async (context) => {
+        const result = await runDiscard(
+          { onboardingId: row.draft.id },
+          context,
+        );
+        return unwrapResult(result.data?.discardDraft, "ItemOnboarding").ok
+          ? true
+          : null;
       },
+      refused: `Couldn't delete ${row.title}`,
+      reverse: async () =>
+        (await reopen(row.draft.id))
+          ? null
+          : `Couldn't bring back ${row.title}`,
     });
-  };
 
   /**
    * F-4 / C-1: the kind picked in `What is it?`, or a Kind chip in the draft
@@ -622,10 +574,14 @@ export function NeedsDetailsScreen({
    * F-178 (no surprise): nothing is dropped on the tap. The camera is told
    * which draft the shot `replaces`, and discards it only once that shot
    * exists; closing the camera without one keeps the failed draft listed.
+   * CAPTURE-11: `Try again` reads the photo it already has.
    */
   const retake = (row: Row) => {
     feedback("press");
-    navigate.push(cameraHref(row.draft.cellarId, row.draft.id));
+    const again = waitsToRead(row.draft)
+      ? failedDraftDoors(row.draft).retryHref
+      : undefined;
+    navigate.push(again ?? cameraHref(row.draft.cellarId, row.draft.id));
   };
 
   /** The row in the pane, and focus on the first control of its body. */
@@ -700,7 +656,7 @@ export function NeedsDetailsScreen({
           draftFields: node.draftFields,
           confirmedFields: node.confirmedFields,
           vintageAnswer: node.vintageAnswer,
-          imageId: node.imageId ?? null,
+          imageId: photoOf(node),
           reason: node.toFinishReason ?? null,
           readFailure: node.readFailure ?? null,
           updatedAt: node.updatedAt,
@@ -909,7 +865,9 @@ export function NeedsDetailsScreen({
                     className={cn(
                       ROW_LI,
                       desktop && "hover:bg-raised",
-                      "data-selected:z-10 data-selected:bg-raised data-selected:ring-2 data-selected:ring-ink data-selected:ring-inset data-selected:before:hidden data-[selected=keyboard]:ring-act-ink",
+                      "data-selected:z-10 data-selected:bg-raised data-selected:before:hidden",
+                      // DESK-21: drawn over the row, whose own button fills when focused.
+                      "data-selected:after:pointer-events-none data-selected:after:absolute data-selected:after:inset-0 data-selected:after:rounded-[inherit] data-selected:after:ring-2 data-selected:after:ring-ink data-selected:after:ring-inset data-[selected=keyboard]:after:ring-act-ink",
                     )}
                   >
                     <RowBody
@@ -922,10 +880,16 @@ export function NeedsDetailsScreen({
                             rowRef: sel.rowProps(row.draft.id).ref,
                           }
                         : {})}
-                      onOpen={() => {
+                      onOpen={(event) => {
                         if (desktop) {
-                          pointAt(row.draft.id);
                           setError(null);
+                          // DESK-20: J leaves focus on the row, so Enter is
+                          // this button's own click, with no pointer.
+                          if (event.detail === 0) {
+                            intoPane(row.draft.id);
+                            return;
+                          }
+                          pointAt(row.draft.id);
                           sel.openPane(row.draft.id);
                           return;
                         }
@@ -1000,7 +964,8 @@ export function NeedsDetailsScreen({
       </Page>
 
       {paneRow !== null && (
-        <div className="sticky top-0 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
+        // CAPTURE-49: up over the scroller's padding, which sticky keeps to.
+        <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
           <ToFinishPane
             row={paneRow}
             open={sel.paneOpen}
@@ -1087,15 +1052,17 @@ export function NeedsDetailsScreen({
 
 /** Desktop rows' verb: Replace photo for a failed read (A89). */
 const deskVerb = (row: DraftRow): string =>
-  row.kind === "failed" ? "Replace photo" : row.verb;
+  row.kind === "failed" && !waitsToRead(row.draft) ? "Replace photo" : row.verb;
 
 /** Its accessible name (Add-desktop Accessibility, "Row verb"). */
 const deskVerbAria = (row: DraftRow): string =>
-  row.kind === "failed"
-    ? "Replace photo, too blurry to read"
-    : row.verb === "Add new"
-      ? `Add new · ${row.title}`
-      : `Finish ${row.title}`;
+  waitsToRead(row.draft)
+    ? verbAria(row)
+    : row.kind === "failed"
+      ? "Replace photo, too blurry to read"
+      : row.verb === "Add new"
+        ? `Add new · ${row.title}`
+        : `Finish ${row.title}`;
 
 /**
  * Add-desktop header's cellar scope (`Home Cellar ▾`): the cellar popover,
@@ -1167,16 +1134,17 @@ function RowBody({
   desktop?: boolean;
   selected?: boolean;
   rowRef?: (element: HTMLElement | null) => void;
-  onOpen: () => void;
+  onOpen: (event: ReactMouseEvent) => void;
 }) {
   const failed = row.kind === "failed";
+  const bad = failed && !waitsToRead(row.draft);
   const verbInBody =
     !desktop && !(row.kind === "new" && row.verb === "Add new");
   const content = (
     <>
       <DraftThumb
         imageUrl={row.imageUrl}
-        blurred={failed}
+        blurred={bad}
         glyph={
           row.draft.imageId === null ? (
             <Keyboard aria-hidden className="size-5 text-glyph" />
@@ -1203,10 +1171,10 @@ function RowBody({
           data-slot="draft-status"
           className={cn(
             "t-cap flex items-center gap-1 font-semibold",
-            failed ? "text-danger" : "text-ink",
+            bad ? "text-danger" : "text-ink",
           )}
         >
-          {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
+          {bad && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
           {statusLine(row.status, whenLabel(row.draft.updatedAt, now))}
         </span>
       </span>{" "}

@@ -138,7 +138,7 @@ describe("moveBottle and the shelf spot (CELLAR-4)", () => {
       targets: moveTargets(cellars, bottle.cellarId),
     });
 
-  test("Undo moves it back, then sets the spot the move cleared", async () => {
+  test("Undo moves it back with the spot the move cleared, in one write", async () => {
     const { calls, exec } = recorder(() => ({ __typename: "CellarItem" }));
     const result = await move(exec);
     assert.ok(result.ok);
@@ -149,18 +149,13 @@ describe("moveBottle and the shelf spot (CELLAR-4)", () => {
         {
           cellarId: "c-garage",
           cellarItemId: "b-1",
-          input: { cellarId: "c-home" },
-        },
-        {
-          cellarId: "c-home",
-          cellarItemId: "b-1",
-          input: { location: "Rack A" },
+          input: { cellarId: "c-home", location: "Rack A" },
         },
       ],
     );
   });
 
-  test("a move back that is refused sets no spot", async () => {
+  test("a move back that is refused says so", async () => {
     let refuse = false;
     const { calls, exec } = recorder(() =>
       refuse

@@ -4,6 +4,7 @@
  * keys nothing before it lists, so the page's own group comes first and a
  * helper that repeats it draws nothing. The sheet stays inside the frame.
  */
+import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
@@ -24,8 +25,13 @@ window.matchMedia = ((query: string) => ({
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
 
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, prefetch: () => {} }),
+  usePathname: () => "/",
+}));
+
 const { renderToStaticMarkup } = await import("react-dom/server");
-const { KeysDialog, KeysList } = await import("./KeysDialog");
+const { KeysDialog, KeysList, useShellKeys } = await import("./KeysDialog");
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { sheetGroups } = await import("./app-keys");
@@ -96,6 +102,38 @@ describe("the keys sheet (F-226)", () => {
       sheetGroups([IN_THE_LIST, untitled]).map((g) => g.title),
       ["", "In the list"],
     );
+  });
+});
+
+describe("? toggles the sheet (DESK-36)", () => {
+  test("? opens it, and ? inside the open dialog closes it", async () => {
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    function Shell() {
+      const { onKeyDown, keysOpen, setKeysOpen } = useShellKeys();
+      return (
+        // biome-ignore lint/a11y/noStaticElementInteractions: the app element
+        <div onKeyDown={onKeyDown}>
+          <button type="button" id="outside" />
+          <KeysDialog open={keysOpen} onOpenChange={setKeysOpen} />
+        </div>
+      );
+    }
+    const press = (target: Element | null) =>
+      act(async () => {
+        target?.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "?", bubbles: true }),
+        );
+        await new Promise((r) => setTimeout(r, 20));
+      });
+    const dialog = () => document.querySelector('[role="dialog"]');
+    await act(async () => root.render(<Shell />));
+    await press(document.querySelector("#outside"));
+    assert.ok(dialog(), "opens");
+    await press(dialog()?.querySelector("button") ?? null);
+    assert.equal(dialog(), null, "closes");
+    await act(async () => root.unmount());
   });
 });
 

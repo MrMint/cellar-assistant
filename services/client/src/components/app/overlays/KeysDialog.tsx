@@ -12,6 +12,7 @@ import { ResponsiveDialog } from "../ResponsiveDialog";
 import { useNavigate } from "../useNavigate";
 import {
   ANYWHERE_KEYS,
+  type AppKeyEvent,
   type ChordState,
   handleAppKey,
   type KeyGroup,
@@ -112,7 +113,9 @@ const SEARCH_SELECTOR = "[data-app-search] input, input[type='search']";
 /**
  * The shell's keys, for the app element's `onKeyDown` (never the document:
  * a key typed into a field, a dialog or another app on the page is not
- * ours). Returns the handler and the keys dialog's state.
+ * ours). `?` closes the open sheet again (DESK-36): its focus is in the
+ * dialog, where no other key is the shell's. Returns the handler and the keys
+ * dialog's state.
  */
 export function useShellKeys(): {
   onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
@@ -140,10 +143,22 @@ export function useShellKeys(): {
   const actionsRef = useRef(actions);
   actionsRef.current = actions;
 
-  const onKeyDown = useCallback((event: KeyboardEvent<HTMLElement>) => {
-    const handled = handleAppKey(event, actionsRef.current, chord.current);
-    if (handled) event.preventDefault();
+  const openRef = useRef(keysOpen);
+  openRef.current = keysOpen;
+  const handle = useCallback((event: AppKeyEvent): boolean => {
+    if (openRef.current && event.key === "?") {
+      setKeysOpen(false);
+      return true;
+    }
+    return handleAppKey(event, actionsRef.current, chord.current);
   }, []);
+
+  const onKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLElement>) => {
+      if (handle(event)) event.preventDefault();
+    },
+    [handle],
+  );
 
   // L42: with nothing focused (a page just loaded, a click on bare content)
   // the key lands on <body>, outside the app element; that one is ours too.
@@ -151,13 +166,11 @@ export function useShellKeys(): {
   useEffect(() => {
     const onBodyKey = (event: globalThis.KeyboardEvent) => {
       if (event.target !== document.body) return;
-      if (handleAppKey(event, actionsRef.current, chord.current)) {
-        event.preventDefault();
-      }
+      if (handle(event)) event.preventDefault();
     };
     document.addEventListener("keydown", onBodyKey);
     return () => document.removeEventListener("keydown", onBodyKey);
-  }, []);
+  }, [handle]);
 
   return { onKeyDown, keysOpen, setKeysOpen };
 }

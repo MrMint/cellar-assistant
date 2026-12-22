@@ -44,6 +44,20 @@ export type ReadFailure = "PHOTO" | "READER";
 export const failedTitle = (failure: ReadFailure | null | undefined): string =>
   failure === "PHOTO" ? "Too blurry to read" : "Couldn't read the label";
 
+/**
+ * CAPTURE-11: a photo the reader never got to (the hourly limit, a reader
+ * that was down). Nothing is wrong with the photo, so the row waits, and its
+ * verb reads the stored photo again.
+ */
+export const waitsToRead = (draft: {
+  readonly reason?: ToFinishReason | null;
+  readonly readFailure?: ReadFailure | null;
+  readonly imageId: string | null;
+}): boolean =>
+  draft.reason === "FAILED_PHOTO" &&
+  draft.readFailure === "READER" &&
+  draft.imageId !== null;
+
 export type VintageAnswer = "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
 
 /** `SaveDraftInput.fields`: `ConfirmItemOnboardingInput`'s item fields. */
@@ -74,6 +88,20 @@ export type Draft = {
   readonly updatedAt?: string | null;
 };
 
+/**
+ * A draft's photo. A read that failed keeps only the label it was sent
+ * (`imageId` is set once a draft is saved), and Try again reads that one.
+ */
+export const photoOf = (node: {
+  readonly imageId: string | null;
+  readonly frontLabelImageId?: string | null;
+  readonly toFinishReason: ToFinishReason | null;
+}): string | null =>
+  node.imageId ??
+  (node.toFinishReason === "FAILED_PHOTO"
+    ? (node.frontLabelImageId ?? null)
+    : null);
+
 type KindSpec = {
   /** "Brewery": the maker field's label for this kind. */
   readonly maker: string;
@@ -83,7 +111,10 @@ type KindSpec = {
     readonly label: string;
     readonly words: (value: string) => string;
   };
-  /** The server refuses this kind without its style (wine, spirit). */
+  /**
+   * The server refuses this kind without its style (wine, spirit). A tea's
+   * category is asked for as Edit details asks for it (CAPTURE-37).
+   */
   readonly styleRequired: boolean;
   /** A wine: the vintage answer is part of the floor. */
   readonly vintage: boolean;
@@ -128,7 +159,7 @@ const KINDS: Readonly<Record<ItemType, KindSpec>> = {
   TEA: {
     maker: "Maker",
     style: { key: "category", label: "Kind", words: words(formatTeaCategory) },
-    styleRequired: false,
+    styleRequired: true,
     vintage: false,
   },
 };
@@ -244,6 +275,7 @@ export const rowAria = (
     readonly title: string;
     readonly detail?: string;
     readonly status: string;
+    readonly verb?: string;
   },
   when?: string,
   /**
@@ -257,7 +289,7 @@ export const rowAria = (
   if (when === undefined) {
     switch (row.kind) {
       case "failed":
-        return `${row.title}. Retake`;
+        return `${row.title}. ${row.verb ?? "Retake"}`;
       case "which":
         return `${row.title}, which one is it`;
       case "new":
@@ -268,7 +300,7 @@ export const rowAria = (
   const seen = [row.title, row.detail ?? "", row.status, when]
     .filter((part) => part !== "")
     .join(", ");
-  if (row.kind === "failed") return `${seen}. Retake`;
+  if (row.kind === "failed") return `${seen}. ${row.verb ?? "Retake"}`;
   return verb === undefined || verb === "" ? seen : `${seen}, ${verb}`;
 };
 
@@ -280,7 +312,9 @@ export const verbAria = (row: {
 }): string => {
   switch (row.kind) {
     case "failed":
-      return "Retake this photo";
+      return row.verb === "Try again"
+        ? "Try again: read this photo"
+        : "Retake this photo";
     case "which":
       return "Finish: say which one it is";
     case "new":
@@ -431,12 +465,15 @@ export const rowOf = (draft: Draft): DraftRow => {
   const spec = KINDS[draft.itemType];
   const needs = needsOf(draft.itemType, fields, draft.vintageAnswer);
   const kind = kindOf(draft.reason, needs);
+  const waits = waitsToRead(draft);
   const name = fields.name ?? text(draft.displayName);
   const maker = fields.brandName ?? text(draft.displayMaker);
   const style = fields.attributes?.[spec.style.key];
   const title =
     kind === "failed"
-      ? failedTitle(draft.readFailure)
+      ? waits
+        ? "Photo not read yet"
+        : failedTitle(draft.readFailure)
       : (name ?? maker ?? newTitle(draft.itemType));
   return {
     draft,
@@ -455,8 +492,8 @@ export const rowOf = (draft: Draft): DraftRow => {
               (part): part is string => part !== null && part !== undefined,
             )
             .join(" · "),
-    status: STATUS[kind],
-    verb: verbOf(kind, needs, draft.imageId !== null),
+    status: waits ? "Waiting" : STATUS[kind],
+    verb: waits ? "Try again" : verbOf(kind, needs, draft.imageId !== null),
     nameInQuestion:
       name === undefined || !draft.confirmedFields.includes("name"),
   };

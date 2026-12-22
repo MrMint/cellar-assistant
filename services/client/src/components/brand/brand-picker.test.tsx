@@ -247,25 +247,17 @@ describe("BrandPicker (free-solo combobox)", () => {
     assert.doesNotMatch(container.textContent ?? "", /brand/i);
   });
 
-  test("Clear search shows only when nothing matched, and empties the box (H-134)", async () => {
-    const some = await mount(answering("Viet", ["Vietti"]));
-    await typeInto(some, "Viet");
+  test("a new name keeps one way to remove it, the X in the box (START-12)", async () => {
+    const input = await mount(answering("Zzyx", []));
+    await typeInto(input, "Zzyx");
     await settle();
-    const clearSearch = () =>
-      [...container.querySelectorAll("button")].find(
-        (button) => button.textContent === "Clear search",
-      );
-    assert.equal(clearSearch(), undefined, "a match is the way on, not Clear");
-
-    changes = [];
-    const none = await mount(answering("Zzyx", []));
-    await typeInto(none, "Zzyx");
-    await settle();
-    const button = clearSearch();
-    assert.ok(button, "no match: Clear search is one tap back");
-    await act(async () => button.click());
-    assert.equal(none.value, "");
+    const buttons = [...container.querySelectorAll("button")];
+    assert.deepEqual(
+      buttons.map((button) => button.getAttribute("aria-label")),
+      ["Clear"],
+    );
+    await act(async () => buttons[0]?.click());
+    assert.equal(input.value, "");
     assert.deepEqual(changes, ["Zzyx", ""]);
-    assert.equal(clearSearch(), undefined);
   });
 });

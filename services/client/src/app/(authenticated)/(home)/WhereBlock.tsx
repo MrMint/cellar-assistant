@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "urql";
 import {
   Cellar,
@@ -12,7 +12,6 @@ import {
   Lists,
   Place,
   Scan,
-  Search,
   Star,
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -22,7 +21,9 @@ import {
   usePageKeys,
 } from "@/components/app/overlays/app-keys";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
+import { foundLine, noMatchLine } from "@/components/capture/place/place-words";
 import { WhereNearbyPlacesQuery } from "@/components/capture/place/queries";
+import { CapturePlaceSearchQuery } from "@/components/capture/queries";
 import {
   cookieValue,
   rememberWherePick,
@@ -33,6 +34,7 @@ import {
 } from "@/components/capture/where";
 import { formatCategoryName } from "@/components/map/places/place-utils";
 import { useHasMounted } from "@/components/search/useHasMounted";
+import { SearchField } from "@/components/shell/SearchField";
 import { AddToTierListModal } from "@/components/tier-list/AddToTierListModal";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -42,6 +44,7 @@ import {
   useUnits,
 } from "@/components/user/units";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { unwrapResult } from "@/lib/api/result";
 import { now } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import {
@@ -285,7 +288,6 @@ export function WhereBlock() {
         </>
       ) : (
         <>
-          <p className={EYEBROW}>You're at</p>
           <h2 className={cn(NAME, "m-0")}>Where are you?</h2>
           <div
             className={cn(
@@ -413,9 +415,10 @@ const NEAR_YOU_LIMIT = 8;
 /**
  * Landing `where-sheet`: "Where are you?", every cellar of yours A to Z,
  * then the places near you by distance (from the location the map already
- * holds; this never asks for it), and Search places pinned at the foot.
- * Each part is a listbox: a row is an option, and picking one closes the
- * sheet.
+ * holds; this never asks for it), and the Search places field pinned at the
+ * foot. What it finds takes the lists' place, as in the desktop popover, so a
+ * place by name is picked here too (HOME-3). Each part is a listbox: a row is
+ * an option, and picking one closes the sheet.
  */
 export function WhereSheet({
   open,
@@ -445,14 +448,37 @@ export function WhereSheet({
     },
     pause: location === null,
   });
-  const places =
+  const [query, setQuery] = useState("");
+  // The field unmounts with the sheet, so its words go with it.
+  if (!open && query !== "") setQuery("");
+  const searching = query.length >= 2;
+  const [search] = useQuery({
+    query: CapturePlaceSearchQuery,
+    variables: { query, first: NEAR_YOU_LIMIT },
+    pause: !open || !searching,
+  });
+  const found = useMemo(() => {
+    const result = unwrapResult(
+      search.data?.placeSearch,
+      "PlaceSearchConnection",
+    );
+    return result.ok
+      ? result.data.edges.map(({ node }) => ({
+          id: node.id,
+          name: node.name,
+          line: foundLine(node.primaryCategory, node.locality),
+        }))
+      : [];
+  }, [search.data]);
+  const near =
     location === null
       ? []
       : (data?.me?.nearbyPlaces.edges.map(({ node }) => ({
           id: node.place.id,
           name: node.place.name,
-          distanceMeters: node.distanceMeters,
+          line: whereSheetDistance(node.distanceMeters, units),
         })) ?? []);
+  const places = searching ? found : near;
   const pick = (run: () => void) => {
     feedback("tick");
     run();
@@ -465,12 +491,13 @@ export function WhereSheet({
       title="Where are you?"
       hideTitle
       footer={
-        <Button asChild variant="outline" className="w-full">
-          <Link href="/search?in=places" underline="none">
-            <Search aria-hidden strokeWidth={ICON_STROKE} />
-            Search places
-          </Link>
-        </Button>
+        <SearchField
+          onDebounced={(value) => setQuery(value.trim())}
+          debounceTimeout={300}
+          placeholder="Search places"
+          searching={searching && search.fetching}
+          className="w-full"
+        />
       }
     >
       <div className="flex flex-col gap-4 pb-2">
@@ -482,7 +509,7 @@ export function WhereSheet({
         >
           Where are you?
         </p>
-        {cellars.length > 0 && (
+        {!searching && cellars.length > 0 && (
           <div>
             <p id="where-cellars" className="t-micro m-0 mb-2 text-ink-2">
               Your cellars
@@ -522,7 +549,7 @@ export function WhereSheet({
         {places.length > 0 && (
           <div>
             <p id="where-near" className="t-micro m-0 mb-2 text-ink-2">
-              Near you
+              {searching ? "Places" : "Near you"}
             </p>
             <div
               role="listbox"
@@ -550,7 +577,7 @@ export function WhereSheet({
                         {place.name}
                       </span>
                       <span className="t-cap tabular text-ink-2">
-                        {whereSheetDistance(place.distanceMeters, units)}
+                        {place.line}
                       </span>
                     </span>
                     <Radio on={on} />
@@ -558,7 +585,17 @@ export function WhereSheet({
                 );
               })}
             </div>
+            {searching && (
+              <p className="t-cap m-0 mt-2 text-ink-3">
+                Place details from Google
+              </p>
+            )}
           </div>
+        )}
+        {searching && !search.fetching && found.length === 0 && (
+          <p role="status" className="t-body m-0 py-2 text-ink-2">
+            {noMatchLine(query)}
+          </p>
         )}
       </div>
     </ResponsiveDialog>

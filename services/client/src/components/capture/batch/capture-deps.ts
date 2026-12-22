@@ -41,9 +41,32 @@ import { captureDrafts } from "../drafts";
 import type { CaptureDeps } from "./captures";
 import { type SettleDeps, settleRead } from "./settle";
 
-/** Where a batch draft reopens: the cellar's own add page (`?draft=`). */
-export const draftHref = (cellarId: string, onboardingId: string): string =>
-  `/cellars/${encodeURIComponent(cellarId)}/items/add?draft=${encodeURIComponent(onboardingId)}`;
+/**
+ * Where a batch draft reopens: the cellar's own add page (`?draft=`), in the
+ * kind the read gave it (CAPTURE-9), when it gave one.
+ */
+export const draftHref = (
+  cellarId: string,
+  onboardingId: string,
+  itemType?: ApiItemType,
+): string =>
+  `/cellars/${encodeURIComponent(cellarId)}/items/add?draft=${encodeURIComponent(onboardingId)}${itemType === undefined ? "" : `&type=${itemType}`}`;
+
+/** What a browser can always decode, so a failure means it isn't a photo. */
+const DECODES = new Set(["image/jpeg", "image/png", "image/webp", "image/gif"]);
+
+/** CAPTURE-24: a file named or typed as a photo may still not be one. */
+const isPhoto = async (file: File): Promise<boolean> => {
+  if (file.size === 0) return false;
+  if (!DECODES.has(file.type) || typeof createImageBitmap !== "function")
+    return true;
+  try {
+    (await createImageBitmap(file)).close();
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 export function settleDepsFor(client: Client): SettleDeps {
   return {
@@ -130,6 +153,8 @@ export function captureDepsFor(
   const settle = settleDepsFor(client);
   return {
     capture: async (file, { cellarId, photo, replaces }) => {
+      if (!(await isPhoto(file)))
+        return { kind: "failed", reason: "This file isn't a photo" };
       const fileId = await uploadFile(client, file, "label-front");
       // F-178 (F-17, F-18): the session this photo replaces goes once it is
       // sent, as the phone's Retake does; a refused discard leaves it in To
@@ -149,12 +174,17 @@ export function captureDepsFor(
             ...(photo === undefined ? {} : { photo }),
           },
           () =>
-            readDefaults({
-              urqlClient: client,
-              itemType,
-              itemOnboardingId: id,
-              frontLabelFileId: fileId,
-            }),
+            readDefaults(
+              {
+                urqlClient: client,
+                itemType,
+                itemOnboardingId: id,
+                frontLabelFileId: fileId,
+              },
+              true,
+              // CAPTURE-25: this screen has no form "below".
+              "type it, or press Done to keep the photos in To finish",
+            ),
         );
       } catch {
         // L24: no answer from the reader at all stops the queue.

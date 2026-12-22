@@ -523,7 +523,7 @@ export const SetCellarItemDisplayImageMutation = graphql(
   mutation SetCellarItemDisplayImage(
     $cellarId: ID!
     $cellarItemId: ID!
-    $displayImageId: ID!
+    $displayImageId: ID
   ) {
     updateCellarItem(
       cellarId: $cellarId
@@ -534,6 +534,22 @@ export const SetCellarItemDisplayImageMutation = graphql(
       ... on CellarItem {
         id
         displayImageId
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** Takes a photo you added off the item: the display photo's Undo. */
+export const DetachItemImageMutation = graphql(
+  `
+  mutation DetachItemImage($imageId: ID!, $itemId: ID!, $type: ItemType!) {
+    detachItemImage(imageId: $imageId, itemId: $itemId, type: $type) {
+      __typename
+      ... on DetachedItemImage {
+        id
       }
       ...ActorErrorFields
     }

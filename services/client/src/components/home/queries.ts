@@ -370,6 +370,27 @@ export const HomeFriendsFeedQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Where the place you are at is, for Near to read around it (HOME-4). */
+export const HomePlacePointQuery = graphql(
+  `
+    query HomePlacePoint($id: ID!) {
+      place(id: $id) {
+        __typename
+        ... on Place {
+          id
+          location {
+            __typename
+            lng
+            lat
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [ActorErrorFieldsFragment],
+);
+
 /**
  * Home's Near (Landing "near", H5-29): `/search`'s nearby read plus your band
  * and rank per place, so a ranked row draws its rank tile ("#n").

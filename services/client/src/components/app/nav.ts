@@ -30,12 +30,6 @@ export type Tab = {
    * A page pushed from another tab keeps that tab lit instead (`nav-history`).
    */
   also: readonly string[];
-  /**
-   * Where a tap goes when this tab is already showing its root, scrolled to
-   * the top — the one tap that would otherwise do nothing. Home at the
-   * landing opens the full search (X10).
-   */
-  rootTap?: string;
 };
 
 /** The four bar tabs, in bar order; ＋ sits between Cellars and Lists. */
@@ -47,7 +41,6 @@ export const BAR_TABS: readonly Tab[] = [
     icon: Home,
     keys: "G H",
     also: ["/search", "/to-finish", "/needs-details", "/activity"],
-    rootTap: "/search",
   },
   {
     key: "cellars",

@@ -244,9 +244,8 @@ It also records in-app history for `AppBar`'s Back.
 destinations from `nav.ts`: Home `/` · Cellar `/cellars` · ＋ · Map `/map` ·
 Me `/me` (D1; the `/me` hub page is S1's). A tab lights for its route and
 everything under it (`activeTab`), and lights at once on tap. Re-tapping the
-active tab scrolls the scroller to the top, then pops to the tab's root, then
-goes to the tab's `rootTap` if it has one (Home's opens the search sheet,
-X10). The brass ＋ (56 pt, 8 pt proud) is `CaptureButton`, a link to the
+active tab scrolls the scroller to the top, then pops to the tab's root; at
+the root and the top it does nothing (L14). The brass ＋ (56 pt, 8 pt proud) is `CaptureButton`, a link to the
 full-screen capture surface `/add` (`CAPTURE_HREF`, X06): the camera with
 Bottle · Menu · Recipe, on the last mode used. `AppShell` hides the phone's tab
 bar on capture routes (`isCaptureRoute`: `/add…` and a cellar's add pages;

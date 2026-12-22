@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { rgbaToThumbHash } from "thumbhash";
 import { Client, Provider } from "urql";
 import { stripStyleBlocks } from "@/test-support/markup";
 import {
@@ -388,6 +389,22 @@ describe("ItemPageView (X09: one item page)", () => {
     assert.match(shot, /object-contain/);
     assert.match(shot, /aria-label="View the photo full screen"/);
     assert.doesNotMatch(shot, /data-slot="item-plate"/);
+  });
+
+  test("a wide photo's box is as tall as the photo, not half the phone (OWNER-2, H-9)", () => {
+    const hash = rgbaToThumbHash(16, 9, new Uint8Array(16 * 9 * 4).fill(200));
+    const shot = page({
+      item: {
+        ...tea,
+        image: {
+          url: "https://x/y.jpg",
+          placeholder: `th:${btoa(String.fromCharCode(...hash))}`,
+        },
+      },
+    });
+    assert.match(shot, /--photo-ratio:1\.\d+/);
+    assert.match(shot, /max-h-\[50svh\]/);
+    assert.doesNotMatch(shot, /[" ]h-\[50svh\]/);
   });
 });
 

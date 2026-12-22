@@ -19,6 +19,7 @@ if (typeof document === "undefined") {
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const replaced: string[] = [];
+const pushes: string[] = [];
 let backs = 0;
 mock.module("next/navigation", () => ({
   usePathname: () => "/add/import",
@@ -27,7 +28,7 @@ mock.module("next/navigation", () => ({
 }));
 mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({
-    push() {},
+    push: (href: string) => pushes.push(href),
     replace: (href: string) => replaced.push(href),
     back: () => {
       backs += 1;
@@ -918,6 +919,25 @@ describe("ImportScreen", () => {
         null,
         "the shell, not the URL, reopens Add",
       );
+    });
+
+    test("DESK-2: a landed table closes the dialog, then goes to its shelf", async () => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      pushes.length = 0;
+      const leaves: boolean[] = [];
+      renderHeld(leaves);
+      await typeInto(nameCell(1), "Alpha");
+      await settle(300);
+      await press(nameCell(1), "Enter");
+      await settle();
+      await act(async () => button(/^Add 1 to Basement Racks$/).click());
+      await settle();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 450));
+      });
+      assert.deepEqual(leaves, [false]);
+      assert.equal(pushes.length, 1);
+      assert.equal(pushes[0], "/cellars/basement/items?landed=ci-0");
     });
 
     test("Type it takes the carried name into row 1", async () => {
