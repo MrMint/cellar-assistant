@@ -80,6 +80,7 @@ import {
 } from "./ListBody";
 import {
   BottlePlate,
+  ListRow,
   ListTile,
   ShelfHrefContext,
   ShelfVisitorContext,
@@ -91,9 +92,12 @@ import {
   arrange,
   bottleTotal,
   cellarNoun,
+  countedTotal,
+  DEFAULT_ARRANGEMENT,
   filterBottles,
   hasDrinkBy,
   hasLocations,
+  hasSharedStyle,
   isFiltered,
   type ListBottle,
   type ListFilter,
@@ -191,6 +195,27 @@ const readView = (): View | null => {
 const keepView = (view: View) => {
   try {
     window.localStorage.setItem(VIEW_KEY, view);
+  } catch {
+    // No storage: the address still holds it.
+  }
+};
+
+/** The longest name two lines hold beside a phone's Edit, in letters. */
+const NAME_BESIDE_EDIT = 30;
+
+/** V3-13: the arrangement last chosen in the sheet, kept as the view is. */
+const SORT_KEY = "ca.cellar.sort";
+const readSort = (): Arrangement | null => {
+  try {
+    const kept = window.localStorage.getItem(SORT_KEY);
+    return kept === null ? null : parseArrangement(kept);
+  } catch {
+    return null;
+  }
+};
+const keepSort = (sort: Arrangement) => {
+  try {
+    window.localStorage.setItem(SORT_KEY, sort);
   } catch {
     // No storage: the address still holds it.
   }
@@ -435,7 +460,32 @@ export function CellarList({
   const [landedParam] = useQueryState(LANDED_PARAM, parseAsString);
   const landed = useMemo(() => parseLanded(landedParam), [landedParam]);
 
-  const arrangement = parseArrangement(sortParam);
+  // What this shelf has nothing for. CELLAR-9, CELLAR-10: the owner's own
+  // locations and dates. V3-12: varieties that no two bottles share.
+  const without = useMemo<Arrangement[]>(
+    () => [
+      ...(canEdit && hasLocations(bottles) ? [] : (["location"] as const)),
+      ...(canEdit && hasDrinkBy(bottles) ? [] : (["drink-by"] as const)),
+      ...(hasSharedStyle(bottles) ? [] : (["style"] as const)),
+    ],
+    [canEdit, bottles],
+  );
+  // V3-13: the address, else the arrangement kept on this device, where this
+  // shelf offers it. A batch that just landed is shown on the plain shelf.
+  const [keptSort, setKeptSort] = useState<Arrangement | null>(null);
+  useLayoutEffect(() => setKeptSort(readSort()), []);
+  const fallback: Arrangement =
+    keptSort === null || landed.length > 0 || without.includes(keptSort)
+      ? DEFAULT_ARRANGEMENT
+      : keptSort;
+  const arrangement =
+    sortParam === null ? fallback : parseArrangement(sortParam);
+  // Only the server can order by activity, and it reads the address.
+  const askActivity = sortParam === null && fallback === "activity";
+  useEffect(() => {
+    if (!askActivity) return;
+    void setSortParam("activity", { shallow: false, startTransition });
+  }, [askActivity, setSortParam]);
   // CELLAR-27: the address, else the view kept on this device (read after
   // hydration, before the paint: the server can't know it).
   const [keptView, setKeptView] = useState<View | null>(null);
@@ -456,11 +506,19 @@ export function CellarList({
   const searching = search.trim() !== "";
 
   // Activity is the server's order (CEL-26): to it or from it reads again.
-  const setArrangement = (next: Arrangement) => {
+  // `kept`: chosen in the sheet, so remembered; a jump or See all is not.
+  const setArrangement = (next: Arrangement, kept = false) => {
+    if (kept) {
+      keepSort(next);
+      setKeptSort(next);
+    }
     // The one in use, chosen again over a column's sort (DESK-41).
     setTableSort(null);
     void setSortParam(
-      next === "a-z" ? null : next,
+      // Named when the kept one would stand in for an empty address.
+      next === DEFAULT_ARRANGEMENT && (kept || fallback === DEFAULT_ARRANGEMENT)
+        ? null
+        : next,
       next === "activity" || arrangement === "activity"
         ? { shallow: false, startTransition }
         : undefined,
@@ -481,10 +539,13 @@ export function CellarList({
     () => filterBottles(bottles, filter),
     [bottles, filter],
   );
-  const counts = useMemo(() => stripCounts(bottles), [bottles]);
+  const counts = useMemo(
+    () => stripCounts(bottles, filter.open),
+    [bottles, filter.open],
+  );
   const wineStyles = useMemo(
-    () => (filter.type === "WINE" ? wineStyleCounts(bottles) : []),
-    [bottles, filter.type],
+    () => (filter.type === "WINE" ? wineStyleCounts(bottles, filter.open) : []),
+    [bottles, filter.type, filter.open],
   );
   // The "Added today" rail (ADD-67, RSH-3) over the plain A–Z shelf; the
   // day is read after mount (H-43: no server clock in the first paint).
@@ -714,14 +775,6 @@ export function CellarList({
     () => (canEdit ? null : { ownerName: ownerName ?? null }),
     [canEdit, ownerName],
   );
-  // CELLAR-9, CELLAR-10: the owner's own locations and dates.
-  const without = useMemo<Arrangement[]>(
-    () => [
-      ...(canEdit && hasLocations(bottles) ? [] : (["location"] as const)),
-      ...(canEdit && hasDrinkBy(bottles) ? [] : (["drink-by"] as const)),
-    ],
-    [canEdit, bottles],
-  );
   const openJump = () => {
     if (!grouped && arrangement !== "a-z") setArrangement("a-z");
     setJumpOpen(true);
@@ -768,7 +821,10 @@ export function CellarList({
           ? countShown(shown)
           : null;
   const countLine = cellarEmpty
-    ? null
+    ? // V3-24: somebody else's empty cellar still says whose it is.
+      canEdit
+      ? null
+      : (ownerName ?? null)
     : shelfCountLine({
         count: bottleCount,
         // W2-11: a search keeps the cellar's own summary.
@@ -780,6 +836,21 @@ export function CellarList({
         match: matched,
       });
   const access = accessLine({ privacy, place });
+  // V3-25: more than two lines beside Edit hold, so Edit goes below the name.
+  const longName = canEdit && cellarName.length > NAME_BESIDE_EDIT;
+  const phoneMeta = (
+    <>
+      {countLine !== null && (
+        <span
+          className="t-cap tabular text-ink-2"
+          data-slot="cellar-list-count"
+        >
+          {countLine}
+        </span>
+      )}
+      <CellarAccess privacy={privacy} place={place} className="text-ink-2" />
+    </>
+  );
   // F-158: a search naming one maker leads with the maker's row.
   const makerHit =
     searching && canEdit && arrangement !== "maker" && body === undefined
@@ -853,8 +924,17 @@ export function CellarList({
     <ListOverlayContext.Provider value={overlayWrites}>
       <ShelfHrefContext.Provider value={linkOf}>
         <ShelfVisitorContext.Provider value={visitor}>
-          <div className="md:flex md:items-start" data-slot="cellar-list">
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
+          <div
+            className="group/shelf md:flex md:items-start"
+            data-slot="cellar-list"
+            // What sticks over the rows, so what a row scrolled into view
+            // must clear (their scroll-mt): the compact bar on a phone, the
+            // bulk bar while ticking, nothing at a desk otherwise. More than
+            // that took the list to its top as a pane opened (H-81).
+            data-picking={picking === null ? undefined : ""}
+          >
+            {/* V3-21: from `md` 32 at each side, as the header's search. */}
+            <div className="flex min-w-0 flex-1 flex-col gap-4 md:px-4">
               {/* Cellars-desktop `shelf` (DSA-72): back, name and count in
                   the shell's header, Edit outlined beside its search. */}
               {desktop && (
@@ -933,34 +1013,38 @@ export function CellarList({
               >
                 <div
                   ref={titleRef}
-                  className="flex min-h-11 items-center gap-2 md:hidden"
+                  className="flex min-h-11 flex-wrap items-center gap-2 md:hidden"
                 >
                   {/* F-49: AppBar's Back and title, as every pushed page. */}
-                  <div className="flex min-w-0 flex-1 flex-col">
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-1 flex-col",
+                      longName && "basis-full",
+                    )}
+                  >
                     <AppBar
                       parent="/cellars"
                       backLabel="Back to Cellars"
-                      // CELLAR-38: a long name takes two lines.
+                      // CELLAR-38: a long name takes two lines, or three
+                      // with Edit on the line below (V3-25).
                       title={
-                        <h1 className="t-screen m-0 ml-1 line-clamp-2 text-ink">
+                        <h1
+                          className={cn(
+                            "t-screen m-0 ml-1 text-ink",
+                            longName ? "line-clamp-3" : "line-clamp-2",
+                          )}
+                        >
                           {cellarName}
                         </h1>
                       }
                     />
-                    {countLine !== null && (
-                      <span
-                        className="t-cap tabular text-ink-2"
-                        data-slot="cellar-list-count"
-                      >
-                        {countLine}
-                      </span>
-                    )}
-                    <CellarAccess
-                      privacy={privacy}
-                      place={place}
-                      className="text-ink-2"
-                    />
+                    {!longName && phoneMeta}
                   </div>
+                  {longName && (
+                    <div className="flex min-w-0 flex-1 flex-col">
+                      {phoneMeta}
+                    </div>
+                  )}
                   {canEdit && !desktop && (
                     <button
                       type="button"
@@ -1027,7 +1111,9 @@ export function CellarList({
                         )}
                         <ArrangeSheet
                           arrangement={arrangement}
-                          onArrangementChange={setArrangement}
+                          onArrangementChange={(next) =>
+                            setArrangement(next, true)
+                          }
                           status={status}
                           onStatusChange={(next) =>
                             void setStatus(next === "in-cellar" ? null : next)
@@ -1096,10 +1182,7 @@ export function CellarList({
                             />
                             <CountFilters<ApiItemType>
                               aria-label="Kind"
-                              all={{
-                                label: "All",
-                                count: bottleTotal(bottles),
-                              }}
+                              all={counts.all}
                               cells={counts.kinds}
                               value={filter.type}
                               onValueChange={(type) =>
@@ -1120,8 +1203,9 @@ export function CellarList({
                             aria-label="Wine style"
                             all={{
                               label: "All wine",
-                              count: bottleTotal(
+                              count: countedTotal(
                                 bottles.filter((b) => b.type === "WINE"),
+                                filter.open,
                               ),
                             }}
                             cells={wineStyles}
@@ -1267,6 +1351,7 @@ export function CellarList({
                   {addedToday.length > 0 && (
                     <AddedToday
                       bottles={addedToday}
+                      view={view}
                       onPeek={onPeek}
                       onOpen={desktop ? onOpen : undefined}
                     />
@@ -1290,7 +1375,7 @@ export function CellarList({
             </div>
 
             {desktop && paneBottle !== undefined && (
-              <div className="sticky top-0 -my-4 -mr-4 ml-4 h-dvh shrink-0">
+              <div className="sticky -top-4 -my-4 -mr-4 h-[calc(100dvh-4.75rem)] shrink-0">
                 <BottlePane
                   bottle={paneBottle}
                   cellarId={cellarId}
@@ -1397,10 +1482,13 @@ export function CellarList({
  */
 export function AddedToday({
   bottles,
+  view = "tiles",
   onPeek,
   onOpen,
 }: {
   bottles: readonly ListBottle[];
+  /** Under Rows it is rows too (V3-23). */
+  view?: View;
   onPeek: (key: string) => void;
   onOpen?: (key: string) => void;
 }) {
@@ -1416,26 +1504,41 @@ export function AddedToday({
         </span>
         <span className="t-cap tabular text-ink-3">{bottleTotal(bottles)}</span>
       </h2>
-      <div className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-1">
-        {bottles.map((bottle) => (
-          // F-130 (W2-13): a grid column's width (half the shelf less half
-          // the grid's 16 gap), so the rail's edges line up with the grid's.
-          <div
-            key={bottle.key}
-            data-slot="cellar-added-today-tile"
-            className="w-[calc(50%-0.5rem)] shrink-0 snap-start md:w-46"
-          >
-            <ListTile
-              bottle={{ ...bottle, note: null }}
-              badge={bottle.open ? undefined : "New"}
+      {view === "rows" ? (
+        <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md bg-card">
+          {bottles.map((bottle) => (
+            <ListRow
+              key={bottle.key}
+              bottle={bottle}
               anchor={false}
               onPeek={onPeek}
               onOpen={onOpen}
               selected={null}
             />
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      ) : (
+        <div className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-1">
+          {bottles.map((bottle) => (
+            // F-130 (W2-13): a grid column's width (half the shelf less half
+            // the grid's 16 gap), so the rail's edges line up with the grid's.
+            <div
+              key={bottle.key}
+              data-slot="cellar-added-today-tile"
+              className="w-[calc(50%-0.5rem)] shrink-0 snap-start md:w-46"
+            >
+              <ListTile
+                bottle={{ ...bottle, note: null }}
+                badge={bottle.open ? undefined : "New"}
+                anchor={false}
+                onPeek={onPeek}
+                onOpen={onOpen}
+                selected={null}
+              />
+            </div>
+          ))}
+        </div>
+      )}
     </section>
   );
 }
@@ -1466,8 +1569,9 @@ function CompactBar({
         data-show={show ? "" : undefined}
         inert={!show}
         className={cn(
-          "flex h-14 items-center gap-2 border-hair border-b bg-background px-4 transition-opacity duration-(--ca-dur-short) ease-standard",
-          show ? "opacity-100" : "pointer-events-none opacity-0",
+          "flex h-14 items-center gap-2 border-hair border-b bg-background px-4 transition-[opacity,visibility] duration-(--ca-dur-short) ease-standard",
+          // H-79: hidden, not only clear: its Back lies over the page's own.
+          show ? "opacity-100" : "pointer-events-none invisible opacity-0",
         )}
       >
         <Link

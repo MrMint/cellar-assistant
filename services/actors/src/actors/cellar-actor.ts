@@ -1913,15 +1913,26 @@ export class CellarActor
 
   /**
    * The DTO as `ctx` may read it: a cellar shared with somebody who may not
-   * see its owner's unshared place reads as having none (H5-186).
+   * see its owner's unshared place reads as having none (H5-186), and so does
+   * a public one to anybody but its owners and the creator's friends: the
+   * place can be a home address (qa2 L18).
    */
   async #visibleDto(ctx: Ctx, aggregate: CellarAggregate): Promise<CellarDto> {
     const { placeId } = aggregate.cellar;
     const visible =
-      placeId !== null && (await placeIsVisible(this.db, ctx, placeId))
+      placeId !== null &&
+      (await this.#maySeePlace(ctx, aggregate)) &&
+      (await placeIsVisible(this.db, ctx, placeId))
         ? placeId
         : null;
     return this.#toDto(aggregate, visible);
+  }
+
+  async #maySeePlace(ctx: Ctx, aggregate: CellarAggregate): Promise<boolean> {
+    const target = access(aggregate);
+    if (bypassesPolicy(ctx) || isCellarOwner(target, ctx.viewerId)) return true;
+    return (await cellarVisibility(this.db, ctx, target))
+      .viewerIsFriendOfCreator;
   }
 
   #toDto(

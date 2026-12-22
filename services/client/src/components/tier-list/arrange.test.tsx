@@ -903,7 +903,7 @@ describe("H5-73 / F-94: the page hands Insights its rows, its add and the band d
   test("a Shape bar opens Rankings showing only that band", async () => {
     tabValue = "insights";
     await renderInsights(data, ready);
-    await click(button(/^Outstanding: 1 wines\. Show them/));
+    await click(button(/^Outstanding: 1 wine\. Show them/));
     assert.deepEqual(tabSets, ["rankings"]);
     tabValue = "rankings";
     await renderInsights(data, ready);
