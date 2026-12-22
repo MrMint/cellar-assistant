@@ -35,12 +35,11 @@
  * A second trigger, `trigger_recipe_group_embedding_update`, fired `BEFORE
  * UPDATE` on `recipe_groups` and bumped `updated_at` when
  * `canonical_recipe_id` changed, with a comment saying the actual embedding
- * work "will be handled by a separate function". Its destination is
- * **outbox-driven**, and this is it: when the
- * canonical moves, every recipe in the group gets a `RecipeActor.
- * regenerateVector` row in the same transaction. Every one of them needs it,
- * because a recipe's embedding text includes its group's *name* — which is
- * exactly what just changed.
+ * work "will be handled by a separate function". The canonical is not in a
+ * recipe's embedding text; the group's name, description, category, base
+ * spirit and tags are. So it is `update` that puts a `RecipeActor.
+ * regenerateVector` row in the outbox for every recipe in the group, in the
+ * same transaction, and a vote puts none.
  *
  * ## `recipe_votes` had no authorization rule at all
  *
