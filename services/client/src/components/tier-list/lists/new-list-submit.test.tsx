@@ -20,7 +20,9 @@ type Call = { kind: "add" | "edit"; args: unknown[] };
 const calls: Call[] = [];
 let release: () => void = () => {};
 
+const { validateTierListInput } = await import("../actions");
 mock.module("../actions", () => ({
+  validateTierListInput,
   useTierListActions: () => ({
     addTierListAction: (...args: unknown[]) => {
       calls.push({ kind: "add", args });
@@ -38,7 +40,8 @@ mock.module("../actions", () => ({
 
 const React = await import("react");
 const { act } = React;
-const { createRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { Client, Provider } = await import("urql");
 const { TierListForm } = await import("../TierListForm");
 
@@ -96,6 +99,36 @@ describe("New list's ⌘↩", () => {
     await settle();
     assert.deepEqual(landed, ["tl-new"]);
     await view.unmount();
+  });
+
+  test("H-102: a name typed before the page is ready is the list's name", async () => {
+    const form = (
+      <Provider value={client}>
+        <TierListForm onSubmitted={() => {}} />
+      </Provider>
+    );
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(form);
+    document.body.append(host);
+    const [name, about] = host.querySelectorAll("input");
+    assert.ok(name && about);
+    assert.equal(name.value, "My wines");
+    name.value = "Cellar picks";
+    about.value = "For the holidays";
+    let root: ReturnType<typeof hydrateRoot> | undefined;
+    await act(async () => {
+      root = hydrateRoot(host, form);
+    });
+    await settle();
+    assert.equal(name.value, "Cellar picks");
+    commandEnter(name);
+    await settle();
+    assert.deepEqual(calls[0]?.args.slice(0, 2), [
+      "Cellar picks",
+      "For the holidays",
+    ]);
+    await act(async () => release());
+    await act(async () => root?.unmount());
   });
 
   test("with no name, ⌘↩ writes nothing", async () => {

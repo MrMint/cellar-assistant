@@ -23,10 +23,10 @@ describe("a place save that fails on the network (F-291)", () => {
 
   test("a resolver's error is not called a lost connection", () => {
     const failure = placeMutationFailure(
-      new CombinedError({ graphQLErrors: [{ message: "Name is too long" }] }),
+      new CombinedError({ graphQLErrors: [{ message: "Unexpected error." }] }),
     );
     assert.equal(failure.unreachable, undefined);
-    assert.equal(failure.error, "Name is too long");
+    assert.match(failure.error ?? "", /^That didn’t go through/);
   });
 
   test("offline, the form says adding needs a connection and the details are kept", () => {

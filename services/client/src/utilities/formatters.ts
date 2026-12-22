@@ -9,8 +9,11 @@
  * `humanizeReferenceValue` sentence-cases instead (`Pinot noir`); that is the
  * drift these exist to undo, so they are copied, not unified with it.
  *
- * Pure and dependency-free, so both server and client modules may import them.
+ * Pure, so both server and client modules may import them.
  */
+
+import { styleLabel } from "@cellar-assistant/contracts/taste";
+import { formatCategoryName } from "@/components/map/places/place-utils";
 
 const isNil = (value: unknown): value is null | undefined =>
   value === null || value === undefined;
@@ -188,12 +191,42 @@ export const formatTeaCaffeineLevel = (type: string | null | undefined) =>
   isNil(type) ? undefined : formatEnum(type);
 
 /**
- * A Google place type (`fast_food_restaurant`, `wine_bar`) → `Fast Food
- * Restaurant`. Was `tier-list/utils.ts`' `formatCategoryName`; the tier-list
+ * A Google place type (`coffee_shop`, `wine_bar`) → `Coffee shop`, in the
+ * place page's own words (RA-5, FRESH-42). Was `tier-list/utils.ts`' `formatCategoryName`; the tier-list
  * board, its insights and the Add entry picker now share this one (N17).
  */
 export const formatPlaceCategory = (category: string | null | undefined) => {
   if (isNil(category)) return undefined;
-  const label = formatEnum(category.trim().replace(/\s+/g, "_"));
+  const label = formatCategoryName(category);
   return label === "" ? undefined : label;
+};
+
+/** "Cream Ale" → "Cream ale": a formatter's Title Case, as the page writes it. */
+const sentenceWords = (words: string | undefined): string | undefined =>
+  words?.replace(/(?<=.)\b[A-Z](?=[a-z])/g, (letter) => letter.toLowerCase());
+
+/**
+ * An item's style in the item page's words (FRESH-42), for a row that shows
+ * the raw value: `CREAM_ALE` → `Cream ale`, `AMARO_APERITIF_VERMOUTH` →
+ * `Amaro, aperitif & vermouth`. A grape keeps its capitals, and free text is
+ * left as written. For display only: never match or store it.
+ */
+export const formatDrinkStyle = (
+  type: string,
+  style: string | null | undefined,
+): string | undefined => {
+  if (isNil(style) || style.trim() === "") return undefined;
+  if (!/^[A-Z0-9_]+$/.test(style)) return styleLabel(style);
+  switch (type) {
+    case "WINE":
+      return style === "ROSE"
+        ? formatWineStyle(style)
+        : formatWineVariety(style);
+    case "BEER":
+      return sentenceWords(formatBeerStyle(style));
+    case "SPIRIT":
+      return sentenceWords(formatSpiritType(style));
+    default:
+      return styleLabel(style);
+  }
 };

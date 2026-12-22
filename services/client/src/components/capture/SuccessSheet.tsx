@@ -59,7 +59,7 @@ export function SuccessSheet({
   onDone,
 }: SuccessSheetProps) {
   const inCellar = cellarName !== undefined;
-  // V1-13: a coffee comes in a bag, a tea in a tin.
+  // V1-13: coffee and tea come in bags.
   const { container, containers } = typeWords(itemType);
   const several = added > 1;
   // W-21: "Snap another" only after a photo; a typed-in add goes again the

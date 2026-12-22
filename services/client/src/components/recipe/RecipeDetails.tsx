@@ -35,7 +35,7 @@ import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import { AddRecipeReview } from "./AddRecipeReview";
 import type { RecipeDetailsItem } from "./adapter";
 import { DeleteRecipeMutation } from "./editor/documents";
-import { PRIVACY_WHO } from "./editor/recipe-draft";
+import { PRIVACY_COPY } from "./editor/recipe-draft";
 import { RecipeIngredientList } from "./RecipeIngredientList";
 import { RecipeLoveButton } from "./RecipeLoveButton";
 import {
@@ -583,13 +583,13 @@ function PrivacyLine({
     >
       <Icon aria-hidden className="size-5 shrink-0 text-glyph" />
       <p className="t-cap m-0 min-w-0 flex-1 text-ink-2">
-        {PRIVACY_WHO[privacy]} can see it
+        Who sees it: {PRIVACY_COPY[privacy].label}
       </p>
       <Button
         type="button"
         variant="outline"
         aria-haspopup="dialog"
-        aria-label="Change who can see it"
+        aria-label="Change who sees it"
         onClick={onChange}
       >
         Change
