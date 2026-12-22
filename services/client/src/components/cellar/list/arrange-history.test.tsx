@@ -153,6 +153,13 @@ describe("Arrange (F-136)", () => {
       ...document.querySelectorAll<HTMLElement>("[role=menuitemradio]"),
     ];
     assert.ok(rows.length >= 4, "the sheet shows its choices");
+    // FRESH-43: one choice, one list.
+    assert.deepEqual(
+      [...document.querySelectorAll("[role=menu]")].map((m) =>
+        m.getAttribute("aria-label"),
+      ),
+      ["Arrange by"],
+    );
     for (const row of rows) {
       const mark = row.querySelector<HTMLElement>('[data-slot="radio-mark"]');
       assert.ok(mark, `${row.textContent} draws a radio`);

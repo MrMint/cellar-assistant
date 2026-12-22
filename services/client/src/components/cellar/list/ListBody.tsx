@@ -202,6 +202,7 @@ export function NoMatch({
   title,
   description,
   addTo,
+  name,
   action,
   onAction,
   className,
@@ -210,6 +211,8 @@ export function NoMatch({
   description?: string;
   /** Your own shelf: the cellar "Add it" adds to. */
   addTo?: string;
+  /** What was searched for: "Add it" opens Type it with it filled in. */
+  name?: string;
   action: string;
   onAction: () => void;
   className?: string;
@@ -224,7 +227,7 @@ export function NoMatch({
           <div className="flex flex-wrap items-center justify-center gap-2">
             {addTo !== undefined && (
               <Button asChild>
-                <AddHereLink cellarId={addTo}>
+                <AddHereLink cellarId={addTo} name={name}>
                   <Add aria-hidden className="size-5" />
                   Add it
                 </AddHereLink>
