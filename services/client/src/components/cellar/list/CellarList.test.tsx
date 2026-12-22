@@ -276,10 +276,15 @@ describe("the kind strip at a desk", () => {
       />,
     );
     const strip =
-      html.match(/<div[^>]*data-slot="count-filters"[^>]*>/)?.[0] ?? "";
+      html.match(
+        /<div[^>]*aria-label="Kind"[^>]*data-slot="count-filters"[^>]*>/,
+      )?.[0] ?? "";
     assert.ok(strip, "the strip renders");
-    // A row beside the search: never shrunk below a cell's words.
-    assert.match(strip, /md:shrink-0/);
+    // H-17: a toolbar wider than its room takes a second line.
+    assert.match(
+      html,
+      /data-slot="cellar-list-toolbar" class="[^"]*md:flex-wrap/,
+    );
     assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
   });
 });
