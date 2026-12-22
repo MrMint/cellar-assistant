@@ -20,6 +20,8 @@ const opName = (doc: unknown): string =>
 /** Each write sent, by operation name. */
 const sent: { op: string; vars: Record<string, unknown> }[] = [];
 let refreshes = 0;
+/** What the upload waits for. */
+let upload: Promise<void> | undefined;
 mock.module("urql", () => ({
   useClient: () => ({
     query: () => ({
@@ -48,7 +50,10 @@ mock.module("urql", () => ({
   ],
 }));
 mock.module("@/lib/api/files", () => ({
-  uploadFile: async () => "f1",
+  uploadFile: async () => {
+    await upload;
+    return "f1";
+  },
   UploadRejectedError: class extends Error {},
 }));
 const toasts: { title: string; undo?: () => void }[] = [];
@@ -345,5 +350,53 @@ describe("Undo on a display photo (CAPTURE-23)", () => {
         vars: { imageId: "img1", itemId: "i1", type: "WINE" },
       },
     ]);
+  });
+});
+
+describe("the camera closed while it saves (R-26)", () => {
+  const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 40));
+  const plate = (
+    <ItemImageWithCaptureClient
+      url={null}
+      itemId="i1"
+      itemType="WINE"
+      cellarId="c1"
+      cellarItemId="b1"
+      startOpen
+    />
+  );
+  const camera = () =>
+    host.querySelector<HTMLButtonElement>('[data-testid="camera"]');
+
+  test("Back while it says Saving: the photo lands and the address is answered", async () => {
+    toasts.length = 0;
+    at("/wines/i1?photo=1");
+    let land = () => {};
+    upload = new Promise((resolve) => {
+      land = resolve;
+    });
+    await act(async () => root.render(plate));
+    await act(async () => camera()?.click());
+    await act(async () => {
+      window.history.back();
+      await wait();
+    });
+    assert.equal(camera(), null);
+    // Nothing is saved yet: the link still asks for a photo.
+    assert.equal(window.location.search, "?photo=1");
+    await act(async () => {
+      land();
+      await wait();
+    });
+    upload = undefined;
+    assert.deepEqual(
+      toasts.map((toast) => toast.title),
+      ["Photo saved"],
+    );
+    assert.equal(window.location.search, "");
+    assert.deepEqual(
+      entries.map((entry) => entry.url),
+      ["/lists", "http://localhost/wines/i1"],
+    );
   });
 });

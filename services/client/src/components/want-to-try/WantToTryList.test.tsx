@@ -40,6 +40,9 @@ mock.module("@/components/app/notify", () => ({
 
 type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
+/** Answers the list's later pages by hand; null answers nothing useful. */
+let answerPage: ((body: unknown) => void) | null = null;
+let holdPages = false;
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as {
     query?: string;
@@ -52,6 +55,14 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (holdPages && operationName === "WantToTryList") {
+    const body = await new Promise<unknown>((resolve) => {
+      answerPage = resolve;
+    });
+    return new Response(JSON.stringify(body), {
+      headers: { "content-type": "application/json" },
+    });
+  }
   const data =
     operationName === "SetWantToTry"
       ? {
@@ -141,6 +152,8 @@ beforeEach(async () => {
   root = createRoot(container);
   sent.length = 0;
   toasts.length = 0;
+  holdPages = false;
+  answerPage = null;
   await act(async () =>
     root.render(
       <Provider value={client}>
@@ -179,6 +192,72 @@ describe("WantToTryList: a refreshed page (R-9)", () => {
     assert.deepEqual(links(), ["/places/p1"]);
     await draw({ ...page });
     assert.deepEqual(links(), ["/wines/w1", "/places/p1"]);
+  });
+});
+
+describe("WantToTryList: a refresh that must read later pages again (R-27)", () => {
+  const FAILED = { errors: [{ message: "down" }] };
+  const LAST_PAGE = {
+    data: {
+      me: {
+        __typename: "User",
+        id: "me",
+        wantToTry: {
+          __typename: "WantToTryConnection",
+          totalCount: 1,
+          pageInfo: {
+            __typename: "PageInfo",
+            hasNextPage: false,
+            endCursor: null,
+          },
+          edges: [],
+        },
+      },
+    },
+  };
+  /** The server's newer first page, with more after it. */
+  const newer = {
+    rows: [rows[1]],
+    endCursor: "c1",
+    hasNextPage: true,
+    totalCount: 1,
+  } as unknown as typeof page;
+
+  test("a removed drink stays away while they are read, and if that fails", async () => {
+    await click(button("Remove 2016 Barolo from Want to try"));
+    await flush(20);
+    holdPages = true;
+    await draw(newer);
+    await flush(5);
+    assert.ok(answerPage, "the later pages are read again");
+    assert.deepEqual(links(), ["/places/p1"]);
+    assert.match(text(), /1 saved/);
+
+    await act(async () => answerPage?.(FAILED));
+    await flush(20);
+    assert.deepEqual(links(), ["/places/p1"]);
+    assert.match(text(), /1 saved/);
+
+    const again = [...document.querySelectorAll("button")].find(
+      (b) => b.textContent === "Try again",
+    );
+    await click(again);
+    await flush(5);
+    await act(async () => answerPage?.(LAST_PAGE));
+    await flush(20);
+    assert.deepEqual(links(), ["/places/p1"]);
+    assert.match(text(), /1 saved/);
+  });
+
+  test("one removed while they are read stays away when they land", async () => {
+    holdPages = true;
+    await draw(newer);
+    await flush(5);
+    await click(button("Remove Cork & Barrel from Want to try"));
+    await flush(20);
+    await act(async () => answerPage?.(LAST_PAGE));
+    await flush(20);
+    assert.deepEqual(links(), []);
   });
 });
 

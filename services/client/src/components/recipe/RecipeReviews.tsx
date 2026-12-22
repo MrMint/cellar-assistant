@@ -1,7 +1,7 @@
 "use client";
 
 import { isEmpty, isNotNil, not } from "ramda";
-import { useEffect } from "react";
+import { useMemo } from "react";
 import { Stars } from "@/components/app/parts/Stars";
 import { UserAvatar } from "@/components/app/UserAvatar";
 import { Button } from "@/components/ui/button";
@@ -48,6 +48,12 @@ export const RecipeReviews = ({
   hasNextPage = false,
   viewerId = null,
 }: RecipeReviewsProps) => {
+  // Hearts and reviews refresh the page: the list takes the server's new first
+  // page and keeps the pages Show more loaded (R-28).
+  const initial = useMemo(
+    () => ({ rows: reviews, endCursor, hasNextPage }),
+    [reviews, endCursor, hasNextPage],
+  );
   const list = usePagedConnection({
     query: RecipeReviewsPageQuery,
     variables: (id: string, after) => ({
@@ -62,20 +68,15 @@ export const RecipeReviews = ({
         (edge) => reviewFromNode(readFragment(RecipeReviewFragment, edge.node)),
       );
     },
-    initial: { rows: reviews, endCursor, hasNextPage },
+    initial,
+    followInitial: true,
     initialArgs: recipeId ?? "",
   });
-
-  // A `router.refresh()` after a review hands the server's new first page in.
-  const { replace } = list;
-  useEffect(() => {
-    replace({ rows: reviews, endCursor, hasNextPage });
-  }, [replace, reviews, endCursor, hasNextPage]);
 
   const all = list.rows.filter((review) => review.userId !== viewerId);
   const hasReviews = not(isEmpty(all));
 
-  if (!hasReviews && !list.canLoadMore && list.failure === null) return null;
+  if (!hasReviews && !list.hasMore && list.failure === null) return null;
 
   return (
     <ul data-slot="recipe-reviews" className="m-0 flex list-none flex-col p-0">
@@ -111,7 +112,7 @@ export const RecipeReviews = ({
           )}
         </li>
       ))}
-      {list.canLoadMore && recipeId !== undefined && (
+      {list.hasMore && recipeId !== undefined && (
         <li>
           <Button
             variant="ghost"
@@ -120,7 +121,7 @@ export const RecipeReviews = ({
             onClick={() => void list.loadMore()}
           >
             {list.status === "loadingMore" && <Spinner aria-hidden />}
-            Show more reviews
+            {list.failure === null ? "Show more reviews" : "Try again"}
           </Button>
         </li>
       )}

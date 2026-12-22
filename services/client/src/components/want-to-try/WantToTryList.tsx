@@ -201,23 +201,33 @@ export function WantToTryList({
     if (canLoadMore && status === "idle" && failure === null) void loadMore();
   }, [canLoadMore, status, failure, loadMore]);
 
-  // F-8: rows removed here (until an Undo saves them back).
-  const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
-  // A newer page is the server's word on what is saved: a row removed here and
-  // saved again elsewhere shows.
-  const [seed, setSeed] = useState(initialPage);
-  if (seed !== initialPage) {
-    setSeed(initialPage);
-    setRemoved(new Set());
+  // F-8: rows removed here (until an Undo saves them back), each with the
+  // server's page at the time.
+  const [removed, setRemoved] = useState<
+    ReadonlyMap<string, typeof initialPage>
+  >(new Map());
+  // A newer page is the server's word on what is saved: a row removed before it
+  // and saved again elsewhere shows. Only once the rows are that page's (R-27):
+  // until the later pages are read again, the older rows are still on screen.
+  const { firstPage } = list;
+  const [seed, setSeed] = useState(firstPage);
+  if (seed !== firstPage) {
+    setSeed(firstPage);
+    setRemoved(
+      (current) => new Map([...current].filter(([, at]) => at === firstPage)),
+    );
   }
-  const onRowChange = useCallback((key: string, saved: boolean) => {
-    setRemoved((current) => {
-      const next = new Set(current);
-      if (saved) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
+  const onRowChange = useCallback(
+    (key: string, saved: boolean) => {
+      setRemoved((current) => {
+        const next = new Map(current);
+        if (saved) next.delete(key);
+        else next.set(key, initialPage);
+        return next;
+      });
+    },
+    [initialPage],
+  );
   const kept = useMemo(
     () => list.rows.filter((row) => !removed.has(row.key)),
     [list.rows, removed],

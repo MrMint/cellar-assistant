@@ -88,6 +88,13 @@ describe("createPagedConnection", () => {
       status: "idle",
       failure: null,
       canLoadMore: true,
+      hasMore: true,
+      firstPage: {
+        rows: ["a1", "a2"],
+        endCursor: "a2",
+        hasNextPage: true,
+        totalCount: 5,
+      },
     });
   });
 
@@ -347,17 +354,21 @@ describe("createPagedConnection", () => {
     calls[0]?.resolve(page(["a3"], "a3", false));
     await more;
     assert.equal(connection.getState().canLoadMore, false);
+    assert.equal(connection.getState().hasMore, false);
 
-    const failed = connection.adopt({
-      rows: ["a2"],
-      endCursor: "a2",
-      hasNextPage: true,
-    });
+    const newer = { rows: ["a2"], endCursor: "a2", hasNextPage: true };
+    const failed = connection.adopt(newer);
     calls[1]?.resolve({ ok: false, error: FAILURE });
     await failed;
     assert.equal(connection.getState().canLoadMore, true);
+    // R-29: whatever the older rows' `hasNextPage` said.
+    assert.equal(connection.getState().hasNextPage, false);
+    assert.equal(connection.getState().hasMore, true);
+    // R-27: the rows are still the older page's.
+    assert.notEqual(connection.getState().firstPage, newer);
 
     const retried = connection.loadMore();
+    assert.equal(connection.getState().hasMore, true, "while it is read too");
     assert.equal(calls[2]?.after, "a2");
     assert.equal(calls[2]?.fresh, true);
     calls[2]?.resolve(page(["a3"], "a3", false));
@@ -365,6 +376,8 @@ describe("createPagedConnection", () => {
     assert.deepEqual(connection.getState().rows, ["a2", "a3"]);
     assert.equal(connection.getState().failure, null);
     assert.equal(connection.getState().canLoadMore, false);
+    assert.equal(connection.getState().hasMore, false);
+    assert.equal(connection.getState().firstPage, newer);
   });
 
   test("updateRows edits in place and notifies", () => {

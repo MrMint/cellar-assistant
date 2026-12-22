@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -118,6 +118,16 @@ export const ItemReviews = ({
   friends = null,
   wide = false,
 }: ItemReviewsProps) => {
+  // Hearts and reviews refresh the page: the list takes the server's new first
+  // page and keeps the pages Show more loaded (R-28).
+  const initial = useMemo(
+    () => ({ rows: reviews, endCursor, hasNextPage }),
+    [reviews, endCursor, hasNextPage],
+  );
+  const initialArgs = useMemo(
+    () => ({ itemId: itemId ?? "", type: type ?? ("WINE" as const) }),
+    [itemId, type],
+  );
   const list = usePagedConnection({
     query: ItemReviewsPageQuery,
     variables: (args: { itemId: string; type: ApiItemType }, after) => ({
@@ -133,20 +143,15 @@ export const ItemReviews = ({
           reviewFromRow(readFragment(ItemPageReviewFragment, edge.node)),
       );
     },
-    initial: { rows: reviews, endCursor, hasNextPage },
-    initialArgs: { itemId: itemId ?? "", type: type ?? "WINE" },
+    initial,
+    followInitial: true,
+    initialArgs,
   });
-
-  // A `router.refresh()` after a review hands the server's new first page in.
-  const { replace } = list;
-  useEffect(() => {
-    replace({ rows: reviews, endCursor, hasNextPage });
-  }, [replace, reviews, endCursor, hasNextPage]);
 
   const all = list.rows;
   const [open, setOpen] = useState(false);
   if (all.length === 0) return null;
-  const summary = everyoneSummary(all, everyone, !list.canLoadMore);
+  const summary = everyoneSummary(all, everyone, !list.hasMore);
   const canPage = itemId !== undefined && type !== undefined;
   const friendsRow =
     wide &&
@@ -328,14 +333,14 @@ export const ItemReviews = ({
                 </li>
               ))}
             </ul>
-            {list.canLoadMore && canPage && (
+            {list.hasMore && canPage && (
               <LoadingButton
                 variant="quiet"
                 className="self-start"
                 loading={list.status === "loadingMore"}
                 onClick={() => void list.loadMore()}
               >
-                Show more reviews
+                {list.failure === null ? "Show more reviews" : "Try again"}
               </LoadingButton>
             )}
           </div>

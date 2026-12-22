@@ -53,6 +53,13 @@ const createSessionExchange = (): Exchange =>
     },
   }));
 
+/** Every held list of the viewer's cellars is read again. */
+const dropCellarLists = (cache: Cache) => {
+  for (const { fieldName, fieldKey } of cache.inspectFields("Query")) {
+    if (fieldName === "myCellars") cache.invalidate("Query", fieldKey);
+  }
+};
+
 /**
  * A cellar the viewer deleted or left goes from every list held (Move to…).
  * Graphcache refreshes lists for an entity it has not met, but the answer here
@@ -67,10 +74,17 @@ const cellarGone =
     )[field];
     if (answer?.__typename !== gone || answer.id === undefined) return;
     cache.invalidate({ __typename: "Cellar", id: answer.id });
-    for (const { fieldName, fieldKey } of cache.inspectFields("Query")) {
-      if (fieldName === "myCellars") cache.invalidate("Query", fieldKey);
-    }
+    dropCellarLists(cache);
   };
+
+/**
+ * A delete's Undo: a list read between the two lacks the cellar (R-30), and
+ * graphcache, which has met this one, does not refresh it by itself.
+ */
+const cellarBack: UpdateResolver = (result, _args, cache: Cache) => {
+  const answer = result.restoreCellar as { __typename?: string } | null;
+  if (answer?.__typename === "Cellar") dropCellarLists(cache);
+};
 
 /** Retries of one request after a 429, and the longest single wait. */
 export const RATE_LIMIT_RETRIES = 2;
@@ -174,6 +188,7 @@ export const makeApiClient = ({ fetch: fetchImpl }: ApiClientOptions = {}) => {
           Mutation: {
             deleteCellar: cellarGone("deleteCellar", "DeletedCellar"),
             leaveCellar: cellarGone("leaveCellar", "LeftCellar"),
+            restoreCellar: cellarBack,
           },
         },
       }),

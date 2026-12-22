@@ -289,11 +289,19 @@ export function MapLibreRenderer({
   // "asked" is a tap on the location since: the flight to them may land, the
   // opening fit still may not.
   const [hand, setHand] = useState<"none" | "moved" | "asked">("none");
+  // R-31: Go to my location was tapped before there was one. It moves the map
+  // when it comes, unless the person moves the map first, or refuses.
+  const [locating, setLocating] = useState(false);
   const handMovesRef = useRef(0);
   const takeMap = useCallback(() => {
     handMovesRef.current += 1;
+    setLocating(false);
     setHand("moved");
   }, []);
+  const locationDenied = geolocation.permission === "denied";
+  useEffect(() => {
+    if (locationDenied) setLocating(false);
+  }, [locationDenied]);
   const { request: requestLocation } = geolocation;
   const askForLocation = useCallback(() => {
     setHand((was) => (was === "moved" ? "asked" : was));
@@ -334,6 +342,8 @@ export function MapLibreRenderer({
     locationLoading,
     cachedLocation,
     zoomFor: zoomOnYou,
+    asked: locating,
+    onAskedFlight: takeMap,
     // F-191: a list's link opens on the list, not on you.
     suppressFlight:
       hand === "moved" ||
@@ -830,6 +840,7 @@ export function MapLibreRenderer({
     if (userLocation) return;
     switch (locationButtonAction(geolocation)) {
       case "request":
+        setLocating(true);
         askForLocation();
         return;
       case "explain-denied":
@@ -839,6 +850,7 @@ export function MapLibreRenderer({
         mapActions.setError("This browser can't share your location.");
         return;
       case "wait":
+        setLocating(true);
         setHand((was) => (was === "moved" ? "asked" : was));
         return;
     }
@@ -995,7 +1007,9 @@ export function MapLibreRenderer({
     const you = userLocation ?? cachedLocation ?? null;
     const youZoom = view === "you" && you ? zoomOnYou(you) : LOCATE_ZOOM;
     const widens = youZoom < LOCATE_ZOOM;
-    const theirs = cameraRestored || hand !== "none";
+    // A tap on the location that has landed (R-31) is theirs too.
+    const theirs =
+      cameraRestored || hand !== "none" || (locating && userLocation !== null);
     if ((view !== "own" && !widens) || !map || theirs) {
       setOpeningFit({ kind: "done" });
       return;
@@ -1021,6 +1035,7 @@ export function MapLibreRenderer({
     showPoints,
     cameraRestored,
     hand,
+    locating,
     userLocation,
     cachedLocation,
     zoomOnYou,

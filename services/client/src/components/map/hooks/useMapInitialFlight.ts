@@ -18,6 +18,12 @@ interface UseMapInitialFlightOptions {
   /** F-191: a list's link opens on the list; the location must not pull it away. */
   suppressFlight?: boolean;
   /**
+   * R-31: the person tapped Go to my location and waits for it. The flight is
+   * then theirs, wherever the map opened. `onAskedFlight` ends the wait.
+   */
+  asked?: boolean;
+  onAskedFlight?: () => void;
+  /**
    * F-19: the map whose kept camera this mount opens on (`state/map-camera`),
    * or null to open as new (a place's link, which frames its place).
    */
@@ -73,6 +79,8 @@ export function useMapInitialFlight({
   locationLoading,
   cachedLocation,
   suppressFlight = false,
+  asked = false,
+  onAskedFlight,
   cameraKey = null,
   zoomFor,
 }: UseMapInitialFlightOptions) {
@@ -101,15 +109,16 @@ export function useMapInitialFlight({
   // Without mapReady, the effect fires on the same render the Map mounts
   // but before onLoad — flyTo silently fails on an unloaded map.
   useEffect(() => {
-    if (suppressFlight) return;
-    if (userLocation && !hasFlownRef.current && mapRef.current && mapReady) {
+    if (!asked && (suppressFlight || hasFlownRef.current)) return;
+    if (userLocation && mapRef.current && mapReady) {
       hasFlownRef.current = true;
+      if (asked) onAskedFlight?.();
       // FR-19: the first fix frames the neighbourhood, as the button does.
       mapRef.current.flyTo(
         locateCamera(userLocation, zoomForRef.current?.(userLocation)),
       );
     }
-  }, [userLocation, mapReady, mapRef, suppressFlight]);
+  }, [userLocation, mapReady, mapRef, suppressFlight, asked, onAskedFlight]);
 
   // Capture initial view state once geolocation resolves.
   // A ref (not useMemo) is used because useMemo([], []) would compute
