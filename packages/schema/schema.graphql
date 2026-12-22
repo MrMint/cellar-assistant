@@ -7619,7 +7619,7 @@ type RecipeGroup {
   id: ID!
   imageUrl: String
 
-  """Follows the canonical recipe's name whenever voting moves it."""
+  """The group's own name. Voting moves the canonical recipe, never this."""
   name: String!
   recipeCount: Int!
 

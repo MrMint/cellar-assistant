@@ -446,6 +446,21 @@ const browserStorage = (): WhereStorage | null => {
   }
 };
 
+/**
+ * CAPTURE-35: the last cellar counts for the current visit only. This stamp
+ * lives in sessionStorage, so it goes with the tab or the app; without it, a
+ * cellar looked at days ago would be where ＋ files a bottle today.
+ */
+const VISIT_KEY = "ca-where-visit";
+
+const visitStorage = (): WhereStorage | null => {
+  try {
+    return globalThis.sessionStorage ?? null;
+  } catch {
+    return null;
+  }
+};
+
 const lastCellarListeners = new Set<() => void>();
 
 export const readLastCellar = (
@@ -463,10 +478,16 @@ export const rememberLastCellar = (
   storage: WhereStorage | null = browserStorage(),
 ): void => {
   try {
-    if (storage === null || storage.getItem(LAST_CELLAR_KEY) === cellarId) {
+    if (storage === null) return;
+    const visit = visitStorage();
+    if (
+      storage.getItem(LAST_CELLAR_KEY) === cellarId &&
+      visit?.getItem(VISIT_KEY) === "1"
+    ) {
       return;
     }
     storage.setItem(LAST_CELLAR_KEY, cellarId);
+    visit?.setItem(VISIT_KEY, "1");
   } catch {
     return;
   }
@@ -589,7 +610,15 @@ const UrqlContext: Context<Partial<Client>> =
 
 const noSubscribe = () => () => {};
 const onServer = (): null => null;
-const lastCellarNow = (): string | null => readLastCellar();
+/**
+ * The cellar last visited or picked in this visit; on a new one, only a pick
+ * from the where sheet that still counts (`PICK_TTL_MS`).
+ */
+export const lastCellarNow = (): string | null => {
+  if (visitStorage()?.getItem(VISIT_KEY) === "1") return readLastCellar();
+  const pick = wherePickOf(readWherePickRaw());
+  return pick?.kind === "cellar" ? pick.id : null;
+};
 
 const readCookieLocation = (): string | null =>
   typeof document === "undefined"

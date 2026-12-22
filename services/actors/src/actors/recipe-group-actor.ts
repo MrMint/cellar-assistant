@@ -35,12 +35,11 @@
  * A second trigger, `trigger_recipe_group_embedding_update`, fired `BEFORE
  * UPDATE` on `recipe_groups` and bumped `updated_at` when
  * `canonical_recipe_id` changed, with a comment saying the actual embedding
- * work "will be handled by a separate function". Its destination is
- * **outbox-driven**, and this is it: when the
- * canonical moves, every recipe in the group gets a `RecipeActor.
- * regenerateVector` row in the same transaction. Every one of them needs it,
- * because a recipe's embedding text includes its group's *name* — which is
- * exactly what just changed.
+ * work "will be handled by a separate function". The canonical is not in a
+ * recipe's embedding text; the group's name, description, category, base
+ * spirit and tags are. So it is `update` that puts a `RecipeActor.
+ * regenerateVector` row in the outbox for every recipe in the group, in the
+ * same transaction, and a vote puts none.
  *
  * ## `recipe_votes` had no authorization rule at all
  *
@@ -68,9 +67,8 @@
  * missing one. Every read answers with the versions *that viewer* may see —
  * the list, the count, the votes and the tallies — and a vote may only be
  * cast on one of them. The canonical is chosen from the most widely shared
- * versions first (PUBLIC, then FRIENDS, then the rest), and only a PUBLIC
- * canonical renames the group — the name is read by everyone who can see any
- * version, so it is never a private recipe's.
+ * versions first (PUBLIC, then FRIENDS, then the rest). It never renames the
+ * group: the name is the group's own, changed only by `update`.
  */
 import { randomUUID } from "node:crypto";
 import type {
@@ -192,8 +190,7 @@ type RecipeGroupSnapshot = {
  * MC-pick / L15: the version with the highest net votes from people other
  * than its author, at least `COMMUNITY_PICK_MIN_NET`, the oldest winning a
  * tie (`recipes` arrive `created_at asc, id asc`). A draft is never the pick.
- * A label only: `#recomputeCanonical`, which renames and re-embeds, is not
- * touched by it.
+ * A label only: `#recomputeCanonical` is not touched by it.
  */
 export const communityPickOf = (
   recipes: readonly Pick<MemberRecipe, "id" | "createdById" | "isDraft">[],
@@ -666,7 +663,7 @@ export class RecipeGroupActor
     // is a second statement in a second transaction — see
     // `#recomputeCanonical`'s doc for why that is safe here and would not be
     // in a lock-free design.
-    const canonicalChanged = await this.#recomputeCanonical(ctx);
+    const canonicalChanged = await this.#recomputeCanonical();
     await this.reload();
 
     const reloaded = await this.#viewFor(ctx, await this.#snapshot());
@@ -715,15 +712,15 @@ export class RecipeGroupActor
           and(eq(recipeVotes.recipeId, id), eq(recipeVotes.userId, userId)),
         );
     });
-    const canonicalChanged = await this.#recomputeCanonical(ctx);
+    const canonicalChanged = await this.#recomputeCanonical();
     await this.reload();
 
     return { recipeId: id, userId, canonicalChanged };
   }
 
   /**
-   * **`system` only, via the outbox.** Re-derives `canonical_recipe_id` (and
-   * the group's name) from the members and votes that exist *now*.
+   * **`system` only, via the outbox.** Re-derives `canonical_recipe_id`
+   * from the members and votes that exist *now*.
    *
    * `vote` and `removeVote` already recompute in-turn; this exists for the
    * change they cannot see — `RecipeActor.delete` removing the canonical
@@ -751,7 +748,7 @@ export class RecipeGroupActor
       ctx,
       `only a system or admin caller may recompute a recipe group's canonical version`,
     );
-    await this.#recomputeCanonical(ctx);
+    await this.#recomputeCanonical();
     await this.reload();
     return this.#toDto(await this.#snapshot());
   }
@@ -800,9 +797,12 @@ export class RecipeGroupActor
   /* ---------------------------------------------------------------------- */
 
   /**
-   * Picks the highest net score (oldest wins ties) and writes it back with the
-   * winner's name, if and only if it differs from what is stored. Returns
-   * whether it wrote.
+   * Picks the highest net score (oldest wins ties) and writes it back, if and
+   * only if it differs from what is stored. Returns whether it wrote.
+   *
+   * The group keeps its own name (RECIPES-12): one vote used to rename the
+   * drink for everyone while the page still showed another version. So no
+   * member's embedding text changes here, and none is regenerated.
    *
    * Runs as its own transaction after the vote's, rather than sharing one.
    * That is safe for exactly the reason `TierListActor.reorderBand`'s
@@ -812,7 +812,7 @@ export class RecipeGroupActor
    * activations of the same group — the negative result B7 measured — and the
    * placement guarantee is what rules that out.
    */
-  async #recomputeCanonical(ctx: Ctx): Promise<boolean> {
+  async #recomputeCanonical(): Promise<boolean> {
     const snapshot = await this.#snapshot();
     const ranked = this.#rankedRecipes(snapshot);
     const winner = ranked[0] ?? null;
@@ -825,25 +825,9 @@ export class RecipeGroupActor
         .update(recipeGroups)
         .set({
           canonicalRecipeId: next,
-          // `name = COALESCE(new_canonical_name, name)` — but only a PUBLIC
-          // winner renames the group (X15): the name is shown to everyone
-          // who can see any version, so it may never be a private recipe's.
-          name:
-            winner !== null && shareTier(winner) === 2
-              ? winner.name
-              : snapshot.group.name,
           updatedAt: new Date(),
         })
         .where(eq(recipeGroups.id, this.key));
-      // What `trigger_recipe_group_embedding_update` was a placeholder for
-      // (transform `03_…`: "→ outbox-driven"). Every member recipe's
-      // embedding text contains the group's name, which just changed.
-      await this.#enqueueMemberRegenerations(
-        tx,
-        snapshot,
-        "canonical changed",
-        ctx,
-      );
     });
     return true;
   }
@@ -858,7 +842,7 @@ export class RecipeGroupActor
   /**
    * `ORDER BY net_score DESC, created_at ASC` — plus `id ASC` (module doc),
    * behind X15's share tier: a more widely shared version outranks any vote
-   * count on a less shared one, so the canonical (and the group's name) is
+   * count on a less shared one, so the canonical is
    * a PUBLIC recipe whenever the group has one.
    */
   #rankedRecipes(snapshot: RecipeGroupSnapshot): readonly MemberRecipe[] {

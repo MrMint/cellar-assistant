@@ -19,6 +19,7 @@ import {
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
+import { gesture } from "@/lib/motion";
 import { RichTextEditor } from "../common/RichTextEditor";
 import {
   plainTextFromRichText,
@@ -118,6 +119,15 @@ export const AddReview = ({
 
   const handleClick = () => {
     if (!canSubmit) return;
+    // RESILIENCE-19: closing the editor moves the rows below up. It stays
+    // until a quick second tap has passed, so that tap lands on a busy Save
+    // and not on whatever slid under the finger.
+    const pressedAt = performance.now();
+    const secondTapPassed = () =>
+      new Promise<void>((resolve) => {
+        const left = gesture.holdMs - (performance.now() - pressedAt);
+        setTimeout(resolve, Math.max(0, left));
+      });
     startTransition(async () => {
       setError(null);
       if (myReview === null) {
@@ -135,6 +145,7 @@ export const AddReview = ({
           setError(result.error.message);
           return;
         }
+        await secondTapPassed();
         finish(reviewOf(result.data));
       } else {
         const result = unwrapResult(
@@ -152,6 +163,7 @@ export const AddReview = ({
           setError(result.error.message);
           return;
         }
+        await secondTapPassed();
         finish(reviewOf(result.data));
       }
     });

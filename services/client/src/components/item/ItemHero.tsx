@@ -20,9 +20,10 @@ export const DESCRIPTION_FOLD = 130;
 /**
  * The item page's hero (Cellars-Pour / Cellar-flow, RA-14):
  *
- * - **With a photo** (CEL-78): the photo runs the column's width at 240 under
- *   the bar's glass discs and fades into the page; the owner's "Update photo"
- *   chip sits on it (`ItemImage`). The name sits *below* it, never on it.
+ * - **With a photo** (OWNER-2): the whole photo, uncropped, edge to edge and
+ *   half the screen high on a phone, the column's width from `md`; a tap
+ *   opens it full screen, and the owner's "Update photo" sits under it
+ *   (`ItemImage`), never on the label. The name follows.
  * - **Without one** (ITM-1, CEL-67, ITM-30): no hero at all — a 72×96 plate
  *   beside the name ("Add photo" for the bottle's owner, the type's glyph
  *   alone for anyone else, D19), so the verdict and the bottle block sit
@@ -34,8 +35,7 @@ export const DESCRIPTION_FOLD = 130;
  * (CEL-70), and the bottle's state is the bottle block's, not a line here
  * (ITM-87).
  *
- * From `md` (and in the desktop pane) the picture is a rounded square beside
- * the words.
+ * The desktop pane has its own photo, so it draws the words alone.
  */
 export function ItemHero({
   name,
@@ -70,7 +70,6 @@ export function ItemHero({
       data-bare={bare ? "" : undefined}
       className={cn(
         "flex flex-col gap-4",
-        !pane && !bare && "md:flex-row md:items-end md:gap-6",
         // A bare hero leaves the bar's 56 px clear (the discs sit on it).
         !pane && bare && bleed && "pt-12 md:pt-0",
       )}
@@ -78,20 +77,9 @@ export function ItemHero({
       {!pane && !bare && (
         <div
           data-slot="item-hero-picture"
-          className={
-            bleed
-              ? "relative -mx-4 -mt-4 overflow-hidden md:mx-0 md:mt-0 md:w-64 md:shrink-0 md:rounded-lg"
-              : "relative w-40 shrink-0 overflow-hidden rounded-lg"
-          }
+          className={bleed ? "-mx-4 -mt-4 md:mx-0 md:mt-0" : undefined}
         >
           {picture}
-          {bleed && (
-            // The fade into the page under the photo (phone only).
-            <span
-              aria-hidden
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-[88px] bg-linear-to-b from-transparent to-background md:hidden"
-            />
-          )}
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-4">

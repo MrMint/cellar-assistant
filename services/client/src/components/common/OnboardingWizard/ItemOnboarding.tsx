@@ -4,6 +4,7 @@ import { useActor } from "@xstate/react";
 import { usePathname } from "next/navigation";
 import { includes, isNotNil } from "ramda";
 import {
+  type MouseEvent,
   type ReactNode,
   useCallback,
   useEffect,
@@ -14,6 +15,7 @@ import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { TypeChip } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { DoneButton } from "@/components/capture/add/DoneButton";
@@ -22,6 +24,7 @@ import {
   CaptureHeader,
   CapturePhotoPreview,
   CaptureScope,
+  useNoFeedPage,
 } from "@/components/capture/CaptureChrome";
 import {
   type AddableCellar,
@@ -38,7 +41,6 @@ import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { TypePicker } from "@/components/capture/TypePicker";
 import { addNew } from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
-import { ContextChip } from "@/components/capture/which-one/ContextChip";
 import { IsThisSheet } from "@/components/capture/which-one/IsThisSheet";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import {
@@ -105,7 +107,7 @@ import {
 import { type OnboardingResult, OnboardingWizard } from "./index";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
-import { OnboardingItemForm } from "./OnboardingItemForm";
+import { type HalfTyped, OnboardingItemForm } from "./OnboardingItemForm";
 import { SaveDraftMutation } from "./queries";
 import { stripAskOf } from "./strip-ask";
 import {
@@ -128,8 +130,8 @@ export type ItemOnboardingProps = {
   /** `type` came from the entry (`?type=`), so the last used does not replace it. */
   typeExplicit?: boolean;
   /**
-   * The cellars the viewer may add to, for the draft card's "Into" row when
-   * no cellar is pinned. The default is the last used (X05).
+   * The cellars the viewer may add to: the title is then their picker, over
+   * a pinned cellar too (L3). The default is the home cellar (FR-27).
    */
   cellars?: readonly AddableCellar[];
   /** `?draft=<id>`: reopen a read left running in the background. */
@@ -164,11 +166,10 @@ export type ItemOnboardingProps = {
    */
   onScanAsMenu?: (photo: string | undefined) => void;
   /**
-   * HOM-52: where ＋ was pressed (`/add?place=`), shown as the title's `At
-   * <place> ×` chip; its × calls `onClearPlace`.
+   * HOM-52: where ＋ was pressed (`/add?place=`), shown as a second line
+   * under the title.
    */
   contextPlace?: { id: string; name: string };
-  onClearPlace?: () => void;
   /**
    * `?retry=<file id>` (Capture-Place `resume-failed`, `Try again`): read a
    * failed draft's stored label again, in a new session.
@@ -510,20 +511,31 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     [replaceEntry],
   );
   const [resumeId, setResumeId] = useState(() => draftIdFrom(props.resumeId));
-  // H5-67: the `Into <cellar> ×` chip's ×, for this visit: the next runs
-  // open on the remembered cellar, not the one ＋ carried.
-  const [intoCleared, setIntoCleared] = useState(false);
+  const [resumePhoto, setResumePhoto] = useState<string | undefined>(undefined);
+  // L3: the cellar picked in the title stays picked for the next bottle of
+  // this visit (null: none), rather than falling back to the default.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  // CAPTURE-5: each run restarts on hide, and React also runs that cleanup
+  // when a new run replaces it. Only the run on screen may restart, or the
+  // draft just reopened (`resumeDraft`) is dropped for a plain camera.
+  const latestRun = useRef(run);
+  latestRun.current = run;
   const restart = useCallback(() => {
+    if (latestRun.current !== run) return;
     // Drop `?draft=`: the next run is a new bottle.
     if (resumeId !== undefined) navigate.replace(pathname);
     setResumeId(undefined);
     setKind(undefined);
     setRun((n) => n + 1);
-  }, [resumeId, navigate, pathname]);
+  }, [run, resumeId, navigate, pathname]);
   // `None of these` and `What is it?`'s answer: the photo's draft, reopened
   // here as the draft sheet (in the kind picked, when one was).
   const resumeDraft = useCallback(
     (id: string, as?: ApiItemType) => {
+      // The answer changed the draft since it was read: read it back, or the
+      // look-alikes just turned down are asked again. Its photo stays.
+      setResumePhoto(captureDrafts.get(id)?.meta.photo);
+      captureDrafts.release(id);
       const query = new URLSearchParams({ draft: id });
       if (as !== undefined) query.set("type", as);
       navigate.replace(`${pathname}?${query.toString()}`);
@@ -589,13 +601,18 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         {...props}
         {...(kind === undefined ? {} : { type: kind, typeExplicit: true })}
         resumeId={resumeId}
-        resumeCellarId={intoCleared ? undefined : props.resumeCellarId}
-        onClearInto={() => setIntoCleared(true)}
+        resumePhoto={resumePhoto}
+        pickedCellarId={picked}
+        onPickCellar={setPicked}
         // A carried photo is the first bottle's; "Snap another" is a new one.
         initialPhoto={run === 0 ? props.initialPhoto : undefined}
         retryFileId={run === 0 ? props.retryFileId : undefined}
         onShotSent={onShotSent}
         onRestart={restart}
+        onVisitOver={() => {
+          setPicked(undefined);
+          restart();
+        }}
         strip={strip}
         shotCount={entries.length}
         onLeave={leave}
@@ -808,8 +825,10 @@ const ItemOnboardingRun = ({
   onResult,
   onUndoFiled,
   contextPlace,
-  onClearPlace,
-  onClearInto,
+  resumePhoto,
+  pickedCellarId,
+  onPickCellar,
+  onVisitOver,
   retryFileId,
   online = true,
   queued,
@@ -842,8 +861,13 @@ const ItemOnboardingRun = ({
   queued?: Waiting;
   /** This run took `queued`: off the strip, it reads here now. */
   onTakeQueued?: (id: string) => void;
-  /** The `Into <cellar> ×` chip's ×. */
-  onClearInto?: () => void;
+  /** The photo of a draft reopened here, whose tracked read was let go. */
+  resumePhoto?: string;
+  /** The cellar picked this visit: null is none, undefined never picked. */
+  pickedCellarId?: string | null;
+  onPickCellar: (cellarId: string | null) => void;
+  /** The page was put away: the next visit starts clean. */
+  onVisitOver: () => void;
   /** The capture strip, on the viewfinder from the first photo on. */
   strip?: ReactNode;
   /** Photos on the strip this visit: `Done` shows from the first. */
@@ -863,11 +887,13 @@ const ItemOnboardingRun = ({
   const resumeHref = useCallback(
     (id: string, itemType: ApiItemType, cellarId?: string) => {
       const query = new URLSearchParams({ draft: id });
-      if (chooseType) query.set("type", itemType);
-      if (cellarId !== undefined && pinnedCellarId === undefined) {
+      // Aimed off the page's own cellar, it reopens on the page with none.
+      const moved = pinnedCellarId !== undefined && cellarId !== pinnedCellarId;
+      if (chooseType || moved) query.set("type", itemType);
+      if (cellarId !== undefined && (pinnedCellarId === undefined || moved)) {
         query.set("cellar", cellarId);
       }
-      return `${pathname}?${query.toString()}`;
+      return `${moved ? "/add" : pathname}?${query.toString()}`;
     },
     [chooseType, pathname, pinnedCellarId],
   );
@@ -883,7 +909,7 @@ const ItemOnboardingRun = ({
       resumePhoto:
         resumeId === undefined
           ? undefined
-          : captureDrafts.get(resumeId)?.meta.photo,
+          : (captureDrafts.get(resumeId)?.meta.photo ?? resumePhoto),
       retryFileId,
       onRestart,
     },
@@ -891,8 +917,9 @@ const ItemOnboardingRun = ({
   const { context } = state;
   const itemType = context.itemType;
   const cellarName =
-    pinnedCellarName ??
-    cellars?.find((cellar) => cellar.id === context.cellarId)?.name;
+    context.cellarId === pinnedCellarId && pinnedCellarName !== undefined
+      ? pinnedCellarName
+      : cellars?.find((cellar) => cellar.id === context.cellarId)?.name;
 
   // Next keeps `/add` mounted, hidden, after Close (Cache Components'
   // Activity), so the next open came back to this run's camera step, the
@@ -903,8 +930,11 @@ const ItemOnboardingRun = ({
   // W1-2: a run restarts once. An offline shot restarts it at the camera;
   // its unmount must not restart the run that replaced it (React #185).
   const restarted = useRef(false);
+  // START-1: left with its draft kept, so the next visit is a new bottle.
+  const kept = useRef(false);
   useOnHide(() => {
-    if (atCamera && resumeId === undefined && !restarted.current) onRestart();
+    if (resumeId !== undefined || restarted.current) return;
+    if (atCamera || kept.current) onVisitOver();
   });
   // The scanner's code, as read off the label — not a stored (canonical)
   // one, so it is shown and sent as printed.
@@ -925,7 +955,9 @@ const ItemOnboardingRun = ({
       const next = defaultItemType(typeExplicit ? type : null, prefs);
       if (next !== type) send({ type: "SET_TYPE", itemType: next });
     }
-    if (pinnedCellarId === undefined && cellars !== undefined) {
+    if (pickedCellarId !== undefined) {
+      send({ type: "SET_CELLAR", cellarId: pickedCellarId });
+    } else if (pinnedCellarId === undefined && cellars !== undefined) {
       // F-59: a draft reopens on its own cellar (and the read's answer,
       // for one saved with "Finish later", replaces this when it lands).
       // ADD-17/WALK-8/H5-67: without a draft, `?cellar=` is where ＋ was
@@ -946,6 +978,7 @@ const ItemOnboardingRun = ({
     resumeCellarId,
     type,
     pinnedCellarId,
+    pickedCellarId,
     cellars,
     send,
   ]);
@@ -1091,7 +1124,7 @@ const ItemOnboardingRun = ({
   const keepGoingInBackground = () => {
     const id = context.itemOnboardingId;
     const label = itemTypeLabel(itemType).toLowerCase();
-    const href = resumeHref(id, itemType);
+    const href = resumeHref(id, itemType, context.cellarId);
     const tracked = captureDrafts.background(id, (draft) => {
       // A typed refusal (nothing read, a menu, a spent allowance) settles
       // "ready" too — with an outcome instead of a reading. Only a reading
@@ -1392,6 +1425,7 @@ const ItemOnboardingRun = ({
   // in-memory tracker lets go of it, and the person goes back to where the
   // bottle is aimed.
   const finishedLater = () => {
+    kept.current = true;
     captureDrafts.release(context.itemOnboardingId);
     if (context.cellarId !== undefined) {
       rememberCapturePrefs({ cellarId: context.cellarId });
@@ -1425,6 +1459,54 @@ const ItemOnboardingRun = ({
     navigate.push(landsOn);
   };
 
+  // START-1: X over a half-typed bottle keeps it in To finish first, then
+  // closes. The click is held before Close hears it, and pressed again once
+  // the draft is saved. If it can't be saved the form stays and says so, and
+  // the next X leaves without it.
+  const halfTyped = useRef<HalfTyped>(null);
+  const [, discardKept] = useMutation(DiscardNeedsDetailsDraftMutation);
+  const letGo = useRef(false);
+  const keepBeforeClose = (event: MouseEvent<HTMLDivElement>) => {
+    const form = halfTyped.current;
+    if (letGo.current || form === null || !form.typed) return;
+    const close = (event.target as Element).closest<HTMLElement>("button, a");
+    if (close === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void form.keep().then((saved) => {
+      letGo.current = true;
+      if (!saved) {
+        notify("Not saved. Close again to leave without it.", {
+          tone: "error",
+        });
+        return;
+      }
+      kept.current = true;
+      const onboardingId = context.itemOnboardingId;
+      captureDrafts.release(onboardingId);
+      notify(
+        "Kept in To finish",
+        context.resumed
+          ? {}
+          : {
+              actionLabel: "Discard",
+              undo: () =>
+                void discardKept({ onboardingId }).then(({ data }) => {
+                  if (!unwrapResult(data?.discardDraft, "ItemOnboarding").ok)
+                    notify("It’s still in To finish.", { tone: "error" });
+                }),
+            },
+      );
+      close.click();
+    });
+  };
+  const closing =
+    leading === undefined ? undefined : (
+      <div className="contents" onClickCapture={keepBeforeClose}>
+        {leading}
+      </div>
+    );
+
   const [backOpen, setBackOpen] = useState(false);
   // H5-5: `/add?draft=…&back=1` (To finish's `Back label`) opens the
   // back-label camera once, when the reopened draft's form first shows.
@@ -1449,8 +1531,13 @@ const ItemOnboardingRun = ({
   const answered = useRef(false);
   const inCellar = isNotNil(context.cellarId);
   const typeLabel = itemTypeLabel(itemType);
+  // Not over a cellar that isn't theirs to add to: it would read "the
+  // catalog" for a bottle that goes there.
   const showCellarPicker =
-    pinnedCellarId === undefined && cellars !== undefined && cellars.length > 0;
+    cellars !== undefined &&
+    cellars.length > 0 &&
+    (context.cellarId === undefined ||
+      cellars.some((cellar) => cellar.id === context.cellarId));
 
   const stages: ShowcaseStage[] =
     context.frontLabel === undefined
@@ -1514,50 +1601,50 @@ const ItemOnboardingRun = ({
     );
   };
 
-  // H5-67/HOM-52 (Shell-Home `Plus`): ＋ pressed in a cellar or at a place
-  // opens with that context as one chip in the title slot; its × clears it
-  // and the title is the picker again. Only for a new bottle (a reopened
-  // draft's cellar is its own) and while the bottle still goes there.
-  const contextCellar =
-    showCellarPicker && resumeId === undefined
-      ? cellars?.find(
-          (cellar) =>
-            cellar.id === resumeCellarId && cellar.id === context.cellarId,
-        )
-      : undefined;
-  const clearInto = () => {
-    onClearInto?.();
-    send({
-      type: "SET_CELLAR",
-      cellarId: defaultCaptureCellarId(cellars ?? []),
-    });
-  };
   // Capture-Camera 01: the title says where the bottle goes, and is the
   // "Add to" picker itself when the person may choose.
+  const goesTo = showCellarPicker ? (
+    <CellarPicker
+      cellars={cellars ?? []}
+      value={context.cellarId ?? null}
+      onValueChange={(cellarId) => {
+        onPickCellar(cellarId);
+        send({ type: "SET_CELLAR", cellarId });
+      }}
+      leaveWarning={
+        state.matches("form")
+          ? "What you've typed isn't saved. Finish later keeps it in To finish."
+          : undefined
+      }
+    />
+  ) : cellarName !== undefined ? (
+    `Add to ${cellarName}`
+  ) : chooseType ? (
+    "Add a bottle"
+  ) : (
+    `Add ${typeLabel.toLowerCase()}`
+  );
+  // HOM-52, L3: ＋ pressed at a place says so under where the bottle goes.
   const title =
-    contextPlace !== undefined && onClearPlace !== undefined ? (
-      <ContextChip kind="at" name={contextPlace.name} onClear={onClearPlace} />
-    ) : contextCellar !== undefined ? (
-      <ContextChip kind="into" name={contextCellar.name} onClear={clearInto} />
-    ) : showCellarPicker ? (
-      <CellarPicker
-        cellars={cellars ?? []}
-        value={context.cellarId ?? null}
-        onValueChange={(cellarId) => send({ type: "SET_CELLAR", cellarId })}
-        leaveWarning={
-          state.matches("form")
-            ? "What you've typed isn't saved. Finish later keeps it in To finish."
-            : undefined
-        }
-      />
-    ) : cellarName !== undefined ? (
-      `Add to ${cellarName}`
-    ) : chooseType ? (
-      "Add a bottle"
+    contextPlace === undefined ? (
+      goesTo
     ) : (
-      `Add ${typeLabel.toLowerCase()}`
+      <span className="flex min-w-0 flex-col items-center pb-1">
+        {typeof goesTo === "string" ? (
+          <span className="t-head max-w-full truncate text-ink">{goesTo}</span>
+        ) : (
+          goesTo
+        )}
+        <span className="t-cap max-w-full truncate text-ink-2">
+          At {contextPlace.name}
+        </span>
+      </span>
     );
   const framing = state.value === "wizard";
+  // CAPTURE-45: the surface around is dark for the camera's picture; past the
+  // camera it takes the page's theme, except while a shot taken here is read
+  // (the camera is back in a moment, and the page must not flash light).
+  useNoFeedPage(!framing && (atForm || !shotFromCamera || context.resumed));
 
   return (
     <div className="flex flex-col gap-4">
@@ -1565,8 +1652,16 @@ const ItemOnboardingRun = ({
         // Capture-Camera § Theme: dark while the camera has a picture, the
         // page's theme on a no-feed page, header and dock with it (H5-9).
         <CaptureScope className="-mx-4">
-          <CaptureHeader leading={leading} title={title} />
-          <div className="flex w-full flex-col gap-3">
+          <CaptureHeader leading={closing} title={title} />
+          <div className="relative flex w-full flex-col gap-3">
+            {/* CAPTURE-30: over the picture, so the shutter keeps its place.
+                The desktop dialog (no Close of ours) leaves it to the shell. */}
+            {leading !== undefined && (
+              <OfflineStrip
+                placed
+                className="pointer-events-none absolute inset-x-3 top-3 z-20"
+              />
+            )}
             {carried !== undefined ? (
               <>
                 <CapturePhotoPreview
@@ -1603,7 +1698,10 @@ const ItemOnboardingRun = ({
           </div>
         </CaptureScope>
       ) : (
-        <CaptureHeader leading={leading} title={title} />
+        <>
+          <CaptureHeader leading={closing} title={title} />
+          {leading !== undefined && <OfflineStrip placed />}
+        </>
       )}
 
       {reading && (
@@ -1732,7 +1830,7 @@ const ItemOnboardingRun = ({
                     <Scan aria-hidden />
                     Scan it as a menu
                   </Button>
-                  <Button variant="ghost" onClick={onRestart}>
+                  <Button variant="ghost" onClick={() => onRestart()}>
                     Retake
                   </Button>
                 </div>
@@ -1808,6 +1906,8 @@ const ItemOnboardingRun = ({
           )}
           <OnboardingItemForm
             type={itemType}
+            sessionItemType={context.sessionItemType}
+            halfTypedRef={halfTyped}
             itemOnboardingId={context.itemOnboardingId}
             defaultValues={context.defaults ?? emptyDefaults()}
             refill={context.refill}

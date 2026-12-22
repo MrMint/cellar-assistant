@@ -99,6 +99,7 @@ import {
   ItemActorDescriptor,
   isGenericItemKind,
   itemActorId,
+  itemAttributeEntries,
   NotFoundError,
   offsetPage,
   parseItemActorKey,
@@ -373,6 +374,62 @@ const brandRowToDto = (type: ItemType, row: ItemBrandRow): ItemBrandDto => ({
 /* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
+
+/** The longest name an item may have. The client's `ITEM_NAME_MAX` matches. */
+export const ITEM_NAME_MAX = 200;
+
+const isRealDate = (value: unknown): boolean => {
+  const date = typeof value === "string" ? value.slice(0, 10) : "";
+  return (
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    !Number.isNaN(Date.parse(date)) &&
+    new Date(date).toISOString().startsWith(date)
+  );
+};
+
+/**
+ * Refuses a name or an attribute its column cannot hold (RESILIENCE-5, -28).
+ *
+ * `confirm` reaches `create` through the outbox, so a value Postgres refuses
+ * is refused after the person was told "Added". `confirm` calls this before
+ * it enqueues, as it does `requireItemAttributes`.
+ */
+export const requireItemLimits = (
+  type: ItemType,
+  input: { readonly name?: string; readonly attributes?: unknown },
+): void => {
+  if (input.name !== undefined && input.name.trim().length > ITEM_NAME_MAX) {
+    throw new ValidationError(
+      `item name must be ${ITEM_NAME_MAX} characters or fewer`,
+    );
+  }
+  const bag = (input.attributes ?? {}) as Readonly<Record<string, unknown>>;
+  for (const [key, { kind }] of itemAttributeEntries(type)) {
+    const value = bag[key];
+    if (value === undefined || value === null || value === "") continue;
+    const number = Number(value);
+    if (kind === "date") {
+      if (!isRealDate(value)) {
+        throw new ValidationError(`${key} must be a date`);
+      }
+    } else if (kind === "year") {
+      if (!Number.isInteger(number) || number < 1000 || number > 9999) {
+        throw new ValidationError(`${key} must be a year`);
+      }
+    } else if (kind === "integer") {
+      if (!Number.isInteger(number) || Math.abs(number) > 1_000_000) {
+        throw new ValidationError(`${key} must be a whole number`);
+      }
+    } else if (kind === "decimal") {
+      // Sake's decimals are all `numeric(4,2)`: rounded to 100, they overflow.
+      const max = type === "SAKE" ? 99.99 : 100;
+      const min = key === "alcoholContentPercentage" ? 0 : -max;
+      if (!(number >= min && number <= max)) {
+        throw new ValidationError(`${key} must be ${min} to ${max}`);
+      }
+    }
+  }
+};
 
 export class ItemActor
   extends EntityActorBase<ItemAggregate>
@@ -861,6 +918,12 @@ export class ItemActor
       ...input,
       description: input.description,
     });
+    // A delivery's name was accepted where it was enqueued: refused here it
+    // would dead-letter, and the item would silently never appear.
+    requireItemLimits(ref.type, {
+      ...(bypassesPolicy(ctx) ? {} : { name }),
+      attributes: input[ITEM_TYPE_SPECS[ref.type].bag as keyof CreateItemInput],
+    });
     const row = { id: ref.id, name, createdById };
     const values = <T extends ItemType>(type: T): ItemInsertOf<T> =>
       itemInsertValues(type, input, row);
@@ -939,6 +1002,14 @@ export class ItemActor
     const aggregate = this.#requireItem();
     this.#requireCreator(ctx, aggregate.row.createdById, "update it");
 
+    requireItemLimits(aggregate.ref.type, {
+      // An older, longer name sent back unchanged is not this edit's fault.
+      ...(input.name === undefined || input.name === aggregate.row.name
+        ? {}
+        : { name: input.name }),
+      attributes:
+        input[ITEM_TYPE_SPECS[aggregate.ref.type].bag as keyof UpdateItemInput],
+    });
     const patch = this.#updateValues(aggregate.ref.type, input);
     if (Object.keys(patch).length === 0) {
       return itemRowToDto(aggregate.ref.type, aggregate.row);

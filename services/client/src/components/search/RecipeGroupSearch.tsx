@@ -9,19 +9,22 @@ import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import {
   type RecipeGroupCardData,
   recipeGroupCardFromNode,
+  ungroupedRecipes,
 } from "@/components/recipe/adapter";
+import { NewRecipeButton } from "@/components/recipe/editor/NewRecipeButton";
 import { RecipeGroupCardFragment } from "@/components/recipe/fragments";
 import {
   RECIPE_GROUPS_PAGE_SIZE,
   RecipeGroupsQuery,
+  UngroupedRecipesQuery,
 } from "@/components/recipe/queries";
 import { RecipeGroupCard } from "@/components/recipe/RecipeGroupCard";
 import { RecipeGroupCardSkeleton } from "@/components/recipe/RecipeGroupCardSkeleton";
 import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
-import type { FragmentOf } from "@/lib/api/graphql";
+import type { FragmentOf, ResultOf } from "@/lib/api/graphql";
 import { readFragment } from "@/lib/api/graphql";
-import { unwrapResult } from "@/lib/api/result";
+import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { pageOf } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
@@ -81,6 +84,8 @@ export type RecipeGroupSearchProps = {
   initialEndCursor?: string | null;
   initialHasNextPage?: boolean;
   initialTotalCount?: number | null;
+  /** The recipes in no group, read with `initialEdges`. */
+  initialUngrouped?: ResultOf<typeof UngroupedRecipesQuery>;
   /**
    * What sits between the search field and All recipes on the index (the bar
    * card, your drafts and recipes). Hidden while a search term is in, when
@@ -120,6 +125,7 @@ export const RecipeGroupSearch = ({
   initialEndCursor = null,
   initialHasNextPage = false,
   initialTotalCount = null,
+  initialUngrouped,
   between,
 }: RecipeGroupSearchProps) => {
   // Clear remounts the (uncontrolled) search field empty.
@@ -215,18 +221,55 @@ export const RecipeGroupSearch = ({
     filters.baseSpirit,
   );
 
-  const results = list.rows;
-  const isLoading = list.status !== "idle";
-  const hasMore = list.hasNextPage;
-  const totalCount = list.totalCount ?? results.length;
-  const error = list.failure;
   const term = filters.searchTerm.trim();
   const filtered = filters.category !== "all" || filters.baseSpirit !== null;
+
+  // Recipes in no group (RECIPES-4). They carry a type, not a kind or a base
+  // spirit: Cocktails and Other have some, the other filters none.
+  const seeded =
+    initialUngrouped !== undefined && !filtered && term === initialQuery.trim();
+  const ungroupedType =
+    filters.category === "all"
+      ? null
+      : filters.category === "cocktail"
+        ? "cocktail"
+        : filters.category === "other"
+          ? "food"
+          : undefined;
+  const noUngrouped =
+    filters.baseSpirit !== null || ungroupedType === undefined;
+  const [ungroupedRead] = useQuery({
+    query: UngroupedRecipesQuery,
+    variables: { term: term === "" ? null : term, type: ungroupedType ?? null },
+    pause: seeded || noUngrouped,
+    requestPolicy: "cache-and-network",
+  });
+  const ungrouped = ungroupedRecipes(
+    noUngrouped ? undefined : seeded ? initialUngrouped : ungroupedRead.data,
+  );
+
+  const isLoading =
+    list.status !== "idle" ||
+    (!seeded && !noUngrouped && ungroupedRead.fetching);
+  const hasMore = list.hasNextPage;
+  // After the last group, so Show more only ever adds below what is read.
+  const loose = hasMore ? [] : ungrouped.cards;
+  const results = list.rows;
+  const shownCount = results.length + loose.length;
+  const totalCount =
+    (list.totalCount ?? results.length) + ungrouped.cards.length;
+  const error =
+    list.failure ??
+    (!seeded && !noUngrouped && ungroupedRead.error !== undefined
+      ? failureFromTransport(ungroupedRead.error)
+      : null);
+  // Nothing to list, search or filter yet.
+  const blank = !filtered && term === "" && shownCount === 0 && !isLoading;
   // Never a fetch limit as a total (CROSS-LOT): "12+" until the API counts.
   const countText =
     list.totalCount === null && hasMore
       ? `${results.length}+`
-      : String(totalCount);
+      : `${totalCount}${ungrouped.more ? "+" : ""}`;
 
   return (
     <div data-slot="recipe-group-search" className="flex flex-col gap-6">
@@ -250,43 +293,45 @@ export const RecipeGroupSearch = ({
           aria-live="polite"
         >
           {term === "" ? "All recipes" : "Results"}
-          {!(isLoading && results.length === 0) && (
+          {!blank && !(isLoading && shownCount === 0) && (
             <span className="t-cap tabular text-ink-3">{countText}</span>
           )}
         </h2>
 
-        <div className="-mx-4 -mt-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]">
-          <FilterChip
-            selected={filters.category !== "all"}
-            aria-haspopup="dialog"
-            onClick={() => setKindsOpen(true)}
-          >
-            <span className="inline-flex items-center gap-1">
-              {categoryLabel(filters.category)}
-              <ChevronDown aria-hidden className="size-4" />
-            </span>
-          </FilterChip>
-          {spirits.map((option) => (
+        {!blank && (
+          <div className="-mx-4 -mt-1 flex gap-2 overflow-x-auto px-4 py-1 [scrollbar-width:none]">
             <FilterChip
-              key={option.value}
-              selected={filters.baseSpirit === option.value}
-              count={option.count}
-              onClick={() =>
-                handleUpdateFilters({
-                  baseSpirit:
-                    filters.baseSpirit === option.value ? null : option.value,
-                })
-              }
+              selected={filters.category !== "all"}
+              aria-haspopup="dialog"
+              onClick={() => setKindsOpen(true)}
             >
-              {option.label}
+              <span className="inline-flex items-center gap-1">
+                {categoryLabel(filters.category)}
+                <ChevronDown aria-hidden className="size-4" />
+              </span>
             </FilterChip>
-          ))}
-        </div>
+            {spirits.map((option) => (
+              <FilterChip
+                key={option.value}
+                selected={filters.baseSpirit === option.value}
+                count={option.count}
+                onClick={() =>
+                  handleUpdateFilters({
+                    baseSpirit:
+                      filters.baseSpirit === option.value ? null : option.value,
+                  })
+                }
+              >
+                {option.label}
+              </FilterChip>
+            ))}
+          </div>
+        )}
 
         {(filtered || term !== "") && (
           <div className="flex min-h-11 items-center justify-between gap-2">
             <p className="t-cap m-0 text-ink-2">
-              {isLoading && results.length === 0
+              {isLoading && shownCount === 0
                 ? "Searching…"
                 : totalCount === 1
                   ? "1 recipe"
@@ -308,7 +353,7 @@ export const RecipeGroupSearch = ({
           </p>
         )}
 
-        {results.length > 0 ? (
+        {shownCount > 0 ? (
           <div className="flex flex-col gap-3">
             <ul
               aria-busy={isLoading || undefined}
@@ -324,6 +369,14 @@ export const RecipeGroupSearch = ({
                     recipeGroup={recipeGroup}
                     href={`/recipes/groups/${recipeGroup.id}`}
                     onClick={onRecipeGroupSelect}
+                  />
+                </li>
+              ))}
+              {loose.map((recipe) => (
+                <li key={recipe.id}>
+                  <RecipeGroupCard
+                    recipeGroup={recipe}
+                    href={`/recipes/${recipe.id}`}
                   />
                 </li>
               ))}
@@ -355,12 +408,19 @@ export const RecipeGroupSearch = ({
                     ? "No recipe matches"
                     : "No recipes yet"
               }
+              description={
+                blank
+                  ? "Keep the drinks and dishes you make, and see which your bottles can make now."
+                  : undefined
+              }
               action={
                 term !== "" || filtered ? (
                   <Button variant="outline" onClick={handleClearFilters}>
                     {term !== "" ? "Clear search" : "Clear filters"}
                   </Button>
-                ) : undefined
+                ) : (
+                  <NewRecipeButton />
+                )
               }
             />
           )

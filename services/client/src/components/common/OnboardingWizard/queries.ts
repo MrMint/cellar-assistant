@@ -198,6 +198,7 @@ export const OnboardingStartMutation = graphql(
         ...ItemOnboardingRow
         cellarId
         draftFields
+        confirmedFields
         detectedItemType
         duplicateChecked
         candidates(first: 4) {

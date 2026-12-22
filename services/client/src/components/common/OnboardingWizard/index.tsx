@@ -100,7 +100,8 @@ export const OnboardingWizard = ({
     { input: { urqlClient, itemType } },
   );
 
-  const { barcode, chosen, existingItems, card, replaced } = state.context;
+  const { barcode, chosen, existingItems, card, replaced, unknown } =
+    state.context;
   const framing = state.matches("framing") || state.matches("searching");
   const onBarcode = useCallback(
     (code: Barcode) => send({ type: "BARCODE", barcode: code }),
@@ -125,6 +126,15 @@ export const OnboardingWizard = ({
             >
               <Spinner aria-hidden className="size-3.5" />
               Looking it up
+            </p>
+          ) : unknown === true && state.matches("framing") ? (
+            <p
+              role="status"
+              data-slot="barcode-unknown"
+              className="max-w-80 rounded-lg bg-glass px-3 py-2 t-cap font-semibold text-on-glass"
+            >
+              Not in the catalog yet. Snap the label or type it in; the barcode
+              is saved with it.
             </p>
           ) : undefined
         }
