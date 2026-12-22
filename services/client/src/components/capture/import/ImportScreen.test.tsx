@@ -868,8 +868,8 @@ describe("ImportScreen", () => {
     }
     const order = previewed().map((words) => words.slice(0, 5));
     await choose(/^Kind for every row/, "TEA");
-    await choose(/^Kind for Gamma, row 3$/, "BEER");
-    await choose(/^Kind for Epsilon, row 5$/, "");
+    await choose(/^Kind for Gamma, row 4$/, "BEER");
+    await choose(/^Kind for Epsilon, row 6$/, "");
     assert.deepEqual(
       previewed().map((words) => words.slice(0, 5)),
       order,
@@ -1514,6 +1514,287 @@ describe("ImportScreen", () => {
       assert.deepEqual(steps, []);
       assert.equal(backs, 1);
       assert.equal(takeAddReturn(), null);
+    });
+  });
+
+  /** The server as it is, but for the sends `fails` picks. */
+  const failing = (fails: (vars: Vars) => boolean, landsAnyway = false) => {
+    const real = handlers.mutation;
+    handlers.mutation = async (vars) => {
+      if (vars.input === undefined || !fails(vars)) return real(vars);
+      if (landsAnyway) await real(vars);
+      else mutations.push(vars);
+      return { data: null, errors: [{ message: "Failed to fetch" }] };
+    };
+    return () => {
+      handlers.mutation = real;
+    };
+  };
+  const click = (name: RegExp) => act(async () => button(name).click());
+  const page = () => document.body.textContent ?? "";
+  const sentRows = () =>
+    mutations
+      .filter((m) => m.input !== undefined)
+      .map((m) => {
+        const input = m.input as {
+          importId: string;
+          rows: { rowIndex: number }[];
+        };
+        return {
+          importId: input.importId,
+          first: input.rows[0]?.rowIndex,
+          rows: input.rows.length,
+        };
+      });
+
+  describe("R-240: a send that stops part-way", () => {
+    const sheet = `Name\n${Array.from({ length: 250 }, (_, i) => `Wine ${i}`).join("\n")}\n`;
+    let down = true;
+    let restore = () => {};
+    beforeEach(async () => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      down = true;
+      restore = failing(
+        (vars) =>
+          down &&
+          (vars.input as { rows: Row[] }).rows.some((r) => r.rowIndex >= 100),
+      );
+      render("import", "home");
+      await load(sheet);
+      await click(/^Add 250 to Home Cellar$/);
+      await settle(20);
+    });
+    afterEach(() => restore());
+
+    test("says what is in and what is left, and the button counts only the rest", async () => {
+      assert.match(
+        page(),
+        /100 bottles are in Home Cellar\. Still to add: 150 bottles\./,
+      );
+      button(/^Add 150 to Home Cellar$/);
+      button(/^Undo$/);
+      down = false;
+      await click(/^Add 150 to Home Cellar$/);
+      await settle(20);
+      assert.equal(toasts[0]?.title, "Added 250 to Home Cellar");
+      assert.equal(new Set(sentRows().map((s) => s.importId)).size, 1);
+    });
+
+    test("Undo takes back the ones in, and all of them can be added again", async () => {
+      await click(/^Undo$/);
+      await settle(20);
+      assert.equal(toasts.at(-1)?.title, "Took back 100.");
+      assert.doesNotMatch(page(), /are in Home Cellar/);
+      const [first, stopped] = sentRows();
+      mutations.length = 0;
+      down = false;
+      await click(/^Add 250 to Home Cellar$/);
+      await settle(20);
+      const again = sentRows();
+      assert.deepEqual(
+        again.map((s) => [s.first, s.rows]),
+        [
+          [0, 100],
+          [100, 100],
+          [200, 50],
+        ],
+      );
+      // The cellar would call the undone page a repeat under its first id;
+      // the page that may have landed keeps its own, so it lands once.
+      assert.notEqual(again[0]?.importId, first?.importId);
+      assert.equal(again[1]?.importId, stopped?.importId);
+      assert.equal(toasts.at(-1)?.title, "Added 250 to Home Cellar");
+    });
+
+    test("with one of them opened since, Undo leaves the rest of its page a repeat", async () => {
+      opened.push("ci-3");
+      await click(/^Undo$/);
+      await settle(20);
+      mutations.length = 0;
+      down = false;
+      await click(/^Add 250 to Home Cellar$/);
+      await settle(20);
+      assert.equal(new Set(sentRows().map((s) => s.importId)).size, 1);
+    });
+
+    test("leaving says it too, and its Undo takes them back", async () => {
+      await act(async () => {
+        document.body
+          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
+          ?.click();
+      });
+      await settle();
+      const said = toasts.at(-1);
+      assert.equal(said?.title, "Added 100 to Home Cellar");
+      assert.equal(said?.opts.description, "The other 150 weren’t confirmed.");
+      mutations.length = 0;
+      await act(async () => (said?.opts.undo as () => void)());
+      await settle(10);
+      assert.equal((mutations[0]?.cellarItemIds as string[]).length, 100);
+      assert.equal(mutations[0]?.cellarId, "home");
+    });
+
+    test("another file says it before its own import starts", async () => {
+      await load("Name\nAlpha\n");
+      assert.equal(toasts.at(-1)?.title, "Added 100 to Home Cellar");
+      button(/^Add 1 to Home Cellar$/);
+    });
+  });
+
+  describe("R-242: closing Type it after an answer was lost", () => {
+    const lose = async () => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+      render("type", "home");
+      await typeInto(nameCell(1), "Alpha");
+      await settle(300);
+      await press(nameCell(1), "Escape");
+      await click(/^Add 1 to Home Cellar$/);
+      await settle(10);
+    };
+    const back = async () => {
+      await act(async () => {
+        document.body
+          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
+          ?.click();
+      });
+      await settle(20);
+    };
+
+    test("what landed is said, and nothing is kept in To finish", async () => {
+      const real = handlers.mutation;
+      let sends = 0;
+      // The bottle went in; its answer didn't come. The next send is the
+      // actor's replay: row 0 is held, so it opens no draft.
+      handlers.mutation = async (vars) => {
+        if (vars.input === undefined) return real(vars);
+        sends += 1;
+        mutations.push(vars);
+        return sends === 1
+          ? { data: null, errors: [{ message: "Failed to fetch" }] }
+          : {
+              data: {
+                importCellarItems: {
+                  __typename: "ImportCellarItemsPayload",
+                  added: 0,
+                  toFinish: 0,
+                  rows: {
+                    edges: [
+                      {
+                        node: {
+                          rowIndex: 0,
+                          cellarItemId: null,
+                          cellarItemIds: [],
+                          draftId: null,
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            };
+      };
+      try {
+        await lose();
+        await back();
+        assert.equal(new Set(sentRows().map((s) => s.importId)).size, 1);
+        assert.deepEqual(
+          toasts.map((t) => t.title),
+          ["Already in Home Cellar"],
+        );
+        assert.equal(backs + replaced.length, 1);
+      } finally {
+        handlers.mutation = real;
+      }
+    });
+
+    test("with no answer again: says some may be in, and the rows stay in Type it", async () => {
+      const restore = failing(() => true);
+      try {
+        await lose();
+        await back();
+        assert.match(page(), /Some may be in Home Cellar already/);
+        assert.equal(backs + replaced.length, 0);
+        await back();
+        assert.equal(backs + replaced.length, 1);
+        assert.equal(toasts.length, 0);
+        const kept = Object.values({ ...sessionStorage }).join();
+        assert.match(kept, /Alpha/);
+        assert.match(kept, new RegExp(sentRows()[0]?.importId ?? "none"));
+      } finally {
+        restore();
+      }
+    });
+  });
+
+  describe("R-244: a name over 500 characters", () => {
+    const long = "x".repeat(501);
+    beforeEach(() => {
+      answer = () => ({ status: "MATCH", ids: ["a"] });
+    });
+
+    test("in a file: its own row number, left out, and the rest go in", async () => {
+      render("import", "home");
+      await load(`Name\nAlpha\n\n${long}\nBeta\n`);
+      assert.match(page(), /The name in row 4 is over 500 characters/);
+      assert.match(page(), /Name too long/);
+      assert.deepEqual(
+        (queries.at(-1)?.rows as Row[]).map((r) => r.name),
+        ["Alpha", "Beta"],
+      );
+      await click(/^Add 2 to Home Cellar, leave out 1 with a long name$/);
+      await settle();
+      assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
+      assert.match(
+        String(toasts[0]?.opts.description),
+        /1 left out with a name over 500 characters/,
+      );
+    });
+
+    test("typed: said on its field, the other row goes in, and Close warns first", async () => {
+      render("type", "home");
+      await typeInto(nameCell(1), "Alpha");
+      await typeInto(nameCell(2), long);
+      await settle(300);
+      assert.equal(nameCell(2).getAttribute("aria-invalid"), "true");
+      assert.match(page(), /Over 500 characters\. Shorten it/);
+      button(/^Add 1 to Home Cellar, leave out 1 with a long name$/);
+      const back = async () => {
+        await act(async () => {
+          document.body
+            .querySelector<HTMLButtonElement>(
+              'button[aria-label="Back to Add"]',
+            )
+            ?.click();
+        });
+        await settle(20);
+      };
+      await back();
+      assert.match(page(), /The name in row 2 is over 500 characters/);
+      assert.equal(mutations.length, 0);
+      await back();
+      assert.equal(toasts[0]?.title, "Kept in To finish");
+      assert.equal(backs + replaced.length, 1);
+    });
+
+    test("a refusal is never the server's own words", async () => {
+      const real = handlers.query;
+      handlers.query = async () => ({
+        data: {
+          importMatches: {
+            __typename: "ValidationError",
+            code: "VALIDATION",
+            message: "row 0: name must be at most 500 characters",
+          },
+        },
+      });
+      try {
+        render("import", "home");
+        await load("Name\nAlpha\n");
+        assert.doesNotMatch(page(), /row 0/);
+        assert.match(page(), /Couldn’t check these against the catalog/);
+      } finally {
+        handlers.query = real;
+      }
     });
   });
 });

@@ -27,7 +27,14 @@ import { IntoCellar } from "./IntoCellar";
 import type { ImportMode } from "./mode";
 import {
   capWarning,
+  IMPORT_NAME_MAX,
+  type Landed,
+  landedWith,
+  type Part,
   type Plan,
+  partWords,
+  restOf,
+  rowsWords,
   runImport,
   type SentIn,
   type WriteRow,
@@ -51,6 +58,8 @@ export type Commit = {
   typed?: readonly WriteRow[];
   /** The file's rows with no name, which are left out. */
   noName?: number;
+  /** The numbers of the rows whose name is too long, left out too (R-244). */
+  tooLong?: readonly number[];
   /** R-123: drops what Type it keeps in this tab, once it is saved or left. */
   forget?: () => void;
 };
@@ -66,12 +75,13 @@ const newImportId = (): string =>
  * rows going to To finish, "Send 3 to To finish": "Add 0" would not say what
  * the button does (FR-12). Rows with no kind are left out, and it says so
  * (VF-1); Type it adds nothing until every row has one, so `leavesOut` is
- * false there (R-160).
+ * false there (R-160). A name too long to add is left out by both (R-244).
  */
 export const commitWords = (
   plan: Plan,
   cellarName: string,
   leavesOut = true,
+  tooLong = 0,
 ): string => {
   const words =
     plan.adds > 0
@@ -81,9 +91,13 @@ export const commitWords = (
         : null;
   // Nothing typed or read yet: never "Add 0" (FR-12).
   if (words === null) return `Add to ${cellarName}`;
-  return leavesOut && plan.noKind > 0
-    ? `${words}, leave out ${plan.noKind} with no kind`
-    : words;
+  const out = [
+    ...(leavesOut && plan.noKind > 0 ? [`${plan.noKind} with no kind`] : []),
+    ...(tooLong > 0
+      ? [`${tooLong} with ${tooLong === 1 ? "a long name" : "long names"}`]
+      : []),
+  ];
+  return out.length > 0 ? `${words}, leave out ${out.join(" and ")}` : words;
 };
 
 /**
@@ -139,6 +153,12 @@ export function ImportScreen({
   const [sentIn, setSentIn] = useState<SentIn>(new Map());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  // R-240: what a send that stopped part-way put in, until the rest goes in
+  // too or it is undone. `again` is the import id rows go under after that.
+  const [part, setPart] = useState<Part | null>(null);
+  const [again, setAgain] = useState<ReadonlyMap<number, string>>(new Map());
+  const [undoing, setUndoing] = useState(false);
+  const rest = useRef<Plan | null>(null);
   const cellar = cellars.find((c) => c.id === cellarId);
   const title = mode === "type" ? "Type it" : "Import a spreadsheet";
 
@@ -147,6 +167,9 @@ export function ImportScreen({
   // across two cellars. A new column map or a kind is the same import: rows
   // that landed keep their ids, so none is added twice (R-159).
   const newImport = () => {
+    if (part !== null && cellar !== undefined) tellPart(part, cellar);
+    setPart(null);
+    setAgain(new Map());
     setImportId(newImportId());
     setSentIn(new Map());
     setFailed(null);
@@ -178,9 +201,11 @@ export function ImportScreen({
   // popped the dialog's entry, it is one. Back to Add asks for Add again
   // where it lands.
   const left = useRef(false);
-  const leave = (toAdd: boolean) => {
+  const leave = (toAdd: boolean, keptRest = false) => {
     if (left.current) return;
     left.current = true;
+    if (part !== null && cellar !== undefined)
+      tellPart(part, cellar, keptRest);
     onEnd?.();
     if (onLeave !== undefined) {
       onLeave(toAdd);
@@ -203,18 +228,31 @@ export function ImportScreen({
   const forget = useRef<(() => void) | undefined>(undefined);
   const keeping = useRef(false);
   const letGo = useRef<string | null>(null);
+  // R-242: rows some of which may be in already stay in this tab's Type it.
+  const stay = useRef(false);
+  const tooLong = useRef<readonly number[]>([]);
+  const toldLong = useRef<string | null>(null);
   const close = (toAdd: boolean) => {
     // Leaving lands on popstates that close this again (F-206).
     if (left.current) return;
     const rows = typed.current;
-    if (rows.length === 0) {
+    const long = tooLong.current;
+    if (rows.length === 0 && long.length === 0) {
       leave(toAdd);
       return;
     }
-    if (busy || keeping.current) return;
+    if (busy || undoing || keeping.current) return;
+    // R-244: a row that can't be kept is never dropped without a word.
+    if (long.length > 0 && toldLong.current !== long.join()) {
+      toldLong.current = long.join();
+      setFailed(
+        `The name in ${rowsWords(long)} is over ${IMPORT_NAME_MAX} characters, so it can’t be kept. Shorten it, or close again to leave without it.`,
+      );
+      return;
+    }
     const what = JSON.stringify(rows);
-    if (letGo.current === what) {
-      forget.current?.();
+    if (rows.length === 0 || letGo.current === what) {
+      if (!stay.current) forget.current?.();
       leave(toAdd);
       return;
     }
@@ -223,7 +261,7 @@ export function ImportScreen({
       keeping.current = false;
       if (kept) {
         forget.current?.();
-        leave(toAdd);
+        leave(toAdd, true);
       } else letGo.current = what;
     });
   };
@@ -234,28 +272,52 @@ export function ImportScreen({
       return false;
     }
     setFailed(null);
-    // The same import as a send that failed part-way, so a row that did
-    // land is not kept a second time.
+    stay.current = false;
+    // The same import as a send that failed, or whose answer was lost: the
+    // cellar answers which rows it has, and keeps only the others (R-242).
+    const sentBefore = sentIn.size > 0;
     const outcome = await runImport({
       cellarId: cellar.id,
       importId,
+      again,
       rows,
       send,
       sentIn,
       onSend: setSentIn,
     });
     if (!outcome.ok) {
-      setFailed("Not saved. Close again to leave without it.");
+      stay.current = sentBefore;
+      setFailed(
+        sentBefore
+          ? `Couldn’t check what was added. Some may be in ${cellar.name} already. Close again to leave, and these stay in Type it.`
+          : "Not saved. Close again to leave without it.",
+      );
       return false;
     }
     const { draftIds } = outcome;
     refresh();
-    if (draftIds.length === 0) return true;
+    // What `leave` tells of itself is not said twice.
+    const already =
+      rows.length - draftIds.length - (part?.landed.firstIds.length ?? 0);
+    if (draftIds.length === 0) {
+      if (already > 0)
+        notify(
+          already === 1
+            ? `Already in ${cellar.name}`
+            : `All ${already} are already in ${cellar.name}`,
+        );
+      return true;
+    }
     notify(
       draftIds.length === 1
         ? "Kept in To finish"
         : `Kept ${draftIds.length} in To finish`,
       {
+        ...(already > 0
+          ? {
+              description: `${already} ${already === 1 ? "was" : "were"} already in ${cellar.name}.`,
+            }
+          : {}),
         actionLabel: "Discard",
         undo: () => void discardKept(draftIds),
       },
@@ -284,12 +346,13 @@ export function ImportScreen({
     }
   };
 
-  // VF-3: Undo takes back the whole import, its drafts too.
+  // VF-3: Undo takes back the whole import, its drafts too. Answers whether
+  // all of it came back.
   const undoImport = async (
     into: AddableCellar,
     ids: readonly string[],
     draftIds: readonly string[],
-  ) => {
+  ): Promise<"all" | "some" | "none"> => {
     const none = { removed: 0, kept: 0, missing: 0 };
     const back = ids.length === 0 ? none : await takeBack(into.id, ids);
     if (back === null) {
@@ -300,7 +363,7 @@ export function ImportScreen({
             ? `Remove them from ${into.name}.`
             : `Remove them from ${into.name}, and delete the drafts in To finish.`,
       });
-      return;
+      return "none";
     }
     const drafts = await takeBackDrafts(draftIds);
     if (drafts === null) {
@@ -311,26 +374,95 @@ export function ImportScreen({
           "Delete the drafts in To finish.",
         ].join(" "),
       });
-      return;
+      return "none";
     }
     notify(importTakenBackWords(back, drafts));
+    return back.kept + back.missing + drafts.kept + drafts.missing === 0
+      ? "all"
+      : "some";
   };
 
-  const commit = async ({ plan, noName = 0 }: Commit) => {
-    if (busy || cellar === undefined || plan.rows.length === 0) return;
+  // R-240: a send left part-way still says what it put in, and offers it back.
+  const tellPart = (
+    { landed, lost }: Part,
+    into: AddableCellar,
+    keptRest = false,
+  ) => {
+    const { bottles = 0, drafts = 0 } = rest.current ?? {};
+    const others = bottles + drafts;
+    const undo = () =>
+      void undoImport(into, landed.cellarItemIds, landed.draftIds);
+    notify(
+      landed.added > 0
+        ? `Added ${landed.added} to ${into.name}`
+        : `${landed.toFinish} in To finish`,
+      {
+        undo,
+        ...(keptRest || others === 0
+          ? {}
+          : {
+              // The last page sent may be in: nobody answered for it.
+              description: lost
+                ? `The other ${others} weren’t confirmed.`
+                : `The other ${others} weren’t added.`,
+            }),
+      },
+    );
+  };
+
+  const undoPart = async () => {
+    if (part === null || cellar === undefined || busy || undoing) return;
+    setUndoing(true);
+    const back = await undoImport(
+      cellar,
+      part.landed.cellarItemIds,
+      part.landed.draftIds,
+    );
+    setUndoing(false);
+    if (back === "none") return;
+    // Taken back, those rows can be added again, which the cellar would call a
+    // repeat under the id they went in with. With some of them opened or moved
+    // since, it is right to: those are not added twice.
+    if (back === "all") {
+      const id = newImportId();
+      setAgain(
+        new Map([...again, ...[...part.rows].map((row) => [row, id] as const)]),
+      );
+    }
+    setPart(null);
+    setFailed(null);
+  };
+
+  const commit = async ({ plan, noName = 0, tooLong: long = [] }: Commit) => {
+    if (busy || undoing || left.current) return;
+    if (cellar === undefined || plan.rows.length === 0) return;
     setBusy(true);
     setFailed(null);
     const outcome = await runImport({
       cellarId: cellar.id,
       importId,
+      again,
       rows: plan.rows,
       send,
       sentIn,
       onSend: setSentIn,
     });
     setBusy(false);
+    const all: Landed = landedWith(
+      part?.landed,
+      outcome.ok ? outcome : outcome.landed,
+    );
     if (!outcome.ok) {
       setFailed(outcome.message);
+      if (all.cellarItemIds.length + all.draftIds.length > 0) {
+        setPart({
+          landed: all,
+          rows: new Set([...(part?.rows ?? []), ...outcome.rows]),
+          lost: outcome.lost === true,
+        });
+        // Those are on the shelf behind this already.
+        refresh();
+      }
       return;
     }
     forget.current?.();
@@ -343,7 +475,7 @@ export function ImportScreen({
     // quantity changed) is said to be missing rather than claimed.
     const { adds } = plan;
     const bottles = outcome.added;
-    const { cellarItemIds: ids, draftIds } = outcome;
+    const { cellarItemIds: ids, draftIds } = all;
     const landed = outcome.firstIds.length;
     const drafts = Math.min(plan.drafts, outcome.toFinish);
     const missing =
@@ -354,6 +486,9 @@ export function ImportScreen({
       // VF-1: no row goes without a word.
       plan.noKind > 0 ? `${plan.noKind} left out with no kind` : null,
       noName > 0 ? `${noName} left out with no name` : null,
+      long.length > 0
+        ? `${long.length} left out with a name over ${IMPORT_NAME_MAX} characters`
+        : null,
     ]
       .filter((part) => part !== null)
       .join(" · ");
@@ -382,7 +517,18 @@ export function ImportScreen({
     const landedAt = landedHref(cellar.id, outcome.firstIds);
     if (onLeave === undefined) {
       onEnd?.();
-      navigate.replace(landedAt);
+      left.current = true;
+      const land = () => navigate.replace(landedAt);
+      if (!onOverlayEntry()) {
+        land();
+        return;
+      }
+      // R-241: the shelf takes the place of this page, not only of the sheet's
+      // own entry over it, or Back from there opens Type it again, new.
+      window.addEventListener("popstate", () => afterHistorySettles(land), {
+        once: true,
+      });
+      window.history.back();
       return;
     }
     // DESK-2: over a page, landing may be the page already there, so the
@@ -399,6 +545,9 @@ export function ImportScreen({
   const footer = (commitState: Commit, lead: ReactNode) => {
     typed.current = commitState.typed ?? [];
     forget.current = commitState.forget;
+    tooLong.current = commitState.tooLong ?? [];
+    const toAdd = restOf(commitState.plan, part);
+    rest.current = toAdd;
     // F-39: a sheet over the per-call cap goes in as more than one send.
     const overCap = capWarning(commitState.plan.rows);
     return (
@@ -411,15 +560,28 @@ export function ImportScreen({
           </span>
         )}
         {failed !== null && (
-          <span role="alert" className="t-cap text-ink">
-            {failed}
+          <span role="alert" className="t-cap tabular text-ink">
+            {part !== null && cellar !== undefined
+              ? `${failed} ${partWords(part, toAdd, cellar.name)}`
+              : failed}
           </span>
+        )}
+        {part !== null && (
+          <Button
+            variant="outline"
+            className="shrink-0"
+            aria-disabled={busy || undoing}
+            onClick={() => void undoPart()}
+          >
+            {undoing ? "Undoing…" : "Undo"}
+          </Button>
         )}
         <Button
           // The words can say what is left out too, so a phone wraps them.
           className="h-auto min-h-11 max-w-full shrink whitespace-normal py-2"
           aria-disabled={
             busy ||
+            undoing ||
             cellar === undefined ||
             commitState.waiting ||
             commitState.why !== null ||
@@ -436,9 +598,10 @@ export function ImportScreen({
           {busy
             ? "Adding…"
             : commitWords(
-                commitState.plan,
+                toAdd,
                 cellar?.name ?? "",
                 mode === "import",
+                tooLong.current.length,
               )}
         </Button>
         {commitState.why !== null && (

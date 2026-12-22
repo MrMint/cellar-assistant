@@ -4,9 +4,12 @@
  * this pins `heldImportResult`'s per-row verdicts over a stub that answers
  * which bottles are held and which item each holds.
  */
+import type { SQL } from "drizzle-orm";
+import { PgDialect } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
 import {
   heldImportResult,
+  importWrittenBefore,
   type ImportPlan,
   importCellarItemId,
 } from "./cellar-import.ts";
@@ -170,5 +173,49 @@ describe("heldImportResult (F-62, F-75)", () => {
     );
     expect(result.toFinish).toBe(0);
     expect(result.rows[2]).toEqual(notAdded(2));
+  });
+});
+
+describe("importWrittenBefore (R-242)", () => {
+  /** A read answers the held bottles among the ids its query asks for. */
+  const reading = (held: readonly string[]): DbOrTx => {
+    const answer = (where: unknown) => {
+      const { params } = new PgDialect().sqlToQuery(where as SQL);
+      return params.filter((id) => held.includes(String(id)));
+    };
+    return {
+      select: () => ({
+        from: () => ({
+          where: (where: unknown) => ({
+            limit: async () => answer(where).map((id) => ({ id })),
+          }),
+        }),
+      }),
+    } as unknown as DbOrTx;
+  };
+  /** Every row sent as a draft, as Type it's Close sends them. */
+  const drafts: ImportPlan = {
+    ...plan,
+    bottles: [],
+    result: {
+      added: 0,
+      toFinish: 2,
+      rows: [0, 1].map((rowIndex) => ({
+        rowIndex,
+        cellarItemId: null,
+        cellarItemIds: [],
+        draftId: `d-${rowIndex}`,
+      })),
+    },
+  };
+
+  it("sees a bottle a row wrote before it was sent as a draft, at any place in its run", async () => {
+    expect(await importWrittenBefore(reading([id(1, 0)]), drafts)).toBe(true);
+    expect(await importWrittenBefore(reading([id(1, 98)]), drafts)).toBe(true);
+  });
+
+  it("is false when neither a bottle nor a draft is held", async () => {
+    expect(await importWrittenBefore(reading([]), drafts)).toBe(false);
+    expect(await importWrittenBefore(reading([id(5, 0)]), drafts)).toBe(false);
   });
 });
