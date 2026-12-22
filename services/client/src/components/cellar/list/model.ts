@@ -17,6 +17,21 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import type { LabelPlateData } from "@/lib/items/label-plate";
 
+/** One bottle of a tile: what can differ between identical ones. */
+export type HeldBottle = {
+  id: string;
+  /** Where it lives, in the owner's words; owners only, null to a friend. */
+  location: string | null;
+  open: boolean;
+  /** What is left, 0 to 100. */
+  percent: number;
+  /** When to drink it by, `yyyy-mm-dd`; null when nothing says. */
+  drinkBy: string | null;
+  /** On Drink soon: its window is closing, or has closed. */
+  due: Due | null;
+};
+export type Due = "soon" | "past";
+
 /** One tile: a bottle group (identical bottles are one tile with ×N). */
 export type ListBottle = {
   /** The lead bottle's id: the tile's key and its page. */
@@ -63,6 +78,11 @@ export type ListBottle = {
   ownerNoteDate?: string | null;
   /** Every bottle the tile stands for (×N), for the bulk writes. */
   bottleIds?: readonly string[];
+  /** The same bottles, each with where it lives and when to drink it. */
+  bottles?: readonly HeldBottle[];
+  /** CELLAR-9: the first of its bottles to drink, and whether it is due. */
+  drinkBy?: string | null;
+  due?: Due | null;
   addedAt: string | null;
   href: string;
 };
@@ -95,6 +115,12 @@ export const ARRANGEMENTS = [
   { value: "a-z", label: "Name, A to Z", short: "A–Z", group: "order" },
   { value: "maker", label: "By maker", short: "Maker", group: "order" },
   { value: "style", label: "By style", short: "Style", group: "order" },
+  {
+    value: "location",
+    label: "By location",
+    short: "Location",
+    group: "order",
+  },
   { value: "shelves", label: "Shelves", short: "Shelves", group: "order" },
   { value: "newest", label: "Newest first", short: "Newest", group: "sort" },
   {
@@ -113,6 +139,12 @@ export const ARRANGEMENTS = [
     value: "unrated",
     label: "Not rated yet first",
     short: "Unrated",
+    group: "sort",
+  },
+  {
+    value: "drink-by",
+    label: "Drink by, soonest first",
+    short: "Drink by",
     group: "sort",
   },
   {
@@ -204,16 +236,120 @@ export const sortBottles = (
       );
     case "least-left":
       return list.sort((a, b) => a.percent - b.percent || byName(a, b));
+    case "drink-by":
+      // No date sorts last: "9" is after every year.
+      return list.sort((a, b) => {
+        const x = a.drinkBy ?? "9";
+        const y = b.drinkBy ?? "9";
+        return x < y ? -1 : x > y ? 1 : byName(a, b);
+      });
     case "activity":
       // CEL-26: the server read the shelf by its latest check-in
       // (ACTIVITY_DESC, never-logged last); keep that order.
       return list;
     case "a-z":
+    case "location":
     case "maker":
     case "shelves":
     case "style":
       return list.sort(byName);
   }
+};
+
+/* ------------------------------------------------------------------ */
+/* Where it lives, and when to drink it                                */
+/* ------------------------------------------------------------------ */
+
+/** The first of the bottles to drink: a tile's own `drinkBy` and `due`. */
+export const soonestOf = (
+  bottles: readonly HeldBottle[],
+): { drinkBy: string | null; due: Due | null } => {
+  const dates = bottles.flatMap((b) => (b.drinkBy === null ? [] : [b.drinkBy]));
+  return {
+    drinkBy: dates.length === 0 ? null : dates.sort()[0],
+    due: bottles.some((b) => b.due === "past")
+      ? "past"
+      : bottles.some((b) => b.due === "soon")
+        ? "soon"
+        : null,
+  };
+};
+
+/** The places a tile's bottles live in, in order, each once. */
+export const locationsOf = (bottle: ListBottle): string[] =>
+  Array.from(
+    new Set((bottle.bottles ?? []).flatMap((b) => b.location ?? [])),
+  ).sort(collator.compare);
+
+/** "Rack C, row 8", "Rack C, row 8 and 2 more"; null when none is set. */
+export const locationLabel = (bottle: ListBottle): string | null => {
+  const [first, ...rest] = locationsOf(bottle);
+  if (first === undefined) return null;
+  return rest.length === 0 ? first : `${first} and ${rest.length} more`;
+};
+
+/** Whether any bottle here has a location or a drink-by date to show. */
+export const hasLocations = (bottles: readonly ListBottle[]): boolean =>
+  bottles.some((b) => (b.bottles ?? []).some((held) => held.location !== null));
+export const hasDrinkBy = (bottles: readonly ListBottle[]): boolean =>
+  bottles.some((b) => (b.drinkBy ?? null) !== null);
+
+/**
+ * CELLAR-10: identical bottles kept in several places are one tile per
+ * place under By location, each standing for the bottles that are there.
+ */
+const byPlace = (bottle: ListBottle): ListBottle[] => {
+  const places = new Map<string | null, HeldBottle[]>();
+  for (const held of bottle.bottles ?? []) {
+    places.set(held.location, [...(places.get(held.location) ?? []), held]);
+  }
+  if (places.size < 2) return [bottle];
+  return Array.from(places.values()).flatMap((held) => {
+    const lead = held.find((b) => b.id === bottle.key) ?? held[0];
+    if (lead === undefined) return [];
+    return [
+      {
+        ...bottle,
+        key: lead.id,
+        href: bottle.href.replace(bottle.key, lead.id),
+        open: lead.open,
+        percent: lead.percent,
+        count: held.length,
+        bottleIds: held.map((b) => b.id),
+        bottles: held,
+        ...soonestOf(held),
+      },
+    ];
+  });
+};
+
+/** The head over the bottles with no location. */
+export const NO_LOCATION = "No location";
+
+/** One section per place, in natural order ("Rack 2" before "Rack 10"). */
+const byLocation = (bottles: readonly ListBottle[]): ListSection[] => {
+  const places = new Map<string, ListBottle[]>();
+  const nowhere: ListBottle[] = [];
+  for (const bottle of bottles.flatMap(byPlace)) {
+    const [place] = locationsOf(bottle);
+    if (place === undefined) nowhere.push(bottle);
+    else places.set(place, [...(places.get(place) ?? []), bottle]);
+  }
+  const section = (key: string, title: string, members: ListBottle[]) => ({
+    key,
+    title,
+    count: members.length,
+    average: null,
+    bottles: members.sort(byName),
+  });
+  return [
+    ...Array.from(places.entries())
+      .sort(([a], [b]) => collator.compare(a, b))
+      .map(([place, members]) => section(`g:${place}`, place, members)),
+    ...(nowhere.length > 0
+      ? [section("g:\0nowhere", NO_LOCATION, nowhere)]
+      : []),
+  ];
 };
 
 /** The name "Others" collects groups of one (Shelves ruling 3). */
@@ -323,6 +459,9 @@ export const arrange = (
     );
   }
   if (arrangement === "style") return groupBy(bottles, (b) => b.style);
+  if (arrangement === "location" && hasLocations(bottles)) {
+    return byLocation(bottles);
+  }
   if (bottles.length === 0) return [];
   const sorted = sortBottles(bottles, arrangement);
   return [
@@ -434,10 +573,21 @@ export const bottleTotal = (bottles: readonly ListBottle[]): number =>
 /* Jump to a letter                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Letters NFD keeps whole, as the A to Z order files them (CELLAR-45). */
+const WHOLE_LETTERS: Readonly<Record<string, string>> = {
+  Æ: "A",
+  Œ: "O",
+  Ø: "O",
+  Ł: "L",
+  Đ: "D",
+  Þ: "T",
+  ẞ: "S",
+};
+
 /** A name's letter: A to Z without accents, "#" for anything else. */
 export const letterOf = (name: string): string => {
-  const first = name
-    .trim()
+  const letter = name.trim().charAt(0).toLocaleUpperCase("en");
+  const first = (WHOLE_LETTERS[letter] ?? letter)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .charAt(0)
@@ -638,6 +788,22 @@ export const shelfCountLine = ({
 /** The badge on an open bottle's photo: "Open · 16%". */
 export const openBadge = (bottle: ListBottle): string | null =>
   bottle.open ? `Open · ${Math.round(bottle.percent)}%` : null;
+
+/** CELLAR-9: the words Drink soon and the item page use. */
+export const dueLabel = (due: Due): string =>
+  due === "past" ? "Past its best" : "Drink soon";
+
+/**
+ * The badge on a tile's photo: when it is due that leads, "Past its best",
+ * with what is left of an open one, "Drink soon · 40%"; else "Open · 40%".
+ */
+export const tileBadge = (bottle: ListBottle): string | null => {
+  const due = bottle.due ?? null;
+  if (due === null) return openBadge(bottle);
+  return bottle.open
+    ? `${dueLabel(due)} · ${Math.round(bottle.percent)}%`
+    : dueLabel(due);
+};
 
 /** The To finish link's count (IA §3: drafts are "To finish"). */
 export const needsDetailsLabel = (count: number): string =>

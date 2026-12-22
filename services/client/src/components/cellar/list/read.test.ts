@@ -31,3 +31,64 @@ describe("listBottleFromNode", () => {
     );
   });
 });
+
+/** Midday, so no zone's midnight moves the day. */
+const NOW = Date.parse("2026-12-21T12:00:00Z");
+const wine = (rows: Record<string, unknown>[]) =>
+  ({
+    count: rows.length,
+    openCount: 0,
+    match: null,
+    bottleIds: rows.map((row) => row.id),
+    bottles: rows.map((row) => ({
+      openAt: null,
+      emptyAt: null,
+      percentageRemaining: 100,
+      packagedOn: null,
+      acquiredOn: null,
+      drinkFrom: null,
+      drinkUntil: null,
+      location: null,
+      ...row,
+    })),
+    lead: {
+      id: "b1",
+      item: {
+        id: "i1",
+        type: "WINE",
+        name: "Barolo",
+        wineStyle: "RED",
+        myReview: null,
+      },
+    },
+  }) as never;
+
+describe("CELLAR-9: when to drink it", () => {
+  test("the owner's own date, due when it is within three months", () => {
+    const tile = listBottleFromNode(
+      "c1",
+      wine([
+        { id: "b1", drinkUntil: "2030-06-01", location: " Rack A " },
+        { id: "b2", drinkUntil: "2027-01-15" },
+      ]),
+      NOW,
+    );
+    assert.equal(tile.drinkBy, "2027-01-15");
+    assert.equal(tile.due, "soon");
+    assert.equal(tile.bottles?.[0]?.location, "Rack A");
+    assert.equal(tile.bottles?.[0]?.due, null);
+  });
+
+  test("an open bottle counts from its opening; a finished one is never due", () => {
+    const opened = { openAt: "2026-11-01T00:00:00Z", drinkUntil: "2035-01-01" };
+    const open = listBottleFromNode("c1", wine([{ id: "b1", ...opened }]), NOW);
+    assert.equal(open.due, "past");
+    assert.ok((open.drinkBy ?? "") < "2026-12-21", String(open.drinkBy));
+    const done = listBottleFromNode(
+      "c1",
+      wine([{ id: "b1", ...opened, emptyAt: "2026-11-02T00:00:00Z" }]),
+      NOW,
+    );
+    assert.deepEqual([done.drinkBy, done.due], [null, null]);
+  });
+});

@@ -1,4 +1,13 @@
+import {
+  drinkWindow,
+  lookupShelfLife,
+  openedDrinkSoon,
+  type StyleFields,
+  sealedDrinkSoon,
+  sealedShelfLife,
+} from "@cellar-assistant/contracts/shelf-life";
 import { styleLabel } from "@cellar-assistant/contracts/taste";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   plainTextFromRichText,
   richTextFromReviewText,
@@ -16,7 +25,7 @@ import {
   CellarItemGroupCardFragment,
   CellarListGroupFragment,
 } from "../fragments";
-import type { ListBottle } from "./model";
+import { type HeldBottle, type ListBottle, soonestOf } from "./model";
 
 /** The owner's note as plain words, or null. */
 export const noteWords = (text: unknown): string | null => {
@@ -45,10 +54,84 @@ const primaryBrandId = (item: {
   return chosen?.brand?.id ?? null;
 };
 
+/** What the shelf-life table reads, as the server's Drink soon reads it. */
+const shelfLifeFields = (item: {
+  __typename?: string;
+  wineStyle?: string | null;
+  spiritType?: string | null;
+  category?: string | null;
+  form?: string | null;
+}): StyleFields => ({
+  style: item.wineStyle ?? item.spiritType ?? item.category ?? null,
+  form: item.form ?? null,
+});
+
+type BottleRow = {
+  id: string;
+  openAt: string | null;
+  emptyAt: string | null;
+  percentageRemaining: number | null;
+  packagedOn: string | null;
+  acquiredOn: string | null;
+  drinkFrom: string | null;
+  drinkUntil: string | null;
+  location: string | null;
+};
+
+/**
+ * One bottle of a tile. CELLAR-9: its drink-by date is the owner's own or
+ * the style's typical one, and an open bottle's counts from its opening:
+ * the same table and the same rule as Drink soon on the Cellars page.
+ */
+const heldBottle = (
+  row: BottleRow,
+  type: ApiItemType,
+  fields: StyleFields,
+  vintageYear: number | null,
+  now: number,
+): HeldBottle => {
+  const open = row.openAt !== null && row.emptyAt === null;
+  const held = {
+    id: row.id,
+    location: row.location?.trim() || null,
+    open,
+    percent: row.percentageRemaining ?? 100,
+  };
+  if (row.emptyAt !== null) return { ...held, drinkBy: null, due: null };
+  const dates = {
+    packagedOn: row.packagedOn,
+    acquiredOn: row.acquiredOn,
+    openedAt: row.openAt,
+    vintageYear,
+    drinkFrom: open ? null : row.drinkFrom,
+    drinkUntil: open ? null : row.drinkUntil,
+  };
+  const window = drinkWindow(
+    dates,
+    open
+      ? lookupShelfLife(type, fields, "opened")
+      : sealedShelfLife(type, fields, dates),
+  );
+  const soon = open
+    ? openedDrinkSoon(type, fields, row, now)
+    : sealedDrinkSoon(
+        type,
+        fields,
+        dates,
+        new Date(now).toISOString().slice(0, 10),
+      );
+  return {
+    ...held,
+    drinkBy: window?.until ?? null,
+    due: soon === null ? null : soon.urgency === "past" ? "past" : "soon",
+  };
+};
+
 /** A `CellarListGroup` node → one tile of the list. */
 export const listBottleFromNode = (
   cellarId: string,
   data: FragmentOf<typeof CellarListGroupFragment>,
+  now: number = Date.now(),
 ): ListBottle => {
   const group = readFragment(CellarListGroupFragment, data);
   const cell = cellarGroupCell(group);
@@ -58,6 +141,11 @@ export const listBottleFromNode = (
   const review = group.lead.item.myReview;
   const owner = group.lead.ownerReview ?? null;
   const bottle = cell.bottle;
+  const year = itemCardFromItem(item).vintage ?? null;
+  const fields = shelfLifeFields(item);
+  const bottles = group.bottles?.map((row) =>
+    heldBottle(row, cell.type, fields, Number(year) || null, now),
+  );
   return {
     key: cell.item.id,
     itemId: cell.item.itemId,
@@ -65,7 +153,7 @@ export const listBottleFromNode = (
     name: cell.item.name,
     maker: primaryBrandName(item) ?? null,
     makerId: primaryBrandId(item),
-    year: itemCardFromItem(item).vintage ?? null,
+    year,
     style: styleWords(subtitleDescriptor(item)),
     photoUrl: cell.item.displayImageUrl ?? null,
     photoPlaceholder: cell.item.placeholder ?? null,
@@ -84,6 +172,8 @@ export const listBottleFromNode = (
     ownerNote: owner === null ? null : noteWords(owner.text),
     ownerNoteDate: owner?.updatedAt ?? null,
     bottleIds: group.bottleIds,
+    bottles,
+    ...soonestOf(bottles ?? []),
     addedAt: bottle.createdAt ?? null,
     href: cellarBottleHref(cellarId, cell),
   };

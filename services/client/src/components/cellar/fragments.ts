@@ -482,6 +482,18 @@ export const CellarListGroupFragment = graphql(
     __typename
     ...CellarItemGroupCard
     bottleIds
+    bottles {
+      __typename
+      id
+      openAt
+      emptyAt
+      percentageRemaining
+      packagedOn
+      acquiredOn
+      drinkFrom
+      drinkUntil
+      location
+    }
     lead {
       __typename
       id

@@ -242,7 +242,9 @@ export function DesktopPane({
                 onClick={onExpand}
                 className={
                   expandLabel !== undefined
-                    ? "t-cap h-11 w-auto gap-1.5 px-3.5"
+                    ? // `has-[>svg]` too: the disc's own `has-[>svg]:p-0` wins
+                      // over a plain padding (DESK-25).
+                      "t-cap h-11 w-auto gap-1.5 px-3.5 has-[>svg]:px-3.5"
                     : undefined
                 }
               >

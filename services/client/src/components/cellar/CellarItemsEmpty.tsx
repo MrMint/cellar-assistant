@@ -1,7 +1,6 @@
 import Image, { type StaticImageData } from "next/image";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Camera } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
@@ -13,6 +12,7 @@ import spirit1 from "@/images/spirit1.png";
 import tea1 from "@/images/tea1.png";
 import wine1 from "@/images/wine1.png";
 import type { CellarStatus } from "./cellarItemsQuery";
+import { AddHereLink } from "./list/AddHereLink";
 
 /**
  * The bundled illustrations' home now (design §3.5–3.6, B03): empty states,
@@ -147,10 +147,10 @@ export function CellarItemsEmpty({
       action={
         copy.addAction ? (
           <Button asChild>
-            <Link href={`/cellars/${cellarId}/items/add`} underline="none">
+            <AddHereLink cellarId={cellarId}>
               <Camera aria-hidden />
               Snap a bottle
-            </Link>
+            </AddHereLink>
           </Button>
         ) : undefined
       }

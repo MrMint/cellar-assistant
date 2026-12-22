@@ -51,7 +51,12 @@ export type CellarTileProps = {
  * the stars, the score and the heart as its last mark. An unrated tile's
  * foot holds just the heart (CEL-43, L3-14). Nothing sits over the caption
  * (CEL-45). The wide tile spans two columns and sets the note in t-quote
- * beside it. Press .97 while its link is held.
+ * beside it, cut to the tile's height. Press .97 while its link is held.
+ *
+ * OWNER-1: the name's overlay link covers the nearest positioned box around
+ * it, and that must be the tile itself. So nothing between the tile and the
+ * name is positioned: the picture is a layer behind (`-z-10` inside the
+ * tile's own `isolate`) and the caption is in the flow.
  */
 export function CellarTile({
   name,
@@ -78,42 +83,49 @@ export function CellarTile({
     <div
       data-slot="cellar-tile-face"
       data-photo={photo ? "" : undefined}
-      className="relative flex aspect-[173/300] w-full flex-col justify-end overflow-hidden bg-raised"
+      className="flex aspect-[173/300] w-full flex-col justify-end"
     >
-      {photoUrl ? (
-        <>
-          <Image
-            src={photoUrl}
-            alt=""
-            fill
-            sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
-            placeholder={getNextPlaceholder(photoPlaceholder)}
-            className="object-cover"
-          />
-          <span
-            aria-hidden
-            className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/85 via-black/60 to-transparent"
-          />
-        </>
-      ) : Glyph !== undefined ? (
-        <span className="absolute inset-x-0 top-0 flex h-3/5 items-center justify-center">
-          <Glyph
-            aria-hidden
-            strokeWidth={ICON_STROKE}
-            className="size-16 text-glyph"
-          />
-        </span>
-      ) : (
-        plate
-      )}
+      <div
+        className={cn(
+          "-z-10 absolute inset-y-0 left-0 overflow-hidden bg-raised",
+          wide === undefined ? "w-full" : "w-1/2",
+        )}
+      >
+        {photoUrl ? (
+          <>
+            <Image
+              src={photoUrl}
+              alt=""
+              fill
+              sizes={wide ? "180px" : "(min-width: 600px) 240px, 50vw"}
+              placeholder={getNextPlaceholder(photoPlaceholder)}
+              className="object-cover"
+            />
+            <span
+              aria-hidden
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-3/5 bg-linear-to-t from-black/85 via-black/60 to-transparent"
+            />
+          </>
+        ) : Glyph !== undefined ? (
+          <span className="absolute inset-x-0 top-0 flex h-3/5 items-center justify-center">
+            <Glyph
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-16 text-glyph"
+            />
+          </span>
+        ) : (
+          plate
+        )}
+      </div>
       {badge && (
-        <span className="t-micro tabular absolute top-2 left-2 z-10 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
+        <span className="t-micro tabular pointer-events-none absolute top-2 left-2 z-10 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass">
           {badge}
         </span>
       )}
       <div
         className={cn(
-          "relative flex flex-col pt-2 pr-1.5 pl-3",
+          "flex flex-col pt-2 pr-1.5 pl-3",
           photo ? "text-on-glass" : "text-ink",
         )}
       >
@@ -152,7 +164,7 @@ export function CellarTile({
       data-slot="cellar-tile"
       data-wide={wide !== undefined ? "" : undefined}
       className={cn(
-        "touch-none-select relative overflow-hidden rounded-md bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 has-[a[data-slot=link]:focus-visible]:outline-2 has-[a[data-slot=link]:focus-visible]:outline-act-ink motion-reduce:has-[a[data-slot=link]:active]:scale-100",
+        "touch-none-select relative isolate overflow-hidden rounded-md bg-card transition-transform duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-97 motion-reduce:has-[a[data-slot=link]:active]:scale-100",
         wide !== undefined && "col-span-2 grid grid-cols-2",
         className,
       )}
@@ -160,7 +172,9 @@ export function CellarTile({
       {face}
       {wide !== undefined && (
         <div className="flex min-w-0 flex-col justify-between gap-2 px-3.5 py-3">
-          <p className="t-quote m-0 overflow-hidden text-ink">{wide.note}</p>
+          <p className="t-quote m-0 line-clamp-6 break-words text-ink min-[375px]:line-clamp-8">
+            {wide.note}
+          </p>
           {wide.date !== undefined && (
             <span className="t-cap tabular text-ink-3">{wide.date}</span>
           )}
