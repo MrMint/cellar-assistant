@@ -142,6 +142,16 @@ describe("useReread", () => {
     assert.deepEqual(answers, [2, 3]);
   });
 
+  test("one write that asks twice at once is one request", async () => {
+    await act(async () => {
+      write?.();
+      write?.();
+    });
+    await flush();
+    assert.equal(sent.length, 1);
+    assert.deepEqual(answers, [2, 2]);
+  });
+
   test("stable across renders, and it reads the latest variables", async () => {
     await act(async () => render?.("b"));
     await flush();
