@@ -1,6 +1,12 @@
 "use client";
 
-import { type ReactNode, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { holdPhoneAdd } from "@/components/capture/add/cold-add";
 import { breakpointUp } from "@/hooks/useMediaQuery";
 
 const DESKTOP = breakpointUp("md");
@@ -18,7 +24,8 @@ const subscribe = (onChange: () => void) => {
  * nothing until the width is known — a desktop must not start the camera.
  * `everyWidth` is an `/add` carrying work (a draft, a retake, a retry, a
  * photo, `coldAdd`), which only the capture surface resumes, so it draws at
- * any width once the width is known (F-10).
+ * any width once the width is known (F-10). Opened below `md` it stays while
+ * it is on screen, so turning a large phone loses nothing typed (VQ-1).
  */
 export function PhoneOnly({
   children,
@@ -32,7 +39,21 @@ export function PhoneOnly({
     () => window.matchMedia(DESKTOP).matches,
     () => null,
   );
-  return desktop === false || (everyWidth && desktop !== null)
+  const [held, setHeld] = useState(false);
+  // A page left is hidden, not unmounted: its effects end and run again when
+  // it is next shown, so each visit reads the width it opens at.
+  useEffect(() => {
+    if (window.matchMedia(DESKTOP).matches) return;
+    setHeld(true);
+    const release = holdPhoneAdd();
+    return () => {
+      setHeld(false);
+      release();
+    };
+  }, []);
+  return desktop === false ||
+    (held && desktop !== null) ||
+    (everyWidth && desktop !== null)
     ? children
     : null;
 }
