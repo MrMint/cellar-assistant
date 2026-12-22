@@ -216,7 +216,8 @@ bun run format:check      # bun fmt --check
 bun run check / check:fix # Biome lint + import order, then bun fmt
 bun run test              # unit tests, via Turbo (excludes e2e)
 bun run test:e2e          # Playwright suite (packages/e2e) — defaults to the container (3003)
-                          # E2E_BASE_URL=http://localhost:3000 bun run test:e2e  → a host dev server
+                          # E2E_BASE_URL=http://localhost:3000 E2E_POSTGRES_CONTAINER=cellar-stack-postgres-1 \
+                          #   bun run test:e2e  → a host dev server; name the Postgres its API uses
 bun run stack:client:build # rebuild the client image and recreate it (+ its loopback sidecar)
 bun run update:all        # bun update --latest --interactive
 ```
@@ -365,7 +366,9 @@ progress).
 - **`bun run test:e2e` is runnable by an agent** — that is new, and it used to be the single
   biggest thing the HARD rule cost us. `bun run stack:up` serves the client from a container with
   no host process, so the suite needs no `bun run dev` and needs no environment override. Point it
-  at a host dev server with `E2E_BASE_URL=http://localhost:3000` when you want the other lane.
+  at a host dev server with `E2E_BASE_URL=http://localhost:3000` and `E2E_POSTGRES_CONTAINER` when
+  you want the other lane. Name the Postgres container behind the API that server uses:
+  `cellar-stack-postgres-1` on the shared stack, `cellar-<slug>-postgres-1` on a worktree's.
   Measured 2026-09-17: `specs/01-sign-in.spec.ts` 5/5 green against the container with nothing
   listening on 3000 (which tree was not recorded) — which is the durable claim here, because it
   is about the *lane*.

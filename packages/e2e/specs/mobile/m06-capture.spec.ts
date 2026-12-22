@@ -114,18 +114,17 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   const name = unique("E2 Capture Draft");
   await page.getByLabel("Name").fill(name);
   await page.getByRole("combobox", { name: /Category/ }).tap();
-  await page.getByRole("option").first().tap();
+  // The first option is "None", which clears the field (V2-5).
+  await page.getByRole("option", { name: "Black", exact: true }).tap();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Add a bottle", exact: true })
+    .getByRole("button", { name: "Add a bag", exact: true })
     .tap();
 
-  const sheet = page.getByRole("dialog", { name: "+1 bottle" });
+  const sheet = page.getByRole("dialog", { name: "+1 bag" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
-  await expect(
-    sheet.getByRole("button", { name: "View bottle" }),
-  ).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "View bag" })).toBeVisible();
   // A typed-in add offers "Add something else" (W-21); "Snap another" is after a photo.
   await sheet.getByRole("button", { name: "Add something else" }).tap();
 
@@ -151,14 +150,36 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   expect(noise.pageErrors).toEqual([]);
 });
 
-test("/add defaults the draft's cellar to the last one filed into", async ({
+test("/add files into the home cellar, whatever was filed into last (FR-27)", async ({
   page,
   context,
 }) => {
   test.setTimeout(90_000);
   await stubCamera(context, "denied");
-  // The cellar the previous test filed into is remembered per browser; this
-  // context is fresh, so file the preference the way the app does.
+  // The home cellar is the viewer's oldest one that holds anything, else their
+  // oldest (`home-cellar.ts`). The last one filed into, which is what /add once
+  // opened on, is set here the way an older build stored it: it must lose.
+  const api = await Gql.forAccount("primary");
+  let home: { id: string; name: string } | undefined;
+  try {
+    const { me, myCellars } = await api.query(`query {
+      me { id }
+      myCellars(first: 100) { ... on CellarConnection { edges { node {
+        id name createdById createdAt itemCount
+      } } } }
+    }`);
+    const own = myCellars.edges
+      .map((edge: any) => edge.node)
+      .filter((node: any) => node.createdById === me.id)
+      .sort((a: any, b: any) => (a.createdAt < b.createdAt ? -1 : 1));
+    home = own.find((node: any) => node.itemCount > 0) ?? own[0];
+  } finally {
+    await api.dispose();
+  }
+  expect(
+    home?.id,
+    "the spec's own cellar is home: this proves nothing",
+  ).not.toBe(cellarId);
   await page.goto(`/cellars/${cellarId}/items/add`);
   await page.evaluate((id) => {
     window.localStorage.setItem(
@@ -172,8 +193,8 @@ test("/add defaults the draft's cellar to the last one filed into", async ({
   await expect(draft).toBeVisible({ timeout: 45_000 });
   await expect(
     page.locator('[data-slot="cellar-picker"]'),
-    "the draft card did not default to the last cellar used",
-  ).toContainText(cellarName);
+    "the draft card did not default to the home cellar",
+  ).toHaveText(`Add to ${home?.name}`);
 });
 
 test("item page: Add to Cellar is a sheet, and Undo takes the bottles back out", async ({
@@ -192,9 +213,16 @@ test("item page: Add to Cellar is a sheet, and Undo takes the bottles back out",
     await page.getByRole("button", { name: "Add a bag", exact: true }).tap();
     const sheet = page.getByRole("dialog", { name: /^Add to cellar$/i });
     await expect(sheet).toBeVisible();
-    // The sheet opens on the cellar last filed into (a row, with a chevron
-    // to change it), a count stepper and Already open.
-    await expect(sheet).toContainText(cellarName);
+    // The sheet opens on the home cellar (FR-27): a row that changes it, a
+    // count stepper and Already open.
+    await sheet.getByRole("button", { name: /^Into .+\. Change$/ }).tap();
+    await page
+      .getByRole("list", { name: "Cellars" })
+      .getByRole("button", { name: cellarName })
+      .tap();
+    await expect(
+      sheet.getByRole("button", { name: new RegExp(`^Into ${cellarName}`) }),
+    ).toBeVisible();
     await sheet.getByRole("button", { name: "One more" }).tap();
     await expect(sheet.getByRole("switch")).toBeVisible();
     await sheet.getByRole("button", { name: /^Add 2 \w+$/ }).tap();

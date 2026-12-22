@@ -168,7 +168,7 @@ test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", a
   const sheet = page.getByRole("dialog", { name: "Steep" });
   await expect(sheet).toBeVisible();
   const level = sheet.getByRole("slider", { name: "Level after this pour" });
-  // A pot of tea is 8 g of a 100 g tin.
+  // A pot of tea is 8 g of a 100 g bag.
   await expect(level).toHaveAttribute("aria-valuenow", "92");
 
   // The level is a slider (Q-63): drag its thumb along the track. The sheet

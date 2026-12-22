@@ -379,7 +379,25 @@ describe("the place page's parts (J-36)", () => {
     assert.match(ghost, />Directions<\/a>/);
     // The card is the Address region; the street opens the map (outline).
     assert.match(ghost, /aria-label="Address"/);
-    assert.match(ghost, /aria-label="Show Copper Lantern on the map"/);
+    // The link's name starts with the address it draws (WCAG 2.5.3).
+    assert.match(
+      ghost,
+      /aria-label="118 King St, show Copper Lantern on the map"/,
+    );
+    assert.match(
+      render(
+        <PlaceWhereCard
+          place={{
+            ...place,
+            street_address: null,
+            locality: null,
+            region: null,
+          }}
+          distance={null}
+        />,
+      ),
+      /aria-label="No street address, show Copper Lantern on the map"/,
+    );
     const solid = render(
       <PlaceWhereCard place={place} distance={null} directions="solid" />,
     );

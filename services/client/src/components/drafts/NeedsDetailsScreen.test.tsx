@@ -1239,6 +1239,31 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(writes().length, 0);
   });
 
+  // Undo of an add made in Edit details lands back here, on the same screen:
+  // Next keeps a page you leave, state and all, in a hidden Activity.
+  test("Edit details closes the sheet and drops its error: coming back shows the list", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <React.Activity mode={mode}>{screen()}</React.Activity>
+    );
+    await render(page("visible"));
+    await openDraft("Hillside Garnacha");
+    await click(button("Add a bottle"));
+    await flush(10);
+    assert.match(sheetText(), /Pick a style in Edit details/);
+
+    await render(page("hidden"));
+    await render(page("visible"));
+    await flush(10);
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+    assert.equal(rowTitles().length, 3);
+
+    await openDraft("Hillside Garnacha");
+    assert.equal(
+      document.querySelector('[data-slot="finish-one"] [role="alert"]'),
+      null,
+    );
+  });
+
   test("a draft with no name has Add off, and says where to name it", async () => {
     await render(
       screen(

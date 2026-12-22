@@ -210,7 +210,8 @@ describe("ItemPageView (X09: one item page)", () => {
 
   test("taste header: You · Friends · Everyone, words where there is no number", () => {
     const header = html.slice(html.indexOf('data-testid="taste-header"'));
-    assert.match(header, /aria-label="You: Rate it"/);
+    // Your cell is named by its own text, so the words drawn are in its name.
+    assert.match(header, /Your rating<span class="sr-only">, rate it<\/span>/);
     // F-121 (FI2-14, FR-12): no "Friends –" when no friend has rated it.
     assert.doesNotMatch(header.slice(0, header.indexOf("</nav>")), /Friends/);
     assert.match(header, /aria-label="Everyone: No ratings yet"/);
@@ -228,13 +229,14 @@ describe("ItemPageView (X09: one item page)", () => {
         everyone: { average: 3.9, count: 12 },
       },
     });
-    assert.match(rated, /aria-label="You: rated 4.5 out of 5, Your rating"/);
-    assert.match(rated, /aria-label="Friends: rated 4.25 out of 5, 2 friends"/);
-    assert.match(rated, />4.3<!-- -->|>4.3</);
     assert.match(
       rated,
-      /aria-label="Everyone: rated 3.9 out of 5, 12 ratings"/,
+      /Your rating<span class="sr-only">, 4\.5 out of 5<\/span>/,
     );
+    // The scores in the names are the ones drawn (WCAG 2.5.3).
+    assert.match(rated, /aria-label="Friends 4\.3 out of 5, 2 friends"/);
+    assert.match(rated, />4.3<!-- -->|>4.3</);
+    assert.match(rated, /aria-label="Everyone: 3\.9 out of 5, 12 ratings"/);
   });
 
   test("taste header: the date you rated it under Your rating (F-151, H-130)", () => {
@@ -366,7 +368,7 @@ describe("ItemPageView (X09: one item page)", () => {
   test("no image, none of it held: the glyph over Add photo, the item's own picture (F-106)", () => {
     assert.match(html, /<header[^>]*data-bare=""/);
     assert.doesNotMatch(html, /data-slot="item-hero-picture"/);
-    const plate = html.slice(html.indexOf('aria-label="Add a photo"'));
+    const plate = html.slice(html.indexOf('aria-label="Add photo"'));
     const tile = plate.slice(0, plate.indexOf("</button>"));
     assert.match(tile, /data-type="TEA"/);
     assert.match(tile, />Add photo</);
@@ -456,10 +458,10 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
     assert.match(html, /data-slot="bottle-status"[^>]*>Sealed</);
     assert.match(html, />Open one</);
     assert.doesNotMatch(html, />Mark as opened</);
-    assert.match(html, /<button[^>]*aria-label="Add a photo"/);
+    assert.match(html, /<button[^>]*aria-label="Add photo"/);
     assert.match(html, />Add photo</);
     // The board's plate: the type's glyph over the words, not a camera.
-    const tile = html.slice(html.indexOf('aria-label="Add a photo"'));
+    const tile = html.slice(html.indexOf('aria-label="Add photo"'));
     const words = tile.slice(0, tile.indexOf(">Add photo<"));
     assert.match(words, /text-glyph/);
     assert.doesNotMatch(words, /lucide-camera/);
@@ -506,7 +508,7 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
     assert.match(html, />This bag</);
     assert.match(html, />Sam&#x27;s</);
     assert.doesNotMatch(html, />Mark as opened</);
-    assert.doesNotMatch(html, /aria-label="Add a photo"/);
+    assert.doesNotMatch(html, /aria-label="Add photo"/);
     assert.doesNotMatch(html, />Your bags</);
   });
 });
@@ -746,7 +748,7 @@ describe("taste header: friend average once (FS-5, F-151)", () => {
       },
     });
     const header = same.slice(same.indexOf('data-testid="taste-header"'));
-    assert.match(header, /aria-label="Friends: rated 4.3/);
+    assert.match(header, /aria-label="Friends 4\.3 out of 5/);
     assert.doesNotMatch(header, /aria-label="Everyone:/);
   });
 });

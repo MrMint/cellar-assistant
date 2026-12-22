@@ -83,7 +83,12 @@ test("semantic item search returns ranked results", async ({ api }) => {
   ).toBe("ItemSearchConnection");
 
   const edges = data.data.itemSearch.edges;
-  test.skip(edges.length === 0, "no items in the database to rank");
+  // With no answer from the embedding provider the server matches names only,
+  // and no item is named "a bold red wine".
+  test.skip(
+    edges.length === 0,
+    "nothing was ranked: either the embedding provider didn't answer, so the server matched names only, or no item has a vector. To run this, start Ollama (`ollama serve`, `ollama pull nomic-embed-text`) and seed items.",
+  );
 
   // `distance` is a **cosine distance**, 0-2, lower is closer — so ranked means
   // monotonically non-*decreasing*. An unranked list is a defect even when
@@ -193,13 +198,14 @@ test("Home's collection line counts only cellars you own or co-own (G36)", async
     const total = Object.values(
       after.itemCounts as Record<string, number>,
     ).reduce((a, b) => a + b, 0);
-    // Home's line is the item count alone now (`home/landing.ts`, HOM-7);
+    // Home's line is the count alone now (`home/landing.ts`, HOM-7), in bottles
+    // (V3-26: what you own is bottles);
     // the cellar count it once carried is asserted through the API above,
-    // and a new person's Home reads "No items yet", never 0.
+    // and a new person's Home reads "No bottles yet", never 0.
     if (total === 0) {
-      await expect(primary.getByText(/^[\d,]+ items?$/)).toHaveCount(0);
+      await expect(primary.getByText(/^[\d,]+ bottles?$/)).toHaveCount(0);
     } else {
-      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "item" : "items"}`;
+      const line = `${total.toLocaleString("en-US")} ${total === 1 ? "bottle" : "bottles"}`;
       await expect(
         primary.getByText(line, { exact: true }).first(),
       ).toBeVisible();
@@ -560,8 +566,9 @@ test("Home's Nearby Places renders from the geolocation cookie, nearest first (X
     await expect(cards).toHaveCount(2);
     await expect(cards.nth(0)).toContainText(near.name);
     await expect(cards.nth(0)).toContainText("Wine bar");
-    // Short form, narrow no-break space or a plain space before the unit.
-    await expect(cards.nth(0)).toContainText(/\d+[\u202f ]m\b/);
+    // Miles: a device starts in its locale's units (START-26, #1137), and this
+    // browser is en-US. About 110 m; a narrow no-break space or a plain one.
+    await expect(cards.nth(0)).toContainText(/\b0\.1[\u202f ]mi\b/);
     // A row opens the place page (FR-14's door, Landing).
     await expect(cards.nth(0).getByRole("link")).toHaveAttribute(
       "href",

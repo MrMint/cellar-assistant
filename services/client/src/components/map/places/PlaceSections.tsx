@@ -395,6 +395,7 @@ export function PlaceWhereCard({
 }) {
   const directions = directionsTarget(place);
   const cityLine = [place.locality, place.region].filter(Boolean).join(", ");
+  const address = place.street_address || cityLine || "No street address";
   const meta = [place.street_address ? cityLine : "", distance ?? ""]
     .filter((part) => part !== "")
     .join(" · ");
@@ -411,10 +412,10 @@ export function PlaceWhereCard({
             href={`/map?placeId=${place.id}`}
             overlay
             underline="none"
-            aria-label={`Show ${place.name} on the map`}
+            aria-label={`${address}, show ${place.name} on the map`}
             className="t-body text-ink"
           >
-            {place.street_address || cityLine || "No street address"}
+            {address}
           </Link>
           {meta !== "" && <p className="t-cap m-0 text-ink-2">{meta}</p>}
         </div>

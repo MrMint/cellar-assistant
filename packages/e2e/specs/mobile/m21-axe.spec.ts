@@ -5,10 +5,11 @@ import { createCellar, unique } from "../../fixtures/data.ts";
 import {
   deleteCellarWithContents,
   deletePlace,
+  deleteTeas,
   insertPlace,
 } from "../../fixtures/db.ts";
 import { expect, test } from "../../fixtures/mobile.ts";
-import { Gql, settleNetwork } from "../../fixtures/test.ts";
+import { Gql, settleNetwork, visibleOnly } from "../../fixtures/test.ts";
 
 /**
  * X21 · the accessibility baseline, gated at 390x844 on touch.
@@ -30,8 +31,7 @@ import { Gql, settleNetwork } from "../../fixtures/test.ts";
  * read-only review renderer is on the page), a PRIVATE tier list ranking it,
  * a recipe group with one recipe, and **one** place inserted straight into
  * the database (no `createPlace`, so no AI review and no 25/day quota). The
- * cellar, list, recipe and place are deleted afterwards; the tea, like every
- * spec's items, has no delete and outlives the run.
+ * cellar, list, recipe, place and tea are deleted afterwards.
  */
 test.describe.configure({ mode: "serial" });
 
@@ -222,6 +222,7 @@ test.afterAll(async () => {
     await api.dispose();
   }
   if (ids.cellar !== "") deleteCellarWithContents(ids.cellar);
+  if (ids.tea !== "") deleteTeas([ids.tea]);
   await deletePlace(ids.place);
 });
 
@@ -272,12 +273,73 @@ async function axe(page: Page): Promise<Finding[]> {
     .withTags(TAGS)
     .exclude("nextjs-portal")
     .analyze();
-  return results.violations.map((v) => ({
-    impact: v.impact ?? "unknown",
-    id: v.id,
-    help: v.help,
-    nodes: v.nodes.slice(0, 5).map((n) => n.target.join(" ")),
-  }));
+  const findings: Finding[] = [];
+  for (const v of results.violations) {
+    let nodes = v.nodes.map((n) => n.target.join(" "));
+    if (v.id === "label-content-name-mismatch") {
+      const real: string[] = [];
+      for (const node of v.nodes) {
+        const target = node.target.join(" ");
+        if (!(await nameHoldsRenderedText(page, target, node.html))) {
+          real.push(`${target} ${node.html}`);
+        }
+      }
+      nodes = real;
+    }
+    if (nodes.length === 0) continue;
+    findings.push({
+      impact: v.impact ?? "unknown",
+      id: v.id,
+      help: v.help,
+      nodes: nodes.slice(0, 5),
+    });
+  }
+  return findings;
+}
+
+/**
+ * WCAG 2.5.3 asked of the text as it is drawn: is the control's visible text,
+ * word for word and in order, inside its accessible name?
+ *
+ * axe 4.14's `label-content-name-mismatch` joins the text nodes of a control
+ * with nothing between them, so two lines in two block spans ("62 to finish",
+ * "2 menu matches") read as "62 to finish2 menu matches" and miss a name that
+ * says exactly what is on screen. `innerText` puts the line break back. Only
+ * that rule's own findings are asked again, and one whose words really differ
+ * still fails. A control that has left the page since (the map's town chips go
+ * as it moves) is judged by the markup axe saw, never let off.
+ */
+async function nameHoldsRenderedText(
+  page: Page,
+  selector: string,
+  html: string,
+): Promise<boolean> {
+  return page.evaluate(
+    ({ selector, html }) => {
+      const here = document.querySelector<HTMLElement>(selector);
+      const seen = new DOMParser().parseFromString(html, "text/html").body;
+      const el = here ?? seen.firstElementChild;
+      if (el === null) return false;
+      const texts: string[] = [];
+      const walker = document.createTreeWalker(seen, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) texts.push(walker.currentNode.nodeValue ?? "");
+      const words = (text: string) =>
+        text
+          .normalize("NFKD")
+          .toLowerCase()
+          .split(/[^\p{L}\p{N}]+/u)
+          .filter((word) => word !== "");
+      const labelledBy = (el.getAttribute("aria-labelledby") ?? "")
+        .split(/\s+/)
+        .map((id) => document.getElementById(id)?.textContent ?? "")
+        .join(" ")
+        .trim();
+      const name = words(labelledBy || (el.getAttribute("aria-label") ?? ""));
+      const drawn = words(here?.innerText ?? texts.join(" "));
+      return ` ${name.join(" ")} `.includes(` ${drawn.join(" ")} `);
+    },
+    { selector, html },
+  );
 }
 
 /** Fail on serious/critical; record the rest on the test. */
@@ -299,8 +361,11 @@ async function expectNoGatingViolations(page: Page, where: string) {
 
 /** The structural half of the baseline: one h1, a title, one main. */
 async function expectStructure(page: Page, where: string) {
+  // Rendered ones only: the desktop header holds an h1 of its own and is
+  // `display: none` on a phone. (Not by role: a route that opens on a dialog
+  // hides the page behind it from the accessibility tree.)
   await expect
-    .soft(page.locator("h1"), `${where}: exactly one h1`)
+    .soft(visibleOnly(page.locator("h1")), `${where}: exactly one h1`)
     .toHaveCount(1);
   const title = await page.title();
   expect
@@ -375,12 +440,12 @@ async function targetSizeIn(page: Page, selector: string): Promise<Finding[]> {
   }));
 }
 
-test("touch targets: the item page's tins and the bottle page's Steep sheet pass target-size", async ({
+test("touch targets: the item page's bags and the bottle page's Steep sheet pass target-size", async ({
   page,
 }) => {
-  // There is no Item actions bar any more: the actions are on each tin's row,
+  // There is no Item actions bar any more: the actions are on each bag's row,
   // in the bottle block, region "In your cellar" (bottle #857).
-  const tins = "[data-e2e-tins]";
+  const bags = "[data-e2e-bags]";
   for (const route of [
     `/teas/${ids.tea}`,
     `/cellars/${ids.cellar}/teas/${ids.bottle}`,
@@ -391,16 +456,18 @@ test("touch targets: the item page's tins and the bottle page's Steep sheet pass
       // Axe takes a CSS selector, so tag the block first.
       await page
         .getByRole("region", { name: "In your cellar" })
-        .evaluate((block) => block.setAttribute("data-e2e-tins", ""));
-      await expect(page.locator(tins).first()).toBeVisible();
+        .evaluate((block) => block.setAttribute("data-e2e-bags", ""));
+      await expect(page.locator(bags).first()).toBeVisible();
       expect
-        .soft(await targetSizeIn(page, tins), `${route}: In your cellar`)
+        .soft(await targetSizeIn(page, bags), `${route}: In your cellar`)
         .toEqual([]);
     });
   }
-  // A tea's action reads "Steep…" (W-20); its sheet is "Steep" too.
-  await page
-    .getByRole("region", { name: "In your cellar" })
+  // A sealed bag's one action is Open one; once it is open the action reads
+  // "Steep…" (W-20), and its sheet is "Steep" too.
+  const block = page.getByRole("region", { name: "In your cellar" });
+  await block.getByRole("button", { name: "Open one" }).click();
+  await block
     .getByRole("button", { name: /^Steep…$/ })
     .first()
     .click();

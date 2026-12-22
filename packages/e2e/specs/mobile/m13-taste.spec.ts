@@ -135,7 +135,7 @@ test("Me → taste profile → friend agreement, as a count", async ({ page }) =
     `a[href="/users/${ACCOUNTS.secondary.id}#compare"]`,
   );
   await expect(compare).toBeVisible({ timeout: 15_000 });
-  await expect(compare).toHaveAccessibleName(/you agree on \d+ of \d+$/);
+  await expect(compare).toHaveAccessibleName(/, \d+ of \d+ agree, compare$/);
   const line = compare.getByText(/^\d+ of \d+$/);
   await expect(line).toBeVisible();
   await expect(compare).not.toContainText("%");

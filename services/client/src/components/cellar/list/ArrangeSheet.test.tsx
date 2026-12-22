@@ -30,7 +30,7 @@ describe("ArrangeSheet trigger", () => {
 
   test("the shelf: the button reads its sort", () => {
     const out = trigger("in-cellar");
-    assert.match(out, /aria-label="Arrange: Name, A to Z"/);
+    assert.match(out, /aria-label="Arrange: A–Z"/);
     assert.doesNotMatch(out, /Finished<\/button>/);
   });
 });

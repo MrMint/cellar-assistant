@@ -85,7 +85,9 @@ test("New recipe › Type: private first, and saving opens it", async ({
   recipeId = page.url().split("/").at(-1) ?? "";
 
   // The recipe page's privacy line (Recipes-Page 01).
-  await expect(page.getByText("Who sees it: Private")).toBeVisible();
+  await expect(
+    page.getByText("Who sees it: Private", { exact: true }),
+  ).toBeVisible();
   // Exact: the bar's "Missing 2 · Gin, Lemon juice" line (X14) names it too.
   await expect(page.getByText("Lemon juice", { exact: true })).toBeVisible();
   // A cocktail with no photo is drawn as a cocktail, never a wine bottle.

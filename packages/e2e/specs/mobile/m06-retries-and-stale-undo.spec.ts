@@ -254,9 +254,16 @@ test("a stale tab's Undo cannot take back an edit made on another device", async
     }),
     "the stale Undo was not refused",
   ).toBeVisible({ timeout: 15_000 });
-  // Nothing undone: the other device's removal stands. (Another device's
-  // edit is not this session's to undo, FR-8, so the bar's Undo stays
-  // there, disabled.)
+  // Nothing undone: the other device's removal stands.
   expect(await entries(tierListId)).toHaveLength(1);
-  await expect(bar.getByRole("button", { name: /^Undo/ })).toBeDisabled();
+  // V3-2: the bar's Undo stays on this page's own move and never names the
+  // other device's edit; pressed, it is refused too, and takes nothing.
+  const barUndo = bar.getByRole("button", { name: "Undo", exact: true });
+  await expect(barUndo).toBeEnabled();
+  const refusal = page.waitForResponse((response) =>
+    (response.request().postData() ?? "").includes("undoTierListEdit"),
+  );
+  await barUndo.tap();
+  expect(await (await refusal).text()).toContain("ConflictError");
+  expect(await entries(tierListId)).toHaveLength(1);
 });

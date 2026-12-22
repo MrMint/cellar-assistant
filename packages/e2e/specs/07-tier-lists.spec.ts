@@ -62,6 +62,16 @@ test("creates a tier list", async ({ api, primary }) => {
     .getByRole("radio", { name: "Wines" });
   await wines.click();
   await expect(wines).toHaveAttribute("aria-checked", "true");
+  // A name of your own, typed before the page woke up or after, outlasts a
+  // change of kind (H-102).
+  await expect(primary.getByLabel("Name")).toHaveValue(listName);
+  await primary
+    .getByRole("radiogroup", { name: "Kind" })
+    .getByRole("radio", { name: "Beers" })
+    .click();
+  await wines.click();
+  await expect(wines).toHaveAttribute("aria-checked", "true");
+  await expect(primary.getByLabel("Name")).toHaveValue(listName);
   // X16: offered only to an account that has rated a wine; this spec wants
   // its list empty.
   const fromRatings = primary.getByRole("switch", {

@@ -612,6 +612,18 @@ export function NeedsDetailsScreen({
     setError(null);
   };
 
+  // Left for Edit details (or anywhere): Next keeps this page's state while it
+  // is hidden, so coming back would find the old sheet open with its old error.
+  // Cleared as the page hides, not in the link's click: closing the sheet pops
+  // its history entry, which could undo the navigation the click just started.
+  useEffect(
+    () => () => {
+      setOpenId(null);
+      setError(null);
+    },
+    [],
+  );
+
   /**
    * F-65, F-7 (WALK-B-1): delete a draft. Undo is `reopenDraft`, which takes
    * a discarded draft back to To finish as it was.

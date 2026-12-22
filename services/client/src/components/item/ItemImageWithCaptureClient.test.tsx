@@ -193,7 +193,7 @@ describe("a failed hero photo (W2-4)", () => {
     assert.equal(plate.textContent, "Add photo");
     assert.ok(plate.querySelector("svg") !== null, "the type's glyph");
     // The tap the words promise: the plate is the Add a photo button.
-    assert.ok(plate.closest('button[aria-label="Add a photo"]') !== null);
+    assert.ok(plate.closest('button[aria-label="Add photo"]') !== null);
   });
 
   test("a newly saved photo shows after the last one failed (R-16)", async () => {

@@ -201,7 +201,7 @@ test("the sort chip reorders through a sheet, and the URL keeps it", async ({
   await page.goto(`/cellars/${cellarId}/items`);
   await expect(cards(page)).toHaveCount(2, { timeout: 30_000 });
 
-  const chip = page.getByRole("button", { name: "Arrange: Name, A to Z" });
+  const chip = page.getByRole("button", { name: "Arrange: A–Z" });
   await chip.click();
   const sheet = page.getByRole("dialog", { name: "Arrange" });
   await expect(
@@ -211,7 +211,7 @@ test("the sort chip reorders through a sheet, and the URL keeps it", async ({
 
   await expect(page).toHaveURL(/[?&]sort=least-left/);
   await expect(
-    page.getByRole("button", { name: "Arrange: Least left first" }),
+    page.getByRole("button", { name: "Arrange: Least left" }),
   ).toBeVisible();
   await expect
     .poll(() => titles(page), { timeout: 20_000 })

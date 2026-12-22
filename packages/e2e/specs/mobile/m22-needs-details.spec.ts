@@ -111,11 +111,20 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
   await sheet.getByRole("link", { name: "Edit details" }).click();
   await expect(page).toHaveURL(/\/add\?draft=/);
 
-  // The name is the draft's, still to check (Looks right); then the style
-  // and No vintage, and Add a bottle counts nothing left to check.
-  await page.getByRole("button", { name: "Looks right" }).click();
+  // The name was confirmed when the draft was saved, so it is not asked
+  // about again (CAPTURE-27); then the style and No vintage, and Add a bottle
+  // counts nothing left to check.
+  await expect(page.getByLabel("Name")).toHaveValue(name);
+  await expect(page.getByRole("button", { name: "Looks right" })).toHaveCount(
+    0,
+  );
   await page.getByLabel("Style").click();
-  await page.getByRole("option").first().click();
+  // The first option is "None", which clears the field (V2-5).
+  await page
+    .getByRole("option")
+    .filter({ hasNotText: /^None$/ })
+    .first()
+    .click();
   await page.getByRole("button", { name: "NV" }).click();
   const add = page.getByRole("button", { name: /^Add a bottle/ });
   await expect(add).toHaveText("Add a bottle");

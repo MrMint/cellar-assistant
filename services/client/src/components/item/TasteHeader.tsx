@@ -1,6 +1,6 @@
 import { ICON_STROKE, People } from "@/components/app/icons";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
-import { RATING_MAX, ratingSummary } from "@/components/common/rating/rating";
+import { RATING_MAX } from "@/components/common/rating/rating";
 import { Timestamp } from "@/components/common/Timestamp";
 import { cn } from "@/lib/utils";
 import { FriendsRatingsCell } from "./friends/FriendsRatingsSheet";
@@ -14,13 +14,15 @@ export const tasteScore = (value: number): string =>
   (Math.round(Math.min(RATING_MAX, Math.max(0, value)) * 10) / 10).toFixed(1);
 
 /**
- * What a screen reader hears for one cell: "Friends: rated 4.2 out of 5,
- * 3 friends", or "Friends: No friends' ratings".
+ * What a screen reader hears for a compare cell: "Friends 4.2 out of 5,
+ * 3 friends", "Everyone: 4.0 out of 5, 4 ratings", or "Friends: No friends'
+ * ratings". It holds the cell's drawn words in order, the score written as
+ * drawn, so a voice user can say what they see (WCAG 2.5.3).
  */
 export const tasteCellLabel = (cell: TasteCell): string =>
   cell.value === null
     ? `${cell.label}: ${cell.note}`
-    : `${cell.label}: ${ratingSummary(cell.value).toLowerCase()}, ${cell.note}`;
+    : `${cell.label}${cell.key === "friends" ? "" : ":"} ${tasteScore(cell.value)} out of 5, ${cell.note}`;
 
 /**
  * The taste header (Cellars-Pour): **Your rating** on the left, and on the
@@ -79,7 +81,6 @@ export function TasteHeader({
       {you !== undefined && (
         <a
           href={you.href}
-          aria-label={tasteCellLabel(you)}
           data-cell={you.key}
           className={cn(LINK, "t-cap font-semibold text-ink-2")}
         >
@@ -96,6 +97,13 @@ export function TasteHeader({
               </span>
             </>
           )}
+          {/* Named by its own text, the date as drawn, and then the score,
+              which the stars below draw. */}
+          <span className="sr-only">
+            {you.value === null
+              ? ", rate it"
+              : `, ${tasteScore(you.value)} out of 5`}
+          </span>
         </a>
       )}
       <span

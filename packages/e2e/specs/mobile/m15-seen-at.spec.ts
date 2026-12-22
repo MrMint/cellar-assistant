@@ -134,7 +134,8 @@ test("an item page lists where it was seen on a menu, nearest first", async ({
   // About 110 m from where the browser says it is. E-9b: the link's text runs
   // the reason and the distance together ("…scanned just now110 m"), so no
   // word boundary before the number.
-  await expect(row).toContainText(/1\d\d m\b/);
+  // In miles: en-US's own unit (START-26, #1137).
+  await expect(row).toContainText(/0\.1[\u202f ]mi\b/);
   await expect(seenAt).toContainText("Nearest first.");
   await expect(
     seenAt.getByRole("link", { name: "Scan a menu" }),

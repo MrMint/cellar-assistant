@@ -3,7 +3,7 @@ import { deleteCellarWithContents } from "../fixtures/db.ts";
 import { expect, test, watch } from "../fixtures/test.ts";
 
 /**
- * The bottle page's "Add a photo" opens the live camera again (UI parity
+ * The bottle page's "Add photo" opens the live camera again (UI parity
  * gap #1): `82450ad1:src/components/item/AddPhoto.tsx` mounted
  * `CameraCapture`, and the restore had swapped it for a bare file picker.
  *
@@ -76,7 +76,7 @@ test("fixtures: a cellar with a bottle of tea", async ({ api }) => {
   bottleId = added.addItemToCellar.id;
 });
 
-test("Add a photo opens the live camera, and a capture becomes the bottle's photo", async ({
+test("Add photo opens the live camera, and a capture becomes the bottle's photo", async ({
   primary,
   api,
 }) => {
@@ -84,10 +84,10 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   const noise = watch(primary);
   await primary.goto(`/cellars/${cellarId}/teas/${bottleId}`);
   // The no-photo plate's own button (itempage #882): "Add photo", named
-  // "Add a photo".
+  // "Add photo".
   await primary
     .getByRole("main")
-    .getByRole("button", { name: "Add a photo" })
+    .getByRole("button", { name: "Add photo" })
     .first()
     .click();
 
@@ -132,7 +132,7 @@ test("Add a photo opens the live camera, and a capture becomes the bottle's phot
   // The dialog closes, and the bottle now carries the capture as its photo.
   // Asserted on the API rather than on the "Update photo" chip: whether the
   // picture then *loads* is the image optimizer's business (12), and a load
-  // failure flips the chip back to "Add a photo" by design.
+  // failure flips the chip back to "Add photo" by design.
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   const read = await api.query(
     `query B($cellarId: ID!, $bottleId: ID!) {

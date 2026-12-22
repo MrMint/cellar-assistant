@@ -268,7 +268,7 @@ export const AddReview = ({
           <button
             type="button"
             onClick={() => openEditor()}
-            aria-label="Edit your note"
+            aria-label={`Edit your note: ${note}`}
             data-slot="review-note"
             className="-mx-1 block min-h-11 rounded-md px-1 pt-1 pb-0.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
           >
