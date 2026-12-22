@@ -7,6 +7,7 @@ import {
   DETAIL_PANEL_WIDTH,
   deskFitPadding,
   drawerOffsetFor,
+  FIT_MARK_ROOM,
   phoneFitPadding,
 } from "./layout";
 
@@ -102,4 +103,16 @@ test("LISTS-17: a phone fit keeps a pin's name and the location button clear", (
   assert.ok(pad.bottom >= dockHeights(760).rest + 12 + 44, String(pad.bottom));
   // A small phone still has map left between the paddings.
   assert.ok(phoneFitPadding(560).top + phoneFitPadding(560).bottom < 560 - 100);
+});
+
+test("VB-7: a fit clears the list's own bar and the dock as they stand", () => {
+  const { rest } = dockHeights(779);
+  const pad = phoneFitPadding(779, { top: 68, dock: rest });
+  assert.ok(pad.top >= 68 + FIT_MARK_ROOM, String(pad.top));
+  assert.ok(pad.bottom >= rest + 56, String(pad.bottom));
+  // A dock dragged full is on its way down; a short map keeps a strip.
+  assert.equal(phoneFitPadding(779, { top: 68, dock: 700 }).bottom, pad.bottom);
+  const short = phoneFitPadding(420, { top: 68, dock: rest });
+  assert.ok(short.top + short.bottom <= 420 - 120);
+  assert.ok(short.bottom >= 0);
 });

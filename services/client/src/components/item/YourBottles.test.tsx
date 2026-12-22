@@ -291,3 +291,74 @@ describe("Undo of Put back (R-13)", () => {
     assert.equal(toasts.at(-1)?.message, "Finished again, but dated today");
   });
 });
+
+describe("VA-2: when to drink several bottles", () => {
+  const sealed = (id: string, drinkUntil: string, location?: string) => ({
+    id,
+    cellarId: "c-1",
+    cellarName: "Garage",
+    openAt: null,
+    emptyAt: null,
+    percentageRemaining: 100,
+    createdAt: "2026-10-01T00:00:00Z",
+    drinkUntil,
+    location: location ?? null,
+  });
+  const draw = async (bottles: ReturnType<typeof sealed>[]) => {
+    await act(async () => {
+      root.render(
+        <YourBottles
+          itemId="w-1"
+          itemType="WINE"
+          itemName="Barolo"
+          bottles={bottles}
+          freshness={{
+            type: "WINE",
+            style: "RED",
+            form: null,
+            vintageYear: null,
+          }}
+        />,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="bottle-window"]'),
+    ];
+    return lines.map((line) => [
+      line.closest('[data-slot="your-bottle"]') === null ? "block" : "row",
+      line.textContent,
+    ]);
+  };
+
+  test("different dates: each row says its own, the block picks none", async () => {
+    const lines = await draw([
+      sealed("b-1", "2031-06-30", "Rack B, row 3"),
+      sealed("b-2", "2032-01-31"),
+      sealed("b-3", "2032-01-31"),
+    ]);
+    assert.deepEqual(lines, [
+      ["row", "Drink by Jun 2031, your date"],
+      ["row", "Drink by Jan 2032, your date"],
+    ]);
+    const names = [
+      ...document.querySelectorAll('[data-slot="your-bottle"] > button'),
+    ].map((button) => button.getAttribute("aria-label") ?? "");
+    assert.match(names[0] ?? "", /Drink by Jun 2031/);
+  });
+
+  test("bottles that differ only in their date do not share a row", async () => {
+    const lines = await draw([
+      sealed("b-1", "2031-06-30"),
+      sealed("b-2", "2032-01-31"),
+    ]);
+    assert.equal(lines.length, 2);
+  });
+
+  test("one date for all is said once, in the block", async () => {
+    assert.deepEqual(
+      await draw([sealed("b-1", "2031-06-30"), sealed("b-2", "2031-06-30")]),
+      [["block", "Drink by Jun 2031, your date"]],
+    );
+  });
+});

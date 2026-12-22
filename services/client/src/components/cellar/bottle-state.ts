@@ -150,6 +150,10 @@ export type BlockBottle = {
   readonly acquiredOn?: string | null;
   /** Where it sits: rows of several bottles are named by it. */
   readonly location?: string | null;
+  /** What its drink window is read from: rows of one date share a row. */
+  readonly packagedOn?: string | null;
+  readonly drinkFrom?: string | null;
+  readonly drinkUntil?: string | null;
 };
 
 /**
@@ -172,6 +176,15 @@ export const addedAt = (bottle: {
  */
 const addedDay = (bottle: BlockBottle): string =>
   addedAt(bottle)?.slice(0, 10) ?? "";
+
+/** VA-2: sealed bottles with different drink windows are rows of their own. */
+const windowKey = (bottle: BlockBottle): string =>
+  [
+    bottle.acquiredOn,
+    bottle.packagedOn,
+    bottle.drinkFrom,
+    bottle.drinkUntil,
+  ].join("|");
 
 const placeOf = (bottle: BlockBottle | undefined): string =>
   bottle?.location?.trim() ?? "";
@@ -228,8 +241,8 @@ export type BottleBlock = {
  *   when nothing is open ("2 sealed", ITM-32).
  * - An open lead at 0% asks "Finished it?" in the status (ITM-28), unless
  *   `notYet` (the person said Not yet).
- * - Identical sealed bottles in one cellar and one place, added the same day,
- *   are one row ("2 bottles" over "Added Nov 3"; F-205). Open
+ * - Identical sealed bottles in one cellar and one place, added the same day
+ *   and to drink by the same date, are one row ("2 bottles" over "Added Nov 3"; F-205). Open
  *   and finished bottles are a row each.
  * - One row alone is "This bottle" ("Your bottle" with `visiting`: the page is
  *   about someone else's). Among several, a bottle is named by where it sits,
@@ -279,7 +292,7 @@ export const bottleBlock = (
   for (const bottle of bottles) {
     const state = stateOf(bottle);
     if (state.kind === "sealed") {
-      const key = `${bottle.cellarId}\u0000${addedDay(bottle)}\u0000${placeOf(bottle)}`;
+      const key = `${bottle.cellarId}\u0000${addedDay(bottle)}\u0000${placeOf(bottle)}\u0000${windowKey(bottle)}`;
       const group = sealedRow.get(key);
       if (group !== undefined) {
         group.push(bottle);

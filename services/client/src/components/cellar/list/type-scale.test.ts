@@ -40,6 +40,15 @@ describe("the swaps land on the named utilities", () => {
     assert.match(read(FILES.indexCard), /CELLARS_SECTION_HEAD =\s*"t-section /);
   });
 
+  test("VA-6: every section head of the cellar page is that one style", () => {
+    for (const file of ["Shelves", "ListBody", "CellarList"]) {
+      const source = read(`components/cellar/list/${file}.tsx`);
+      assert.match(source, /className=\{(?:cn\()?CELLARS_SECTION_HEAD/, file);
+      // `text-xl` is no size here: the head fell back to 16 px.
+      assert.doesNotMatch(source, /\btext-xl\b|<h2[^>]*\bt-title\b/, file);
+    }
+  });
+
   test("the 20/24 light titles use t-section-sm", () => {
     const lists = read(FILES.lists);
     assert.match(lists, /md:\[&_\[data-slot=empty-title\]\]:t-section-sm/);

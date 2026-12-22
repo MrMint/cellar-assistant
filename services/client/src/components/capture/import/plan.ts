@@ -24,6 +24,10 @@ export type RowMatch = {
   status: MatchStatus;
   /** Best first, at most three; for MATCH the first is the match. */
   candidates: readonly Candidate[];
+  /** VF-5: a match's bottles already in the chosen cellar. */
+  inCellar?: number;
+  /** VF-5: a draft with this name and year is already in To finish. */
+  draftWaiting?: boolean;
 };
 
 /** The type table's pick for a row: one of its matches, or "Add as new". */
@@ -32,7 +36,8 @@ export type RowChoice =
 
 export type RowOutcome =
   | { kind: "add"; itemId: string; itemType: ApiItemType }
-  | { kind: "draft"; itemType: ApiItemType }
+  /** `ask`: the catalogue was unsure, so To finish asks "Which one?" (R-121). */
+  | { kind: "draft"; itemType: ApiItemType | null; ask?: true }
   /** No answer yet, or a draft with no kind to file it under. */
   | { kind: "hold"; why: "waiting" | "kind" };
 
@@ -54,10 +59,13 @@ export function outcomeOf(
   if (match.status === "MATCH" && first !== undefined) {
     return { kind: "add", itemId: first.itemId, itemType: first.itemType };
   }
-  const itemType = row.itemType ?? first?.itemType ?? null;
-  return itemType === null
+  // With a look-alike to choose from, the choice says the kind: none is guessed.
+  if (match.status === "CHECK") {
+    return { kind: "draft", itemType: row.itemType, ask: true };
+  }
+  return row.itemType === null
     ? { kind: "hold", why: "kind" }
-    : { kind: "draft", itemType };
+    : { kind: "draft", itemType: row.itemType };
 }
 
 /** `ImportWriteRow`, as the mutation takes it. */
@@ -67,9 +75,24 @@ export type WriteRow = {
   /** Null only on a draft nobody named a kind for (V2-1). */
   itemType: ApiItemType | null;
   name: string;
+  /** VF-2: the file's maker, for a row that becomes a draft. */
+  maker?: string;
   vintage: number | null;
   quantity: number;
+  /** R-121: the draft asks "Which one?" of the preview's look-alikes. */
+  askWhichOne?: true;
 };
+
+/** The API's bound: a longer cell is a note, not a maker. */
+const MAKER_MAX = 500;
+
+/** What a row that becomes a draft takes with it. */
+const draftExtras = (row: ImportRow, outcome: RowOutcome) => ({
+  ...(row.maker === "" ? {} : { maker: row.maker.slice(0, MAKER_MAX) }),
+  ...(outcome.kind === "draft" && outcome.ask === true
+    ? { askWhichOne: true as const }
+    : {}),
+});
 
 export type Plan = {
   rows: WriteRow[];
@@ -81,6 +104,8 @@ export type Plan = {
   drafts: number;
   /** Rows held back: no answer yet, or no kind. */
   held: number;
+  /** Of those, the ones with no kind: left out until they get one (VF-1). */
+  noKind: number;
 };
 
 export function planOf(
@@ -94,6 +119,7 @@ export function planOf(
     bottles: 0,
     drafts: 0,
     held: 0,
+    noKind: 0,
   };
   for (const row of rows) {
     const outcome = outcomeOf(
@@ -103,6 +129,7 @@ export function planOf(
     );
     if (outcome.kind === "hold") {
       plan.held += 1;
+      if (outcome.why === "kind") plan.noKind += 1;
       continue;
     }
     const base = {
@@ -118,7 +145,7 @@ export function planOf(
       plan.rows.push({ ...base, itemId: outcome.itemId });
     } else {
       plan.drafts += 1;
-      plan.rows.push(base);
+      plan.rows.push({ ...base, ...draftExtras(row, outcome) });
     }
   }
   return plan;
@@ -146,6 +173,7 @@ export function draftsOf(
       name: row.name,
       vintage: row.vintage,
       quantity: row.quantity,
+      ...draftExtras(row, outcome),
     };
   });
 }
@@ -153,19 +181,6 @@ export function draftsOf(
 /** "1 goes to To finish", "2 go to To finish" (CAPTURE-51). */
 export const goesToFinish = (drafts: number): string =>
   `${drafts} ${drafts === 1 ? "goes" : "go"} to To finish`;
-
-/** "34 match · 5 new · 3 to check" counts, over the rows answered. */
-export function tallyOf(
-  rows: readonly ImportRow[],
-  matches: ReadonlyMap<number, RowMatch>,
-): Record<MatchStatus, number> {
-  const tally: Record<MatchStatus, number> = { MATCH: 0, NEW: 0, CHECK: 0 };
-  for (const row of rows) {
-    const match = matches.get(row.rowIndex);
-    if (match !== undefined) tally[match.status] += 1;
-  }
-  return tally;
-}
 
 /** One page per call: MC-import's connections page at 100. */
 export const IMPORT_PAGE = 100;

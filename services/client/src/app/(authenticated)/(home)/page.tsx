@@ -10,6 +10,7 @@ import {
   NewPersonHero,
   ShortcutChips,
 } from "@/components/home/HomeLayout";
+import { NearHold, NearPending } from "@/components/home/NearbySection";
 import {
   CollectionLine,
   ContinueSectionServer,
@@ -158,7 +159,9 @@ export default async function Today() {
                       under To finish (on a phone) or You're at; else after
                       Open. */}
                   <HomeSlot at="nearAtPlace">
-                    <Suspense fallback={null}>
+                    {/* VB-3: its place is held from the first paint when a
+                        place is picked. */}
+                    <Suspense fallback={<NearHold />}>
                       <NearbySectionServer slot="at-place" />
                     </Suspense>
                   </HomeSlot>
@@ -168,7 +171,7 @@ export default async function Today() {
                     </Suspense>
                   </HomeSlot>
                   <HomeSlot at="nearAfterOpen">
-                    <Suspense fallback={null}>
+                    <Suspense fallback={<NearPending />}>
                       <NearbySectionServer slot="after-open" />
                     </Suspense>
                   </HomeSlot>

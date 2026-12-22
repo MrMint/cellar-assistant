@@ -39,6 +39,9 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
     query: ImportMatchesQuery,
     variables: { cellarId: cellarId ?? "", rows: rows ?? [] },
     pause: cellarId === null || rows === undefined || rows.length === 0,
+    // VF-5: what is already in the cellar changes with every import, so a
+    // second one in the same visit asks again.
+    requestPolicy: "network-only",
   });
   return useMemo((): PageAnswer => {
     if (cellarId === null || rows === undefined || rows.length === 0)
@@ -53,6 +56,8 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
       matches: answer.data.matches.edges.map(({ node }) => ({
         rowIndex: node.rowIndex,
         status: node.status,
+        inCellar: node.inCellar,
+        draftWaiting: node.draftWaiting,
         candidates: node.candidates.edges.map(({ node: c }) => ({
           itemId: c.itemId,
           name: c.name,
@@ -122,8 +127,10 @@ export function useImportSender(): ImportSend {
           itemId: row.itemId,
           itemType: row.itemType ?? undefined,
           name: row.name,
+          maker: row.maker,
           vintage: row.vintage ?? undefined,
           quantity: row.quantity,
+          askWhichOne: row.askWhichOne,
         })),
       },
     });
