@@ -10,6 +10,14 @@ export interface ShellCopy {
 }
 
 /**
+ * What the app is for, in one line: said to a stranger before anything asks
+ * them for an account (sign-in, sign-up, an invite, a dead link), and to
+ * link previews and the install prompt.
+ */
+export const APP_PITCH =
+  "Keep track of what you drink, rate it and rank it with friends.";
+
+/**
  * D24: **one** message for "missing" and "private", on purpose. A page that
  * said "this cellar is private" would confirm, to anyone holding a guessed or
  * stale id, that the cellar exists. So the copy never distinguishes the two,

@@ -226,6 +226,12 @@ export type StartOnboardingInput = {
   readonly barcode?: string | null;
   readonly barcodeType?: string | null;
   /**
+   * H-43: the cellar the bottle is going into, kept with the session from the
+   * start so a draft saved by leaving still knows it. The person must be able
+   * to add to it.
+   */
+  readonly cellarId?: string | null;
+  /**
    * F-6 (FR-3): the photo router's `itemType` for this front label
    * (`CapturePhotoActor.classify`, already cut at its 0.9 floor), or `null`
    * when the router asked and was not sure. Present means the router already

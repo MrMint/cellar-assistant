@@ -187,18 +187,18 @@ describe("scanHeadline", () => {
   const fresh: LineMatch = { kind: "new" };
   const lines = [matched, suggested, ...Array(6).fill(fresh)];
 
-  test('settled: "8 read · 1 matched · 1 to confirm · 6 new" — a suggestion is not a match', () => {
+  test('settled: "8 read · 1 matched · 1 to check · 6 new" — a suggestion is not a match', () => {
     const headline = scanHeadline(
       { ...scan("completed", "completed"), itemsDetected: 8 },
       lines,
     );
-    assert.equal(headline.text, "8 read · 1 matched · 1 to confirm · 6 new");
+    assert.equal(headline.text, "8 read · 1 matched · 1 to check · 6 new");
     assert.equal(headline.matched, 1);
     assert.equal(headline.toConfirm, 1);
     assert.equal(headline.fresh, 6);
   });
 
-  test("nothing to confirm drops that part", () => {
+  test("nothing to check drops that part", () => {
     assert.equal(
       scanHeadline({ ...scan("completed", "completed"), itemsDetected: 8 }, [
         matched,
@@ -217,10 +217,7 @@ describe("scanHeadline", () => {
       page,
       { server: { lines: 140, matched: 12, toConfirm: 5 }, complete: false },
     );
-    assert.equal(
-      headline.text,
-      "140 read · 12 matched · 5 to confirm · 123 new",
-    );
+    assert.equal(headline.text, "140 read · 12 matched · 5 to check · 123 new");
   });
 
   test("with every line loaded the page's own count wins, so a fresh Accept shows at once", () => {
@@ -264,7 +261,7 @@ describe("scanHeadline", () => {
     assert.equal(
       scanHeadline({ ...scan("completed", "failed"), itemsDetected: 8 }, lines)
         .text,
-      "8 read · 1 matched · 1 to confirm · 6 new",
+      "8 read · 1 matched · 1 to check · 6 new",
     );
   });
 });

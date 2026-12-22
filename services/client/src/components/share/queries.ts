@@ -94,6 +94,7 @@ export const SharedItemQuery = graphql(
         id
         type
         name
+        maker
         description
         country
         attributes

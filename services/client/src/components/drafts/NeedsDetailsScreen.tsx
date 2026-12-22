@@ -539,7 +539,7 @@ export function NeedsDetailsScreen({
       feedback("refuse");
       notify(
         saved.error.code === "TRANSPORT"
-          ? "Not saved. Offline · changes wait."
+          ? "Not saved. Check your connection and try again."
           : "Not saved. Try again.",
         { tone: "error" },
       );
@@ -1008,6 +1008,10 @@ export function NeedsDetailsScreen({
             );
             setCount((n) => Math.max(0, n - 1));
           }}
+          onDelete={() => {
+            setWhichId(null);
+            discard(whichRow);
+          }}
         />
       )}
 
@@ -1020,6 +1024,10 @@ export function NeedsDetailsScreen({
           {...(kindRow.imageUrl ? { photo: kindRow.imageUrl } : {})}
           {...(kindRow.fields.name ? { name: kindRow.fields.name } : {})}
           onPick={(kind) => void pickKind(kindRow, kind)}
+          onDelete={() => {
+            setKindId(null);
+            discard(kindRow);
+          }}
         />
       )}
 

@@ -1122,6 +1122,27 @@ describe("NeedsDetailsScreen", () => {
     );
   });
 
+  for (const reason of ["UNKNOWN_KIND", "WHICH_ONE"] as const) {
+    test(`HOME-21: the ${reason} sheet deletes its draft too, with Undo`, async () => {
+      await render(
+        screen(null, CELLARS, [
+          { ...DRAFTS[0], reason } as unknown as (typeof DRAFTS)[number],
+        ]),
+      );
+      await click(document.querySelector('[data-slot="draft-row"]'));
+      await flush(20);
+      await click(button("Delete draft"));
+      await flush(10);
+      assert.deepEqual(rowTitles(), []);
+      assert.equal(button("Delete draft"), undefined);
+      assert.equal(typeof toasts.at(-1)?.undo, "function");
+      assert.deepEqual(
+        ops("DiscardNeedsDetailsDraft").map((s) => s.variables.onboardingId),
+        [DRAFTS[0]?.id],
+      );
+    });
+  }
+
   test("F-65, F-7: Delete draft takes the row away, discards it at once, and offers Undo", async () => {
     await render(screen());
     await openDraft("Dockside Rosé");

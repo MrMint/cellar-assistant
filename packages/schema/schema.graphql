@@ -4410,6 +4410,11 @@ type MapPlace {
   """
   categories: [String!]!
 
+  """
+  MAP-3: true when the place closed for good, false when it is known not to have, null when nothing is known (show nothing).
+  """
+  closedPermanently: Boolean
+
   """Marker-quality input, with `rating` and `isVerified`."""
   confidence: Float
 
@@ -6101,6 +6106,11 @@ One hybrid-search match. The four score fields are the ranking terms `search_pla
 type PlaceSearchResult {
   categories: [String!]!
   categoryScore: Float!
+
+  """
+  MAP-3: true when the place closed for good, false when it is known not to have, null when nothing is known (show nothing).
+  """
+  closedPermanently: Boolean
 
   """What the results are ordered by, descending."""
   combinedScore: Float!
@@ -8798,6 +8808,9 @@ type SharedItem {
   id: ID!
   imagePlaceholder: String
   imageUrl: String
+
+  """Who makes it: the winery, the brewery. A name only."""
+  maker: String
   name: String!
   scoreAverage: Float
   scoreCount: Int!
@@ -9286,6 +9299,11 @@ input StartItemOnboardingInput {
   backLabelImageId: ID
   barcode: String
   barcodeType: String
+
+  """
+  The cellar the bottle is going into, kept with the session so a draft left unfinished still knows it. Needs write access to it.
+  """
+  cellarId: ID
 
   """
   A `files.id`. Both label images are optional — a barcode-only onboarding has neither.

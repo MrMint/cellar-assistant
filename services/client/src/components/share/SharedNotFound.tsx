@@ -5,6 +5,7 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { ICON_STROKE, Unlink } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { MainContent } from "@/components/app/main-content";
+import { APP_PITCH } from "@/components/shell/shell-copy";
 import { Button } from "@/components/ui/button";
 import { withReturnTo } from "@/utilities/sanitize-return-to";
 
@@ -23,7 +24,9 @@ const noSubscribe = () => () => {};
  * FR-1) is the way on: signing in and coming straight back here, because
  * something shared with the viewer as a friend is missing on the public page
  * and present once they are signed in. Under it, the broken-link glyph in a
- * disc, the title in the large light style and the one line.
+ * disc, the title in the large light style, the one line, and what the app is
+ * (START-30: a stranger may never have heard of it). Also the root not-found
+ * page when nobody is signed in.
  *
  * `returnTo` is read from the address bar after mount. A not-found page is
  * not handed its route's params, and under the proxy's rewrite the address
@@ -87,6 +90,7 @@ export function SharedNotFound({
           <p className="t-body m-0 max-w-[420px] text-ink-2">
             It’s gone, or it isn’t shared with you.
           </p>
+          <p className="t-cap m-0 max-w-[420px] text-ink-2">{APP_PITCH}</p>
         </div>
       </MainContent>
     </div>

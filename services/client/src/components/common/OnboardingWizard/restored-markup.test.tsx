@@ -211,7 +211,7 @@ describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", 
       (match) => match[1],
     );
 
-  test("sake: Name, Vintage and Category starred, as SakeForm.tsx:192,238", () => {
+  test("sake: only Name is starred (H-44)", () => {
     const html = render(
       <OnboardingItemForm
         type="SAKE"
@@ -220,10 +220,10 @@ describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", 
         onCreated={noop}
       />,
     );
-    assert.deepEqual(starred(html), ["Name", "Vintage", "Category"]);
+    assert.deepEqual(starred(html), ["Name"]);
   });
 
-  test("tea: Name and Category starred, as TeaForm.tsx:236", () => {
+  test("tea: only Name is starred (H-44)", () => {
     const html = render(
       <OnboardingItemForm
         type="TEA"
@@ -232,7 +232,7 @@ describe("OnboardingItemForm: the old create forms' required stars (gap #14b)", 
         onCreated={noop}
       />,
     );
-    assert.deepEqual(starred(html), ["Name", "Category"]);
+    assert.deepEqual(starred(html), ["Name"]);
   });
 
   test("the form opts out of native validation, so N03's own messages show", () => {

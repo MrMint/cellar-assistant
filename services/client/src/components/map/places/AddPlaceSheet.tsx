@@ -113,7 +113,7 @@ export function AddPlaceSheet({
         </div>
         <p className="t-cap m-0 text-ink-2">Drag the map to set the spot</p>
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4">
         <CreatePlaceForm
           latitude={latitude}
           longitude={longitude}

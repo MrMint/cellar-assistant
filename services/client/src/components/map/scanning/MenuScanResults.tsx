@@ -16,7 +16,7 @@
  *   extraction completes, which is before any line is matched — on a
  *   backing-off schedule that gives up after a few minutes with a
  *   "Check again" (no subscriptions);
- * - the headline is "8 read · 2 matched · 3 to confirm · 3 new" — only a
+ * - the headline is "8 read · 2 matched · 3 to check · 3 new" — only a
  *   confirmed line is matched — and says "matching…" instead of guessing
  *   while the run is still going. A menu longer than the loaded page is
  *   counted by the server (`MenuScan.matchCounts`), re-read after each
@@ -61,7 +61,11 @@ import { CountFilters } from "@/components/app/parts/CountStrip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Timestamp } from "@/components/common/Timestamp";
 import { MenuLineList } from "@/components/menu-lines/MenuLineList";
-import { MenuLineNote } from "@/components/menu-lines/MenuLineRow";
+import {
+  MenuLineNote,
+  MenuLineReasons,
+} from "@/components/menu-lines/MenuLineRow";
+import { menuLineReasons } from "@/components/menu-lines/menu-lines";
 import { Button } from "@/components/ui/button";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
 import { cn } from "@/lib/utils";
@@ -100,7 +104,8 @@ interface MenuScanResultsProps {
   scanId: string;
 }
 
-type LineFilter = LineMatch["kind"];
+/** MAP-29: `forYou` is the lines with a reason, whatever their match. */
+type LineFilter = LineMatch["kind"] | "forYou";
 
 /** A calm notice row: what happened, and at most one way on. */
 function Notice({
@@ -245,6 +250,78 @@ const retakeHref = (place: { readonly id: string } | null): string =>
     : `/add?mode=menu&place=${encodeURIComponent(place.id)}`;
 
 /**
+ * MAP-29: under a matched line, the strongest reason it's for you, then what
+ * it matched where the name differs; "Matched" only when there is neither.
+ */
+export function MatchedStatus({
+  line,
+  name,
+  href,
+}: {
+  line: MenuItemView;
+  name: string;
+  href?: string | null;
+}) {
+  const lineName = menuLineText(line.menu_item_name);
+  const same = name.trim().toLowerCase() === lineName.trim().toLowerCase();
+  if (same && menuLineReasons(line).length === 0) {
+    return <MenuLineNote icon={Check}>Matched</MenuLineNote>;
+  }
+  return (
+    <div className="flex flex-col gap-1">
+      <MenuLineReasons line={line} limit={1} />
+      {!same && (
+        <MenuLineNote icon={Check}>
+          <span className="sr-only">Matched to </span>
+          {href ? (
+            // 24px tall at least (WCAG 2.5.8): the line sits on the row's
+            // own open button.
+            <Link
+              href={href}
+              underline="none"
+              className="inline-flex min-h-6 items-center text-ink-2"
+            >
+              {name}
+            </Link>
+          ) : (
+            name
+          )}
+        </MenuLineNote>
+      )}
+    </div>
+  );
+}
+
+/** CAPTURE-32: a scan with no drinks offers another photo at the same place. */
+export function NoDrinks({
+  place,
+  unfiled,
+}: {
+  place: { readonly id: string } | null;
+  /** Read, but never filed on a place, so there are no lines to show. */
+  unfiled: boolean;
+}) {
+  return (
+    <EmptyState
+      illustration={<NoResults aria-hidden className="size-7 text-glyph" />}
+      title="No drinks on this menu"
+      description={
+        unfiled
+          ? "The lines weren't saved to a place."
+          : "Nothing on it read as a drink."
+      }
+      action={
+        <Button asChild>
+          <Link href={retakeHref(place)} underline="none">
+            Scan again
+          </Link>
+        </Button>
+      }
+    />
+  );
+}
+
+/**
  * A scan still reading two minutes after it was taken (F-5, FR-2): it has
  * stuck, so the page says so, with Retry (a fresh photo) as the one solid
  * button and Delete beside it, rather than a spinner that never ends.
@@ -267,7 +344,7 @@ export function ScanStuck({
         <div className="flex flex-col items-center gap-2">
           <Button asChild>
             <Link href={retakeHref(place)} underline="none" onClick={onRetry}>
-              Retry
+              Retake
             </Link>
           </Button>
           <Button variant="outline" onClick={onDelete}>
@@ -548,28 +625,7 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
   const lineStatus = (item: MenuItemView): ReactNode => {
     const match = matchByLine.get(item.id) ?? { kind: "new" as const };
     if (match.kind === "matched") {
-      const lineName = menuLineText(item.menu_item_name);
-      if (match.name.trim().toLowerCase() === lineName.trim().toLowerCase()) {
-        return <MenuLineNote icon={Check}>Matched</MenuLineNote>;
-      }
-      return (
-        <MenuLineNote icon={Check}>
-          <span className="sr-only">Matched to </span>
-          {match.href ? (
-            // 24px tall at least (WCAG 2.5.8): the line sits on the row's
-            // own open button.
-            <Link
-              href={match.href}
-              underline="none"
-              className="inline-flex min-h-6 items-center text-ink-2"
-            >
-              {match.name}
-            </Link>
-          ) : (
-            match.name
-          )}
-        </MenuLineNote>
-      );
+      return <MatchedStatus line={item} name={match.name} href={match.href} />;
     }
     if (match.kind === "suggested") {
       const suggestedName =
@@ -604,12 +660,15 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
     );
   };
 
+  const forYou = items.filter((item) => menuLineReasons(item).length > 0);
   const shownItems =
-    filter === null
+    filter === null || (filter === "forYou" && forYou.length === 0)
       ? items
-      : items.filter(
-          (item) => (matchByLine.get(item.id)?.kind ?? "new") === filter,
-        );
+      : filter === "forYou"
+        ? forYou
+        : items.filter(
+            (item) => (matchByLine.get(item.id)?.kind ?? "new") === filter,
+          );
 
   return (
     <Page>
@@ -661,6 +720,15 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
                 count: headline.toConfirm,
               },
               { value: "new", label: "New", count: headline.fresh },
+              ...(forYou.length === 0
+                ? []
+                : [
+                    {
+                      value: "forYou" as const,
+                      label: "For you",
+                      count: forYou.length,
+                    },
+                  ]),
             ]}
           />
         </div>
@@ -705,17 +773,7 @@ export function MenuScanResults({ scanId }: MenuScanResultsProps) {
       ) : items.length === 0 && !settled ? (
         <MenuLineSkeleton />
       ) : items.length === 0 ? (
-        <EmptyState
-          illustration={<NoResults aria-hidden className="size-7 text-glyph" />}
-          title="No drinks on this menu"
-          description={
-            scan.items_detected > 0
-              ? // Read, but never filed on a place (no place was known, or
-                // filing failed), so there are no lines to show or match.
-                "The lines weren't saved to a place."
-              : "Nothing on it read as a drink."
-          }
-        />
+        <NoDrinks place={scan.place} unfiled={scan.items_detected > 0} />
       ) : (
         <MenuLineList
           lines={shownItems}

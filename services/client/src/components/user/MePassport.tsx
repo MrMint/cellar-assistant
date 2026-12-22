@@ -1,37 +1,35 @@
 "use client";
 
 /**
- * The Palate Passport on Me's Stamps page (W3-4). It counts the places on
+ * The Palate passport on Me's Stamps page (W3-4). It counts the places on
  * the viewer's own place lists, and says so: the stamps above it count
- * drinks, so "Regions" alone beside an earned "50+ regions" stamp read as a
+ * drinks, so "regions" here beside an earned "50+ regions" stamp read as a
  * contradiction. Each count names its noun with the right plural ("1
- * region"), the numbers are the real ones from the first paint (no count-up
+ * country"), the numbers are the real ones from the first paint (no count-up
  * from 0, which a screenshot or a slow phone caught as "0 Countries ·
  * Most visited: US"), and the most-visited country is named, not coded.
  *
- * Then the badges: earned first, the locked ones dimmed, and the nearest
- * one still to earn.
+ * Then the badges, a row each that says what earns it (a phone has no
+ * tooltip): earned first, the rest with a lock and how far along they are,
+ * and the nearest one still to earn.
  */
 import {
   type AppIcon,
   Category,
   ICON_STROKE,
   Layers,
+  Lock,
   Place,
   Public,
   Star,
   ThumbsDown,
   Trending,
 } from "@/components/app/icons";
+import { ListRow } from "@/components/app/Page";
 import { StatGrid, StatTile } from "@/components/app/parts/StatTile";
+import type { PalatePassportBadge } from "@/components/tier-list/insights/badges";
 import type { PalatePassportStats } from "@/components/tier-list/insights/computeInsightsStats";
 import { Badge } from "@/components/ui/badge";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
-import { cn } from "@/lib/utils";
 import { formatPlaceCategory } from "@/utilities/formatters";
 
 const BADGE_ICONS: Record<string, AppIcon> = {
@@ -57,6 +55,25 @@ export const countryName = (code: string): string => {
   }
 };
 
+/** "Coffee shop" for "Coffee Shop". */
+const sentenceCase = (text = ""): string =>
+  text.charAt(0) + text.slice(1).toLowerCase();
+
+/** "Earned", "1 of 5", or "Not yet" for a badge with no count to reach. */
+const badgeStatus = ({ earned, progress }: PalatePassportBadge): string => {
+  if (earned) return "Earned";
+  return progress === null
+    ? "Not yet"
+    : `${progress.current} of ${progress.target}`;
+};
+
+/** "4 more countries for Globe trotter" (exported for tests). */
+export const nextBadgeLine = (badge: PalatePassportBadge): string => {
+  const left = (badge.progress?.target ?? 0) - (badge.progress?.current ?? 0);
+  const [one, many] = badge.unit ?? ["", ""];
+  return `${left} more ${plural(left, one, many)} for ${badge.label}`;
+};
+
 /** One passport tile: its number, its noun, and the line under it. */
 export type PassportTile = {
   key: string;
@@ -79,14 +96,16 @@ export function passportTiles(stats: PalatePassportStats): PassportTile[] {
     {
       key: "regions",
       value: stats.uniqueRegions,
-      label: plural(stats.uniqueRegions, "region", "regions"),
+      label: plural(stats.uniqueRegions, "state or area", "states or areas"),
     },
     {
       key: "kinds",
       value: stats.uniqueCategories,
       label: plural(stats.uniqueCategories, "kind of place", "kinds of place"),
       ...(stats.topCategory && stats.uniqueCategories > 0
-        ? { detail: `Most: ${formatPlaceCategory(stats.topCategory)}` }
+        ? {
+            detail: `Most: ${sentenceCase(formatPlaceCategory(stats.topCategory))}`,
+          }
         : {}),
     },
   ];
@@ -109,7 +128,7 @@ export function MePassport({ stats }: { stats: PalatePassportStats }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-0.5">
         <h2 id="me-passport-head" className="t-head m-0 text-ink">
-          Palate Passport
+          Palate passport
         </h2>
         <p className="t-cap m-0 text-ink-2">The places on your lists</p>
       </div>
@@ -120,6 +139,10 @@ export function MePassport({ stats }: { stats: PalatePassportStats }) {
             <StatTile
               value={tile.value}
               label={tile.label}
+              // Two tiles a row on a phone: the third takes its own whole row.
+              className={
+                tile.key === "kinds" ? "col-span-2 sm:col-span-1" : undefined
+              }
               {...(tile.detail === undefined ? {} : { delta: tile.detail })}
             />
           </div>
@@ -131,46 +154,39 @@ export function MePassport({ stats }: { stats: PalatePassportStats }) {
           <Trending aria-hidden strokeWidth={ICON_STROKE} className="size-4" />
           <h3 className="t-body m-0">Badges</h3>
         </div>
-        <ul className="m-0 flex list-none flex-wrap gap-2 p-0">
+        <ul className="m-0 flex list-none flex-col divide-y divide-rule overflow-hidden rounded-md border border-edge bg-card p-0">
           {[...earned, ...locked].map((badge) => {
-            const BadgeIcon = BADGE_ICONS[badge.icon];
+            const BadgeIcon = badge.earned ? BADGE_ICONS[badge.icon] : Lock;
             return (
-              <li key={badge.id}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Badge
-                      // Focusable, so a keyboard reaches the description too.
-                      tabIndex={0}
-                      data-earned={badge.earned ? "true" : "false"}
-                      variant={badge.earned ? "secondary" : "outline"}
-                      className={cn(
-                        "t-cap h-7 px-2.5 [&>svg]:size-3.5",
-                        badge.earned
-                          ? "bg-success/15 text-success"
-                          : "text-ink-2 opacity-45",
-                      )}
-                    >
-                      {BadgeIcon && (
-                        <BadgeIcon aria-hidden strokeWidth={ICON_STROKE} />
-                      )}
-                      {badge.label}
-                      {/* Dimmed is not a word: say which ones are earned. */}
-                      <span className="sr-only">
-                        {badge.earned ? ", earned" : ", not earned yet"}
-                      </span>
+              <li key={badge.id} data-earned={badge.earned ? "true" : "false"}>
+                <ListRow
+                  leading={
+                    BadgeIcon && (
+                      <BadgeIcon
+                        aria-hidden
+                        strokeWidth={ICON_STROKE}
+                        className="size-5"
+                      />
+                    )
+                  }
+                  title={badge.label}
+                  description={
+                    <span className="whitespace-normal">
+                      {badge.description}
+                    </span>
+                  }
+                  trailing={
+                    <Badge variant="outline" className="t-cap text-ink-2">
+                      {badgeStatus(badge)}
                     </Badge>
-                  </TooltipTrigger>
-                  <TooltipContent>{badge.description}</TooltipContent>
-                </Tooltip>
+                  }
+                />
               </li>
             );
           })}
         </ul>
-        {closest?.progress && (
-          <p className="t-cap m-0 text-ink-2">
-            {closest.progress.target - closest.progress.current} away from{" "}
-            <span className="text-ink">{closest.label}</span>
-          </p>
+        {closest !== undefined && (
+          <p className="t-cap m-0 text-ink-2">{nextBadgeLine(closest)}</p>
         )}
       </div>
     </div>

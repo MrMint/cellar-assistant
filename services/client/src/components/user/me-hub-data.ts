@@ -387,7 +387,7 @@ export const friendsLine = ({
  */
 export const MeTasteQuery = graphql(
   `
-  query MeTaste {
+  query MeTaste($timeZone: String!) {
     me {
       id
       counts {
@@ -403,6 +403,13 @@ export const MeTasteQuery = graphql(
       }
       ...ActorErrorFields
     }
+    recapPeriods(kind: MONTH, timeZone: $timeZone) {
+      __typename
+      ... on QueryRecapPeriodsSuccess {
+        data
+      }
+      ...ActorErrorFields
+    }
   }
 `,
   [ActorErrorFieldsFragment],
@@ -413,6 +420,8 @@ export type MeTaste = {
   ratings: number | null;
   /** Distinct kinds of drink tried (the TYPES stamp's count), or null. */
   kinds: number | null;
+  /** The months with a recap, newest first, or null when unread. */
+  recapMonths: readonly string[] | null;
 };
 
 export const meTasteFromResult = (
@@ -423,13 +432,21 @@ export const meTasteFromResult = (
     data?.breadthStamps.__typename === "BreadthStamps"
       ? (data.breadthStamps.types?.count ?? 0)
       : null,
+  recapMonths:
+    data?.recapPeriods.__typename === "QueryRecapPeriodsSuccess"
+      ? data.recapPeriods.data
+      : null,
 });
 
-/** "149 ratings", "1 rating"; nothing when unread. */
+/**
+ * "149 ratings, check-ins included"; nothing when unread. The count takes
+ * scores given in check-ins too (decisions.md, "What counts as a rating"),
+ * and Top rated does not, so it says so (FRESH-31).
+ */
 export const ratingsLine = (ratings: number | null): string | undefined =>
   ratings === null
     ? undefined
-    : `${ratings} ${ratings === 1 ? "rating" : "ratings"}`;
+    : `${ratings} ${ratings === 1 ? "rating" : "ratings"}, check-ins included`;
 
 /** "6 kinds tried"; nothing when unread or none yet. */
 export const kindsLine = (kinds: number | null): string | undefined =>
@@ -438,7 +455,7 @@ export const kindsLine = (kinds: number | null): string | undefined =>
     : `${kinds} ${kinds === 1 ? "kind" : "kinds"} tried`;
 
 /**
- * The Palate Passport and its badges on Me's Stamps page (LST-22, RA-18:
+ * The Palate passport and its badges on Me's Stamps page (LST-22, RA-18:
  * they left the place list's Insights for Me). Drawn from every place the
  * viewer has ranked on their own place lists: the first ten lists, a
  * hundred entries each (10 × 100 rows, well under the row limit).

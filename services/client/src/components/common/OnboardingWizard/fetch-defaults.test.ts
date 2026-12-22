@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { Client } from "urql";
 import { createActor, toPromise } from "xstate";
-import { fetchDefaults } from "./actors/fetchDefaults";
+import { fetchDefaults, readDefaults } from "./actors/fetchDefaults";
 import type { DefaultValuesResult } from "./actors/types";
 
 const nameOf = (document: unknown): string =>
@@ -285,5 +285,35 @@ describe("fetchDefaults reads the duplicate check's flag (F-9, FR-2)", () => {
     const result = await run(client);
     assert.equal(result.duplicateChecked, false);
     assert.equal(result.candidateCount, 1);
+  });
+});
+
+describe("fetchDefaults: the cellar goes with the read (H-43)", () => {
+  test("sent when there is one, and left out when there is none", async () => {
+    const inputs: Record<string, unknown>[] = [];
+    const client = {
+      mutation: (
+        _document: unknown,
+        variables: { input: Record<string, unknown> },
+      ) => {
+        inputs.push(variables.input);
+        return {
+          toPromise: async () => ({
+            data: {
+              startItemOnboarding: refusal("NOTHING_READ", "VALIDATION"),
+            },
+          }),
+        };
+      },
+    } as unknown as Client;
+    const input = {
+      urqlClient: client,
+      itemType: "WINE" as const,
+      itemOnboardingId: "00000000-0000-4000-8000-000000000001",
+    };
+    await readDefaults({ ...input, cellarId: "cellar-1" });
+    await readDefaults(input);
+    assert.equal(inputs[0]?.cellarId, "cellar-1");
+    assert.equal("cellarId" in (inputs[1] ?? {}), false);
   });
 });

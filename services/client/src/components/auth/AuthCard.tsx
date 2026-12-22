@@ -1,5 +1,6 @@
 "use client";
 
+import { CircleAlert } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Back, ICON_STROKE } from "@/components/app/icons";
 import { mainContentProps } from "@/components/app/main-content";
@@ -11,6 +12,7 @@ import {
   TeaGlyph,
   WineGlyph,
 } from "@/components/app/parts/glyphs";
+import { APP_PITCH } from "@/components/shell/shell-copy";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PressLink } from "@/components/user/PressLink";
@@ -65,7 +67,7 @@ const KINDS = [
 
 /**
  * Sign-in's head (Shell-Entry): a row of the six kinds, each in its well,
- * then the app's name and what signing in is for.
+ * then the app's name, what it is (START-7) and what signing in is for.
  */
 export function AuthBrand({ line }: { line: string }) {
   return (
@@ -82,13 +84,15 @@ export function AuthBrand({ line }: { line: string }) {
       </div>
       <div className="flex flex-col gap-1">
         <h1 className="t-title m-0 text-ink">Cellar Assistant</h1>
-        <p className="t-body m-0 text-ink-2">{line}</p>
+        <p className="t-body m-0 text-ink-2">
+          {APP_PITCH} {line}
+        </p>
       </div>
     </div>
   );
 }
 
-/** Sign-up's head: Back to sign-in, then the page's title. */
+/** Sign-up's head: Back to sign-in, the page's title, and what the app is. */
 export function AuthBack({ href, title }: { href: string; title: string }) {
   return (
     <div className="flex flex-col gap-3">
@@ -101,8 +105,24 @@ export function AuthBack({ href, title }: { href: string; title: string }) {
       >
         <Back aria-hidden className="size-6" strokeWidth={ICON_STROKE} />
       </PressLink>
-      <h1 className="t-title m-0 text-ink">{title}</h1>
+      <div className="flex flex-col gap-1">
+        <h1 className="t-title m-0 text-ink">{title}</h1>
+        <p className="t-body m-0 text-ink-2">{APP_PITCH}</p>
+      </div>
     </div>
+  );
+}
+
+/** Why the form was refused: the glyph and the words, announced at once. */
+export function AuthError({ children }: { children: ReactNode }) {
+  return (
+    <span
+      role="alert"
+      className="t-cap flex items-center gap-1.5 text-destructive"
+    >
+      <CircleAlert aria-hidden className="size-4 shrink-0" />
+      <span>{children}</span>
+    </span>
   );
 }
 
@@ -143,7 +163,7 @@ export function AuthField({
   optional?: boolean;
   invalid?: boolean;
   /** Shown under the field; read as the error when `invalid`. */
-  message?: string | null;
+  message?: ReactNode;
   description?: ReactNode;
 }) {
   const [shown, setShown] = useState(false);
@@ -181,14 +201,12 @@ export function AuthField({
         )}
       </div>
       {hasHint && (
-        <FieldDescription
-          id={hint}
-          className={cn(
-            "t-cap",
-            invalid && message ? "text-destructive" : "text-ink-2",
+        <FieldDescription id={hint} className="t-cap text-ink-2">
+          {invalid && message ? (
+            <AuthError>{message}</AuthError>
+          ) : (
+            (message ?? description)
           )}
-        >
-          {message ?? description}
         </FieldDescription>
       )}
     </Field>

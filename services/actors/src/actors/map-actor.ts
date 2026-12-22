@@ -116,6 +116,7 @@ import {
 } from "../lib/map-tiles.ts";
 import {
   type ClusteredPlaceRow,
+  closedPermanentlyOf,
   decodePoint,
   num,
   searchPlacesAdaptiveCluster,
@@ -292,12 +293,26 @@ export class MapActor
     }
     const after = page.after === null ? null : parseInViewCursor(page.after);
     if (filters === null) return { ...emptyPage<MapPlace>(), total: 0 };
-    return this.#read((tx) =>
-      placesInView(tx, ctx, input.bounds, filters, {
+    return this.#read(async (tx) => {
+      const view = await placesInView(tx, ctx, input.bounds, filters, {
         first: page.first,
         after,
-      }),
-    );
+      });
+      const closed = await closedPermanentlyOf(
+        tx,
+        view.entries.map(({ node }) => node.placeId),
+      );
+      return {
+        ...view,
+        entries: view.entries.map((entry) => ({
+          ...entry,
+          node: {
+            ...entry.node,
+            closedPermanently: closed.get(entry.node.placeId) ?? null,
+          },
+        })),
+      };
+    });
   }
 
   /**
@@ -547,6 +562,7 @@ export class MapActor
       `);
       for (const row of rows) extras.set(row.id, row);
     }
+    const closed = await closedPermanentlyOf(db, ids);
     return entries.map((entry) => {
       if (entry.kind === "cluster") return entry;
       const extra = extras.get(entry.placeId);
@@ -555,6 +571,7 @@ export class MapActor
         ratingCount: extra?.rating_count ?? 0,
         myBand: extra?.my_band ?? null,
         photoFileId: extra?.photo_file_id ?? null,
+        closedPermanently: closed.get(entry.placeId) ?? null,
       };
     });
   }
@@ -569,7 +586,11 @@ type PinExtrasRow = {
 
 /** A marker before {@link MapActor.#withPinExtras} adds the F-82 fields. */
 type MapEntryDraft =
-  Omit<MapPlace, "ratingCount" | "myBand" | "photoFileId"> | MapCluster;
+  | Omit<
+      MapPlace,
+      "ratingCount" | "myBand" | "photoFileId" | "closedPermanently"
+    >
+  | MapCluster;
 
 /**
  * One row → one marker. The `is_cluster` branch is the SQL's own: a clustered

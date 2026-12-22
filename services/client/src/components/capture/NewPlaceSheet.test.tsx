@@ -194,6 +194,7 @@ beforeEach(() => {
   historyBottles = 0;
   historyDelayMs = 0;
   window.localStorage.clear();
+  window.localStorage.setItem("ca-units", "km");
 });
 
 afterEach(async () => {

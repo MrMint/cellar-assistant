@@ -95,14 +95,16 @@ describe("N03: required fields say what's wrong", () => {
     );
   });
 
-  test("the create form's own stars count (sake's Vintage and Category)", () => {
-    assert.deepEqual(
-      missingRequiredLabels(formLayout("SAKE", "create"), {
-        ...emptyFormValues(),
-        name: "Dassai",
-      }),
-      ["Vintage", "Category"],
-    );
+  test("a sake or tea needs only its name to be added (H-44)", () => {
+    for (const type of ["SAKE", "TEA"] as const) {
+      assert.deepEqual(
+        missingRequiredLabels(formLayout(type, "create"), {
+          ...emptyFormValues(),
+          name: "Dassai",
+        }),
+        [],
+      );
+    }
     assert.deepEqual(
       missingRequiredLabels(formLayout("SAKE", "edit"), {
         ...emptyFormValues(),

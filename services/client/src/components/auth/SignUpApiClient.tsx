@@ -9,23 +9,30 @@
  * verification off in development.
  */
 
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { EMAIL_SHAPED } from "@/components/user/email-shaped";
 import { PressLink } from "@/components/user/PressLink";
 import { usePurgeUserCachesOnMount } from "@/hooks/usePurgeUserCachesOnMount";
-import { authClient, useAuthAction } from "@/lib/api/auth-client";
+import {
+  authClient,
+  isEmailTaken,
+  type SignUpEmailInput,
+  useAuthAction,
+} from "@/lib/api/auth-client";
 import type { PasswordMode } from "@/lib/auth/password-mode";
 import { feedback } from "@/lib/feedback";
 import { HOME_PATH, withReturnTo } from "@/utilities/sanitize-return-to";
 import {
   AuthBack,
+  AuthError,
   AuthField,
   AuthPage,
   AuthPanel,
   WordDivider,
 } from "./AuthCard";
+import { carryEmail } from "./carried-email";
 import { formText } from "./form-text";
 import { SocialButtons, useSocialSignIn } from "./SocialButtons";
 import { useLanding } from "./useLanding";
@@ -110,16 +117,30 @@ function SocialSignUp({ returnTo }: { returnTo?: string }) {
   );
 }
 
+type SignUpField = "name" | "email" | "password";
+/** What to say, and the field it is about; none for a call that failed. */
+type SignUpError = { field: SignUpField | null; message: string };
+
+/** The field a refusal is about, by better-auth's code (START-5). */
+const fieldOf = (code: string | undefined): SignUpField | null =>
+  isEmailTaken(code) || code === "INVALID_EMAIL"
+    ? "email"
+    : code === "PASSWORD_TOO_SHORT" || code === "PASSWORD_TOO_LONG"
+      ? "password"
+      : null;
+
+/** Sign up; an email that has an account is kept for the sign-in form. */
+const signUp = async (input: SignUpEmailInput) => {
+  const result = await authClient.signUp.email(input);
+  if (isEmailTaken(result.error?.code)) carryEmail(input.email);
+  return result;
+};
+
 function PasswordSignUp({ returnTo }: { returnTo?: string }) {
   const destination = returnTo ?? HOME_PATH;
   const { land, landing } = useLanding(destination);
-  const [localError, setLocalError] = useState<string | null>(null);
-  const [nameError, setNameError] = useState<string | null>(null);
-  const {
-    run,
-    pending: requesting,
-    error,
-  } = useAuthAction(authClient.signUp.email);
+  const [localError, setLocalError] = useState<SignUpError | null>(null);
+  const { run, pending: requesting, error } = useAuthAction(signUp);
   // Through the request and on until the next page commits (X01).
   const pending = requesting || landing;
 
@@ -127,23 +148,27 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
       setLocalError(null);
-      setNameError(null);
       const form = new FormData(event.currentTarget);
       const password = formText(form, "password");
       if (password.length < MIN_PASSWORD_LENGTH) {
         feedback("refuse");
-        setLocalError(`Needs ${MIN_PASSWORD_LENGTH} or more characters`);
+        setLocalError({
+          field: "password",
+          message: `Needs ${MIN_PASSWORD_LENGTH} or more characters`,
+        });
         return;
       }
       const email = formText(form, "email");
       const name = formText(form, "name").trim();
       if (EMAIL_SHAPED.test(name) || name.length > MAX_NAME) {
         feedback("refuse");
-        setNameError(
-          name.length > MAX_NAME
-            ? `Keep it to ${MAX_NAME} characters`
-            : "Anyone using the app can see your name, so it can't be an email",
-        );
+        setLocalError({
+          field: "name",
+          message:
+            name.length > MAX_NAME
+              ? `Keep it to ${MAX_NAME} characters`
+              : "Anyone using the app can see your name, so it can't be an email",
+        });
         return;
       }
       // Blank stays blank: the server gives a neutral handle. It used to send
@@ -153,7 +178,16 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
     [run, land],
   );
 
-  const formError = localError ?? error?.message ?? null;
+  const shown: SignUpError | null =
+    localError ??
+    (error === null
+      ? null
+      : { field: fieldOf(error.code), message: error.message });
+  const on = (field: SignUpField): { invalid: boolean; message: ReactNode } => {
+    const invalid = shown?.field === field;
+    return { invalid, message: invalid ? shown.message : null };
+  };
+  const taken = localError === null && isEmailTaken(error?.code);
 
   return (
     <AuthPage>
@@ -168,8 +202,7 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
             name="name"
             autoComplete="nickname"
             disabled={pending}
-            invalid={nameError !== null}
-            message={nameError}
+            {...on("name")}
             description="Anyone using the app can see this, never your email"
           />
           <AuthField
@@ -179,7 +212,21 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
             name="email"
             autoComplete="email"
             required
-            invalid={formError !== null}
+            {...on("email")}
+            {...(taken && {
+              message: (
+                <>
+                  You already have an account.{" "}
+                  <PressLink
+                    href={withReturnTo("/sign-in", returnTo)}
+                    underline="always"
+                    className="font-semibold text-act-ink"
+                  >
+                    Sign in
+                  </PressLink>
+                </>
+              ),
+            })}
             disabled={pending}
           />
           <AuthField
@@ -189,11 +236,13 @@ function PasswordSignUp({ returnTo }: { returnTo?: string }) {
             name="password"
             autoComplete="new-password"
             required
-            invalid={formError !== null}
-            message={formError}
+            {...on("password")}
             description={`${MIN_PASSWORD_LENGTH} or more characters`}
             disabled={pending}
           />
+          {shown !== null && shown.field === null && (
+            <AuthError>{shown.message}</AuthError>
+          )}
           <Button
             type="submit"
             disabled={pending}

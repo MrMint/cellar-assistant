@@ -96,7 +96,10 @@ export function RecapDeck({
     () => recapPeriodList(periods ?? { months: [], years: [] }),
     [periods],
   );
-  const latest = periods?.months[0] ?? periods?.years[0] ?? null;
+  const latest =
+    periods === null
+      ? undefined
+      : (periods.months[0] ?? periods.years[0] ?? null);
 
   const [picked, setPicked] = useState<string | null>(
     parseRecapPeriod(requested) === null ? null : requested,
@@ -143,7 +146,8 @@ type FrameShared = {
   periodKey: string;
   timeZone: string;
   options: readonly RecapPeriodOption[];
-  latest: string | null;
+  /** The newest period with a recap; null for none, undefined while unread. */
+  latest: string | null | undefined;
   onPick: (key: string) => void;
 };
 
@@ -565,12 +569,16 @@ function EmptyMonth({
   onPick,
 }: {
   short: string;
-  latest: string | null;
+  latest: string | null | undefined;
   periodKey: string;
   onPick: (key: string) => void;
 }) {
   const latestPeriod =
-    latest === null || latest === periodKey ? null : parseRecapPeriod(latest);
+    latest == null || latest === periodKey ? null : parseRecapPeriod(latest);
+  // PEOPLE-23: no other recap to open, so say how to get one.
+  const first = latest !== undefined && latestPeriod === null;
+  // "Yet" only while the month or year is running (keys sort by date).
+  const over = periodKey < currentRecapPeriod().slice(0, periodKey.length);
   return (
     <div
       data-slot="recap-empty"
@@ -578,9 +586,24 @@ function EmptyMonth({
     >
       <EmptyState
         illustration={<History aria-hidden strokeWidth={ICON_STROKE} />}
-        title={`Nothing to recap for ${short} yet`}
+        title={
+          over
+            ? `Nothing to recap for ${short}`
+            : `Nothing to recap for ${short} yet`
+        }
+        description={
+          first ? "Rate or check in to get your first recap." : undefined
+        }
         action={
-          latestPeriod === null || latest === null ? undefined : (
+          latestPeriod === null || latest == null ? (
+            first && (
+              <Button asChild>
+                <Link href="/search" underline="none">
+                  Find a drink
+                </Link>
+              </Button>
+            )
+          ) : (
             <Button onClick={() => onPick(latest)}>
               See {recapPeriodName(latestPeriod)}
             </Button>

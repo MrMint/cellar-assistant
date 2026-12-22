@@ -147,6 +147,28 @@ describe("DesktopPane position (F-256, Cellars-desktop shelf-pane)", () => {
     }
   });
 
+  test("H-31: over a photo, a count tightens the row so ⋯ stays on the pane", async () => {
+    // Measured in Chromium at 440: "113 of 335" ended 14 px past the inset at
+    // gap-2, and "1113 of 2335" fits at gap-1.
+    const gap = async (position?: string) => {
+      await render(
+        <DesktopPane
+          open
+          onClose={() => {}}
+          title="Ridge"
+          photo={null}
+          position={position}
+        >
+          <p>body</p>
+        </DesktopPane>,
+      );
+      const row = pane()?.querySelector('[data-slot="pane-discs"]');
+      return /\bgap-\d\b/.exec(row?.className ?? "")?.[0];
+    };
+    assert.equal(await gap("113 of 335"), "gap-1");
+    assert.equal(await gap(), "gap-2");
+  });
+
   test("no position, no count (the prop is optional)", async () => {
     await render(
       <DesktopPane open onClose={() => {}} title="Ridge" photo={null}>

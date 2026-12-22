@@ -13,7 +13,62 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { ScanStuck, undoLineChoice } = await import("./MenuScanResults");
+const { MatchedStatus, NoDrinks, ScanStuck, undoLineChoice } =
+  await import("./MenuScanResults");
+const { menuItemFrom } = await import("@/components/map/adapter");
+
+describe("NoDrinks (CAPTURE-32)", () => {
+  test("offers another photo, at the same place", () => {
+    const html = renderToStaticMarkup(
+      <NoDrinks place={{ id: "p1" }} unfiled={false} />,
+    );
+    assert.match(
+      html,
+      /<a[^>]*href="\/add\?mode=menu&amp;place=p1"[^>]*>Scan again<\/a>/,
+    );
+  });
+});
+
+describe("MatchedStatus (MAP-29)", () => {
+  const line = (yourScore: number | null) =>
+    menuItemFrom({
+      id: "11111111-1111-4111-8111-111111111111",
+      name: "PLINY THE ELDER",
+      detectedItemType: "beer",
+      canCorrectMatch: false,
+      matchedItem: null,
+      forYou: {
+        yourScore,
+        friendsWhoLovedNames: [],
+        friendsWhoLovedCount: 0,
+        cellar: null,
+        likeYouRated: null,
+      },
+    });
+
+  test("a row says why it is for you, not only that it matched", () => {
+    const html = renderToStaticMarkup(
+      <MatchedStatus line={line(4.5)} name="Pliny the Elder" />,
+    );
+    assert.match(html, /You rated 4\.5/);
+    assert.doesNotMatch(html, /Matched/);
+  });
+
+  test("another name is still shown beside the reason", () => {
+    const html = renderToStaticMarkup(
+      <MatchedStatus line={line(4.5)} name="Pliny 2024" href="/beers/b1" />,
+    );
+    assert.match(html, /You rated 4\.5/);
+    assert.match(html, /Pliny 2024/);
+  });
+
+  test("with no reason it says Matched", () => {
+    const html = renderToStaticMarkup(
+      <MatchedStatus line={line(null)} name="Pliny the Elder" />,
+    );
+    assert.match(html, /Matched/);
+  });
+});
 
 describe("ScanStuck (F-5)", () => {
   test("names the failure, and offers Retry and Delete", () => {
@@ -21,7 +76,7 @@ describe("ScanStuck (F-5)", () => {
       <ScanStuck place={{ id: "p1" }} onDelete={() => {}} />,
     );
     assert.match(html, /Couldn(&#x27;|')t read this menu/);
-    const retry = /<a[^>]*>Retry<\/a>/.exec(html)?.[0] ?? "";
+    const retry = /<a[^>]*>Retake<\/a>/.exec(html)?.[0] ?? "";
     assert.match(retry, /data-variant="default"/);
     assert.match(retry, /href="\/add\?mode=menu&amp;place=p1"/);
     const del = /<button[^>]*>Delete scan<\/button>/.exec(html)?.[0] ?? "";

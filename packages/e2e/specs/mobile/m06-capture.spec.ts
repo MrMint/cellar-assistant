@@ -124,10 +124,10 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
   await expect(
-    sheet.getByRole("button", { name: "Open it now" }),
+    sheet.getByRole("button", { name: "View bottle" }),
   ).toBeVisible();
-  // A typed-in add offers "Add another" (W-21); "Snap another" is after a photo.
-  await sheet.getByRole("button", { name: "Add another" }).tap();
+  // A typed-in add offers "Add something else" (W-21); "Snap another" is after a photo.
+  await sheet.getByRole("button", { name: "Add something else" }).tap();
 
   // Back on the camera, the type still Tea — the last used, remembered for
   // the next capture.

@@ -1,12 +1,12 @@
 import type { MetadataRoute } from "next";
+import { APP_PITCH } from "@/components/shell/shell-copy";
 import { darkValues } from "@/lib/tokens";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Cellar Assistant",
     short_name: "Cellar Assistant",
-    description:
-      "Manage your wine, beer, spirit, and coffee collections. Scan menus, track your cellar, and discover new favorites.",
+    description: APP_PITCH,
     id: "/",
     start_url: "/",
     scope: "/",

@@ -1,8 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef } from "react";
 import { useQuery } from "urql";
-import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
 import { type Band, bandName } from "@/components/app/parts/Rank";
@@ -14,16 +13,66 @@ import { unwrapResult } from "@/lib/api/result";
 import type { PlaceListEntry } from "./PlaceSections";
 import { planBandChange, planRemove } from "./place-entry-edit";
 
-export type PlaceEntryEditMode = "band" | "remove" | null;
+export type PlaceEntryEditMode = "band" | null;
 
 const asBand = (band: number): Band | null =>
   band >= 1 && band <= 5 ? (band as Band) : null;
 
 /**
- * F-201: the place More sheet's "Change the band" (the band sheet) and
- * "Remove from list" (a confirm) for the viewer's entry the rank block shows,
- * `own[0]`. Every write goes through `planBandChange` / `planRemove`, which
- * refuse an entry that is not on one of the viewer's own lists.
+ * MAP-34: takes the entry Your rank shows (`own[0]`) off its list at once.
+ * The toast's Undo takes back that very removal (its edit seq), so the entry
+ * returns to its band and place.
+ */
+export function useRemovePlaceEntry({
+  placeName,
+  own,
+  onChanged,
+}: {
+  placeName: string;
+  own: readonly PlaceListEntry[];
+  onChanged: () => void;
+}): () => Promise<void> {
+  const { removeItemFromTierListAction, undoAction } = useTierListActions();
+  const busy = useRef(false);
+  return async () => {
+    const entry = own[0];
+    const plan = entry === undefined ? null : planRemove(own, entry.id);
+    if (plan === null || busy.current) return;
+    busy.current = true;
+    const result = await removeItemFromTierListAction(plan.id, plan.tierListId);
+    busy.current = false;
+    if (!result.success) {
+      notify(result.error ?? "Couldn't remove it. Try again.", {
+        tone: "error",
+      });
+      return;
+    }
+    const listName = entry?.tier_list?.name ?? "the list";
+    const undo = async (seq: number) => {
+      const undone = await undoAction(plan.tierListId, seq);
+      if (!undone.success) {
+        notify("Couldn’t undo that removal", {
+          tone: "error",
+          description: undone.error,
+        });
+        return;
+      }
+      onChanged();
+    };
+    const seq = result.editSeq;
+    notify(`Removed from ${listName}`, {
+      undo: seq == null ? undefined : () => void undo(seq),
+      actionAriaLabel: `Undo removing ${placeName} from ${listName}`,
+    });
+    onChanged();
+  };
+}
+
+/**
+ * F-201: the place More sheet's "Change the band" (the band sheet) for the
+ * viewer's entry the rank block shows, `own[0]`. Every write goes through
+ * `planBandChange` / `planRemove`, which refuse an entry that is not on one
+ * of the viewer's own lists.
  */
 export function PlaceEntryEdit({
   placeName,
@@ -31,12 +80,14 @@ export function PlaceEntryEdit({
   mode,
   onModeChange,
   onChanged,
+  onRemove,
 }: {
   placeName: string;
   own: readonly PlaceListEntry[];
   mode: PlaceEntryEditMode;
   onModeChange: (mode: PlaceEntryEditMode) => void;
   onChanged: () => void;
+  onRemove: () => void;
 }) {
   const entry = own[0] ?? null;
   const listId = entry?.tier_list?.id ?? "";
@@ -46,9 +97,7 @@ export function PlaceEntryEdit({
     variables: { id: listId },
     pause: listId === "" || mode === null,
   });
-  const { reorderBandAction, removeItemFromTierListAction } =
-    useTierListActions();
-  const [removing, setRemoving] = useState(false);
+  const { reorderBandAction } = useTierListActions();
 
   if (entry === null) return null;
 
@@ -76,61 +125,31 @@ export function PlaceEntryEdit({
     onChanged();
   };
 
-  const remove = async () => {
-    const plan = planRemove(own, entry.id);
-    if (plan === null) return;
-    setRemoving(true);
-    const result = await removeItemFromTierListAction(plan.id, plan.tierListId);
-    setRemoving(false);
-    if (!result.success) {
-      notify(result.error ?? "Couldn't remove it. Try again.", {
-        tone: "error",
-      });
-      return;
-    }
-    onModeChange(null);
-    notify(`Removed from ${listName}`);
-    onChanged();
-  };
-
   const sheetOpen = (open: boolean) => onModeChange(open ? "band" : null);
   const current = asBand(entry.band);
 
-  return (
-    <>
-      {current !== null ? (
-        <BandSheet
-          open={mode === "band"}
-          onOpenChange={sheetOpen}
-          subject={placeName}
-          rank={rank}
-          band={current}
-          listName={listName}
-          counts={counts}
-          onChoose={(band) => void choose(band)}
-          onRemove={() => onModeChange("remove")}
-        />
-      ) : (
-        <UnratedBandSheet
-          open={mode === "band"}
-          onOpenChange={sheetOpen}
-          subject={placeName}
-          rank={rank}
-          listName={listName}
-          counts={counts}
-          onChoose={(band) => void choose(band)}
-          onRemove={() => onModeChange("remove")}
-        />
-      )}
-      <ConfirmSheet
-        open={mode === "remove"}
-        onOpenChange={(open) => onModeChange(open ? "remove" : null)}
-        title={`Remove from ${listName}?`}
-        description={`${placeName} comes off the list, with its place in it.`}
-        confirmLabel="Remove"
-        onConfirm={() => void remove()}
-        pending={removing}
-      />
-    </>
+  return current !== null ? (
+    <BandSheet
+      open={mode === "band"}
+      onOpenChange={sheetOpen}
+      subject={placeName}
+      rank={rank}
+      band={current}
+      listName={listName}
+      counts={counts}
+      onChoose={(band) => void choose(band)}
+      onRemove={onRemove}
+    />
+  ) : (
+    <UnratedBandSheet
+      open={mode === "band"}
+      onOpenChange={sheetOpen}
+      subject={placeName}
+      rank={rank}
+      listName={listName}
+      counts={counts}
+      onChoose={(band) => void choose(band)}
+      onRemove={onRemove}
+    />
   );
 }
