@@ -96,6 +96,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "cleanup clears drops any answer that lands after it, and it stops when " +
       "nothing runs. A poll is a loop over one small set, not a list to page.",
   },
+  "pour/PourSheet.tsx": {
+    calls: 1,
+    reason:
+      "VC-3: one network-only read of one bottle's level, not a list. As the " +
+      "sheet opens it sits in an effect whose `live` flag drops a stale " +
+      "answer; before a pour's single resend it is awaited inside that " +
+      "write, which a hook can't do.",
+  },
   "recipe/editor/useRecipeJob.ts": {
     calls: 1,
     reason:
