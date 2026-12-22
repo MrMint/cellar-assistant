@@ -13,6 +13,7 @@ import {
   type ImportCellarItemsResultDto,
   type ImportWriteRow,
   type PermissionType,
+  toFinishReasonOf,
   userCtx,
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
@@ -434,6 +435,63 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
         expect(listed.map((row) => [row.id, row.source, row.reason])).toEqual([
           [draftId, "import", "UNFINISHED"],
         ]);
+      });
+    });
+
+    it("V2-1: a row whose kind nobody said is kept, asks what it is, and lands its count as the kind picked", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const ctx = userCtx(owner, "i");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const result = await importAsTheApiDoes(db, actor, ctx, {
+          importId: randomUUID(),
+          rows: [
+            {
+              rowIndex: 0,
+              itemType: null,
+              name: "Something typed",
+              vintage: 2019,
+              quantity: 2,
+            },
+          ],
+        });
+        const draftId = result.rows[0]?.draftId ?? "";
+        const draft = await activate(
+          createActor(ItemOnboardingActor, draftId, db),
+        );
+        const kept = await draft.get(ctx);
+        expect(toFinishReasonOf(kept, false)).toBe("UNKNOWN_KIND");
+        expect(kept.draftFields).toContain("2019");
+        const picked = await draft.saveDraft(ctx, {
+          cellarId,
+          itemType: "BEER",
+          fields: { name: "Something typed" },
+          confirmedFields: [],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(toFinishReasonOf(picked, false)).toBe("UNFINISHED");
+        expect(picked).toMatchObject({ itemType: "BEER", quantity: 2 });
+
+        // A bottle of a catalogue item still names its kind.
+        expect(
+          await refusalOf(
+            () =>
+              actor.importItems(ctx, {
+                importId: randomUUID(),
+                rows: [
+                  {
+                    rowIndex: 0,
+                    itemId: randomUUID(),
+                    itemType: null,
+                    name: "Q",
+                    quantity: 1,
+                  },
+                ],
+              }),
+            cellarId,
+          ),
+        ).toMatchObject({ code: "VALIDATION" });
       });
     });
 

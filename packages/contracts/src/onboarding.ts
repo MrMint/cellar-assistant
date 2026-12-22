@@ -402,7 +402,8 @@ export type OpenDraftInput = {
  */
 export type OpenImportDraftInput = {
   readonly cellarId: string;
-  readonly itemType: ItemType;
+  /** V2-1: `null` when nobody said the kind; To finish asks for it. */
+  readonly itemType: ItemType | null;
   readonly name: string;
   /** A year; kept as the draft's vintage where the kind has one. */
   readonly vintage?: number | null;

@@ -634,7 +634,11 @@ export type ImportMatchDto = {
 export type ImportWriteRow = {
   readonly rowIndex: number;
   readonly itemId?: string | null;
-  readonly itemType: ItemType;
+  /**
+   * Required with an `itemId`. V2-1: `null` on a draft whose kind nobody
+   * said; To finish then asks "What is it?" (`UNKNOWN_KIND`).
+   */
+  readonly itemType: ItemType | null;
   readonly name: string;
   readonly vintage?: number | null;
   readonly quantity: number;

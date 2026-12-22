@@ -1324,9 +1324,13 @@ export class ItemOnboardingActor
     if (userId === null) {
       throw new ForbiddenError("sign in to import into a cellar");
     }
-    if (!isItemType(input.itemType)) {
+    if (input.itemType !== null && !isItemType(input.itemType)) {
       throw new ValidationError(`"${input.itemType}" is not an item type`);
     }
+    // V2-1: with no kind the row is stored as a wine, the kind a year is kept
+    // as, and its name as what was read, which is what makes To finish ask
+    // "What is it?" (`toFinishReasonOf`) before it can be added.
+    const itemType = input.itemType ?? "WINE";
     // The cellar checked the row's name with its spacing collapsed
     // (`cellar-import.ts`'s `nameOf`), so the draft keeps that name: raw, a
     // name the cellar passed could fail here on every retry (F-2).
@@ -1350,7 +1354,7 @@ export class ItemOnboardingActor
     const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
     if (this.aggregate === null) {
       await this.#requireCellarWriteAccess(cellarId, userId);
-      const vintageKey = VINTAGE_READ_KEY[input.itemType];
+      const vintageKey = VINTAGE_READ_KEY[itemType];
       const dated = vintage !== null && vintageKey !== null;
       const fields: SaveDraftFields = {
         name,
@@ -1358,7 +1362,7 @@ export class ItemOnboardingActor
         country: null,
         brandName: null,
         attributes: dated
-          ? datedAttributes(input.itemType, { [vintageKey]: String(vintage) })
+          ? datedAttributes(itemType, { [vintageKey]: String(vintage) })
           : null,
       };
       await this.tx(async (tx) => {
@@ -1367,9 +1371,10 @@ export class ItemOnboardingActor
           .values({
             id: this.key,
             userId,
-            itemType: input.itemType,
+            itemType,
             status: "NEEDS_DETAILS",
             source: "import",
+            ...(input.itemType === null ? { defaults: { name } } : {}),
             cellarId,
             draftFields: fields,
             displayName: name,

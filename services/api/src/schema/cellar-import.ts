@@ -259,7 +259,13 @@ const ImportWriteRowInput = builder.inputType("ImportWriteRow", {
       required: false,
       description: "The catalogue item to add; omit to save a draft instead.",
     }),
-    itemType: t.field({ type: ItemTypeEnum, required: true }),
+    itemType: t.field({
+      type: ItemTypeEnum,
+      required: false,
+      description:
+        "Required with an `itemId`. Omitted on a draft, To finish asks what " +
+        "it is.",
+    }),
     name: t.string({ required: true }),
     vintage: t.int({ required: false }),
     quantity: t.int({ required: true, description: "Bottles, 1 to 99." }),
@@ -301,7 +307,7 @@ builder.mutationField("importCellarItems", (t) =>
           row.itemId === null || row.itemId === undefined
             ? null
             : String(row.itemId),
-        itemType: row.itemType,
+        itemType: row.itemType ?? null,
         name: row.name,
         vintage: row.vintage ?? null,
         quantity: row.quantity,

@@ -264,15 +264,16 @@ export const matchImportRows = async (
 
 type ParsedWriteRow = {
   readonly rowIndex: number;
-  readonly itemId: string | null;
-  readonly itemType: ItemType;
   readonly name: string;
   readonly vintage: number | null;
   readonly quantity: number;
-};
+} & (
+  | { readonly itemId: string; readonly itemType: ItemType }
+  // V2-1: a draft's kind may be nobody's yet.
+  | { readonly itemId: null; readonly itemType: ItemType | null }
+);
 
 const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
-  const itemType = itemTypeOf(row.itemType, row.rowIndex);
   const name = nameOf(row.name, row.rowIndex);
   const itemId =
     row.itemId === undefined || row.itemId === null
@@ -295,13 +296,24 @@ const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
       `row ${row.rowIndex}: quantity must be 1 to ${IMPORT_QUANTITY_MAX}`,
     );
   }
-  return {
+  const rest = {
     rowIndex: row.rowIndex,
-    itemId,
-    itemType,
     name,
     vintage: vintageYearOf(row.vintage, row.rowIndex),
     quantity: row.quantity,
+  };
+  if (itemId !== null) {
+    return {
+      ...rest,
+      itemId,
+      itemType: itemTypeOf(row.itemType, row.rowIndex),
+    };
+  }
+  return {
+    ...rest,
+    itemId,
+    itemType:
+      row.itemType === null ? null : itemTypeOf(row.itemType, row.rowIndex),
   };
 };
 

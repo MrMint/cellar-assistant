@@ -3240,7 +3240,11 @@ input ImportRowInput {
 input ImportWriteRow {
   """The catalogue item to add; omit to save a draft instead."""
   itemId: ID
-  itemType: ItemType!
+
+  """
+  Required with an `itemId`. Omitted on a draft, To finish asks what it is.
+  """
+  itemType: ItemType
   name: String!
 
   """Bottles, 1 to 99."""
