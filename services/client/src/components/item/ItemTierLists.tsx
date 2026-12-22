@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { useClient, useQuery } from "urql";
+import { useQuery } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -16,13 +16,14 @@ import { bandMapOf, rankOf } from "@/components/tier-list/adapter";
 import { ListRanksQuery } from "@/components/tier-list/lists/queries";
 import { UnratedBandSheet } from "@/components/tier-list/UnratedBandSheet";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { BandPopover } from "./BandPopover";
-import { paneQuery, useRefreshAfterWrite } from "./parts/pane-refresh";
+import { useRefreshAfterWrite } from "./parts/pane-refresh";
 
 export type ItemTierListEntry = {
   id: string;
@@ -249,11 +250,7 @@ function RankRow({
     // (LISTS-1): draw what is held, then the rank as it is now.
     requestPolicy: "cache-and-network",
   });
-  // Not `reexecute`: beside a page refresh it repeats without end (YourLog).
-  const client = useClient();
-  const rereadRanks = () => {
-    paneQuery(client)(ListRanksQuery, { id: list.id }).catch(() => undefined);
-  };
+  const rereadRanks = useReread(ListRanksQuery, { id: list.id });
   // F-81 (C-core-5): removal goes through the shared action, which turns a
   // transport failure into words (`transportError`) and returns the
   // removal's own edit seq for Undo (H5-187).
@@ -284,7 +281,7 @@ function RankRow({
       return;
     }
     notify(`Moved to ${bandName(next)} · #${plan.rank} · ${subject}`);
-    rereadRanks();
+    void rereadRanks();
     refreshAfterWrite();
   };
 
@@ -320,7 +317,7 @@ function RankRow({
       });
       return;
     }
-    rereadRanks();
+    void rereadRanks();
     refreshAfterWrite();
   };
 

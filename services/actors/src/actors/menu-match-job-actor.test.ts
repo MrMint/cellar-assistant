@@ -142,7 +142,12 @@ const newJobActor = (
 /* Fixtures                                                                    */
 /* -------------------------------------------------------------------------- */
 
-const SAN_FRANCISCO = { lng: -122.4194, lat: 37.7749 };
+/**
+ * This file's own city (H-56): a test holds its places' geocell locks until it
+ * ends, so two files at one spot can deadlock. Keep it over 1 degree from the
+ * other place tests'.
+ */
+const PHOENIX = { lng: -112.074, lat: 33.4484 };
 
 const seedScan = async (
   db: DbOrTx,
@@ -282,7 +287,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a cocktail line reaches RecipeSearchActor and a wine line reaches ItemSearchActor — nothing crosses", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Chateau Test 2019");
       const recipeId = await seedRecipe(db, { name: "Negroni" });
@@ -372,7 +377,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
     // match rewrites, so it is the one that routes.
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       await db.execute(sql`
         insert into public.place_menu_items
@@ -404,7 +409,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a candidate at or above 0.9 is suggested without a model call", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Chateau Test 2019");
       await seedMenuItem(db, {
@@ -441,7 +446,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("ranks several hits best-first: the 0.95 is suggested and the verifier is never asked", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const weak = await seedWine(db, owner, "Chateau Other 2011");
       const strong = await seedWine(db, owner, "Chateau Test 2019");
@@ -479,7 +484,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a candidate in the 0.4–0.9 band is put to the verifier, whose answer is what is stored", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Chateau Test 2019");
       await seedMenuItem(db, {
@@ -531,7 +536,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("offers the verifier the search's own order, and records the name match", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const named = await seedWine(db, owner, "Dassai 23");
       const nearer = await seedWine(db, owner, "Dassai 45");
@@ -593,7 +598,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("suggests an exactly named item below the auto band without the verifier", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Pub", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Pub", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const draught = await seedWine(db, owner, "Guinness Draught");
       const stout = await seedWine(db, owner, "Guinness Extra Stout");
@@ -656,7 +661,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a verifier that says 'none of these' produces no suggestion", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Something Else");
       await seedMenuItem(db, {
@@ -688,7 +693,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a candidate below 0.4 is dropped without a model call", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Unrelated");
       await seedMenuItem(db, {
@@ -726,7 +731,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a verifier naming a candidate it was never offered is retryable, not a stored match", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Chateau Test 2019");
       await seedMenuItem(db, {
@@ -769,7 +774,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a re-run of the same batch converges on the same suggestions rather than doubling them", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const wine = await seedWine(db, owner, "Chateau Test 2019");
       await seedMenuItem(db, {
@@ -812,7 +817,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("a scan that read no lines completes without suggestions and without failing", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       const search = recordingSearcher();
       const job = await activate(newJobActor(crypto.randomUUID(), db, search));
@@ -827,7 +832,7 @@ describe.skipIf(skip)("MenuMatchJobActor (B8)", () => {
   it("N06a: lines read but not filed yet are retryable, not a completed match run", async () => {
     await withTestDb(async (db) => {
       const owner = await seedUser(db);
-      const placeId = await seedPlace(db, { name: "Bar", ...SAN_FRANCISCO });
+      const placeId = await seedPlace(db, { name: "Bar", ...PHOENIX });
       const scanId = await seedScan(db, owner, placeId);
       // `process` recorded two lines; `addMenuFromScan` has not landed them.
       await db.execute(

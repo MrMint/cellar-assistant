@@ -8,6 +8,7 @@ import { onDrinkLogChanged } from "@/components/drink-log/log-events";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { useUnits } from "@/components/user/units";
+import { useReread } from "@/hooks/useReread";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
 import { cn } from "@/lib/utils";
 import type { ItemView } from "./adapter";
@@ -51,19 +52,18 @@ function SeenAtList({ item, now }: { item: ItemView; now: number }) {
     geo.location === null
       ? null
       : { lat: geo.location.latitude, lng: geo.location.longitude };
-  const [{ data }, reexecute] = useQuery({
+  const variables = { id: item.itemId, type: item.type, near };
+  const [{ data }] = useQuery({
     query: ItemSeenAtQuery,
-    variables: { id: item.itemId, type: item.type, near },
+    variables,
     // After mount, and once the position question has settled, so a granted
     // position does not fetch twice.
     pause: geo.loading && geo.permission === "granted",
   });
+  const reread = useReread(ItemSeenAtQuery, variables);
   useEffect(
-    () =>
-      onDrinkLogChanged(item.itemId, () =>
-        reexecute({ requestPolicy: "network-only" }),
-      ),
-    [item.itemId, reexecute],
+    () => onDrinkLogChanged(item.itemId, () => void reread()),
+    [item.itemId, reread],
   );
   const menuScanOffered = isOffered(useAiCapabilities(), "menuScan");
   const view = seenAtView(data, menuScanOffered);

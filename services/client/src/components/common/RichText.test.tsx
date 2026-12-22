@@ -301,6 +301,13 @@ describe("RichTextEditorImpl (Lexical)", () => {
     }
   });
 
+  test("the box takes a name from its label (ITEM-25)", () => {
+    const html = render(
+      <RichTextEditorImpl onChange={() => {}} label="Your note" />,
+    );
+    assert.match(html, /role="textbox"[^>]*aria-label="Your note"/);
+  });
+
   test("readonly turns editing off", () => {
     const html = render(
       <RichTextEditorImpl onChange={() => {}} readonly value={oldLexical} />,

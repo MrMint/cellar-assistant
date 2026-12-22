@@ -14,10 +14,16 @@ import { gaugeCells } from "@/components/cellar/bottle-state";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
+  type LogDrinkMode,
+  LogDrinkSheet,
+} from "@/components/drink-log/LogDrinkSheet";
+import { draftFromEntry } from "@/components/drink-log/log-draft";
+import {
   DeleteDrinkLogMutation,
   DrinkLogEntryFragment,
   LogDrinkMutation,
 } from "@/components/drink-log/queries";
+import { useDrinkLogFeedback } from "@/components/drink-log/useDrinkLogFeedback";
 import { historyStepFailure } from "@/components/tier-list/history";
 import {
   RemoveItemFromTierListMutation,
@@ -32,6 +38,7 @@ import {
 } from "@/components/ui/popover";
 import { Spinner } from "@/components/ui/spinner";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import { UpdateCellarItemMutation } from "@/lib/api/cellars";
 import { readFragment } from "@/lib/api/graphql";
 import {
@@ -60,7 +67,7 @@ import {
   pourBottleInput,
   pouredMessage,
   pourLabel,
-  pourVerb,
+  pourWords,
   presetAmount,
   rankAfterMove,
   rankOf,
@@ -179,6 +186,23 @@ export function PourSheet({
   const [, deleteDrinkLog] = useMutation(DeleteDrinkLogMutation);
   const [, updateItem] = useMutation(UpdateCellarItemMutation);
 
+  // The pour's check-in, opened to rate from its toast (ITEM-11).
+  const [rating, setRating] = useState<LogDrinkMode | null>(null);
+  const [ratingOpen, setRatingOpen] = useState(false);
+  const onRatedPour = useDrinkLogFeedback({
+    itemName: subject.itemName,
+    onChanged,
+  });
+  const ratePour = rating !== null && (
+    <LogDrinkSheet
+      open={ratingOpen}
+      onOpenChange={setRatingOpen}
+      subject={subject}
+      mode={rating}
+      onSaved={onRatedPour}
+    />
+  );
+
   const setBottle = useCallback(
     async (input: { percentageRemaining: number; openAt?: string | null }) =>
       unwrapResult(
@@ -259,19 +283,43 @@ export function PourSheet({
     onChanged?.();
     const id = logId;
     const snapshot = before;
-    notify(pouredMessage(type, from, level), {
+    notify(pouredMessage(type, level), {
       tone: "success",
       undo: () => void undoPour(id, snapshot),
+      // ITEM-11: the pour's own entry, so rating the glass is not a second.
+      secondAction: {
+        label: "Rate it",
+        ariaLabel: `Rate it: ${subject.itemName}`,
+        onClick: () => {
+          setRating({
+            kind: "edit",
+            entryId: id,
+            initial: draftFromEntry({
+              score: null,
+              note: null,
+              tags: [],
+              place: null,
+              photo: null,
+              createdAt: at,
+              companionIds: [],
+            }),
+            canEditCompanions: true,
+          });
+          setRatingOpen(true);
+        },
+      },
     });
   };
 
   // After the last pour: your rating and the lists it is on.
-  const [followUp, refetchFollowUp] = useQuery({
+  const followUpFor = { type: subject.itemType, itemId: subject.itemId };
+  const [followUp] = useQuery({
     query: PourFollowUpQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId },
+    variables: followUpFor,
     requestPolicy: "network-only",
     pause: !open || (step !== "rate" && step !== "band"),
   });
+  const rereadFollowUp = useReread(PourFollowUpQuery, followUpFor);
   const followed = unwrapResult(followUp.data?.item, "QueryItemSuccess");
   const followItem = followed.ok ? followed.data.data : null;
   const kept = followItem?.myReview?.score ?? null;
@@ -280,7 +328,7 @@ export function PourSheet({
     followUp.data?.me?.id ?? null,
   ).filter((placement) => isBand(placement.band));
 
-  const verb = pourVerb(type);
+  const { verb, doing } = pourWords(type);
   const title = step === "pour" ? verb : "How was it?";
 
   const desktop = useMediaQuery(breakpointUp("md"));
@@ -294,9 +342,7 @@ export function PourSheet({
   };
 
   const submitLabel = busy
-    ? verb === "Steep"
-      ? "Steeping"
-      : "Pouring"
+    ? doing
     : error !== null
       ? "Try again"
       : pourLabel(type, from, level);
@@ -305,7 +351,7 @@ export function PourSheet({
       ? "left · the last of it"
       : level >= from
         ? "left · slide the level down"
-        : `left · ${verb === "Steep" ? "steeping" : "pouring"} ${pourAmount(type, from, level)}`;
+        : `left · ${doing.toLowerCase()} ${pourAmount(type, from, level)}`;
   const levelError = error !== null && (
     <p
       role="alert"
@@ -319,56 +365,59 @@ export function PourSheet({
 
   if (popover) {
     return (
-      <Popover
-        open={open}
-        onOpenChange={(next) => {
-          if (busy) return;
-          onOpenChange(next);
-        }}
-      >
-        <PopoverAnchor virtualRef={anchorRef} />
-        <PopoverContent
-          align="end"
-          sideOffset={8}
-          aria-label={verb}
-          data-slot="pour-popover"
-          collisionPadding={8}
-          // A short window has room on neither side: the panel takes what
-          // there is and scrolls.
-          className="flex max-h-(--radix-popover-content-available-height) w-70 flex-col gap-3 overflow-y-auto p-4"
-          onCloseAutoFocus={(event) => {
-            // No trigger of its own: focus goes back to the Pour… button.
-            event.preventDefault();
-            anchorRef.current?.focus();
+      <>
+        {ratePour}
+        <Popover
+          open={open}
+          onOpenChange={(next) => {
+            if (busy) return;
+            onOpenChange(next);
           }}
         >
-          <p className="m-0 flex flex-col" aria-live="polite">
-            <span className="t-title tabular font-light text-ink">
-              {level}%
-            </span>
-            <span className="t-cap text-ink-2">{levelLine}</span>
-          </p>
-          <PourCells from={from} level={level} />
-          <GlassPresets
-            type={type}
-            from={from}
-            level={level}
-            onPick={setLevel}
-            compact
-          />
-          {levelError}
-          <Button
-            className="w-full"
-            disabled={busy || !canPourTo(from, level)}
-            aria-busy={busy || undefined}
-            onClick={() => void pour()}
-            data-slot="pour-submit"
+          <PopoverAnchor virtualRef={anchorRef} />
+          <PopoverContent
+            align="end"
+            sideOffset={8}
+            aria-label={verb}
+            data-slot="pour-popover"
+            collisionPadding={8}
+            // A short window has room on neither side: the panel takes what
+            // there is and scrolls.
+            className="flex max-h-(--radix-popover-content-available-height) w-70 flex-col gap-3 overflow-y-auto p-4"
+            onCloseAutoFocus={(event) => {
+              // No trigger of its own: focus goes back to the Pour… button.
+              event.preventDefault();
+              anchorRef.current?.focus();
+            }}
           >
-            {busy && <Spinner aria-hidden />}
-            {submitLabel}
-          </Button>
-        </PopoverContent>
-      </Popover>
+            <p className="m-0 flex flex-col" aria-live="polite">
+              <span className="t-title tabular font-light text-ink">
+                {level}%
+              </span>
+              <span className="t-cap text-ink-2">{levelLine}</span>
+            </p>
+            <PourCells from={from} level={level} />
+            <GlassPresets
+              type={type}
+              from={from}
+              level={level}
+              onPick={setLevel}
+              compact
+            />
+            {levelError}
+            <Button
+              className="w-full"
+              disabled={busy || !canPourTo(from, level)}
+              aria-busy={busy || undefined}
+              onClick={() => void pour()}
+              data-slot="pour-submit"
+            >
+              {busy && <Spinner aria-hidden />}
+              {submitLabel}
+            </Button>
+          </PopoverContent>
+        </Popover>
+      </>
     );
   }
 
@@ -445,7 +494,7 @@ export function PourSheet({
             reviewId={followItem?.myReview?.id ?? null}
             kept={kept}
             onRated={() => {
-              refetchFollowUp({ requestPolicy: "network-only" });
+              void rereadFollowUp();
               if (placements.length > 0) setStep("band");
               else onOpenChange(false);
             }}
@@ -457,6 +506,8 @@ export function PourSheet({
           />
         )}
       </ResponsiveDialog>
+
+      {ratePour}
 
       {step === "band" && (
         <BandStep

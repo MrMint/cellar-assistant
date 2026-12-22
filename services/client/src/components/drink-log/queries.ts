@@ -261,3 +261,42 @@ export const ItemUncheckedFieldsQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/**
+ * What a check-in's toast can offer (ITEM-10, ITEM-21): whether you have
+ * rated the item yourself, and which of your own bottles are still sealed.
+ * `myBottles` holds only cellars you own or co-own, so a friend's bottle is
+ * never offered.
+ */
+export const CheckInOffersQuery = graphql(
+  `
+  query CheckInOffers($type: ItemType!, $itemId: ID!) {
+    item(type: $type, id: $itemId) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          myReview {
+            __typename
+            id
+          }
+          myBottles(first: 100) {
+            edges {
+              node {
+                __typename
+                id
+                cellarId
+                openAt
+                emptyAt
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);

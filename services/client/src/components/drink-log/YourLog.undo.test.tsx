@@ -155,8 +155,11 @@ const click = async (el: Element | null | undefined) => {
   });
 };
 
+const friendsReads = () =>
+  sent.filter((s) => s.operationName === "ItemFriendsCheckIns").length;
+
 describe("YourLog — delete with Undo", () => {
-  test("Delete goes at once, and Undo restores the same log", async () => {
+  test("Delete goes at once, and Undo restores the same log; Friends' check-ins follow both (ITEM-22)", async () => {
     const client = new Client({
       url: "http://localhost/api/graphql",
       exchanges: [fetchExchange],
@@ -189,6 +192,7 @@ describe("YourLog — delete with Undo", () => {
       "no confirm sheet",
     );
     const removed = sent.filter((s) => s.operationName === "DeleteDrinkLog");
+    assert.equal(friendsReads(), 2, "read again after the delete");
     assert.deepEqual(
       removed.map((s) => s.variables),
       [{ id: "l1" }],
@@ -207,5 +211,6 @@ describe("YourLog — delete with Undo", () => {
       [{ id: "l1" }],
     );
     assert.match(document.body.textContent ?? "", /Check-in restored/);
+    assert.equal(friendsReads(), 3, "and after its Undo");
   });
 });
