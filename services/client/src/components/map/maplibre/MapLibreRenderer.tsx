@@ -289,7 +289,11 @@ export function MapLibreRenderer({
   // "asked" is a tap on the location since: the flight to them may land, the
   // opening fit still may not.
   const [hand, setHand] = useState<"none" | "moved" | "asked">("none");
-  const takeMap = useCallback(() => setHand("moved"), []);
+  const handMovesRef = useRef(0);
+  const takeMap = useCallback(() => {
+    handMovesRef.current += 1;
+    setHand("moved");
+  }, []);
   const { request: requestLocation } = geolocation;
   const askForLocation = useCallback(() => {
     setHand((was) => (was === "moved" ? "asked" : was));
@@ -357,6 +361,7 @@ export function MapLibreRenderer({
     hasSidebar,
     insets,
     isManualSelectionRef,
+    handMovesRef,
   });
 
   // The dock rests at two and a half rows; a search lifts it to full.

@@ -112,7 +112,14 @@ mock.module("../hooks/useGeolocation", () => ({
     dismiss: noop,
   }),
 }));
-const actions = new Proxy({}, { get: () => noop });
+let opened: unknown[] = [];
+const actions = new Proxy(
+  {},
+  {
+    get: (_, name) =>
+      name === "selectPlace" ? (place: unknown) => opened.push(place) : noop,
+  },
+);
 mock.module("../hooks/useMapMachine", () => ({
   useMapCore: () => ({ isDarkMode: false }),
   useMapUI: () => ({ selectedPlace: null, isDrawerOpen: false, error: null }),
@@ -121,10 +128,11 @@ mock.module("../hooks/useMapMachine", () => ({
   useMapPinPlacement: () => ({ isPlacing: false }),
   useMapData: () => ({ geocodeTarget: null }),
 }));
+let placeId: string | null = null;
 mock.module("../hooks/useMapSearchParams", () => ({
   useMapSearchParams: () => ({
     list: null,
-    placeId: null,
+    placeId,
     tierLists: [],
     add: false,
     clearAdd: async () => {},
@@ -134,7 +142,18 @@ mock.module("../hooks/useMapSearchParams", () => ({
 mock.module("../hooks/useSearchParamsSync", () => ({
   useSearchParamsSync: noop,
 }));
-mock.module("../hooks/useMapDeepLink", () => ({ useMapDeepLink: noop }));
+let answerPlace: (place: unknown) => void = noop;
+const placeActions = {
+  fetchPlaceByIdAction: () =>
+    new Promise((resolve) => {
+      answerPlace = resolve;
+    }),
+};
+const realActions = await import("../actions");
+mock.module("../actions", () => ({
+  ...realActions,
+  usePlaceActions: () => placeActions,
+}));
 mock.module("../hooks/useMapPlaceSelection", () => ({
   useMapPlaceSelection: () => ({
     handleSelectPlace: noop,
@@ -218,6 +237,8 @@ beforeEach(() => {
   fix = null;
   own = NOT_YET;
   requests = 0;
+  opened = [];
+  placeId = null;
   sessionStorage.clear();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -291,5 +312,46 @@ describe("the map a person has moved stays where they put it (R-17)", () => {
     fix = HOME;
     await draw(HOME);
     assert.deepEqual(moves, []);
+  });
+});
+
+describe("a ?placeId= link gives way to the person's own move (R-17)", () => {
+  const PLACE = { id: "p1", location: { coordinates: [-93.5, 45.2] } };
+  const answer = () => act(async () => answerPlace(PLACE));
+
+  test("untouched, it opens the place and flies to it", async () => {
+    placeId = "p1";
+    await open(HOME);
+    await answer();
+    assert.deepEqual(opened, [PLACE]);
+    assert.deepEqual(moves, [{ how: "fly", zoom: 16 }]);
+  });
+
+  test("dragged while it loads, it opens the place and stays put", async () => {
+    placeId = "p1";
+    await open(HOME);
+    await drag();
+    await answer();
+    assert.deepEqual(opened, [PLACE]);
+    assert.deepEqual(moves, []);
+  });
+
+  test("dragged before the map was ready counts too", async () => {
+    placeId = "p1";
+    await draw(HOME);
+    await drag();
+    await act(async () => mapProps?.onLoad());
+    await answer();
+    assert.deepEqual(opened, [PLACE]);
+    assert.deepEqual(moves, []);
+  });
+
+  test("a place opened after the drag (one just added) is flown to", async () => {
+    await open(HOME);
+    await drag();
+    placeId = "p1";
+    await draw(HOME);
+    await answer();
+    assert.deepEqual(moves, [{ how: "fly", zoom: 16 }]);
   });
 });

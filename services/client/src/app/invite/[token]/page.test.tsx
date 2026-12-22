@@ -82,7 +82,7 @@ mock.module("@/lib/api/urql-anonymous", () => ({
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { default: InvitePage } = await import("@/app/invite/[token]/page");
+const { default: InvitePage } = await import("./page");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
