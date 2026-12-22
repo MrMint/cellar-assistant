@@ -29,6 +29,7 @@ import type {
   ImportMatchDto,
   ImportRowInput as ImportRowInputDto,
   ImportWriteRow as ImportWriteRowDto,
+  TakenBackItemsDto,
 } from "@cellar-assistant/contracts";
 import {
   CellarActorDescriptor,
@@ -210,6 +211,11 @@ const ImportedRowType = builder
         nullable: true,
         description: "The row's first bottle, for a row with an `itemId`.",
       }),
+      cellarItemIds: t.exposeIDList("cellarItemIds", {
+        description:
+          "CAPTURE-15: every bottle the row holds, so Undo can take back the " +
+          "whole import. Empty for a draft.",
+      }),
       draftId: t.exposeID("draftId", {
         nullable: true,
         description:
@@ -253,7 +259,13 @@ const ImportWriteRowInput = builder.inputType("ImportWriteRow", {
       required: false,
       description: "The catalogue item to add; omit to save a draft instead.",
     }),
-    itemType: t.field({ type: ItemTypeEnum, required: true }),
+    itemType: t.field({
+      type: ItemTypeEnum,
+      required: false,
+      description:
+        "Required with an `itemId`. Omitted on a draft, To finish asks what " +
+        "it is.",
+    }),
     name: t.string({ required: true }),
     vintage: t.int({ required: false }),
     quantity: t.int({ required: true, description: "Bottles, 1 to 99." }),
@@ -295,7 +307,7 @@ builder.mutationField("importCellarItems", (t) =>
           row.itemId === null || row.itemId === undefined
             ? null
             : String(row.itemId),
-        itemType: row.itemType,
+        itemType: row.itemType ?? null,
         name: row.name,
         vintage: row.vintage ?? null,
         quantity: row.quantity,
@@ -321,9 +333,55 @@ builder.mutationField("importCellarItems", (t) =>
           itemType: input.itemType,
           name: input.name,
           vintage: input.vintage ?? null,
+          quantity: input.quantity,
         }),
       );
       return result;
     },
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* takeBackCellarItems                                                         */
+/* -------------------------------------------------------------------------- */
+
+const TakenBackCellarItemsType = builder
+  .objectRef<TakenBackItemsDto>("TakenBackCellarItems")
+  .implement({
+    description: "What Undo did with each bottle it named.",
+    fields: (t) => ({
+      removedIds: t.idList({
+        resolve: (r) => [...r.removed],
+        description: "Out of the cellar.",
+      }),
+      keptIds: t.idList({
+        resolve: (r) => [...r.kept],
+        description:
+          "Still in it: opened, part drunk, finished or logged since.",
+      }),
+      missingIds: t.idList({
+        resolve: (r) => [...r.missing],
+        description: "Not in this cellar: moved, already out, or never in it.",
+      }),
+    }),
+  });
+
+builder.mutationField("takeBackCellarItems", (t) =>
+  t.field({
+    type: TakenBackCellarItemsType,
+    description:
+      "CAPTURE-15: Undo for an add of several bottles. Takes the named " +
+      "bottles back out of a cellar that is yours or one you co-own, leaving " +
+      "any that was opened, part drunk, finished or logged since. At most " +
+      "1,000 a call. Safe to repeat: a bottle already out is `missingIds`.",
+    errors: {},
+    args: {
+      cellarId: t.arg.id({ required: true }),
+      cellarItemIds: t.arg.idList({ required: true }),
+    },
+    resolve: (_root, args, context) =>
+      context
+        .actor(CellarActorDescriptor, String(args.cellarId))
+        .takeBackItems(args.cellarItemIds.map(String)),
   }),
 );

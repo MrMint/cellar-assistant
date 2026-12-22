@@ -390,6 +390,11 @@ export const ItemOnboardingType = builder
           "Pass it to `closeItemOnboarding` so a close sent before a reopen " +
           "cannot re-close the draft.",
       }),
+      quantity: t.exposeInt("quantity", {
+        description:
+          "CAPTURE-13: how many bottles the draft lands as when it is " +
+          "finished, 1 to 99: an imported row's count, else 1.",
+      }),
     }),
   });
 
@@ -422,6 +427,11 @@ const ConfirmOnboardingResultType = builder
       }),
       brandId: t.exposeID("brandId", { nullable: true }),
       cellarItemId: t.exposeID("cellarItemId", { nullable: true }),
+      cellarItemIds: t.exposeIDList("cellarItemIds", {
+        description:
+          "CAPTURE-13: every bottle added, `cellarItemId` first: as many as " +
+          "the draft's count. Empty when it went into no cellar.",
+      }),
       barcode: t.exposeString("barcode", { nullable: true }),
     }),
   });
@@ -499,6 +509,12 @@ const ConfirmItemOnboardingInput = builder.inputType(
           "`Item.unconfirmedFields` can name the ones they never touched. " +
           "Absent keeps what a saved draft recorded.",
       }),
+      quantity: t.int({
+        required: false,
+        description:
+          "CAPTURE-13: bottles to add to the cellar, 1 to 99. Absent adds " +
+          "the draft's own count, which is 1 unless one was given.",
+      }),
     }),
   },
 );
@@ -534,6 +550,12 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
     }),
     confirmedFields: t.stringList({ required: true }),
     vintageAnswer: t.field({ type: VintageAnswerEnum, required: true }),
+    quantity: t.int({
+      required: false,
+      description:
+        "CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted " +
+        "keeps the draft's count.",
+    }),
   }),
 });
 
@@ -675,6 +697,7 @@ builder.mutationField("confirmItemOnboarding", (t) =>
           args.input.confirmedFields === null
             ? {}
             : { confirmedFields: args.input.confirmedFields }),
+          quantity: args.input.quantity ?? null,
         } satisfies ConfirmOnboardingInputType),
   }),
 );
@@ -864,6 +887,7 @@ builder.mutationField("saveDraft", (t) =>
           fields: args.input.fields as SaveDraftInputType["fields"],
           confirmedFields: args.input.confirmedFields,
           vintageAnswer: args.input.vintageAnswer,
+          quantity: args.input.quantity ?? null,
         } satisfies SaveDraftInputType),
   }),
 );

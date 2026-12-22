@@ -539,3 +539,41 @@ describe("where it lives, when to drink it", () => {
     assert.equal(arrange([loose], "location")[0]?.title, undefined);
   });
 });
+
+describe("V1-18: Drink by, bottles of one drink with different dates", () => {
+  const pair = () =>
+    bottle({
+      key: "p1",
+      name: "Pair",
+      count: 3,
+      href: "/cellars/c/beers/p1",
+      bottles: [
+        held({ id: "p1", drinkBy: "2031-01-01" }),
+        held({ id: "p2", drinkBy: "2027-01-01", due: "soon" }),
+        held({ id: "p3", drinkBy: "2027-01-01", due: "soon" }),
+      ],
+    });
+  test("are a tile per date, each with its own count, in date order", () => {
+    const mid = bottle({ name: "Mid", drinkBy: "2029-01-01" });
+    assert.deepEqual(
+      arrange([pair(), mid], "drink-by").flatMap((section) =>
+        section.bottles.map((b) => [b.name, b.count, b.drinkBy, b.due ?? null]),
+      ),
+      [
+        ["Pair", 2, "2027-01-01", "soon"],
+        ["Mid", 1, "2029-01-01", null],
+        ["Pair", 1, "2031-01-01", null],
+      ],
+    );
+  });
+  test("stay one tile under every other arrangement", () => {
+    for (const by of ["a-z", "location"] as const) {
+      const tiles = arrange([pair()], by).flatMap((s) => s.bottles);
+      assert.deepEqual(
+        tiles.map((b) => b.count),
+        [3],
+        by,
+      );
+    }
+  });
+});

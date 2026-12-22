@@ -9,12 +9,13 @@
  * by one person on one day are one row at the newest of them ("You checked
  * in 2"), naming the items; rankings on one list in one day are one row
  * naming the list ("You ranked 65", FRESH-25). Ratings and adds are never
- * grouped (lead rulings, 2026-12-06), except that copies of one item added to
- * one cellar that day are one row, "You added 2" (F-65). A round shared by
+ * grouped (lead rulings, 2026-12-06), except that copies of one item added
+ * that day are one row, "You added 2" (F-65), whatever cellars they are in
+ * now: a move is not news (V1-24). A round shared by
  * people with nothing else that day is one row naming them ("You and Sam Lee
  * checked in"). Grouping runs over everything loaded, so a day a page
- * boundary cut in two joins up when the next page lands, and reads "2+"
- * until then (HOME-6).
+ * boundary cut in two joins up when the next page lands, and says no number
+ * until then (HOME-6, V3-15).
  *
  * Pure — `feed.test.ts`.
  */
@@ -179,7 +180,7 @@ export type FeedRow = {
   readonly save: ActivitySave | null;
   /** The entries with their place, cellar and band: the day pane's rows. */
   readonly sources: readonly FeedEntry[];
-  /** More of this group may be on a page not loaded yet: its count is "2+". */
+  /** More of this group may be on a page not loaded yet: it says no count. */
   readonly more: boolean;
 };
 
@@ -286,7 +287,9 @@ const whereOf = (group: readonly FeedEntry[]): string | null => {
     ].filter((part): part is string => part !== null && part !== "");
     return parts.length === 0 ? null : parts.join(" · ");
   }
-  return first.target?.name ?? null;
+  // V1-24: bottles moved apart since are in no one cellar.
+  const cellars = new Set(group.map((e) => e.target?.id));
+  return cellars.size === 1 ? (first.target?.name ?? null) : null;
 };
 
 /**
@@ -322,7 +325,7 @@ const rowOf = (
   const many = group.length > 1 && !copies;
   // FRESH-25: a list's rankings name the list and go to it.
   const list = many && entry.kind === "tier-listed" ? first.target : null;
-  const count = group.length > 1 ? ` ${group.length}${more ? "+" : ""}` : "";
+  const count = group.length > 1 && !more ? ` ${group.length}` : "";
   return {
     id: entry.id,
     kind: entry.kind,
@@ -374,14 +377,14 @@ export const groupRows = (
     }
     const day = `${entry.entry.userId}|${dayOf(entry.entry.timestamp)}`;
     // F-65 (W-a-14): an add of quantity 2 is two events, one per bottle;
-    // they fold when they are the same item into the same cellar that day.
+    // they fold when they are the same item that day, in any cellar (V1-24).
     // Different items stay rows of their own (lead rulings, 2026-12-06).
     const key =
       kind === "drank"
         ? day
         : kind === "tier-listed"
           ? `${day}|ranked|${entry.target?.id ?? ""}`
-          : `${day}|added|${entry.entry.itemHref}|${entry.target?.id ?? ""}`;
+          : `${day}|added|${entry.entry.itemHref}`;
     const group = days.get(key);
     if (group === undefined) {
       const fresh = [entry];
@@ -504,7 +507,7 @@ export const isDayRow = (row: FeedRow): boolean =>
 
 /**
  * The day pane's head (Home-desktop `activity`): "Today · You" over
- * "2 check-ins", and the places they were had at, each once.
+ * "2 check-ins" ("Check-ins" while more may load), and the places they were had at, each once.
  */
 export const dayPaneHead = (
   row: FeedRow,
@@ -525,7 +528,9 @@ export const dayPaneHead = (
   );
   return {
     eyebrow: [day, row.who].filter((part) => part !== "").join(" · "),
-    title: `${count}${row.more ? "+" : ""} check-in${count === 1 ? "" : "s"}`,
+    title: row.more
+      ? "Check-ins"
+      : `${count} check-in${count === 1 ? "" : "s"}`,
     places: places.join(" · "),
   };
 };

@@ -12,7 +12,7 @@ import { Check, ChevronRight } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
-import { CellarTile } from "@/components/app/parts/CellarTile";
+import { CellarTile, usePhoto } from "@/components/app/parts/CellarTile";
 import { Heart } from "@/components/app/parts/Heart";
 import { formatKitScore, StarGlyph, Stars } from "@/components/app/parts/Stars";
 import { RatingInput } from "@/components/app/RatingInput";
@@ -446,6 +446,7 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
   const visitor = useContext(ShelfVisitorContext);
   // F-126: a friend's shelf leads with the owner's rating, in ink-2.
   const shown = visitor === null ? bottle.rating : (bottle.ownerRating ?? null);
+  const photo = usePhoto(bottle.photoUrl);
   const line = [
     visitor === null ? tileBadge(bottle) : openBadge(bottle),
     bottle.year,
@@ -470,9 +471,10 @@ export function ListRow({ bottle, onPeek, onOpen, selected }: ListItemProps) {
       )}
     >
       <div className="relative size-16 shrink-0 overflow-hidden rounded-sm bg-raised">
-        {bottle.photoUrl ? (
+        {photo.url !== null ? (
           <Image
-            src={bottle.photoUrl}
+            src={photo.url}
+            onError={photo.onError}
             alt=""
             fill
             sizes="64px"

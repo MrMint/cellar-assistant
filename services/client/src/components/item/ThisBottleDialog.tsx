@@ -87,6 +87,7 @@ export function ThisBottleDialog({
   bottle: row,
   itemType,
   cellars = [],
+  others = 0,
   onSaved,
   onMoved,
 }: {
@@ -99,6 +100,8 @@ export function ThisBottleDialog({
   itemType: string;
   /** Your cellars, which Move may use (`addableCellars`). */
   cellars?: readonly MoveTarget[];
+  /** How many more of it you hold: the dialog says they stay as they are. */
+  others?: number;
   /** After a save that wrote something: the page re-reads. */
   onSaved?: () => void;
   /** After a move (and after its Undo, with the cellar it is back in). */
@@ -251,6 +254,12 @@ export function ThisBottleDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={`This ${noun.one}`}
+      // V1-34: opened from "4 beers", it changes one of them.
+      description={
+        others > 0
+          ? `Changes this one, not your other ${others === 1 ? noun.one : `${others} ${noun.many}`}.`
+          : undefined
+      }
       className="md:max-w-[560px]"
       footer={
         // CROSS-LOT form-sheet footer: the quiet way out left, primary right;

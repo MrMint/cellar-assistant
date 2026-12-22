@@ -89,6 +89,7 @@ describe("saveDraft (SV-B)", () => {
       fields: { name: "Demo Rioja" },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
+      quantity: null,
     });
     expect(result.data?.saveDraft).toEqual({
       __typename: "ItemOnboarding",

@@ -242,7 +242,7 @@ export function ItemMenu({
   });
 
   /**
-   * Add photo (ITM-96): a photo of your bottle — its label or a receipt —
+   * Add a private photo (ITM-96): a photo of your bottle — its label or a receipt —
    * kept as a private image of the item (CR-8): it is yours, and not the
    * item's display image. A failure stays in the camera sheet.
    */

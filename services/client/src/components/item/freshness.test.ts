@@ -481,3 +481,41 @@ describe("freshnessFieldText (F-84, W-b-21)", () => {
     expect(freshnessFieldText("2025-02-30")).toBe("");
   });
 });
+
+describe("V2-7: a price as it was saved, and with its sign", () => {
+  const priced = (priceAmount: number | null, priceCurrency: string | null) =>
+    bottle({ priceAmount, priceCurrency });
+  test("a saved price reopens as money, and saving it again changes nothing", () => {
+    expect(draftOf(priced(1250.5, "USD")).price).toBe("1250.50");
+    expect(draftOf(priced(48, "USD")).price).toBe("48");
+    const b = priced(1250.5, "USD");
+    expect(freshnessPatch(b, draftOf(b))).toEqual({ ok: true, patch: {} });
+  });
+  test("a sign before or after is read", () => {
+    const b = priced(null, null);
+    for (const [price, currency, amount] of [
+      ["$48", "USD", 48],
+      ["$1,250.50", "CAD", 1250.5],
+      ["12,50 €", "EUR", 12.5],
+    ] as const) {
+      expect(freshnessPatch(b, { ...draftOf(b), price, currency })).toEqual({
+        ok: true,
+        patch: { priceAmount: amount, priceCurrency: currency },
+      });
+    }
+  });
+  test("another currency's sign is refused, never saved as this one", () => {
+    const b = priced(null, null);
+    expect(
+      freshnessPatch(b, { ...draftOf(b), price: "€48", currency: "USD" }),
+    ).toEqual({
+      ok: false,
+      error: "The price says € but the currency is USD. Change one of them.",
+    });
+    for (const price of ["$", "$$48", "$-1", "$4$8"]) {
+      expect(
+        freshnessPatch(b, { ...draftOf(b), price, currency: "USD" }).ok,
+      ).toBe(false);
+    }
+  });
+});

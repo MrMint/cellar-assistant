@@ -97,10 +97,32 @@ describe("cells", () => {
   it("reads a year and a bottle count", () => {
     expect(yearOf("2016")).toBe(2016);
     expect(yearOf("NV")).toBeNull();
-    expect(bottlesOf("6")).toBe(6);
-    expect(bottlesOf("")).toBe(1);
-    expect(bottlesOf("0")).toBe(1);
-    expect(bottlesOf("240")).toBe(99);
+    for (const [cell, quantity] of [
+      ["6", 6],
+      ["x6", 6],
+      ["6 bottles", 6],
+      ["", 1],
+    ] as const) {
+      expect(bottlesOf(cell)).toEqual({ quantity, sure: true });
+    }
+  });
+
+  it("CAPTURE-14: a bottle count it can't take as written is not sure", () => {
+    for (const [cell, quantity] of [
+      ["lots", 1],
+      ["-3", 1],
+      ["1.5", 1],
+      ["1,000", 1],
+      ["3-4", 3],
+      ["0", 1],
+      ["240", 99],
+      ["5000", 99],
+    ] as const) {
+      expect([cell, bottlesOf(cell)]).toEqual([
+        cell,
+        { quantity, sure: false },
+      ]);
+    }
   });
 
   it("drops rows with no name and keeps each row's place in the file", () => {
@@ -121,6 +143,7 @@ describe("cells", () => {
         itemType: "WINE",
         vintage: null,
         quantity: 2,
+        checkBottles: false,
       },
       {
         rowIndex: 2,
@@ -129,6 +152,7 @@ describe("cells", () => {
         itemType: null,
         vintage: null,
         quantity: 1,
+        checkBottles: false,
       },
     ]);
   });

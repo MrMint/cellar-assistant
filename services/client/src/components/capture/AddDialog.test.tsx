@@ -270,6 +270,56 @@ describe("AddDialog", () => {
     ]);
   });
 
+  describe("V1-8 (L3): Don't add to a cellar", () => {
+    const pickNone = async () => {
+      await act(async () => {
+        document
+          .querySelector<HTMLButtonElement>('[aria-label$="change cellar"]')
+          ?.click();
+      });
+      const options = [
+        ...document.querySelectorAll<HTMLElement>("[role=option]"),
+      ];
+      assert.match(options.at(-1)?.textContent ?? "", /Don.t add to a cellar/);
+      await act(async () => options.at(-1)?.click());
+    };
+
+    test("the title says so, and a photo is read into no cellar, not the home one", async () => {
+      await render({});
+      await pickNone();
+      assert.match(text(), /Add to the catalog/);
+      await choose([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
+      assert.deepEqual(started, []);
+      const form = seen.findLast((s) => s.name === "label");
+      assert.equal(form?.props.initialPhoto, "data:image/jpeg;a.jpg");
+      assert.equal(form?.props.cellarId, undefined);
+      assert.equal(
+        form?.props.cellars,
+        undefined,
+        "given cellars, the form would pick the home one",
+      );
+    });
+
+    test("Type it and the spreadsheet ask for a cellar; neither picks one", async () => {
+      await render({ cellars: [MINE[0]] });
+      await pickNone();
+      for (const words of ["Type it", "Import a spreadsheet"]) {
+        await act(async () => button(words)?.click());
+      }
+      await settle();
+      assert.deepEqual(pushed, []);
+      assert.deepEqual(toasts, ["Pick a cellar first", "Pick a cellar first"]);
+    });
+
+    test("the next opening starts at a cellar again", async () => {
+      await render({});
+      await pickNone();
+      await render({ open: false });
+      await render({ open: true });
+      assert.match(text(), /Add to Home Cellar/);
+    });
+  });
+
   test("CAPTURE-24: a file that isn't a photo is said, chosen or pasted", async () => {
     await render({});
     const pdf = new File(["x"], "menu.pdf", { type: "application/pdf" });

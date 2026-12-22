@@ -18,6 +18,7 @@ export const RecapCardFieldsFragment = graphql(`
     count
     newCount
     chips
+    itemTypes
   }
 `);
 
@@ -185,6 +186,7 @@ export const deckOf = (recap: RecapData): RecapCardView[] => {
             count: card.count,
             newCount: card.newCount ?? null,
             chips: card.chips,
+            itemTypes: card.itemTypes ?? [],
             stamp: null,
           },
         ],

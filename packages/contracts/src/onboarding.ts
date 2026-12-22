@@ -153,7 +153,16 @@ export type ItemOnboardingDto = {
    * photo; every other path is `capture`.
    */
   readonly source: OnboardingSource;
+  /**
+   * CAPTURE-13: how many bottles the draft lands as, 1 to
+   * {@link ONBOARDING_QUANTITY_MAX}; 1 unless the person gave a count. On a
+   * `CONFIRMED` session, how many its finish added.
+   */
+  readonly quantity: number;
 };
+
+/** CAPTURE-13: the most bottles one draft lands as, the import's own cap. */
+export const ONBOARDING_QUANTITY_MAX = 99;
 
 /** J-44: how an onboarding session began (`item_onboardings.source`). */
 export const ONBOARDING_SOURCES = ["capture", "import"] as const;
@@ -288,6 +297,8 @@ export type ConfirmOnboardingInput = {
    * what a saved draft recorded.
    */
   readonly confirmedFields?: readonly string[] | null;
+  /** CAPTURE-13: bottles to add to the cellar; absent keeps the draft's. */
+  readonly quantity?: number | null;
 };
 
 /**
@@ -320,13 +331,18 @@ export type SaveDraftInput = {
   readonly fields: SaveDraftFields;
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
+  /** CAPTURE-13: bottles it lands as; absent keeps the draft's count. */
+  readonly quantity?: number | null;
 };
 
 export type ConfirmOnboardingResult = {
   readonly onboardingId: string;
   readonly item: ItemRef;
   readonly brandId: string | null;
+  /** The first bottle added. */
   readonly cellarItemId: string | null;
+  /** CAPTURE-13: every bottle added, the first one first; none for no cellar. */
+  readonly cellarItemIds: readonly string[];
   readonly barcode: string | null;
 };
 
@@ -386,10 +402,13 @@ export type OpenDraftInput = {
  */
 export type OpenImportDraftInput = {
   readonly cellarId: string;
-  readonly itemType: ItemType;
+  /** V2-1: `null` when nobody said the kind; To finish asks for it. */
+  readonly itemType: ItemType | null;
   readonly name: string;
   /** A year; kept as the draft's vintage where the kind has one. */
   readonly vintage?: number | null;
+  /** CAPTURE-13: the row's bottles, kept as the draft's count; 1 if absent. */
+  readonly quantity?: number | null;
 };
 
 /**
