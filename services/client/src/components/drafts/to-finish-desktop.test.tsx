@@ -320,7 +320,10 @@ const flush = async (ms = 0) => {
 const click = async (el: Element | null | undefined) => {
   assert.ok(el, "element to click exists");
   await act(async () => {
-    (el as HTMLElement).click();
+    // A pointer's click: `detail` 1 (a key press's is 0).
+    el.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+    );
   });
 };
 const button = (name: string) =>
@@ -495,6 +498,26 @@ describe("C-add-5 (F-34): the keys open, they never file", () => {
     assert.deepEqual(toasts, []);
     assert.deepEqual(pushed, []);
     assert.equal(current(), "Quayside Stout");
+  });
+
+  test("DESK-20: Enter with focus on the row, where J leaves it, goes into the pane", async () => {
+    await render(screen());
+    await flush(5);
+    await press("j");
+    await press("j");
+    const row = rowNamed("Quayside Stout");
+    row?.focus();
+    // The browser's own Enter on a focused button: a click with no pointer.
+    await act(async () => {
+      row?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    });
+    await flush(20);
+    assert.ok(
+      pane()
+        ?.querySelector('[data-slot="to-finish-body"]')
+        ?.contains(document.activeElement),
+    );
+    assert.deepEqual(writes(), []);
   });
 
   test("the keys dialog lists the board's On To finish group, not MC-sel's", async () => {
@@ -804,6 +827,29 @@ describe("to-finish failed pane names why the read failed (F-79)", () => {
     await click(rowNamed("Couldn't read the label"));
     await flush(5);
     assert.equal(paneName(), "Couldn't read the label");
+  });
+
+  test("CAPTURE-11: a photo the reader never got to waits, and Try again reads that photo", async () => {
+    const waiting = DRAFTS.map((d) =>
+      d.id === FAILED_ID ? { ...d, readFailure: "READER" as const } : d,
+    );
+    await render(screen(waiting));
+    await flush(5);
+    const row = rowNamed("Photo not read yet");
+    assert.match(row?.textContent ?? "", /Waiting/);
+    await click(row);
+    await flush(5);
+    assert.doesNotMatch(pane()?.textContent ?? "", /couldn't be read|Replace/);
+    await click(
+      [...(pane()?.querySelectorAll("button") ?? [])].find(
+        (b) => b.textContent?.trim() === "Try again",
+      ),
+    );
+    const failedDraft = waiting.find((d) => d.id === FAILED_ID);
+    const to = new URL(pushed.at(-1) ?? "", "http://x");
+    assert.equal(to.pathname, "/add");
+    assert.equal(to.searchParams.get("retry"), failedDraft?.imageId);
+    assert.equal(to.searchParams.get("cellar"), failedDraft?.cellarId ?? null);
   });
 
   test("a photo with nothing to read is too blurry", async () => {

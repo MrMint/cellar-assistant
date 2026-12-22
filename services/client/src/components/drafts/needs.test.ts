@@ -78,11 +78,12 @@ describe("needs: only what blocks landing (RA-11)", () => {
     assert.deepEqual(rowOf(ROSE).needs, ["vintage"]);
   });
 
-  test("a named coffee, tea, beer or sake needs nothing: it can land", () => {
+  test("a named coffee, beer or sake needs nothing: it can land; a tea is asked its category (CAPTURE-37)", () => {
     assert.deepEqual(rowOf(COFFEE).needs, []);
-    for (const type of ["TEA", "BEER", "SAKE"] as const) {
+    for (const type of ["BEER", "SAKE"] as const) {
       assert.deepEqual(needsOf(type, { name: "x" }, "UNANSWERED"), []);
     }
+    assert.deepEqual(needsOf("TEA", { name: "x" }, "UNANSWERED"), ["style"]);
     assert.deepEqual(needsOf("SPIRIT", { name: "x" }, "UNANSWERED"), ["style"]);
   });
 
@@ -108,7 +109,8 @@ describe("needs: only what blocks landing (RA-11)", () => {
       const required = REQUIRED_ITEM_ATTRIBUTES[type].map((r) => r.field);
       assert.equal(
         spec.styleRequired,
-        required.includes(spec.style.key),
+        // CAPTURE-37: a tea's category too, as Edit details asks for it.
+        required.includes(spec.style.key) || type === "TEA",
         `${type}: style is a need exactly when the server requires it`,
       );
       // A wine's vintage answer is checked beside the list
@@ -167,9 +169,11 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
       ...ROSE,
       reason: "FAILED_PHOTO",
       readFailure: "READER",
+      imageId: "f-1",
     });
-    assert.equal(reader.title, "Couldn't read the label");
-    assert.equal(reader.verb, "Retake");
+    // CAPTURE-11: with its photo kept, it waits, to be read again.
+    assert.equal(reader.title, "Photo not read yet");
+    assert.equal(reader.verb, "Try again");
     // A failure stored before the reason was kept says no more than it knows.
     for (const readFailure of [null, undefined]) {
       assert.equal(
@@ -179,7 +183,7 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
     }
     assert.equal(
       rowAria(reader, "Today"),
-      "Couldn't read the label, Failed, Today. Retake",
+      "Photo not read yet, Waiting, Today. Try again",
     );
   });
 

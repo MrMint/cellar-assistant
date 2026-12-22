@@ -744,7 +744,9 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(button("Back label"), undefined, "A-28: in the details form");
     assert.equal(button("More fields"), undefined);
     const text = sheetText();
-    assert.match(text, /New coffee/);
+    // HOME-11: titled by its name, as its row is.
+    assert.match(text, /^Morning Field/);
+    assert.doesNotMatch(text, /New coffee/);
     assert.match(text, /Read from the label/);
     assert.equal(
       document
@@ -1307,7 +1309,7 @@ describe("Show more keeps why a read failed (F-79, WALK-A-R2-1)", () => {
     );
     await flush(30);
     const titles = rowTitles();
-    assert.ok(titles.includes("Couldn't read the label"), titles.join(" | "));
+    assert.ok(titles.includes("Photo not read yet"), titles.join(" | "));
     assert.ok(titles.includes("Too blurry to read"), titles.join(" | "));
   });
 });

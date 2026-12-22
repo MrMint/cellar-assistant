@@ -66,11 +66,11 @@ export type DraftCellar = { readonly id: string; readonly name: string };
  * What `Add a bottle` says when something still blocks landing: the sheet
  * has no form (RA-2), so it names where to answer it.
  */
-export const blockedWords = (needs: readonly Need[]): string =>
+export const blockedWords = (needs: readonly Need[], type: ApiItemType) =>
   needs.includes("name")
     ? "Give it a name in Edit details."
     : needs.includes("style")
-      ? "Pick a style in Edit details."
+      ? `Pick a ${type === "TEA" ? "category" : "style"} in Edit details.`
       : "Add the vintage, or No vintage, in Edit details.";
 
 const INTO =
@@ -126,14 +126,14 @@ export function FinishOneSheet({
   const name = shown.fields.name?.trim() ?? "";
   const named = name !== "";
   const read = labelRead(shown);
-  // FI1-7: "New <kind>" while the name is in question, then the name.
-  const title = shown.nameInQuestion ? newTitle(type) : shown.title;
+  // HOME-11: the draft's name whenever it has one, as its row says.
+  const title = named ? shown.title : newTitle(type);
   const into = cellars.find((cellar) => cellar.id === shown.draft.cellarId);
   /** A name read but not confirmed is accepted by Add, as read. */
   const addEdits = (): Edits => (shown.nameInQuestion && named ? { name } : {});
   // F-46 (WALK-B-13): an Add that is off says why before it is pressed, as
   // New cellar's "Add a name first" does; a refusal then says it as an alert.
-  const why = error ?? (named ? null : blockedWords(["name"]));
+  const why = error ?? (named ? null : blockedWords(["name"], type));
 
   return (
     <>

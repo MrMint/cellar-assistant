@@ -1,7 +1,13 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type MouseEvent as ReactMouseEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { type OperationContext, useMutation, useQuery } from "urql";
 import { AppBar } from "@/components/app/AppBar";
 import { EmptyState, ErrorState } from "@/components/app/EmptyState";
@@ -28,6 +34,7 @@ import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { captureDrafts } from "@/components/capture/drafts";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
+import { failedDraftDoors } from "@/components/capture/which-one/resume-failed";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { undoFiledBottle } from "@/components/common/OnboardingWizard/undo-file";
@@ -72,6 +79,7 @@ import {
   rowOf,
   statusLine,
   verbAria,
+  waitsToRead,
   whenLabel,
 } from "./needs";
 import {
@@ -423,7 +431,7 @@ export function NeedsDetailsScreen({
     const plan = finishPlan(row.draft, edits);
     if (!plan.complete) {
       feedback("refuse");
-      setError(blockedWords(plan.needs));
+      setError(blockedWords(plan.needs, row.draft.itemType));
       if (!desktop) setOpenId(row.draft.id);
       return;
     }
@@ -565,10 +573,14 @@ export function NeedsDetailsScreen({
    * F-178 (no surprise): nothing is dropped on the tap. The camera is told
    * which draft the shot `replaces`, and discards it only once that shot
    * exists; closing the camera without one keeps the failed draft listed.
+   * CAPTURE-11: `Try again` reads the photo it already has.
    */
   const retake = (row: Row) => {
     feedback("press");
-    navigate.push(cameraHref(row.draft.cellarId, row.draft.id));
+    const again = waitsToRead(row.draft)
+      ? failedDraftDoors(row.draft).retryHref
+      : undefined;
+    navigate.push(again ?? cameraHref(row.draft.cellarId, row.draft.id));
   };
 
   /** The row in the pane, and focus on the first control of its body. */
@@ -852,7 +864,9 @@ export function NeedsDetailsScreen({
                     className={cn(
                       ROW_LI,
                       desktop && "hover:bg-raised",
-                      "data-selected:z-10 data-selected:bg-raised data-selected:ring-2 data-selected:ring-ink data-selected:ring-inset data-selected:before:hidden data-[selected=keyboard]:ring-act-ink",
+                      "data-selected:z-10 data-selected:bg-raised data-selected:before:hidden",
+                      // DESK-21: drawn over the row, whose own button fills when focused.
+                      "data-selected:after:pointer-events-none data-selected:after:absolute data-selected:after:inset-0 data-selected:after:rounded-[inherit] data-selected:after:ring-2 data-selected:after:ring-ink data-selected:after:ring-inset data-[selected=keyboard]:after:ring-act-ink",
                     )}
                   >
                     <RowBody
@@ -865,10 +879,16 @@ export function NeedsDetailsScreen({
                             rowRef: sel.rowProps(row.draft.id).ref,
                           }
                         : {})}
-                      onOpen={() => {
+                      onOpen={(event) => {
                         if (desktop) {
-                          pointAt(row.draft.id);
                           setError(null);
+                          // DESK-20: J leaves focus on the row, so Enter is
+                          // this button's own click, with no pointer.
+                          if (event.detail === 0) {
+                            intoPane(row.draft.id);
+                            return;
+                          }
+                          pointAt(row.draft.id);
                           sel.openPane(row.draft.id);
                           return;
                         }
@@ -1030,15 +1050,17 @@ export function NeedsDetailsScreen({
 
 /** Desktop rows' verb: Replace photo for a failed read (A89). */
 const deskVerb = (row: DraftRow): string =>
-  row.kind === "failed" ? "Replace photo" : row.verb;
+  row.kind === "failed" && !waitsToRead(row.draft) ? "Replace photo" : row.verb;
 
 /** Its accessible name (Add-desktop Accessibility, "Row verb"). */
 const deskVerbAria = (row: DraftRow): string =>
-  row.kind === "failed"
-    ? "Replace photo, too blurry to read"
-    : row.verb === "Add new"
-      ? `Add new · ${row.title}`
-      : `Finish ${row.title}`;
+  waitsToRead(row.draft)
+    ? verbAria(row)
+    : row.kind === "failed"
+      ? "Replace photo, too blurry to read"
+      : row.verb === "Add new"
+        ? `Add new · ${row.title}`
+        : `Finish ${row.title}`;
 
 /**
  * Add-desktop header's cellar scope (`Home Cellar ▾`): the cellar popover,
@@ -1110,16 +1132,17 @@ function RowBody({
   desktop?: boolean;
   selected?: boolean;
   rowRef?: (element: HTMLElement | null) => void;
-  onOpen: () => void;
+  onOpen: (event: ReactMouseEvent) => void;
 }) {
   const failed = row.kind === "failed";
+  const bad = failed && !waitsToRead(row.draft);
   const verbInBody =
     !desktop && !(row.kind === "new" && row.verb === "Add new");
   const content = (
     <>
       <DraftThumb
         imageUrl={row.imageUrl}
-        blurred={failed}
+        blurred={bad}
         glyph={
           row.draft.imageId === null ? (
             <Keyboard aria-hidden className="size-5 text-glyph" />
@@ -1146,10 +1169,10 @@ function RowBody({
           data-slot="draft-status"
           className={cn(
             "t-cap flex items-center gap-1 font-semibold",
-            failed ? "text-danger" : "text-ink",
+            bad ? "text-danger" : "text-ink",
           )}
         >
-          {failed && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
+          {bad && <ErrorIcon aria-hidden className="size-3.5 shrink-0" />}
           {statusLine(row.status, whenLabel(row.draft.updatedAt, now))}
         </span>
       </span>{" "}
