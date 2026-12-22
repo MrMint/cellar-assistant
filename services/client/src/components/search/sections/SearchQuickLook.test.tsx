@@ -51,6 +51,7 @@ mock.module("@/components/map/places/PlacePane", () => ({
 
 const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
+const { handleAppKey } = await import("@/components/app/overlays/app-keys");
 const { SearchQuickLook } = await import("./SearchQuickLook");
 
 import type { LookRow } from "../search-quick-look";
@@ -186,6 +187,78 @@ describe("SearchQuickLook on Back (R-52)", () => {
   test("i-lists-2: a row that is gone leaves nothing picked and no scroll", async () => {
     await leaveOnBar();
     await show("visible", [added, wine]);
+    assert.deepEqual([scrolls, pane(), picked()], [0, undefined, undefined]);
+  });
+
+  const alpha: LookRow = {
+    ...wine,
+    key: "c1:b7",
+    title: "Alpha",
+    look: undefined,
+  };
+  const catalog: LookRow = {
+    ...wine,
+    key: "WINE:w1",
+    href: "/wines/w1",
+    look: { kind: "item", itemId: "w1", itemType: "WINE" },
+  };
+  for (const [what, before, after] of [
+    ["a result you added comes back as your bottle", catalog, wine],
+    ["your last bottle removed comes back as the result", wine, catalog],
+  ] as const)
+    test(`R-125: ${what}: still picked, with its pane, and no scroll`, async () => {
+      await show("visible", [alpha, before]);
+      await act(async () => {
+        container
+          .querySelector(`[data-search-row="${before.key}"]`)
+          ?.dispatchEvent(
+            new MouseEvent("click", { bubbles: true, cancelable: true }),
+          );
+      });
+      assert.deepEqual([pane(), picked()], ["Demo Red", before.key]);
+      await show("hidden", [alpha, before]);
+      scrolls = 0;
+      await show("visible", [after, alpha]);
+      assert.deepEqual([scrolls, pane(), picked()], [0, "Demo Red", after.key]);
+      // Another search still starts at its first row.
+      await show("visible", [bar, before], "red");
+      assert.deepEqual([pane(), picked()], ["Demo Bar", "p1"]);
+    });
+
+  test("R-125: a selection you cleared stays cleared", async () => {
+    await show("visible", [catalog, bar]);
+    for (let presses = 0; presses < 2; presses += 1)
+      await act(async () => {
+        handleAppKey(
+          {
+            key: "Escape",
+            metaKey: false,
+            ctrlKey: false,
+            altKey: false,
+            target: document.body,
+            preventDefault: () => {},
+          },
+          { navigate: () => {}, openKeys: () => {}, focusSearch: () => true },
+          { armed: false },
+        );
+      });
+    assert.equal(picked(), undefined);
+    await show("hidden", [catalog, bar]);
+    await show("visible", [wine, bar]);
+    assert.deepEqual([pane(), picked()], [undefined, undefined]);
+  });
+
+  test("R-125: the same id of another kind is another drink", async () => {
+    await show("visible", [catalog, bar]);
+    assert.equal(picked(), "WINE:w1");
+    await show("hidden", [catalog, bar]);
+    scrolls = 0;
+    const sake: LookRow = {
+      ...catalog,
+      key: "SAKE:w1",
+      look: { kind: "item", itemId: "w1", itemType: "SAKE" },
+    };
+    await show("visible", [bar, sake]);
     assert.deepEqual([scrolls, pane(), picked()], [0, undefined, undefined]);
   });
 

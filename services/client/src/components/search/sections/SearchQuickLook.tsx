@@ -62,6 +62,24 @@ function PanePhoto({ row }: { row: LookRow }) {
   );
 }
 
+/**
+ * The row of the same drink: a catalog row you added comes back as your
+ * bottle's row, and your last bottle's as the catalog row.
+ */
+const sameDrink = (
+  rows: readonly LookRow[],
+  gone: LookRow,
+): LookRow | undefined => {
+  const was = gone.look;
+  if (was?.kind !== "item") return undefined;
+  return rows.find(
+    ({ look }) =>
+      look?.kind === "item" &&
+      look.itemId === was.itemId &&
+      look.itemType === was.itemType,
+  );
+};
+
 /** Whether a click is a plain one the pane may take over (no new tab). */
 const plainClick = (event: MouseEvent) =>
   event.button === 0 &&
@@ -144,9 +162,33 @@ export function SearchQuickLook({
   // Both effects run again when Back shows the page again (it stays mounted,
   // hidden): the refs keep the row you were on and your place (R-52). The
   // words tell a new search from the same one with other rows, as after you
-  // add a bottle: there your row stays, or nothing is picked once it is gone.
+  // add a bottle: there your row stays (or the same drink's), or nothing is
+  // picked once it is gone.
   const arrived = useRef<string | null>(null);
   const shown = useRef<string | null>(null);
+  // The row picked last and whether its pane was open, kept while that row is
+  // gone from the rows (`useListSelection` lets go of it), not once you
+  // clear the selection yourself.
+  const picked = useRef<{ row: LookRow; pane: boolean } | null>(null);
+  const kept = useRef<string | null>(null);
+  const last = picked.current?.row.key;
+  if (selectedRow !== undefined)
+    picked.current = { row: selectedRow, pane: selection.paneOpen };
+  else if (rows.some((row) => row.key === last)) picked.current = null;
+  // Before the next effect: another search picks its own first row.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only other rows can take the picked one away.
+  useEffect(() => {
+    if (!desktop || arrived.current !== search) return;
+    const gone = picked.current;
+    if (selectedRow !== undefined || gone === null) return;
+    picked.current = null;
+    const same = sameDrink(rows, gone.row);
+    if (same === undefined) return;
+    // The row you were on, so the page stays where it is.
+    kept.current = same.key;
+    if (gone.pane) openPane(same.key);
+    else select(same.key);
+  }, [desktop, rows, search]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: only a new search, its first rows, or the width, re-selects.
   useEffect(() => {
     const arrival = desktop && firstKey !== null ? search : null;
@@ -180,8 +222,10 @@ export function SearchQuickLook({
     if (element === null) return;
     element.setAttribute("data-search-selected", "");
     rowFocusTarget(element).setAttribute("aria-current", "true");
-    if (shown.current === selectedId) return;
+    const still = shown.current === selectedId || kept.current === selectedId;
+    kept.current = null;
     shown.current = selectedId;
+    if (still) return;
     element.scrollIntoView?.({ block: "nearest" });
   }, [desktop, selectedId, search]);
 
