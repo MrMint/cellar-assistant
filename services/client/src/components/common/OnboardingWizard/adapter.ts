@@ -195,7 +195,8 @@ const DRAFT_TEXT_FIELDS = [
  * over the read's guesses field by field, and a field they typed is no
  * guess to check. A field the draft holds as the read gave it is still a
  * guess (the camera saves its reads as drafts) unless `confirmedFields` names
- * it. Fields the draft left empty keep the read's value.
+ * it. Fields the draft left empty keep the read's value, unless
+ * `confirmedFields` names them: the person emptied those (WN-1).
  */
 export const formDefaultsFromDraft = (
   type: ApiItemType,
@@ -219,12 +220,12 @@ export const formDefaultsFromDraft = (
   const typed = new Set<string>();
   const settled = new Set<string>();
   const pick = (path: string, value: string, fallback: string): string => {
-    if (value === "") return fallback;
+    const answered = confirmedFields.includes(
+      path.replace(/^attributes\./, ""),
+    );
+    if (value === "" && !answered) return fallback;
     typed.add(path);
-    if (
-      value.trim() !== fallback.trim() ||
-      confirmedFields.includes(path.replace(/^attributes\./, ""))
-    ) {
+    if (value.trim() !== fallback.trim() || answered) {
       settled.add(path);
     }
     return value;
@@ -240,10 +241,13 @@ export const formDefaultsFromDraft = (
     country: pick("country", saved.values.country, read.values.country),
     attributes: { ...read.values.attributes },
   };
-  for (const [key, value] of Object.entries(saved.values.attributes)) {
+  for (const key of new Set([
+    ...Object.keys(read.values.attributes),
+    ...Object.keys(saved.values.attributes),
+  ])) {
     values.attributes[key] = pick(
       `attributes.${key}`,
-      value,
+      saved.values.attributes[key] ?? "",
       read.values.attributes[key] ?? "",
     );
   }

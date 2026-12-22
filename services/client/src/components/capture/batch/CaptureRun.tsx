@@ -1,7 +1,7 @@
 "use client";
 
 import { type ClipboardEvent, useEffect, useRef, useState } from "react";
-import { useQuery } from "urql";
+import { useClient, useQuery } from "urql";
 import { DropZone } from "@/components/app/DropZone";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
@@ -9,7 +9,12 @@ import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
+import {
+  AlreadyAddedError,
+  whyRefused,
+} from "@/components/common/OnboardingWizard/draft-bottles";
 import { TO_FINISH_HREF } from "@/components/common/OnboardingWizard/draft-save";
+import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
@@ -171,6 +176,8 @@ export function CaptureRun({
   const picker = useRef<HTMLInputElement>(null);
 
   // What already waited in To finish before this run ("3 earlier").
+  const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
   const [{ data }] = useQuery({
     query: CaptureRunToFinishQuery,
     variables: { cellarId: queue.cellarId },
@@ -277,9 +284,14 @@ export function CaptureRun({
           ? {}
           : { cellarItemId: made.cellarItemId }),
       });
-    } catch (error) {
+    } catch (caught) {
+      const error = await whyRefused(client, row.onboardingId, caught);
       feedback("refuse");
       queue.settle(row.id, { busy: false });
+      if (error instanceof AlreadyAddedError) {
+        alreadyAdded.say(error);
+        return;
+      }
       notify(error instanceof Error ? error.message : "It wasn't added.", {
         tone: "error",
       });

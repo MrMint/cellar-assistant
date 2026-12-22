@@ -430,6 +430,60 @@ describe("undoFinish of a draft added with no bottle (VN-3)", () => {
     });
   });
 
+  test("WN-5: a cellar that refused it isn't put back over Don't add to a cellar", async () => {
+    for (const typed of [true, false]) {
+      const wrote: unknown[] = [];
+      const said = await undoFinish(
+        {
+          remove: never,
+          takeBack: never,
+          reopen: (async () => ({
+            data: {
+              reopenDraft: {
+                __typename: "ItemOnboarding",
+                toFinishReason: "WHICH_ONE",
+                cellarId: "shut",
+              },
+            },
+          })) as never,
+          save: (async ({ input: sent }: { input: { cellarId: unknown } }) => {
+            wrote.push(sent);
+            const ok = sent.cellarId === null;
+            return {
+              data: {
+                saveDraft: {
+                  __typename: ok ? "ItemOnboarding" : "NotFoundError",
+                },
+              },
+            };
+          }) as never,
+        },
+        {
+          cellarId: null,
+          draftId: "draft-1",
+          chosen: {
+            typed,
+            input: {
+              onboardingId: "draft-1",
+              cellarId: "shut",
+              fields: { description: "Mine" },
+            } as never,
+          },
+        },
+      );
+      assert.equal(said, null);
+      assert.deepEqual(wrote, [
+        {
+          onboardingId: "draft-1",
+          cellarId: null,
+          noCellar: true,
+          // A Which one? nobody typed over keeps its look-alikes.
+          ...(typed ? { fields: { description: "Mine" } } : {}),
+        },
+      ]);
+    }
+  });
+
   test("someone else's draft is refused: nothing is saved, and it says so", async () => {
     await assert.rejects(run("NotFoundError"), /isn’t back on To finish/);
   });

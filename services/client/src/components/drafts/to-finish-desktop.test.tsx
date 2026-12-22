@@ -151,7 +151,10 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                     itemType: input?.itemType ?? "BEER",
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
-                    cellarId: input?.cellarId,
+                    cellarId:
+                      input?.cellarId === undefined
+                        ? (own?.cellarId ?? null)
+                        : input.cellarId,
                     displayName: fields?.name ?? null,
                     displayMaker: null,
                     draftFields: fields,
@@ -195,56 +198,58 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                       cellarItemId: "ci-1",
                     },
                   }
-                : operationName === "WhichOne"
-                  ? {
-                      itemOnboarding: {
-                        __typename: "ItemOnboarding",
-                        id: variables.onboardingId,
-                        status: "COMPLETED",
-                        cellarId: "c-lake",
-                        itemType: "WINE",
-                        displayName: "Hillside Garnacha",
-                        displayMaker: null,
-                        imageUrl: null,
-                        candidates: {
-                          __typename: "ItemOnboardingCandidateConnection",
-                          edges: [
-                            candidate("cand-1", "First look-alike"),
-                            candidate("cand-2", "Second look-alike"),
-                          ],
-                        },
-                      },
-                    }
-                  : operationName === "AddItemToCellarFromItem"
+                : operationName === "DraftBottles"
+                  ? { myCellars: { __typename: "CellarConnection", edges: [] } }
+                  : operationName === "WhichOne"
                     ? {
-                        addItemToCellar: {
-                          __typename: "CellarItem",
-                          id: (variables.input as { cellarItemId: string })
-                            .cellarItemId,
+                        itemOnboarding: {
+                          __typename: "ItemOnboarding",
+                          id: variables.onboardingId,
+                          status: "COMPLETED",
+                          cellarId: "c-lake",
+                          itemType: "WINE",
+                          displayName: "Hillside Garnacha",
+                          displayMaker: null,
+                          imageUrl: null,
+                          candidates: {
+                            __typename: "ItemOnboardingCandidateConnection",
+                            edges: [
+                              candidate("cand-1", "First look-alike"),
+                              candidate("cand-2", "Second look-alike"),
+                            ],
+                          },
                         },
                       }
-                    : operationName === "ResolveOnboardingCandidate"
+                    : operationName === "AddItemToCellarFromItem"
                       ? {
-                          resolveItemOnboardingCandidate: {
-                            __typename: "ItemOnboardingCandidateResolution",
-                            item:
-                              variables.itemId === null
-                                ? null
-                                : {
-                                    __typename: "Wine",
-                                    id: variables.itemId,
-                                    type: "WINE",
-                                    name: "First look-alike",
-                                  },
-                            onboarding: {
-                              __typename: "ItemOnboarding",
-                              id: variables.onboardingId,
-                              status: "CONFIRMED",
-                              toFinishReason: null,
-                            },
+                          addItemToCellar: {
+                            __typename: "CellarItem",
+                            id: (variables.input as { cellarItemId: string })
+                              .cellarItemId,
                           },
                         }
-                      : {};
+                      : operationName === "ResolveOnboardingCandidate"
+                        ? {
+                            resolveItemOnboardingCandidate: {
+                              __typename: "ItemOnboardingCandidateResolution",
+                              item:
+                                variables.itemId === null
+                                  ? null
+                                  : {
+                                      __typename: "Wine",
+                                      id: variables.itemId,
+                                      type: "WINE",
+                                      name: "First look-alike",
+                                    },
+                              onboarding: {
+                                __typename: "ItemOnboarding",
+                                id: variables.onboardingId,
+                                status: "CONFIRMED",
+                                toFinishReason: null,
+                              },
+                            },
+                          }
+                        : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -789,8 +794,8 @@ describe("to-finish-kind: Add waits on the kind", () => {
     const input = saves[0]?.variables.input as Record<string, unknown>;
     assert.equal(input.onboardingId, KIND_ID);
     assert.equal(input.itemType, "WINE");
-    // Its own cellar, never another row's.
-    assert.equal(input.cellarId, "c-home");
+    // WM-5: its cellar isn't named, so it stays.
+    assert.equal("cellarId" in input, false);
     assert.equal((input.fields as { name?: string }).name, "Harbour Pale Ale");
     // The pane redraws as that kind; no sheet opens over it.
     assert.match(paneName() ?? "", /^Harbour Pale Ale|New wine/);
@@ -953,14 +958,15 @@ describe("the pane's name box", () => {
     );
     const input = saves[0]?.variables.input as {
       onboardingId: string;
-      cellarId: string;
       fields: { name: string };
       confirmedFields: string[];
     };
     assert.deepEqual(
-      [input.onboardingId, input.cellarId, input.fields, input.confirmedFields],
-      [DRAFT_ID, "c-lake", { name: "Quayside Oyster Stout" }, ["name"]],
+      [input.onboardingId, input.fields, input.confirmedFields],
+      [DRAFT_ID, { name: "Quayside Oyster Stout" }, ["name"]],
     );
+    // WM-5: the count and the cellar weren't changed here.
+    assert.equal("cellarId" in input || "quantity" in input, false);
     assert.equal(box(DRAFT_ID)?.value, "Quayside Oyster Stout");
   });
 

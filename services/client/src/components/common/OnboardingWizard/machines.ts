@@ -243,6 +243,8 @@ export const OnboardingMachine = createMachine(
          * file again, in a new session (the failed one counts as retried).
          */
         retryFileId?: string;
+        /** WM-2: "Don't add to a cellar" was picked before it opened. */
+        noCellar?: boolean;
         /** "Snap another": start over in place. Default: `addAnotherHref`. */
         onRestart?: () => void;
       };
@@ -480,7 +482,7 @@ export const OnboardingMachine = createMachine(
       imageMatches: [],
       labelSent: false,
       sessionOpen: false,
-      noCellar: false,
+      noCellar: input.noCellar === true,
       itemType: input.itemType,
       kindGiven: input.kindGiven === true,
       savedIn: null,

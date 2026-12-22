@@ -4,9 +4,11 @@
  * and cellar. Drafts are the demo seed's two wines (`DRAFTS` in
  * `services/actors/scripts/demo-seed-data.ts`) plus a made-up coffee.
  */
+
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({ url: "http://localhost/to-finish" });
@@ -181,10 +183,15 @@ globalThis.fetch = (async (
                       (input?.onboardingId === COFFEE_ID ? "COFFEE" : "WINE"),
                     toFinishReason: "UNFINISHED",
                     status: "NEEDS_DETAILS",
-                    cellarId: input?.cellarId,
-                    noCellar:
-                      (input as { noCellar?: boolean } | undefined)
-                        ?.noCellar === true,
+                    // WM-5: what a save leaves out stays.
+                    cellarId: ownOf(input)?.cellarId ?? null,
+                    noCellar: false,
+                    ...(input?.cellarId === undefined
+                      ? {}
+                      : {
+                          cellarId: input.cellarId,
+                          noCellar: input.cellarId === null,
+                        }),
                     ...heldAfter(input),
                     // F-3: a failed read keeps its photo through a save.
                     imageId:
@@ -195,6 +202,8 @@ globalThis.fetch = (async (
                     updatedAt: "2026-11-27T00:00:00Z",
                     quantity:
                       (input as { quantity?: number } | undefined)?.quantity ??
+                      (ownOf(input) as { quantity?: number } | undefined)
+                        ?.quantity ??
                       1,
                   },
         }
@@ -211,7 +220,7 @@ globalThis.fetch = (async (
               quantity: 1,
             },
           }
-        : operationName === "MovedBottle" && bottleIn !== null
+        : operationName === "DraftBottles"
           ? {
               myCellars: {
                 __typename: "CellarConnection",
@@ -220,142 +229,173 @@ globalThis.fetch = (async (
                     node: {
                       __typename: "Cellar",
                       id: "c-lake",
-                      name: "Lake House",
-                      item: {
-                        __typename: "CellarItem",
-                        id: variables.bottleId,
-                        item: {
-                          __typename: "Wine",
-                          id: bottleIn,
-                          type: "WINE",
-                        },
-                      },
+                      ...Object.fromEntries(
+                        Array.from({ length: fromFirst(variables) }, (_, n) => [
+                          `bottle${n}`,
+                          {
+                            __typename: "CellarItem",
+                            id: variables[`id${n}`],
+                            item: {
+                              __typename: "Wine",
+                              id: "cand-1",
+                              type: "WINE",
+                              name: "First look-alike",
+                            },
+                          },
+                        ]),
+                      ),
                     },
                   },
                 ],
               },
             }
-          : operationName === "DiscardNeedsDetailsDraft"
+          : operationName === "MovedBottle" && bottleIn !== null
             ? {
-                discardDraft: {
-                  __typename: "ItemOnboarding",
-                  id: variables.onboardingId,
-                  status: "DISCARDED",
+                myCellars: {
+                  __typename: "CellarConnection",
+                  edges: [
+                    {
+                      node: {
+                        __typename: "Cellar",
+                        id: "c-lake",
+                        name: "Lake House",
+                        item: {
+                          __typename: "CellarItem",
+                          id: variables.bottleId,
+                          item: {
+                            __typename: "Wine",
+                            id: bottleIn,
+                            type: "WINE",
+                          },
+                        },
+                      },
+                    },
+                  ],
                 },
               }
-            : operationName === "ReopenDraft"
+            : operationName === "DiscardNeedsDetailsDraft"
               ? {
-                  // F-7: Undo on a delete.
-                  reopenDraft: {
+                  discardDraft: {
                     __typename: "ItemOnboarding",
                     id: variables.onboardingId,
-                    status: "NEEDS_DETAILS",
-                    reopenCount: 1,
+                    status: "DISCARDED",
                   },
                 }
-              : operationName === "TakeBackCellarItems"
+              : operationName === "ReopenDraft"
                 ? {
-                    takeBackCellarItems: takenBack(
-                      variables.cellarItemIds as string[],
-                    ),
+                    // F-7: Undo on a delete.
+                    reopenDraft: {
+                      __typename: "ItemOnboarding",
+                      id: variables.onboardingId,
+                      status: "NEEDS_DETAILS",
+                      reopenCount: 1,
+                    },
                   }
-                : operationName === "ConfirmNeedsDetailsDraft" &&
-                    /lost|refused|misfit|cellar/.test(confirms[0] ?? "")
+                : operationName === "TakeBackCellarItems"
                   ? {
-                      confirmItemOnboarding: {
-                        lost: null,
-                        refused: refusedAs("CONFLICT"),
-                        misfit: refusedAs("VALIDATION"),
-                        cellar: refusedAs("NOT_FOUND"),
-                      }[
-                        confirms.shift() as
-                          "lost" | "refused" | "misfit" | "cellar"
-                      ],
+                      takeBackCellarItems: takenBack(
+                        variables.cellarItemIds as string[],
+                      ),
                     }
-                  : operationName === "ConfirmNeedsDetailsDraft"
+                  : operationName === "ConfirmNeedsDetailsDraft" &&
+                      /lost|refused|misfit|cellar/.test(confirms[0] ?? "")
                     ? {
                         confirmItemOnboarding: {
-                          __typename: "ConfirmedItemOnboarding",
-                          onboardingId: variables.onboardingId,
-                          itemId: "i-1",
-                          itemType: "COFFEE",
-                          alreadyFinished: confirms.shift() === "finished",
-                          cellarItemId: "ci-1",
-                          cellarItemIds: Array.from(
-                            {
-                              length:
-                                (input as { quantity?: number } | undefined)
-                                  ?.quantity ?? 1,
-                            },
-                            (_, n) => `ci-${n + 1}`,
-                          ),
-                        },
+                          lost: null,
+                          refused: refusedAs("CONFLICT"),
+                          misfit: refusedAs("VALIDATION"),
+                          cellar: refusedAs("NOT_FOUND"),
+                        }[
+                          confirms.shift() as
+                            "lost" | "refused" | "misfit" | "cellar"
+                        ],
                       }
-                    : operationName === "WhichOne"
+                    : operationName === "ConfirmNeedsDetailsDraft"
                       ? {
-                          itemOnboarding: whichOneAnswer(
-                            String(variables.onboardingId),
-                          ),
+                          confirmItemOnboarding: {
+                            __typename: "ConfirmedItemOnboarding",
+                            onboardingId: variables.onboardingId,
+                            itemId: "i-1",
+                            itemType: "COFFEE",
+                            alreadyFinished: confirms.shift() === "finished",
+                            cellarItemId: "ci-1",
+                            cellarItemIds: Array.from(
+                              {
+                                length:
+                                  (input as { quantity?: number } | undefined)
+                                    ?.quantity ?? 1,
+                              },
+                              (_, n) => `ci-${n + 1}`,
+                            ),
+                          },
                         }
-                      : operationName === "AddItemToCellarFromItem"
+                      : operationName === "WhichOne"
                         ? {
-                            addItemToCellar: closedCellars.includes(
-                              variables.cellarId,
-                            )
-                              ? refusedAs("NOT_FOUND")
-                              : {
-                                  __typename: "CellarItem",
-                                  id: (
-                                    variables.input as { cellarItemId: string }
-                                  ).cellarItemId,
-                                },
+                            itemOnboarding: whichOneAnswer(
+                              String(variables.onboardingId),
+                            ),
                           }
-                        : operationName === "ResolveOnboardingCandidate" &&
-                            lostAnswers > 0
-                          ? loseAnswer()
-                          : operationName === "ResolveOnboardingCandidate"
-                            ? {
-                                resolveItemOnboardingCandidate: {
-                                  __typename:
-                                    "ItemOnboardingCandidateResolution",
-                                  item:
-                                    variables.itemId === null
-                                      ? null
-                                      : {
-                                          __typename: "Wine",
-                                          id: variables.itemId,
-                                          type: "WINE",
-                                          name: "Candidate",
-                                        },
-                                  onboarding: {
-                                    __typename: "ItemOnboarding",
-                                    id: variables.onboardingId,
-                                    status: "CONFIRMED",
-                                    toFinishReason: null,
+                        : operationName === "AddItemToCellarFromItem"
+                          ? {
+                              addItemToCellar: closedCellars.includes(
+                                variables.cellarId,
+                              )
+                                ? refusedAs("NOT_FOUND")
+                                : {
+                                    __typename: "CellarItem",
+                                    id: (
+                                      variables.input as {
+                                        cellarItemId: string;
+                                      }
+                                    ).cellarItemId,
                                   },
-                                },
-                              }
-                            : operationName === "NeedsDetails"
+                            }
+                          : operationName === "ResolveOnboardingCandidate" &&
+                              lostAnswers > 0
+                            ? loseAnswer()
+                            : operationName === "ResolveOnboardingCandidate"
                               ? {
-                                  toFinishCount: 4,
-                                  toFinish: {
-                                    __typename: "ToFinishConnection",
-                                    // The first page's last draft again, then one new one.
-                                    edges: (
-                                      moreNodes ?? [MORE_DUPLICATE, MORE_NEW]
-                                    ).map((node) => ({
-                                      node: {
-                                        __typename: "ItemOnboarding",
-                                        ...node,
-                                      },
-                                    })),
-                                    pageInfo: {
-                                      hasNextPage: false,
-                                      endCursor: null,
+                                  resolveItemOnboardingCandidate: {
+                                    __typename:
+                                      "ItemOnboardingCandidateResolution",
+                                    item:
+                                      variables.itemId === null
+                                        ? null
+                                        : {
+                                            __typename: "Wine",
+                                            id: variables.itemId,
+                                            type: "WINE",
+                                            name: "Candidate",
+                                          },
+                                    onboarding: {
+                                      __typename: "ItemOnboarding",
+                                      id: variables.onboardingId,
+                                      status: "CONFIRMED",
+                                      toFinishReason: null,
                                     },
                                   },
                                 }
-                              : {};
+                              : operationName === "NeedsDetails"
+                                ? {
+                                    toFinishCount: 4,
+                                    toFinish: {
+                                      __typename: "ToFinishConnection",
+                                      // The first page's last draft again, then one new one.
+                                      edges: (
+                                        moreNodes ?? [MORE_DUPLICATE, MORE_NEW]
+                                      ).map((node) => ({
+                                        node: {
+                                          __typename: "ItemOnboarding",
+                                          ...node,
+                                        },
+                                      })),
+                                      pageInfo: {
+                                        hasNextPage: false,
+                                        endCursor: null,
+                                      },
+                                    },
+                                  }
+                                : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -392,9 +432,11 @@ type SaveInput = {
   confirmedFields?: string[];
   vintageAnswer?: string;
 };
+const ownOf = (input: SaveInput | undefined) =>
+  listed.find(({ id }) => id === input?.onboardingId);
 /** The details a save leaves: the ones it sent, or the draft's own. */
 const heldAfter = (input: SaveInput | undefined) => {
-  const own = listed.find(({ id }) => id === input?.onboardingId);
+  const own = ownOf(input);
   const fields =
     input?.fields ??
     ({ ...own?.draftFields, ...elsewhere } as Record<string, unknown>);
@@ -406,6 +448,13 @@ const heldAfter = (input: SaveInput | undefined) => {
     vintageAnswer: input?.vintageAnswer ?? own?.vintageAnswer ?? "UNANSWERED",
   };
 };
+/** WM-1: how many of the draft's bottles are in already, of cand-1. */
+let inAlready = 0;
+/** They are the draft's first ones. */
+const fromFirst = (asked: Record<string, unknown>): number =>
+  [GARNACHA_ID, ROSE_ID].some((id) => asked.id0 === draftBottleId(id, 0))
+    ? inAlready
+    : 0;
 /** The next read of this name never answers, or finds no network. */
 let lostRead: { name: string; how: "hangs" | "fails" } | null = null;
 /** The look-alikes the server holds now. */
@@ -602,6 +651,7 @@ beforeEach(() => {
   closedCellars = [];
   lookAlikes = LOOK_ALIKES;
   draftStatus = "NEEDS_DETAILS";
+  inAlready = 0;
   bottleIn = null;
   lostAnswers = 0;
   elsewhere = {};
@@ -778,8 +828,8 @@ describe("NeedsDetailsScreen", () => {
     };
     assert.equal(input.onboardingId, amber);
     assert.equal(input.itemType, "BEER");
-    // The draft's own cellar, never another.
-    assert.equal(input.cellarId, "c-home");
+    // WM-5: its cellar isn't named, so it stays.
+    assert.equal("cellarId" in input, false);
     assert.match(sheetText(), /New beer|Amber bottle/);
     assert.ok(button("Add a bottle") ?? button("Add a can"));
   });
@@ -1035,9 +1085,26 @@ describe("NeedsDetailsScreen", () => {
     };
     assert.equal(input.onboardingId, COFFEE_ID);
     assert.equal(input.itemType, "BEER");
-    assert.equal(input.cellarId, "c-home");
+    // WM-5: the kind alone, so its cellar and count stay as they are.
+    assert.equal("cellarId" in input || "quantity" in input, false);
     assert.ok(button("Add a bottle"));
     assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
+  });
+
+  test("WM-2: a photo taken again keeps Don't add to a cellar", async () => {
+    const failed = {
+      ...DRAFTS[1],
+      reason: "FAILED_PHOTO",
+      cellarId: null,
+      noCellar: true,
+    };
+    await render(screen(null, CELLARS, [failed] as unknown as typeof DRAFTS));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.equal(pushed.length, 1);
+    assert.equal(
+      new URLSearchParams(pushed[0]?.split("?")[1]).get("cellar"),
+      "",
+    );
   });
 
   test("VM-2: a new count or cellar sends no name, so one given elsewhere stays", async () => {
@@ -1048,8 +1115,6 @@ describe("NeedsDetailsScreen", () => {
     await flush(700);
     assert.deepEqual(ops("SaveNeedsDetailsDraft").at(-1)?.variables.input, {
       onboardingId: ROSE_ID,
-      cellarId: "c-lake",
-      noCellar: false,
       quantity: 4,
     });
     assert.ok(rowTitles().includes("Dockside Pink"), rowTitles().join());
@@ -1065,7 +1130,6 @@ describe("NeedsDetailsScreen", () => {
       onboardingId: ROSE_ID,
       cellarId: "c-home",
       noCellar: false,
-      quantity: 4,
     });
   });
 
@@ -1112,6 +1176,32 @@ describe("NeedsDetailsScreen", () => {
       (input.attributes as Record<string, unknown>).vintage,
       null,
       "NV",
+    );
+  });
+
+  test("WM-1: None of these, then Add, after a lost add: it says what is in, with Undo, and the row stays", async () => {
+    confirms = ["refused"];
+    inAlready = 2;
+    await render(screen(null, [], NV_DRAFTS));
+    await openDraft("Dockside Rosé");
+    await click(button("Add a bottle"));
+    await flush(20);
+    assert.equal(
+      toasts.at(-1)?.message,
+      "2 bottles of First look-alike were already added",
+    );
+    assert.equal(toasts.at(-1)?.id, toasts[0]?.id, "Added is gone");
+    assert.ok(rowTitles().includes("Dockside Rosé"));
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(20);
+    assert.deepEqual(
+      ops("TakeBackCellarItems").map((s) => s.variables),
+      [
+        {
+          cellarId: "c-lake",
+          cellarItemIds: [0, 1].map((n) => draftBottleId(ROSE_ID, 0, n)),
+        },
+      ],
     );
   });
 
@@ -1220,13 +1310,9 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(saves.length, 1, "one write, once it settled");
     const saved = saves[0]?.variables.input as {
       onboardingId: string;
-      cellarId: string;
       quantity: number;
     };
-    assert.deepEqual(
-      [saved.onboardingId, saved.cellarId, saved.quantity],
-      [ROSE_ID, "c-lake", 12],
-    );
+    assert.deepEqual(saved, { onboardingId: ROSE_ID, quantity: 12 });
     await openDraft("Dockside Rosé");
     await setCount("2");
     await click(button("Add 2 bottles"));
@@ -1903,6 +1989,50 @@ describe("NeedsDetailsScreen", () => {
       assert.match(toasts.at(-1)?.message ?? "", /, not in a cellar$/);
     });
 
+    for (const cellarId of ["c-lake", null]) {
+      test(`WM-1: another look-alike after a lost add, into ${cellarId ?? "no cellar"}: nothing more is added, with Undo`, async () => {
+        inAlready = 2;
+        const which = {
+          ...DRAFTS[0],
+          reason: "WHICH_ONE",
+          cellarId,
+          noCellar: cellarId === null,
+        };
+        await render(
+          screen(null, CELLARS, [which] as unknown as typeof DRAFTS),
+        );
+        await click(document.querySelector('[data-slot="draft-row"]'));
+        await flush(20);
+        const reads = ops("WhichOne").length;
+        await click(button("Add, Second look-alike"));
+        await flush(20);
+        assert.equal(
+          toasts.at(-1)?.message,
+          "2 bottles of First look-alike were already added",
+        );
+        assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+        assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
+        assert.ok(button("Add, Second look-alike"), "the ask stays");
+        assert.ok(ops("WhichOne").length > reads + 1, "read again");
+        await act(async () => toasts.at(-1)?.undo?.());
+        await flush(20);
+        const ids = [0, 1].map((n) => draftBottleId(GARNACHA_ID, 0, n));
+        assert.deepEqual(
+          ops("TakeBackCellarItems").map((s) => s.variables),
+          [{ cellarId: "c-lake", cellarItemIds: ids }],
+        );
+      });
+    }
+
+    test("WM-1: the same look-alike again finishes the draft, as before", async () => {
+      inAlready = 1;
+      await askWhich("c-lake");
+      await click(button("Add, First look-alike"));
+      await flush(20);
+      assert.equal(ops("ResolveOnboardingCandidate").length, 1);
+      assert.match(toasts.at(-1)?.message ?? "", /^Added First look-alike/);
+    });
+
     test("VH-9: None of these opens the draft to finish by hand", async () => {
       await askWhich();
       await click(button("None of these"));
@@ -1969,7 +2099,7 @@ describe("NeedsDetailsScreen", () => {
       assert.equal(toasts.at(-1)?.message, "Added Dockside Rosé");
     });
 
-    test("R-100: a kind picked for it is saved, in no cellar", async () => {
+    test("R-100: a kind picked for it is saved, and it still asks for a cellar", async () => {
       confirms = ["cellar"];
       await render(screen(null, CELLARS, NV_DRAFTS));
       await openDraft("Dockside Rosé");
@@ -1978,12 +2108,10 @@ describe("NeedsDetailsScreen", () => {
       await openDraft("Dockside Rosé");
       await click(button("Beer"));
       await flush(20);
+      assert.equal(ops("SaveNeedsDetailsDraft").length, 1);
       assert.equal(
-        (
-          ops("SaveNeedsDetailsDraft").at(-1)?.variables.input as
-            { cellarId: unknown } | undefined
-        )?.cellarId,
-        null,
+        document.querySelector('[data-slot="draft-into"]')?.textContent,
+        "Pick a cellar",
       );
     });
 

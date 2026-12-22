@@ -1688,6 +1688,44 @@ describe.skipIf(skip)("CellarActor (B1)", () => {
       });
     });
 
+    it("WM-1: an id that holds another item is refused; the same item is a retry", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, { createdById: owner });
+        const otherCellar = await seedCellar(db, { createdById: owner });
+        const actor = await activate(newCellarActor(cellarId, db));
+        const elsewhere = await activate(newCellarActor(otherCellar, db));
+        const wine = await seedWine(db, owner);
+        const other = await seedWine(db, owner);
+        const ctx = userCtx(owner, "r");
+        const cellarItemId = randomUUID();
+
+        const once = await actor.addItem(ctx, { item: wine, cellarItemId });
+        expect(await actor.addItem(ctx, { item: wine, cellarItemId })).toEqual(
+          once,
+        );
+        await expect(
+          actor.addItem(ctx, { item: other, cellarItemId }),
+        ).rejects.toBeInstanceOf(ConflictError);
+
+        // In another cellar: refused, and the item there isn't named.
+        const refused = await elsewhere
+          .addItem(ctx, { item: other, cellarItemId })
+          .catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(ConflictError);
+        expect(String(refused)).not.toContain(wine.id);
+
+        // Someone else's try is refused before the id is looked at.
+        const stranger = await seedUser(db);
+        await expect(
+          actor.addItem(userCtx(stranger, "r"), { item: other, cellarItemId }),
+        ).rejects.not.toBeInstanceOf(ConflictError);
+
+        expect((await actor.get(systemCtx("r"))).itemCount).toBe(1);
+        expect((await elsewhere.get(systemCtx("r"))).itemCount).toBe(0);
+      });
+    });
+
     it("a system call with no createdBy is a ValidationError, not a null row", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);

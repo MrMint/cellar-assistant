@@ -2251,6 +2251,43 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     });
   });
 
+  it("WM-5: a save that names no cellar keeps the draft's own; null clears it", async () => {
+    await withOnboardingDb(async (db) => {
+      const { owner, cellarId, onboardingId, actor } = await openWineDraft(db);
+      const ctx = userCtx(owner, "r");
+      const named = {
+        fields: { name: "Renamed" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED",
+      } as const;
+      await actor.saveDraft(ctx, { cellarId, quantity: 4 });
+      expect(await actor.saveDraft(ctx, named)).toMatchObject({
+        cellarId,
+        quantity: 4,
+        displayName: "Renamed",
+      });
+      // What the 1.11.0 client sends for "no cellar": null, never left out.
+      expect(
+        await actor.saveDraft(ctx, { ...named, cellarId: null }),
+      ).toMatchObject({ cellarId: null, quantity: 4, noCellar: false });
+
+      await actor.saveDraft(ctx, { cellarId: null, noCellar: true });
+      expect(await actor.saveDraft(ctx, named)).toMatchObject({
+        cellarId: null,
+        noCellar: true,
+      });
+      // Turning the cellar down needs no null beside it.
+      await actor.saveDraft(ctx, { cellarId });
+      expect(await actor.saveDraft(ctx, { noCellar: true })).toMatchObject({
+        cellarId: null,
+        noCellar: true,
+      });
+      expect(await draftRow(db, onboardingId)).toMatchObject({
+        cellarId: null,
+      });
+    });
+  });
+
   it("refuses a closed session: its bottle is filed already", async () => {
     await withOnboardingDb(async (db) => {
       const { owner, actor } = await openWineDraft(db);
@@ -2579,6 +2616,90 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
       expect(first.cellarItemIds[0]).toBe(first.cellarItemId);
       await drain(db);
       expect(await bottles()).toEqual([...first.cellarItemIds].sort());
+    });
+  });
+
+  /** Files `itemId` as the draft's own bottle `n`, as `Which one?` does. */
+  const fileBottle = async (
+    db: DbOrTx,
+    args: { id: string; cellarId: string; owner: string; name: string },
+  ) => {
+    const wine = randomUUID();
+    const from = randomUUID();
+    await db.execute(sql`
+      insert into public.item_onboardings (id, user_id, item_type, status)
+      values (${from}::uuid, ${args.owner}::uuid, 'WINE', 'CONFIRMED')
+    `);
+    await db.execute(sql`
+      insert into public.wines
+        (id, name, created_by_id, item_onboarding_id, vintage, style)
+      values (${wine}::uuid, ${args.name}, ${args.owner}::uuid,
+              ${from}::uuid, '2019-01-01', 'RED')
+    `);
+    await db.execute(sql`
+      insert into public.cellar_items (id, cellar_id, wine_id, created_by)
+      values (${args.id}::uuid, ${args.cellarId}::uuid, ${wine}::uuid,
+              ${args.owner}::uuid)
+    `);
+  };
+
+  it("WM-1: confirm refuses an open draft that has a bottle in any cellar, and writes nothing", async () => {
+    await withOnboardingDb(async (db) => {
+      const draft = await openCountedDraft(db);
+      const { ctx, actor, owner, onboardingId } = draft;
+      const elsewhere = await seedCellar(db, owner);
+      // Not the first bottle: the first was taken out, this one was left.
+      const id = draftBottleId(onboardingId, 0, 1);
+      await fileBottle(db, {
+        id,
+        cellarId: elsewhere,
+        owner,
+        name: "Secret Riesling",
+      });
+      const before = await draftRow(db, onboardingId);
+      for (const input of [RIOJA, { ...RIOJA, cellarId: null }]) {
+        const refused = await actor
+          .confirm(ctx, input)
+          .catch((error: unknown) => error);
+        expect(refused).toBeInstanceOf(ConflictError);
+        expect(String(refused)).not.toContain("Secret Riesling");
+        expect(String(refused)).not.toContain(elsewhere);
+      }
+      await drain(db);
+      expect(await draftRow(db, onboardingId)).toEqual(before);
+      expect(await draft.bottles()).toEqual([]);
+
+      // Undo took it out: the same draft can be added.
+      await db.execute(
+        sql`delete from public.cellar_items where id = ${id}::uuid`,
+      );
+      await actor.confirm(ctx, RIOJA);
+      await drain(db);
+      expect(await draft.bottles()).toHaveLength(3);
+    });
+  });
+
+  it("WM-1: a finish retried after its bottles landed answers as before, and one partly undone can be finished again", async () => {
+    await withOnboardingDb(async (db) => {
+      const { ctx, actor, bottles } = await openCountedDraft(db);
+      const first = await actor.confirm(ctx, RIOJA);
+      await drain(db);
+      expect(await actor.confirm(ctx, RIOJA)).toMatchObject({
+        alreadyFinished: true,
+        item: first.item,
+        cellarItemIds: first.cellarItemIds,
+      });
+
+      // Undo: one bottle taken out, two that could not be, the draft reopened.
+      await db.execute(sql`
+        delete from public.cellar_items
+        where id = ${first.cellarItemIds[0] ?? ""}::uuid
+      `);
+      await actor.reopenDraft(ctx);
+      const again = await actor.confirm(ctx, RIOJA);
+      await drain(db);
+      expect(again.item.id).not.toBe(first.item.id);
+      expect(await bottles()).toHaveLength(5);
     });
   });
 

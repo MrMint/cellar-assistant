@@ -69,15 +69,28 @@ afterEach(async () => {
   document.body.innerHTML = "";
 });
 
+/** The form's part: it holds the text, and can change it by itself. */
+let setHeld: (value: string) => void;
+const Held = ({ label }: { label?: string }) => {
+  const [value, setValue] = React.useState("");
+  setHeld = setValue;
+  return (
+    <BrandPicker
+      value={value}
+      label={label}
+      onChange={(next) => {
+        changes.push(next);
+        setValue(next);
+      }}
+    />
+  );
+};
+
 const mount = async (client: InstanceType<typeof Client>, label?: string) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
-        <BrandPicker
-          value=""
-          label={label}
-          onChange={(next) => changes.push(next)}
-        />
+        <Held label={label} />
       </Provider>,
     ),
   );
@@ -141,6 +154,18 @@ describe("BrandPicker (free-solo combobox)", () => {
       options().every((o) => o.getAttribute("aria-selected") === "false"),
     );
     assert.equal(input.getAttribute("aria-activedescendant"), null);
+  });
+
+  test("WN-1: it follows its form, and typing goes on from there", async () => {
+    const input = await mount(answering("Viet", ["Vietti"]));
+    await typeInto(input, "Giacosa");
+    await act(async () => setHeld("Vietti"));
+    assert.equal(input.value, "Vietti");
+    assert.equal(options().length, 0, "nobody typed, so nothing is offered");
+    await typeInto(input, "Vietti M");
+    assert.equal(input.value, "Vietti M");
+    await act(async () => setHeld(""));
+    assert.equal(input.value, "");
   });
 
   test("Enter with nothing highlighted keeps the typed text", async () => {

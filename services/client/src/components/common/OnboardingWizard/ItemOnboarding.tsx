@@ -58,6 +58,8 @@ import {
 import { PhotosSheet } from "@/components/capture/which-one/PhotosSheet";
 import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
 import { quickAddWords } from "@/components/capture/which-one/quick-add";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
+import { NO_CELLAR } from "@/components/capture/which-one/resume-failed";
 import {
   isToFinish,
   LOOKS_LIKE_MENU,
@@ -124,10 +126,13 @@ import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
 import {
+  AlreadyAddedError,
   closedDraft,
   type DraftNow,
+  findAlreadyAdded,
   type Looked,
   readDraftNow,
+  whyRefused,
   within,
 } from "./draft-bottles";
 import {
@@ -148,6 +153,7 @@ import {
   undoFinish,
   undoLanding,
 } from "./undo-file";
+import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
 import { WhereTo } from "./WhereTo";
 
@@ -334,6 +340,16 @@ const undoneWords = (
   // H-47: added with no cellar from Want to try, it went there.
   return `${stayed ?? "Back on To finish"}${want ? " · still on Want to try" : ""}`;
 };
+
+/** WM-2: a draft that goes in no cellar comes back with that pick. */
+const pickedBefore = ({
+  resumeCellarId,
+}: Pick<ItemOnboardingProps, "resumeCellarId">): string | null | undefined =>
+  resumeCellarId === NO_CELLAR ? null : undefined;
+
+/** The pages this form opens a `?draft=` on; it is a dialog over any other. */
+const ADD_PAGE =
+  /^\/(add(\/(?!import|unavailable)[^/]+)?|cellars\/[^/]+\/[^/]+\/add)\/?$/;
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const navigate = useNavigate();
@@ -601,6 +617,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [props.want, wantAdded],
   );
+  const saysAdded = useAlreadyAdded();
+  const alreadyAdded = useRef(saysAdded);
+  alreadyAdded.current = saysAdded;
   const addNewEntry = useCallback(
     async (entry: VisitEntry) => {
       const { defaults, itemType } = entry;
@@ -640,15 +659,20 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             return bottle === undefined ? {} : { bottle };
           })(),
         }));
-      } catch (error) {
+      } catch (caught) {
+        const error = await whyRefused(readsSoon(urqlClient), entry.id, caught);
         feedback("refuse");
         replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        if (error instanceof AlreadyAddedError) {
+          alreadyAdded.current.say(error);
+          return;
+        }
         notify(error instanceof Error ? error.message : "It wasn't added.", {
           tone: "error",
         });
       }
     },
-    [confirmOnboarding, replaceEntry, wantFiled],
+    [confirmOnboarding, replaceEntry, wantFiled, urqlClient],
   );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
@@ -662,7 +686,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const [resumePhoto, setResumePhoto] = useState<string | undefined>(undefined);
   // L3: the cellar picked in the title stays picked for the next bottle of
   // this visit (null: none), rather than falling back to the default.
-  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+  const [picked, setPicked] = useState(() => pickedBefore(props));
   // CAPTURE-5: each run restarts on hide, and React also runs that cleanup
   // when a new run replaces it. Only the run on screen may restart, or the
   // draft just reopened (`resumeDraft`) is dropped for a plain camera.
@@ -679,6 +703,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     retryFileId: askedRetry,
     replaces: askedReplaces,
     barcode: askedBarcode,
+    resumeCellarId: askedCellar,
   } = props;
   const askedKey = [askedDraft, askedRetry, askedReplaces, askedBarcode].join(
     "|",
@@ -708,7 +733,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       follow();
       setResumePhoto(undefined);
       setKind(undefined);
-      setPicked(undefined);
+      setPicked(pickedBefore({ resumeCellarId: askedCellar }));
       setResumeId(askedDraft);
       setEntryRun(latestRun.current + 1);
       setRun(latestRun.current + 1);
@@ -740,7 +765,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     return () => {
       live = false;
     };
-  }, [askedKey, askedDraft, askedRetry, askedReplaces, askedBarcode]);
+  }, [
+    askedKey,
+    askedDraft,
+    askedRetry,
+    askedReplaces,
+    askedBarcode,
+    askedCellar,
+  ]);
   const nextRun = useCallback(() => {
     if (latestRun.current !== run) return;
     // Drop `?draft=`: the next run is a new bottle, still for Want to try
@@ -1214,7 +1246,10 @@ const ItemOnboardingRun = ({
     (id: string, itemType: ApiItemType, cellarId?: string) => {
       const query = new URLSearchParams({ draft: id });
       // Aimed off the page's own cellar, it reopens on the page with none.
-      const moved = pinnedCellarId !== undefined && cellarId !== pinnedCellarId;
+      // WM-6: so does one started in the dialog over another page.
+      const moved =
+        !ADD_PAGE.test(pathname) ||
+        (pinnedCellarId !== undefined && cellarId !== pinnedCellarId);
       if (chooseType || moved) query.set("type", itemType);
       if (cellarId !== undefined && (pinnedCellarId === undefined || moved)) {
         query.set("cellar", cellarId);
@@ -1238,6 +1273,8 @@ const ItemOnboardingRun = ({
           ? undefined
           : (captureDrafts.get(resumeId)?.meta.photo ?? resumePhoto),
       retryFileId,
+      // A stored photo is read at once, before any SET_CELLAR.
+      noCellar: pickedCellarId === null && refusedCellar === undefined,
       onRestart,
     },
   });
@@ -1333,9 +1370,30 @@ const ItemOnboardingRun = ({
       send({ type: "CLOSED", closed: found });
       return;
     }
+    const itemId =
+      event.type === "USE_IMAGE_MATCH"
+        ? event.item.item.itemId
+        : (event.type === "USE_MATCH"
+            ? context.catalogMatch
+            : context.declinedMatch
+          )?.item.itemId;
+    // WM-1: with no cellar nothing after this would ask either.
+    setChecking(true);
+    const refused = await findAlreadyAdded(
+      readsSoon(urqlClient),
+      context.filedAs,
+      itemId,
+    );
+    setChecking(false);
+    if (refused !== null) {
+      feedback("refuse");
+      alreadyAdded.say(refused);
+      return;
+    }
     noteChosen();
     send(event);
   };
+  const alreadyAdded = useAlreadyAdded();
   const inForm = state.matches("form");
   const formShown = useRef(false);
   const readAt = useRef(context.readAt);
@@ -1576,6 +1634,9 @@ const ItemOnboardingRun = ({
         // FR-27 (F-188): else the home cellar, never the last used.
         cellarId: want ? null : (resumed ?? defaultCaptureCellarId(cellars)),
       });
+    } else if (pinnedCellarId === undefined && resumeId === undefined) {
+      // WM-2: the desktop dialog on "Don't add to a cellar" names none.
+      send({ type: "SET_CELLAR", cellarId: null, chosen: true });
     }
   }, [
     chooseType,

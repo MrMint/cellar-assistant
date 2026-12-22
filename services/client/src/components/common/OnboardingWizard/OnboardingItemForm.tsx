@@ -27,6 +27,7 @@ import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import { CountField } from "@/components/capture/import/CountField";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { goesAlong } from "@/components/drafts/needs";
 import {
   containerCountLabel,
   typeWords,
@@ -65,7 +66,12 @@ import {
   skippedNotes,
 } from "./adapter";
 import { sayTyping } from "./address-barcode";
-import { DraftClosedError, type Looked, throwIfClosed } from "./draft-bottles";
+import {
+  AlreadyAddedError,
+  DraftClosedError,
+  type Looked,
+  throwIfClosed,
+} from "./draft-bottles";
 import {
   asksVintage,
   confirmedFieldsFrom,
@@ -79,6 +85,7 @@ import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
 import type { ChosenDraft } from "./undo-file";
+import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
 
 const NO_IDS: readonly string[] = [];
@@ -294,6 +301,7 @@ export const OnboardingItemForm = ({
   declinedItemIds = NO_IDS,
 }: OnboardingItemFormProps) => {
   const client = useClient();
+  const alreadyAdded = useAlreadyAdded();
   const executeSaveDraft = useDraftWrite(SaveDraftMutation);
   // DECISIONS 34 (3): a beer is never asked for a vintage.
   const layout = formLayout(type, "create").filter(
@@ -552,6 +560,29 @@ export const OnboardingItemForm = ({
         value.trim() !== (opened.current[path] ?? "").trim() &&
         value.trim() !== (baseline[path] ?? "").trim(),
     );
+  // WM-3: another kind keeps only the details it has too, as on To finish.
+  const detailsOf = useRef(type);
+  useEffect(() => {
+    const was = detailsOf.current;
+    detailsOf.current = type;
+    if (was === type) return;
+    const dropped = (path: string) =>
+      path.startsWith("attributes.") &&
+      !goesAlong(was, type, path.slice("attributes.".length));
+    for (const path of Object.keys(flattenFormValues(getValues()))) {
+      if (dropped(path)) setValue(path as FieldPath<ItemFormValues>, "");
+    }
+    setTouched(
+      (before) => new Set(Array.from(before).filter((path) => !dropped(path))),
+    );
+    // Nor is one left to check: the "Guessed" line would still name it.
+    const kept = <T,>(before: Readonly<Record<string, T>>) =>
+      Object.fromEntries(
+        Object.entries(before).filter(([path]) => !dropped(path)),
+      );
+    setBaseline(kept);
+    setConfidences(kept);
+  }, [type, getValues, setValue]);
   // L7: a reload opens the form on what was typed. `over` is what it was
   // typed over: a draft saved since, or read differently, opens as it is.
   const over = JSON.stringify([opened.current, openedQuantity.current ?? 1]);
@@ -580,6 +611,8 @@ export const OnboardingItemForm = ({
           : null;
       if (typedAs !== null) {
         onKind?.(typedAs);
+        // Its details come with it, just below.
+        detailsOf.current = typedAs;
         for (const [path, value] of Object.entries(fields)) {
           if (path === "brandName") continue;
           setValue(path as FieldPath<ItemFormValues>, value);
@@ -744,6 +777,12 @@ export const OnboardingItemForm = ({
       onCreated(itemId, values.name.trim());
     } catch (cause) {
       if (leaveClosed(cause)) return;
+      if (cause instanceof AlreadyAddedError) {
+        sayTyping(false);
+        feedback("refuse");
+        alreadyAdded.say(cause);
+        return;
+      }
       const message =
         cause instanceof Error
           ? cause.message

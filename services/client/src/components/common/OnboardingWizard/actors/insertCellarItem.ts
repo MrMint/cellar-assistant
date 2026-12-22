@@ -1,11 +1,12 @@
 import type { Client } from "urql";
 import { fromPromise } from "xstate";
 import { chunk } from "@/components/capture/import/plan";
+import { readsSoon } from "@/components/capture/which-one/read-soon";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { announceSave } from "@/components/pwa/install-prompt";
 import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
-import { addRefused, draftBottleIds } from "../draft-bottles";
+import { addRefused, draftBottleIds, whyRefused } from "../draft-bottles";
 import type { InsertCellarItemInput, InsertCellarItemResult } from "./types";
 import { attachDisplayImage } from "./uploadItemImage";
 
@@ -73,11 +74,15 @@ export const insertCellarItem = fromPromise(
   }: {
     input: InsertCellarItemInput;
   }): Promise<InsertCellarItemResult> => {
+    // WN-2: asked on their own, so a page's hung read of the draft can't hold
+    // them up.
+    const soon = readsSoon(urqlClient);
     const cellarItemIds = await draftBottleIds(
-      urqlClient,
+      soon,
       draftId,
       quantity,
       isMatch,
+      itemId,
     );
     const displayImageId = await attachDisplayImage(
       urqlClient,
@@ -91,6 +96,8 @@ export const insertCellarItem = fromPromise(
       item: { id: itemId, type: itemType },
       cellarItemIds,
       displayImageId,
+    }).catch(async (refused) => {
+      throw await whyRefused(soon, draftId, refused, itemId);
     });
     // A bottle filed: the install prompt waits for the first (N15). This is
     // the only save on the wizard's "it's one we know" path, which never
