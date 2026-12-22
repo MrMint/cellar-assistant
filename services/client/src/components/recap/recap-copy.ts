@@ -83,7 +83,7 @@ export const recapCardCopy = (card: RecapCardView): RecapCardCopy => {
       return {
         overline: "Breadth",
         big,
-        title: ofThemNew("regions", card.newCount),
+        title: ofThemNew("regions and countries", card.newCount),
         chips: card.chips,
         tone: "claret",
         accent: "claret",
@@ -99,9 +99,11 @@ export const recapCardCopy = (card: RecapCardView): RecapCardCopy => {
       };
     case "TOP_RATED":
       return {
-        overline: "Top rated",
+        // PEOPLE-17: these are check-in scores. The end card's "ratings" are
+        // item ratings, a different count (L11), so the words differ too.
+        overline: "Top check-ins",
         big,
-        title: "things you rated,\nbest first",
+        title: "drinks you scored in\ncheck-ins, best first",
         chips: card.chips,
         tone: "plain",
         accent: "brass",
@@ -187,6 +189,24 @@ export const lastCompleteRecapMonth = (
     : { kind: "month", year: now.getFullYear(), month };
 };
 
+/**
+ * The month Me's recap row offers (PEOPLE-23): the last complete month when
+ * something happened in it, else the newest month with something in it, else
+ * this month, which a new person can still fill. `months` is newest first.
+ */
+export const recapRowMonth = (
+  months: readonly string[],
+  now: Date = appNow(),
+): RecapPeriod => {
+  const complete = lastCompleteRecapMonth(now);
+  if (months.includes(recapPeriodKey(complete))) return complete;
+  return (
+    parseRecapPeriod(months[0]) ??
+    parseRecapPeriod(currentRecapPeriod(now)) ??
+    complete
+  );
+};
+
 /** The viewer's IANA zone, or UTC if the runtime will not say. */
 export const viewerTimeZone = (): string => {
   try {
@@ -208,7 +228,7 @@ export const recapPeriodName = (period: RecapPeriod): string =>
     ? String(period.year)
     : `${MONTHS[period.month - 1] ?? ""} ${period.year}`;
 
-/** In a sentence: "November" ("Nothing to recap for November yet"), "2026". */
+/** In a sentence: "November" ("Nothing to recap for November"), "2026". */
 export const recapPeriodShort = (period: RecapPeriod): string =>
   period.kind === "year"
     ? String(period.year)

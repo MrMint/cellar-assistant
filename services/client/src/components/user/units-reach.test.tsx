@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, test } from "node:test";
+import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
 GlobalRegistrator.register({
@@ -121,6 +121,8 @@ describe("every distance formatter writes the chosen units (F-158)", () => {
 });
 
 describe("a screen redraws in miles when Settings chooses them (F-158)", () => {
+  // START-26: unset, the units are the locale's (en-US here: miles).
+  beforeEach(() => writeUnits("km"));
   afterEach(() => {
     act(() => writeUnits("km"));
     document.body.innerHTML = "";
@@ -208,6 +210,65 @@ describe("a screen redraws in miles when Settings chooses them (F-158)", () => {
       host.textContent ?? "",
     );
     act(() => root.unmount());
+  });
+});
+
+describe("START-26: no km to mi flip on load", () => {
+  test("the server hides the distance; hydrating in miles agrees with it", async () => {
+    window.localStorage.removeItem("ca-units");
+    const { renderToString } = await import("react-dom/server");
+    const { hydrateRoot } = await import("react-dom/client");
+    const { DistanceText } = await import("./units");
+    const { NearbySection } = await import("@/components/home/NearbySection");
+    const { Client, fetchExchange, Provider } = await import("urql");
+    const client = new Client({
+      url: "http://localhost/api/graphql",
+      exchanges: [fetchExchange],
+      fetch: (() => new Promise(() => {})) as unknown as typeof fetch,
+    });
+    const place = {
+      id: "p1",
+      name: "Bar Centro",
+      primaryCategory: "cocktail_bar",
+      distanceMeters: MILE,
+      band: null,
+      rank: null,
+      coordinates: [0, 0.01],
+      photoUrl: null,
+    } as unknown as NonNullable<
+      Parameters<typeof NearbySection>[0]["initialPlaces"]
+    >[number];
+    const page = (
+      <Provider value={client}>
+        <DistanceText metres={MILE} />
+        <NearbySection
+          initialPlaces={[place]}
+          cachedLocation={{ latitude: 0, longitude: 0 } as never}
+        />
+      </Provider>
+    );
+    const host = document.createElement("div");
+    document.body.append(host);
+    host.innerHTML = renderToString(page);
+    assert.match(host.innerHTML, /<span class="invisible">1\.6/);
+    const near = () =>
+      host.querySelector(".t-cap.tabular.truncate")?.textContent ?? "";
+    // Without its script the row still reads: the kind and the band.
+    const seen = host.querySelector(".t-cap.tabular.truncate")?.cloneNode(true);
+    (seen as Element).querySelector(".invisible")?.remove();
+    assert.equal(seen?.textContent, "Cocktail bar · Not ranked");
+
+    const errors: unknown[] = [];
+    const root = await act(async () =>
+      hydrateRoot(host, page, {
+        onRecoverableError: (error) => errors.push(error),
+      }),
+    );
+    assert.deepEqual(errors, []);
+    assert.doesNotMatch(host.innerHTML, /invisible/);
+    assert.equal(near(), `Cocktail bar · 1.0${NNBSP}mi · Not ranked`);
+    act(() => root.unmount());
+    document.body.innerHTML = "";
   });
 });
 

@@ -43,11 +43,11 @@ describe("compareTile", () => {
       "shared beers agree, within half a star",
     );
   });
-  test("below the gate it says so, with no number", () => {
+  test("below the gate it says how many it takes, and how many you have", () => {
     assert.deepEqual(compareTile(counts, "SAKE"), {
       agreed: null,
       shared: 1,
-      line: "Not enough sakes in common yet",
+      line: "Rate 5 of the same sakes to compare. You have 1.",
     });
   });
 });

@@ -74,6 +74,7 @@ const recapOf = (period: string, full: boolean) => ({
 });
 
 let recapReads: string[] = [];
+let noPeriods = false;
 globalThis.fetch = (async (_url: string, init?: RequestInit) => {
   // urql sends a short query as a GET, with the operation in the URL.
   const url = new URL(String(_url), "http://localhost");
@@ -90,9 +91,12 @@ globalThis.fetch = (async (_url: string, init?: RequestInit) => {
     data = {
       months: {
         __typename: "QueryRecapPeriodsSuccess",
-        data: ["2026-05", "2026-04"],
+        data: noPeriods ? [] : ["2026-05", "2026-04"],
       },
-      years: { __typename: "QueryRecapPeriodsSuccess", data: ["2026", "2024"] },
+      years: {
+        __typename: "QueryRecapPeriodsSuccess",
+        data: noPeriods ? [] : ["2026", "2024"],
+      },
     };
   } else {
     const period = String(body.variables.period);
@@ -115,6 +119,7 @@ let root: ReturnType<typeof createRoot>;
 const settle = () => new Promise((r) => setTimeout(r, 15));
 
 beforeEach(() => {
+  noPeriods = false;
   recapReads = [];
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -166,7 +171,7 @@ describe("recap deck states (MC-recap)", () => {
   test("a period with no cards is the empty month, with the latest one tap away", async () => {
     await render("2026-04");
     assert.ok(document.querySelector('[data-slot="recap-empty"]'));
-    assert.match(text(), /Nothing to recap for April yet/);
+    assert.match(text(), /Nothing to recap for April(?! yet)/);
     assert.doesNotMatch(text(), /\b0\b/, "never a zero deck");
     await act(async () => {
       button(/^See May 2026$/).click();
@@ -175,6 +180,15 @@ describe("recap deck states (MC-recap)", () => {
     await act(settle);
     assert.equal(recapReads.at(-1), "2026-05");
     assert.match(text(), /things you had/);
+  });
+
+  test("PEOPLE-23: no recap at all says how to get the first one", async () => {
+    noPeriods = true;
+    await render("2026-04");
+    assert.match(text(), /Rate or check in to get your first recap/);
+    assert.ok(
+      document.querySelector('[data-slot="recap-empty"] a[href="/search"]'),
+    );
   });
 
   test("the deck ends on the end card: tiles and the period's totals", async () => {

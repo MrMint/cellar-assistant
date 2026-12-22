@@ -36,7 +36,7 @@ import {
   usageLine,
 } from "./me-hub-data";
 import type { EditableProfile } from "./ProfileEditor";
-import { type Units, useUnits } from "./units";
+import { type Units, useUnits, useUnitsKnown } from "./units";
 
 const APPEARANCE = [
   { value: "dark", label: "Dark" },
@@ -398,6 +398,7 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
   const [theme, setTheme] = useThemeChoice();
   const sound = useFeedbackSettings();
   const [units, setUnits] = useUnits();
+  const unitsKnown = useUnitsKnown();
   const install = useInstallOffer();
   const [editing, setEditing] = useState(false);
   // From `md` the copy is a computer's (DSA-27); the server draws the phone's.
@@ -471,6 +472,8 @@ export function SettingsView({ profile }: { profile: EditableProfile | null }) {
             value={units}
             cue="detent"
             onValueChange={setUnits}
+            // START-26: the server can't know them; no flip from km on load.
+            className={unitsKnown ? undefined : "invisible"}
           />
         </Block>
         {/* F-54: location sits with Units (both distances), not under Camera. */}
