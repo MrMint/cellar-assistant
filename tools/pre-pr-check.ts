@@ -38,7 +38,9 @@
 //   secrets    no changed file is an env file (`.env*`, except `*.example`), a `*.pem`, or holds a
 //              string matching SECRET_PATTERNS.
 //
-// It writes `.review/pre-pr.md`, a summary to paste into the PR body, and exits 1 when a step
+// It writes `.review/pre-pr.md`, a summary to paste into the PR body, and each command step's full
+// output to `.review/pre-pr-<step>.log` (a failed tests step also lists the tests that failed: a
+// parallel run's last lines are rarely the failing test's). It exits 1 when a step
 // fails, 2 on a usage error or a base that is not a commit here.
 //
 // WHY: smart-home's Fettle builds grew a 1,600-line pre-PR floor (route shots, a model judge,
@@ -343,6 +345,67 @@ export function uncommittedImportsStep(r: {
 }
 
 /** A command to run: program, argument array, and working directory relative to the root. */
+/** Where a command step's full output goes. */
+export const logPathOf = (step: string): string =>
+  join(".review", `pre-pr-${step.replace(/[^a-z0-9]+/gi, "-")}.log`);
+
+// biome-ignore lint/suspicious/noControlCharactersInRegex: an escape code starts with one
+const ANSI = /\u001b\[[0-9;]*m/g;
+/** turbo's `<package>:<task>: ` in front of each line of a task's output. */
+const TURBO_PREFIX = /^((?:@[\w-]+\/)?[\w-]+):[\w:-]+: ?/;
+const BUN_FILE = /^(\S+\.(?:test|spec)\.[cm]?[jt]sx?):$/;
+
+/**
+ * The failed tests a run's output names, each once, as `[package] file > name`: vitest's
+ * ` FAIL  file > name`, bun's `(fail) name` under its `file:` header, and node's `test at file:l:c`
+ * then `✖ name`. Packages' lines may interleave, so each keeps its own place.
+ */
+export function failedTests(output: string): string[] {
+  const found = new Set<string>();
+  const bunFile = new Map<string, string>();
+  const nodeFile = new Map<string, string>();
+  for (const raw of output.replace(ANSI, "").split(/\r?\n/)) {
+    const pkg = TURBO_PREFIX.exec(raw)?.[1] ?? "";
+    const line = raw.replace(TURBO_PREFIX, "").trim();
+    const add = (name: string) =>
+      found.add(pkg === "" ? name : `[${pkg}] ${name}`);
+    const vitest = /^FAIL\s+(\S.*)$/.exec(line)?.[1];
+    if (vitest !== undefined) add(vitest);
+    const header = BUN_FILE.exec(line)?.[1];
+    if (header !== undefined) bunFile.set(pkg, header);
+    const bun = /^\(fail\) (.+?)(?: \[[\d.]+m?s\])?$/.exec(line)?.[1];
+    if (bun !== undefined) {
+      const file = bunFile.get(pkg);
+      add(file === undefined ? bun : `${file} > ${bun}`);
+    }
+    const at = /^test at (.+?):\d+:\d+$/.exec(line)?.[1];
+    const file = nodeFile.get(pkg);
+    if (at !== undefined) nodeFile.set(pkg, at);
+    else if (file !== undefined) {
+      const node = /^✖ (.+?)(?: \([\d.]+ms\))?$/.exec(line)?.[1];
+      if (node !== undefined) add(`${file} > ${node}`);
+      nodeFile.delete(pkg);
+    }
+  }
+  return [...found];
+}
+
+/** A failed tests step with the failing tests' names above its tail. */
+export function namedFailures(step: Step, output: string): Step {
+  if (step.ok) return step;
+  const names = failedTests(output);
+  return {
+    ...step,
+    tail: [
+      ...(names.length === 0
+        ? ["No failing test is named in the output."]
+        : [`${names.length} failing test(s):`, ...names.map((n) => `  ${n}`)]),
+      "",
+      ...step.tail,
+    ],
+  };
+}
+
 export interface Cmd {
   cmd: string;
   args: string[];
@@ -897,7 +960,7 @@ function main(): void {
     name: string,
     cmds: Cmd[],
     empty: string,
-    finish: (s: Step) => Step = (s) => s,
+    finish: (s: Step, output: string) => Step = (s) => s,
   ) => {
     console.log(`… ${name}`);
     const outcomes: Outcome[] = [];
@@ -906,7 +969,26 @@ function main(): void {
       outcomes.push(o);
       if (o.status !== 0) break;
     }
-    report(finish(commandStep(name, cmds, outcomes, empty)));
+    const log = logPathOf(name);
+    rmSync(log, { force: true });
+    if (outcomes.length > 0) {
+      mkdirSync(".review", { recursive: true });
+      writeFileSync(
+        log,
+        outcomes
+          .map((o, i) => `$ ${show(cmds[i] as Cmd)}\n${o.output}`)
+          .join("\n"),
+      );
+    }
+    const step = finish(
+      commandStep(name, cmds, outcomes, empty),
+      outcomes.at(-1)?.output ?? "",
+    );
+    report(
+      step.ok
+        ? step
+        : { ...step, summary: `${step.summary}; all of it: ${log}` },
+    );
   };
   report(ownsStep(changed, check?.owns ?? null));
   report(
@@ -928,6 +1010,7 @@ function main(): void {
     "tests",
     testCmds(check?.tests ?? [], packages, base, changed),
     "no tests",
+    namedFailures,
   );
   report(boardsStepRun(check?.boards ?? null, args.boardsReport));
   const hits = changed.flatMap((f) => secretHits(f, readText(f)));

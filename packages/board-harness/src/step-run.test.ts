@@ -1,7 +1,10 @@
 // Suite for step-run.ts and tap.ts (ported from node-red-config tools/review-harness/step-run.test.mjs
 // and tap.test.mjs): each setup verb run in a real browser against a page this test serves itself.
 import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { type Browser, chromium } from "playwright";
 import { currentAiScenario } from "./ai-scenario.ts";
@@ -52,6 +55,11 @@ addEventListener('dragenter', (e) => { if (e.dataTransfer.types.includes('Files'
 document.getElementById('zone').addEventListener('dragenter', (e) => { e.preventDefault(); e.currentTarget.textContent = 'zone ' + e.dataTransfer.items.length; });
 for (const el of document.querySelectorAll('*')) el.__reactProps$t = {};
 </script></body></html>`;
+
+// This file's own scenario: board-shot.test.ts runs beside it and clears the provider's.
+const scenarioDir = mkdtempSync(join(tmpdir(), "step-run-scenario-"));
+process.env.BOARD_AI_SCENARIO_FILE = join(scenarioDir, "ai-scenario.json");
+after(() => rmSync(scenarioDir, { recursive: true, force: true }));
 
 let server: Server;
 let base = "";
