@@ -34,8 +34,11 @@ describe("LabelPlate (kit no-photo plate)", () => {
     assert.match(html, /@min-\[75px\]:flex/);
     assert.match(openTag(html, 'data-slot="label-plate-paper"'), /rounded-md/);
     assert.match(openTag(html, 'data-slot="label-plate-paper"'), /bg-card/);
-    // `textOf` puts a space for each tag, the drawn hyphens' too.
-    const words = html.replace(/<span class="before:[^>]*><\/span>/g, "");
+    // A long word is there twice: drawn in parts, and whole to be read.
+    const words = html.replace(
+      /<span aria-hidden="true">.*?<\/span><\/span>/,
+      "",
+    );
     assert.equal(textOf(words), "Vietti Barolo Castiglione 2016");
   });
 
