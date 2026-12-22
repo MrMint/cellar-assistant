@@ -192,7 +192,7 @@ export const undoFinish = async (
     },
     keepCount: keep,
   });
-  const back = draft as ReopenedDraft | undefined;
+  const back = draft;
   if (
     words !== null ||
     back === undefined ||

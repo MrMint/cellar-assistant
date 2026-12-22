@@ -189,7 +189,10 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
         } as never,
       };
     };
-    const undo = (draft: { cellarId: string | null; toFinishReason?: string }) =>
+    const undo = (draft: {
+      cellarId: string | null;
+      toFinishReason?: string;
+    }) =>
       undoFinish(
         {
           ...no,
