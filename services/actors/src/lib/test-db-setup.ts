@@ -113,9 +113,9 @@ export const setup = (): (() => void) | undefined => {
   const suffix = runSuffix();
   const runDb = runDatabaseName(name, suffix);
   process.env.ACTORS_TEST_DATABASE_URL = withDatabase(url, runDb);
-  // The source each worker clones its own database from (`useWorkerDatabase` in
-  // testing.ts), so that no two test files share one at the same moment.
-  process.env.ACTORS_TEST_RUN_DATABASE_URL = withDatabase(url, runDb);
+  // What a test file that needs its own database clones (`cloneTestDatabase`
+  // in testing.ts).
+  process.env.ACTORS_TEST_TEMPLATE_DATABASE = template;
   // Published so the OTHER thing this suite creates by a fixed name — the
   // `auth_test_*` scratch databases in `src/auth/testing.ts` — can share this
   // run's suffix. Set before vitest forks its workers, so they all agree; one

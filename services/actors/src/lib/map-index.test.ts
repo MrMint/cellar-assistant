@@ -40,13 +40,13 @@ import {
 } from "./map-index.ts";
 import { seedPlace } from "./search-testing.ts";
 import {
-  cloneRunDatabase,
+  cloneTestDatabase,
   closeTestDb,
   resolveTestDatabase,
   withTestDb,
 } from "./testing.ts";
 
-const { skip } = await resolveTestDatabase();
+const { skip } = await resolveTestDatabase({ own: "map_index" });
 
 /* -------------------------------------------------------------------------- */
 /* Pure clustering                                                             */
@@ -473,7 +473,7 @@ const moveTo = (db: DbOrTx, id: string, lng: number, lat: number) =>
  * with the run's own when a killed test never gets there.
  */
 const isolatedDatabase = async (tag: string) => {
-  const clone = await cloneRunDatabase(tag);
+  const clone = await cloneTestDatabase(tag);
   if (clone === undefined) {
     throw new Error("this test needs a database the run owns (cellar_test*)");
   }

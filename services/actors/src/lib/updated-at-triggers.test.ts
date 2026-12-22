@@ -23,7 +23,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "./db.ts";
 import { closeTestDb, resolveTestDatabase, withTestDb } from "./testing.ts";
 
-const { skip } = await resolveTestDatabase();
+const { skip } = await resolveTestDatabase({ own: "triggers" });
 
 const TRIGGER_FUNCTION = "set_current_timestamp_updated_at";
 
@@ -110,6 +110,19 @@ const placeholder = (type: string, enumLabel: string | null): string => {
 describe.skipIf(skip)("updated_at triggers", () => {
   afterAll(closeTestDb);
 
+  // The locks below stop every reader of a table. Without a template (a URL
+  // somebody else manages) there is no clone.
+  it.skipIf(process.env.ACTORS_TEST_TEMPLATE_DATABASE === undefined)(
+    "run in a database no other test file uses",
+    async () => {
+      const { rows } = await withTestDb((db) =>
+        db.execute<{ name: string }>(sql`select current_database() as name`),
+      );
+      const suffix = process.env.ACTORS_TEST_RUN_SUFFIX ?? "";
+      expect(rows[0]?.name.endsWith(`_triggers${suffix}`)).toBe(true);
+    },
+  );
+
   it("stamp every updated_at table with the one function, or the table is named as writer-stamped", async () => {
     await withTestDb(async (db) => {
       const rows = await updatedAtTables(db);
@@ -165,7 +178,7 @@ describe.skipIf(skip)("updated_at triggers", () => {
         await db.execute(sql`set local lock_timeout = '10s'`);
         // The strongest lock this transaction needs, taken first: no upgrade
         // from ALTER TABLE's weaker one. No other test file waits behind it,
-        // because each worker has its own database (testing.ts).
+        // because this file has its own database (testing.ts).
         await db.execute(sql`lock table ${t} in access exclusive mode`);
         await db.execute(sql`set local session_replication_role = replica`);
         await db.execute(

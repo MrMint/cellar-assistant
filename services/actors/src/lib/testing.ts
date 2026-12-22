@@ -39,20 +39,28 @@
  * packages/db/baseline/test-db.sh --rebuild   # after a schema change
  * ```
  *
- * ## One database per worker
+ * ## A test file with a database of its own
  *
  * Test files run in parallel, and a rolled-back transaction still holds its
- * locks until it ends. With every file in one database, files waited on each
- * other: `updated-at-triggers.test.ts` locks 32 tables ACCESS EXCLUSIVE in
- * turn, and a map-index test rebuilds, swaps and stamps `map_index_state`
- * inside one transaction, so its row lock and its advisory lock outlive the
- * short transactions production takes them in. The waits passed the 5 s test
- * timeout, and two such files could deadlock. Rows a file commits were visible
- * to every other file as well.
+ * locks until it ends. In one database, files waited on each other:
+ * `updated-at-triggers.test.ts` locks 32 tables ACCESS EXCLUSIVE in turn, and a
+ * map-index test rebuilds, swaps and stamps `map_index_state` inside one
+ * transaction, so its row lock and its advisory lock outlive the short
+ * transactions production takes them in. The waits passed the 5 s test
+ * timeout, and two such files could deadlock.
  *
- * So each vitest worker slot clones the run's database for itself
- * ({@link useWorkerDatabase}, about 0.1 s) and only runs one file at a time:
- * no two files ever share a database at the same moment.
+ * Your file needs its own database when a test in it locks or alters a whole
+ * table, builds the map index or writes `map_index_state`, or asserts on rows
+ * it did not seed itself. Then ask for a clone:
+ * `resolveTestDatabase({ own: "<tag>" })`. Every other file shares the run's.
+ *
+ * Do not ask for one otherwise. A clone is some 850 files that Postgres must
+ * fsync at its next checkpoint, and every DROP DATABASE on the server waits
+ * for that. A clone per worker tripled the files synced per run, in an hour
+ * whose slowest checkpoint took 40 s.
+ *
+ * The clones go with the run's database when it ends. A killed run leaves them,
+ * and `test-db.sh` clears them on a later build, once they are two hours old.
  *
  * ## Writing an actor test
  *
@@ -73,6 +81,7 @@
  * });
  * ```
  */
+import { randomBytes } from "node:crypto";
 import type { Ctx } from "@cellar-assistant/contracts";
 import { ActorError } from "@cellar-assistant/contracts";
 import type { Db } from "@cellar-assistant/db";
@@ -136,33 +145,47 @@ const onServer = async <T>(fn: (client: Client) => Promise<T>): Promise<T> => {
   }
 };
 
+/** How long to wait for a template another run is cloning or rebuilding. */
+const CLONE_WAIT_MS = 60_000;
+
 /**
- * Clone this run's database as `<base>_<tag><suffix>`, unless it exists.
- *
- * The source is the run's own database, which no test connects to, and not the
- * shared template: another worktree may be rebuilding that one. Returns
- * `undefined` when the run has no database of its own, because
+ * Clone the template as `<base>_<tag><suffix>`, unless this run already has.
+ * Dropped by `drop`, or with the run's own database at the end. Returns
+ * `undefined` when the run built no database of its own, because
  * `ACTORS_TEST_DATABASE_URL` names one somebody else manages.
  */
-export const cloneRunDatabase = async (
+export const cloneTestDatabase = async (
   tag: string,
 ): Promise<{ url: string; drop: () => Promise<void> } | undefined> => {
-  const runUrl = process.env.ACTORS_TEST_RUN_DATABASE_URL;
+  const template = process.env.ACTORS_TEST_TEMPLATE_DATABASE;
   const suffix = process.env.ACTORS_TEST_RUN_SUFFIX;
-  if (runUrl === undefined || suffix === undefined) return undefined;
-  const source = testDatabaseName(runUrl);
-  if (source === undefined) return undefined;
-  const name = taggedDatabaseName(source, suffix, tag);
+  const runDatabase = testDatabaseName();
+  if (
+    template === undefined ||
+    suffix === undefined ||
+    runDatabase === undefined
+  ) {
+    return undefined;
+  }
+  const name = taggedDatabaseName(runDatabase, suffix, tag);
   await onServer(async (client) => {
     const { rowCount } = await client.query(
       "select 1 from pg_database where datname = $1",
       [name],
     );
-    if (rowCount === 0) {
-      await client.query(`create database "${name}" template "${source}"`);
+    if (rowCount !== 0) return;
+    const deadline = Date.now() + CLONE_WAIT_MS;
+    for (;;) {
+      try {
+        await client.query(`create database "${name}" template "${template}"`);
+        return;
+      } catch (error) {
+        if (Date.now() > deadline) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
     }
   });
-  const url = new URL(runUrl);
+  const url = new URL(testDatabaseUrl());
   url.pathname = `/${name}`;
   return {
     url: url.toString(),
@@ -171,23 +194,6 @@ export const cloneRunDatabase = async (
         await client.query(`drop database if exists "${name}" with (force)`);
       }),
   };
-};
-
-let workerDatabase: Promise<void> | undefined;
-
-/**
- * Point this test file at its worker slot's database, cloning it the first
- * time the slot needs it. `VITEST_POOL_ID` numbers the slots, and a slot runs
- * one file at a time. The databases are dropped with the run's own.
- */
-export const useWorkerDatabase = (): Promise<void> => {
-  workerDatabase ??= (async () => {
-    const slot = process.env.VITEST_POOL_ID;
-    if (slot === undefined) return;
-    const clone = await cloneRunDatabase(`w${slot}`);
-    if (clone !== undefined) process.env.ACTORS_TEST_DATABASE_URL = clone.url;
-  })();
-  return workerDatabase;
 };
 
 let db: Db | undefined;
@@ -232,13 +238,22 @@ const SETUP = [
  * `skip` is now always `false` when this resolves at all — it never resolves
  * `true`.
  */
-export const resolveTestDatabase = async (): Promise<{
+export const resolveTestDatabase = async (
+  options: {
+    /** Give this file its own clone, named by this tag (see the header). */
+    readonly own?: string;
+  } = {},
+): Promise<{
   skip: boolean;
   reason: string | null;
 }> => {
   let reason: string | null = null;
   try {
-    await useWorkerDatabase();
+    if (options.own !== undefined) {
+      const clone = await cloneTestDatabase(options.own);
+      // Each test file runs in a process of its own, so this moves only it.
+      if (clone !== undefined) process.env.ACTORS_TEST_DATABASE_URL = clone.url;
+    }
     const probe = createDb(testDatabaseUrl());
     try {
       await probe.execute(sql`select 1 from public.cellars limit 0`);
@@ -267,7 +282,6 @@ export const resolveTestDatabase = async (): Promise<{
 export const withTestDb = async <T>(
   fn: (db: DbOrTx) => Promise<T>,
 ): Promise<T> => {
-  await useWorkerDatabase();
   const rollback = new Error("harness rollback");
   let result: T | undefined;
   let captured = false;
@@ -343,10 +357,17 @@ export const refusalOf = async (
 /* Fixtures                                                                    */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * This test file's own mark. The time and a counter are not enough: two files
+ * seeding in the same millisecond made the same email, and the second waited
+ * for the first's transaction, or failed on the unique key if that committed.
+ */
+const FILE_MARK = randomBytes(4).toString("hex");
+
 let seq = 0;
 const unique = (): string => {
   seq += 1;
-  return `${Date.now().toString(36)}-${seq}`;
+  return `${Date.now().toString(36)}-${FILE_MARK}-${seq}`;
 };
 
 /**
