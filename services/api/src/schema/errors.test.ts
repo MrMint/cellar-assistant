@@ -153,6 +153,63 @@ describe("NotFoundError.message (W1-15)", () => {
   });
 });
 
+describe("a save with nobody signed in (RESILIENCE-9, -10)", () => {
+  const PRIVATE = "22222222-2222-4222-8222-222222222222";
+  const MADE_UP = "33333333-3333-4333-8333-333333333333";
+  const refuse = (key: string) => {
+    throw actorErrorForCode("NOT_FOUND", `CellarActor(${key}) has no row`);
+  };
+  const answer = async (
+    who: typeof viewer | null,
+    document: string,
+    handler: (key: string) => unknown = refuse,
+  ) => {
+    const { invoke } = stubSidecar({
+      "CellarActor.update": handler,
+      "CellarActor.get": handler,
+    });
+    const result = await execute({
+      schema,
+      document: parse(document),
+      contextValue: testContext(invoke, who),
+    });
+    expect(result.errors).toBeUndefined();
+    return result.data?.it;
+  };
+  const FIELDS = "__typename ... on ActorError { code reason message }";
+  const save = (id: string) =>
+    `mutation { it: updateCellar(cellarId: "${id}", input: { name: "x" }) { ${FIELDS} } }`;
+  const read = (id: string) =>
+    `query { it: cellar(id: "${id}") { ${FIELDS} } }`;
+
+  it("says so, the same for a private cellar and a made-up one", async () => {
+    const hidden = await answer(null, save(PRIVATE));
+    expect(hidden).toMatchObject({
+      reason: "SIGNED_OUT",
+      message: "You’re signed out. Sign in again.",
+    });
+    expect(await answer(null, save(MADE_UP))).toEqual(hidden);
+  });
+
+  it.each(ACTOR_ERROR_CODES)("whatever the refusal: %s", async (code) => {
+    expect(
+      await answer(null, save(PRIVATE), () => {
+        throw actorErrorForCode(code, "sign in to log a drink");
+      }),
+    ).toMatchObject({ code, reason: "SIGNED_OUT" });
+  });
+
+  it("leaves a signed-in person's refusal, and every read, as they were", async () => {
+    const missing = {
+      code: "NOT_FOUND",
+      reason: null,
+      message: "That cellar doesn't exist, or it isn't shared with you.",
+    };
+    expect(await answer(viewer, save(PRIVATE))).toMatchObject(missing);
+    expect(await answer(null, read(PRIVATE))).toMatchObject(missing);
+  });
+});
+
 describe("ActorError.retryAt (N07)", () => {
   it("serialises a budget refusal's reason and retry time, and null otherwise", async () => {
     const { invoke } = stubSidecar({

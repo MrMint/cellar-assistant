@@ -509,14 +509,14 @@ describe("RecipeDetails for its author (X15)", () => {
     assert.doesNotMatch(page, /data-testid="make-it"|Write a review/);
   });
 
-  test("a saved recipe says who can see it, with the way to change it", () => {
+  test("a saved recipe says who sees it, with the way to change it", () => {
     const page = html({ is_draft: false, privacy: "PRIVATE" });
-    assert.match(stripTags(page), /Only you can see it/);
+    assert.match(stripTags(page), /Who sees it: Private/);
     assert.match(
       page,
-      /<button[^>]*aria-label="Change who can see it"[^>]*>Change</,
+      /<button[^>]*aria-label="Change who sees it"[^>]*>Change</,
     );
-    assert.match(stripTags(html({ privacy: "PUBLIC" })), /Everyone can see it/);
+    assert.match(stripTags(html({ privacy: "PUBLIC" })), /Who sees it: Public/);
     assert.doesNotMatch(page, /data-ai-draft=/);
   });
 

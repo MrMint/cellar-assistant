@@ -228,7 +228,7 @@ export const AddPhotoCamera = ({
   const pill = (
     <p
       data-slot="photo-audience"
-      className="inline-flex h-7 items-center gap-1.5 rounded-full bg-glass px-3 t-cap font-semibold text-on-glass"
+      className="inline-flex h-7 items-center gap-1.5 self-center rounded-full bg-glass px-3 t-cap font-semibold text-on-glass"
     >
       <AudienceGlyph aria-hidden className="size-4" />
       {AUDIENCE_WORDS[audience]}

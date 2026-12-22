@@ -131,7 +131,7 @@ export function RecipeShareBlockedBody({
   onWhoSeesIt,
 }: {
   blocked: RecipeShareBlocked;
-  /** Opens the "Who can see it" sheet; the edit page without it. */
+  /** Opens the "Who sees it" sheet; the edit page without it. */
   onWhoSeesIt?: () => void;
 }) {
   const Glyph = blocked.glyph === "edit" ? Edit : Lock;

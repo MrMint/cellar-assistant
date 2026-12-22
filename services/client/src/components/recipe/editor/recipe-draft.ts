@@ -561,6 +561,46 @@ export const createFields = (form: RecipeForm) => ({
 export const widenAfterCreate = (form: RecipeForm): boolean =>
   form.privacy !== "PRIVATE";
 
+/** What the editor keeps of an unfinished recipe (L7): both sides of a save. */
+export type KeptRecipe = {
+  readonly opened: RecipeForm;
+  readonly form: RecipeForm;
+};
+
+const isRecipeForm = (value: unknown): value is RecipeForm => {
+  if (typeof value !== "object" || value === null) return false;
+  const form = value as Partial<RecipeForm>;
+  return (
+    typeof form.name === "string" &&
+    typeof form.description === "string" &&
+    (form.type === "cocktail" || form.type === "food") &&
+    RECIPE_PRIVACIES.some((privacy) => privacy === form.privacy) &&
+    Array.isArray(form.ingredients) &&
+    form.ingredients.every((line) => typeof line?.name === "string") &&
+    Array.isArray(form.steps) &&
+    form.steps.every((step) => typeof step?.text === "string")
+  );
+};
+
+/** A kept recipe, its rows keyed again: this page's counter started over. */
+export const readKeptRecipe = (kept: unknown): KeptRecipe | null => {
+  const { opened, form } = (kept ?? {}) as Partial<KeptRecipe>;
+  if (!isRecipeForm(opened) || !isRecipeForm(form)) return null;
+  const keys = new Map<string, string>();
+  const rekey = <Row extends { readonly key: string }>(row: Row): Row => {
+    if (!row.key.includes("-new-")) return row;
+    const key = keys.get(row.key) ?? newKey("kept");
+    keys.set(row.key, key);
+    return { ...row, key };
+  };
+  const again = (each: RecipeForm): RecipeForm => ({
+    ...each,
+    ingredients: each.ingredients.map(rekey),
+    steps: each.steps.map(rekey),
+  });
+  return { opened: again(opened), form: again(form) };
+};
+
 /* -------------------------------------------------------------------------- */
 /* Words                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -578,11 +618,4 @@ export const PRIVACY_COPY: Readonly<
     label: "Public",
     line: "Anyone can see it, and you can share a link to it.",
   },
-};
-
-/** Who sees a recipe, in the rows' and the page's words ("Everyone · 3 ingredients"). */
-export const PRIVACY_WHO: Readonly<Record<RecipePrivacy, string>> = {
-  PRIVATE: "Only you",
-  FRIENDS: "Friends",
-  PUBLIC: "Everyone",
 };

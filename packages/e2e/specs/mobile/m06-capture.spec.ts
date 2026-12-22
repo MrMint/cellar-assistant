@@ -118,13 +118,13 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
   await page.getByRole("option", { name: "Black", exact: true }).tap();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Add a tin", exact: true })
+    .getByRole("button", { name: "Add a bag", exact: true })
     .tap();
 
-  const sheet = page.getByRole("dialog", { name: "+1 tin" });
+  const sheet = page.getByRole("dialog", { name: "+1 bag" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
-  await expect(sheet.getByRole("button", { name: "View tin" })).toBeVisible();
+  await expect(sheet.getByRole("button", { name: "View bag" })).toBeVisible();
   // A typed-in add offers "Add something else" (W-21); "Snap another" is after a photo.
   await sheet.getByRole("button", { name: "Add something else" }).tap();
 

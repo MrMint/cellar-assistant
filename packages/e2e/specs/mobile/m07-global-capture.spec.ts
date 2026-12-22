@@ -75,7 +75,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   await deletePlace(placeId);
   if (cellarId === "") return;
-  // The typed tea goes too, read off the cellar before its tin is removed.
+  // The typed tea goes too, read off the cellar before its bag is removed.
   const teas = teaIdsInCellar(cellarId);
   deleteCellarWithContents(cellarId);
   deleteTeas(teas);
@@ -212,7 +212,7 @@ test("a menu from anywhere: 'At …?' and one tap files the scan there", async (
   }
 });
 
-test("a per-type cellar add names the cellar; View tin shows the tin, unopened", async ({
+test("a per-type cellar add names the cellar; View bag shows the bag, unopened", async ({
   page,
   context,
   noise,
@@ -236,13 +236,13 @@ test("a per-type cellar add names the cellar; View tin shows the tin, unopened",
   await page.getByRole("option", { name: "Black", exact: true }).tap();
   await page
     .getByRole("main")
-    .getByRole("button", { name: "Add a tin", exact: true })
+    .getByRole("button", { name: "Add a bag", exact: true })
     .tap();
 
-  const sheet = page.getByRole("dialog", { name: "+1 tin" });
+  const sheet = page.getByRole("dialog", { name: "+1 bag" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
   await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
-  await sheet.getByRole("button", { name: "View tin" }).tap();
+  await sheet.getByRole("button", { name: "View bag" }).tap();
   await page.waitForURL(
     new RegExp(`/cellars/${cellarId}/teas/[0-9a-f-]{36}$`),
     {
@@ -264,7 +264,7 @@ test("a per-type cellar add names the cellar; View tin shows the tin, unopened",
       (edge: { node: { id: string } }) => edge.node.id === bottleId,
     );
     expect(bottle, "the bottle the page shows is in the cellar").toBeTruthy();
-    expect(bottle.node.openAt, "View tin opened the tin").toBeNull();
+    expect(bottle.node.openAt, "View bag opened the bag").toBeNull();
   } finally {
     await api.dispose();
   }

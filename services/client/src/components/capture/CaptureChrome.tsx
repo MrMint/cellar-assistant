@@ -62,8 +62,8 @@ export function CaptureHeader({
   return (
     // F-69 (WALK-A-4): Close's 44 px circle sits at x = 4, where AppBar's Back
     // does (a 16 px gutter less its -12), not on the screen's edge: 12 here
-    // less Close's own -8.
-    <div className="grid min-h-14 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1 pr-2 pl-3">
+    // less Close's own -8. The right side mirrors it (CAPTURE-47).
+    <div className="grid min-h-14 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-1 px-3">
       <div className="flex justify-start">{leading}</div>
       <div className="flex min-w-0 justify-center">
         {typeof title === "string" ? (

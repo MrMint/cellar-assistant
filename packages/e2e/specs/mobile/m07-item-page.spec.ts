@@ -194,7 +194,7 @@ test("In your cellar: Steep… is X03's sheet, Check in logs from the bottle", a
   await expect(bottles.getByText("100% left").first()).toBeVisible();
 
   // X03: open + log + level in one action — a cup of tea is 3 g of a 100 g
-  // tin, so the level goes to 97 and the drink is logged from this bottle.
+  // bag, so the level goes to 97 and the drink is logged from this bottle.
   await bottles.getByRole("button", { name: /^Steep…$/ }).click();
   // The sheet is the tea's own word, and a preset is an option row.
   const pour = page.getByRole("dialog", { name: "Steep" });
@@ -240,11 +240,11 @@ test("the bottle URL is this page with that bottle selected", async ({
   await expect(
     page.getByRole("button", { name: `Back to ${cellarName}` }),
   ).toBeVisible();
-  // The bottle block marks the selected bottle as "This tin", with its
+  // The bottle block marks the selected bottle as "This bag", with its
   // level, Check in and the open bottle's one ghost act, Steep….
   const bottles = page.getByRole("region", { name: "In your cellar" });
   await expect(
-    // 0f5afdad: the row is named "This tin, opened …. Dates, price, …".
+    // 0f5afdad: the row is named "This bag, opened …. Dates, price, …".
     bottles.getByRole("button", { name: /^This \w+, opened\b/ }),
   ).toBeVisible();
   await expect(bottles.getByText(/\d+% left/).first()).toBeVisible();

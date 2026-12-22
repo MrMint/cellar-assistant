@@ -440,12 +440,12 @@ async function targetSizeIn(page: Page, selector: string): Promise<Finding[]> {
   }));
 }
 
-test("touch targets: the item page's tins and the bottle page's Steep sheet pass target-size", async ({
+test("touch targets: the item page's bags and the bottle page's Steep sheet pass target-size", async ({
   page,
 }) => {
-  // There is no Item actions bar any more: the actions are on each tin's row,
+  // There is no Item actions bar any more: the actions are on each bag's row,
   // in the bottle block, region "In your cellar" (bottle #857).
-  const tins = "[data-e2e-tins]";
+  const bags = "[data-e2e-bags]";
   for (const route of [
     `/teas/${ids.tea}`,
     `/cellars/${ids.cellar}/teas/${ids.bottle}`,
@@ -456,14 +456,14 @@ test("touch targets: the item page's tins and the bottle page's Steep sheet pass
       // Axe takes a CSS selector, so tag the block first.
       await page
         .getByRole("region", { name: "In your cellar" })
-        .evaluate((block) => block.setAttribute("data-e2e-tins", ""));
-      await expect(page.locator(tins).first()).toBeVisible();
+        .evaluate((block) => block.setAttribute("data-e2e-bags", ""));
+      await expect(page.locator(bags).first()).toBeVisible();
       expect
-        .soft(await targetSizeIn(page, tins), `${route}: In your cellar`)
+        .soft(await targetSizeIn(page, bags), `${route}: In your cellar`)
         .toEqual([]);
     });
   }
-  // A sealed tin's one action is Open one; once it is open the action reads
+  // A sealed bag's one action is Open one; once it is open the action reads
   // "Steep…" (W-20), and its sheet is "Steep" too.
   const block = page.getByRole("region", { name: "In your cellar" });
   await block.getByRole("button", { name: "Open one" }).click();

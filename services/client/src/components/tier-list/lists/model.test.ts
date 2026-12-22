@@ -14,6 +14,7 @@ import {
   rankOnAppend,
   shortDate,
   topNames,
+  whoSeesLine,
 } from "./model";
 
 describe("kindNoun", () => {
@@ -91,6 +92,14 @@ describe("fromRatingsLine", () => {
   test("F-218: none rated says so", () => {
     assert.equal(fromRatingsLine("place", 0), "No places rated yet");
     assert.equal(fromRatingsLine("beer", 0), "No beers rated yet");
+  });
+});
+
+describe("whoSeesLine (H-73)", () => {
+  test("a public list also shows in Discover and on the profile", () => {
+    assert.match(whoSeesLine("PUBLIC"), /Discover.*profile.*link/);
+    assert.doesNotMatch(whoSeesLine("FRIENDS"), /Discover/);
+    assert.equal(whoSeesLine("PRIVATE"), "Only you can see it");
   });
 });
 

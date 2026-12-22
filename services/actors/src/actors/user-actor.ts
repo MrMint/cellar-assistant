@@ -217,7 +217,11 @@ import {
   isOwner,
 } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
-import { handleForId, isEmailShaped } from "../auth/display-name.ts";
+import {
+  handleForId,
+  isEmailShaped,
+  MAX_DISPLAY_NAME,
+} from "../auth/display-name.ts";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
 import { aiCapabilities } from "../lib/ai/capabilities.ts";
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
@@ -307,7 +311,6 @@ const deliveredOnly = (method: string): string =>
   `UserActor.${method} is delivered by the outbox (§1.7); a request may ` +
   "never call it directly";
 
-const MAX_DISPLAY_NAME = 200;
 const MAX_NOTES = 4_000;
 const MAX_TAGS = 25;
 

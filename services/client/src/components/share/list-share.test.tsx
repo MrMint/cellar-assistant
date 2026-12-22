@@ -55,7 +55,7 @@ describe("ListShareBody", () => {
 
   test("the maker is offered who can see it", () => {
     const html = render({ canEdit: true, privacy: "FRIENDS" });
-    assert.match(html, /aria-label="Who can see it"/);
+    assert.match(html, /aria-label="Who sees it"/);
     for (const option of ["Private", "Friends", "Public"]) {
       assert.match(html, new RegExp(`>${option}<`));
     }
@@ -63,7 +63,7 @@ describe("ListShareBody", () => {
 
   test("anyone else is never offered the privacy write", () => {
     const html = render({ canEdit: false, privacy: "FRIENDS" });
-    assert.doesNotMatch(html, /Who can see it/);
+    assert.doesNotMatch(html, /Who sees it/);
     assert.doesNotMatch(html, />Private</);
   });
 });

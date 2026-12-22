@@ -381,10 +381,10 @@ describe("TypePicker (X05: the person says the type)", () => {
     const radios = [...container.querySelectorAll('[role="radio"]')];
     assert.deepEqual(
       radios.map((r) => r.textContent?.trim()),
-      ["Wine", "Beer", "Spirit", "Sake", "Coffee", "Tea"],
+      ["Beer", "Wine", "Spirit", "Coffee", "Tea", "Sake"],
     );
-    assert.equal(radios[0]?.getAttribute("aria-checked"), "true");
-    await click(radios[1]);
+    assert.equal(radios[1]?.getAttribute("aria-checked"), "true");
+    await click(radios[0]);
     assert.deepEqual(picked, ["BEER"]);
   });
 });

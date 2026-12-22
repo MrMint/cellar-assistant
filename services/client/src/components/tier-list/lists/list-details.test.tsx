@@ -36,7 +36,9 @@ mock.module("@/components/app/useNavigate", () => ({
 mock.module("@/components/app/notify", () => ({
   notify: (text: string) => toasts.push(text),
 }));
+const { validateTierListInput } = await import("../actions");
 mock.module("../actions", () => ({
+  validateTierListInput,
   useTierListActions: () => ({
     addTierListAction: () => Promise.resolve({ success: true }),
     editTierListAction: (...args: unknown[]) => {
@@ -46,13 +48,24 @@ mock.module("../actions", () => ({
   }),
 }));
 
+const viewer = { id: "u-1" as string | null };
+const realAuth = { ...(await import("@/lib/api/auth-client")) };
+mock.module("@/lib/api/auth-client", () => ({
+  ...realAuth,
+  useSession: () => ({
+    session: viewer.id === null ? null : { user: { id: viewer.id } },
+    status: "ready",
+  }),
+}));
+
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, fetchExchange, Provider } = await import("urql");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { ListDetailsForm } = await import("./ListSheets");
 const { DeleteTierListButton } = await import("../DeleteTierListButton");
-const { draftStorage, readDetailsDraft } = await import("./new-list-draft");
+const { detailsDraftKey, draftStorage, readDraft } =
+  await import("./new-list-draft");
 
 const FORBIDDEN = {
   __typename: "ForbiddenError",
@@ -117,6 +130,7 @@ const press = (label: string) =>
 beforeEach(() => {
   moves.length = 0;
   toasts.length = 0;
+  viewer.id = "u-1";
   edits.length = 0;
   deleted = { __typename: "DeletedTierList", id: "tl-1" };
   window.sessionStorage.clear();
@@ -142,18 +156,42 @@ describe("List details keeps what you typed (LISTS-9)", () => {
     assert.match(document.body.textContent ?? "", /Your draft/);
     assert.deepEqual(edits, [], "a draft was saved to the list");
     await press("Cancel");
-    assert.equal(readDetailsDraft(draftStorage(), "tl-1"), null);
+    assert.equal(
+      readDraft(draftStorage(), detailsDraftKey("u-1", "tl-1")),
+      null,
+    );
     await unmount();
 
     unmount = await mount(form());
     assert.equal(nameField().value, "Fridge beers");
     await unmount();
   });
+  test("somebody else signing in opens the saved details", async () => {
+    let unmount = await mount(form());
+    await type(nameField(), "Garage beers");
+    await unmount();
+    viewer.id = "u-2";
+    unmount = await mount(form());
+    assert.equal(nameField().value, "Fridge beers");
+    await unmount();
+  });
+  test("RESILIENCE-18: a name over the limit is refused on the field and not sent", async () => {
+    const unmount = await mount(form());
+    await type(nameField(), "x".repeat(201));
+    await press("Save");
+    assert.match(document.body.textContent ?? "", /200 characters or less/);
+    assert.equal(nameField().getAttribute("aria-invalid"), "true");
+    assert.deepEqual(edits, []);
+    await unmount();
+  });
   test("another list never opens on this one's draft", async () => {
     const unmount = await mount(form());
     await type(nameField(), "Garage beers");
     await unmount();
-    assert.equal(readDetailsDraft(draftStorage(), "tl-2"), null);
+    assert.equal(
+      readDraft(draftStorage(), detailsDraftKey("u-1", "tl-2")),
+      null,
+    );
   });
 });
 

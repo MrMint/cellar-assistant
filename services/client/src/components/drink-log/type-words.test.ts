@@ -14,11 +14,11 @@ describe("W-20 · per-type wording", () => {
     assert.equal(typeWords("WINE").serving, "glass");
     assert.equal(typeWords("WINE").windowUntil, "Drink until");
   });
-  test("tea is a tin, steeped, by the cup, best by", () => {
-    assert.equal(containerCountLabel("TEA", 1), "1 tin");
-    assert.equal(containerCountLabel("TEA", 2), "2 tins");
-    assert.equal(yourContainersLabel("TEA"), "Your tins");
-    assert.equal(thisContainerLabel("TEA"), "This tin");
+  test("tea is a bag, steeped, by the cup, best by", () => {
+    assert.equal(containerCountLabel("TEA", 1), "1 bag");
+    assert.equal(containerCountLabel("TEA", 2), "2 bags");
+    assert.equal(yourContainersLabel("TEA"), "Your bags");
+    assert.equal(thisContainerLabel("TEA"), "This bag");
     assert.equal(typeWords("TEA").pour, "Steep");
     assert.equal(typeWords("TEA").serving, "cup");
     assert.equal(typeWords("TEA").windowUntil, "Best by");

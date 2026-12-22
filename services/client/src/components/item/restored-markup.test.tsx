@@ -505,11 +505,11 @@ describe("the bottle route: the item page with that bottle selected (X09)", () =
     const html = page({
       selected: selected({ isOwner: false, cellarName: "Sam's" }),
     });
-    assert.match(html, />This tin</);
+    assert.match(html, />This bag</);
     assert.match(html, />Sam&#x27;s</);
     assert.doesNotMatch(html, />Mark as opened</);
     assert.doesNotMatch(html, /aria-label="Add photo"/);
-    assert.doesNotMatch(html, />Your tins</);
+    assert.doesNotMatch(html, />Your bags</);
   });
 });
 

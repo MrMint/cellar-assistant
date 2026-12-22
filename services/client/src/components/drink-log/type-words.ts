@@ -2,8 +2,8 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 
 /**
  * W-20: the words a bottle's page uses, per item type. Wine, beer, spirits and
- * sake come in bottles, are poured and drunk by the glass; tea comes in a tin
- * and coffee in a bag (the Pour sheet's own nouns, `pour/pour-plan.ts`), and
+ * sake come in bottles, are poured and drunk by the glass; tea and coffee
+ * come in a bag (the Pour sheet's own nouns, `pour/pour-plan.ts`), and
  * both are made and drunk by the cup — so "1 bottle", "Pour", "Log a glass"
  * and "Drink until" read wrong on their pages.
  *
@@ -11,7 +11,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
  * level), whose presets already say "Cup" and "Pot" for these two.
  */
 export type TypeWords = {
-  /** "bottle", "tin", "bag". */
+  /** "bottle", "bag". */
   readonly container: string;
   readonly containers: string;
   /** The Pour sheet's button: "Pour", "Steep", "Brew". */
@@ -41,8 +41,8 @@ const WORDS: Readonly<Record<ApiItemType, TypeWords>> = {
   SPIRIT: BOTTLE,
   SAKE: BOTTLE,
   TEA: {
-    container: "tin",
-    containers: "tins",
+    container: "bag",
+    containers: "bags",
     pour: "Steep",
     serving: "cup",
     packaged: "Packed",
@@ -64,7 +64,7 @@ const WORDS: Readonly<Record<ApiItemType, TypeWords>> = {
 export const typeWords = (type: string): TypeWords =>
   WORDS[type as ApiItemType] ?? BOTTLE;
 
-/** "2 bottles", "1 tin": the Your bottles heading's count; none is null. */
+/** "2 bottles", "1 bag": the Your bottles heading's count; none is null. */
 export const containerCountLabel = (
   type: string,
   count: number,

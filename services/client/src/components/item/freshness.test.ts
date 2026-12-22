@@ -437,7 +437,7 @@ describe("localDay (CR-12)", () => {
   });
 });
 
-describe("W-20 · a tin of tea is not a bottle", () => {
+describe("W-20 · a bag of tea is not a bottle", () => {
   test("the rows say Packed, Best from and Best by", () => {
     const m = freshnessModel(
       bottle(),

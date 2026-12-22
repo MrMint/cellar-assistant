@@ -139,7 +139,7 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   await expect(facts.getByText("80°C", { exact: true })).toBeVisible();
   await expect(facts.getByText("Toasted chestnut")).toBeVisible();
 
-  // The bottle block (J-18, RA-14): the viewer's tin, sealed, in its cellar,
+  // The bottle block (J-18, RA-14): the viewer's bag, sealed, in its cellar,
   // with Check in and Open one.
   const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
@@ -283,7 +283,7 @@ test("the bottle URL is the item page with that bottle selected: pour it (which 
     primary.getByRole("heading", { name: "Located in", exact: true }),
   ).toHaveCount(0);
   // The bottle block (bottle #857, RA-14): the selected bottle's row is
-  // "This tin", sealed, with Open one as its one ghost act.
+  // "This bag", sealed, with Open one as its one ghost act.
   const bottles = primary.getByRole("region", { name: "In your cellar" });
   await expect(
     // 0f5afdad: the row is named "This bag, added Dec 8. Dates, price, …";
@@ -357,8 +357,8 @@ test("the log outlives the bottle: the item page still lists it", async ({
   await expect(
     log.locator('[data-slot="drink-log-entry"]').first(),
   ).toBeVisible({ timeout: 20_000 });
-  // …and the tin is gone from the bottle block: it lists no bottle to act on.
-  const tins = primary.getByRole("region", { name: "In your cellar" });
-  await expect(tins.locator('[data-slot="your-bottle"]')).toHaveCount(0);
-  await expect(tins.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
+  // …and the bag is gone from the bottle block: it lists no bottle to act on.
+  const bags = primary.getByRole("region", { name: "In your cellar" });
+  await expect(bags.locator('[data-slot="your-bottle"]')).toHaveCount(0);
+  await expect(bags.getByRole("button", { name: /^Steep…$/ })).toHaveCount(0);
 });

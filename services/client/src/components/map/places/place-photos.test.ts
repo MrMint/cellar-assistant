@@ -120,12 +120,12 @@ describe("a refused attach (H5-86)", () => {
   // Before: `attach` threw the ApiFailure object itself, which is not an
   // Error, so the dialog's `cause instanceof Error` dropped the server's
   // words for "Couldn’t add the photo." and Undo's toast had no description.
-  test("a transport error throws an Error with the server's words", () => {
+  test("a transport error throws an Error in words for a person", () => {
     assert.throws(
       () =>
         attachedPhoto({
           error: new CombinedError({
-            graphQLErrors: [{ message: "That upload is not yours" }],
+            graphQLErrors: [{ message: "Unexpected error." }],
           }),
         }),
       (error: unknown) =>

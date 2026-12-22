@@ -185,7 +185,7 @@ describe("a search on the shelf", () => {
     );
     assert.doesNotMatch(none, /to-finish/);
     assert.doesNotMatch(none, /data-slot="count-filters"/);
-    assert.match(textOf(none), /No item matches “zzqx”/);
+    assert.match(textOf(none), /No bottle matches “zzqx”/);
   });
 });
 

@@ -202,8 +202,9 @@ export type TierListHistoryStepResult =
       moved?: boolean;
     };
 
-const transportError = (error: { message: string } | undefined) =>
-  error === undefined ? null : error.message;
+const transportError = (
+  error: Parameters<typeof failureFromTransport>[0] | undefined,
+) => (error === undefined ? null : failureFromTransport(error).message);
 
 export function useTierListActions() {
   const [, addTierList] = useMutation(AddTierListMutation);

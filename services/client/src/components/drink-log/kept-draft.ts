@@ -8,12 +8,11 @@
  * F-57 rule `remembered-companions.ts` follows). The photo is not kept: its
  * preview is a blob URL that does not outlive the page.
  */
+import { draftKey } from "@/lib/drafts/use-kept-draft";
 import { EMPTY_DRAFT, type LogDraft } from "./log-draft";
 
-const PREFIX = "ca.checkIn.draft";
-
 export const keptDraftKey = (userId: string, itemId: string): string =>
-  `${PREFIX}:${userId}:${itemId}`;
+  draftKey(userId, `check-in:${itemId}`);
 
 /** Nothing written yet: no score, note, tag, place, companion, time or photo. */
 export const isEmptyDraft = (draft: LogDraft): boolean =>
