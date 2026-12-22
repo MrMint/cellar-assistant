@@ -387,11 +387,15 @@ export function MapLibreRenderer({
   });
 
   // Place selection ↔ URL coordination
-  const { handleSelectPlace, handleCloseDrawer, isManualSelectionRef } =
-    useMapPlaceSelection({
-      isDesktop,
-      detailDrawerRef,
-    });
+  const {
+    handleSelectPlace,
+    handleCloseDrawer,
+    closeDrawerThen,
+    isManualSelectionRef,
+  } = useMapPlaceSelection({
+    isDesktop,
+    detailDrawerRef,
+  });
 
   // Deep link: URL placeId → fetch + fly
   useMapDeepLink({
@@ -934,15 +938,9 @@ export function MapLibreRenderer({
     if (listQuery !== "") clearSearch();
     setPeekId(null);
     // One thing over the map at a time: the open place gives way.
-    if (mapUI.isDrawerOpen) handleCloseDrawer();
-    mapActions.enterPinPlacement();
-  }, [
-    listQuery,
-    clearSearch,
-    mapActions,
-    mapUI.isDrawerOpen,
-    handleCloseDrawer,
-  ]);
+    if (mapUI.isDrawerOpen) closeDrawerThen(mapActions.enterPinPlacement);
+    else mapActions.enterPinPlacement();
+  }, [listQuery, clearSearch, mapActions, mapUI.isDrawerOpen, closeDrawerThen]);
 
   // FS-1: `/map?add=1` (a capture sheet's "Add a place") opens the sheet
   // once the map is up.
@@ -1489,28 +1487,27 @@ export function MapLibreRenderer({
 
       {/* F-12: on a phone every way onto a place — a list row, a pin, a
           `?placeId=` deep link, a place just added — opens the one card. */}
-      {!isDesktop && (
-        <PlaceQuickLook
-          places={phoneLook?.places ?? list.places}
-          origin={origin}
-          index={phoneLook?.index ?? 0}
-          open={phoneLook !== null}
-          onOpenChange={(open) => {
-            if (open) return;
-            setPeekId(null);
-            if (mapUI.isDrawerOpen) handleCloseDrawer();
-          }}
-          onIndexChange={(index) => {
-            // Stepping off a deep-linked place is the list's pager now.
-            if (mapUI.isDrawerOpen) handleCloseDrawer();
-            setPeek(index);
-          }}
-          hrefFor={placeHref}
-          // H-29: the card's rank is the rank on the list the map came from.
-          fromListId={searchParams.list}
-          onRankChanged={rereadMap}
-        />
-      )}
+      {/* Kept from md up, with no card: its Add to a list may be open (R-253). */}
+      <PlaceQuickLook
+        places={phoneLook?.places ?? list.places}
+        origin={origin}
+        index={phoneLook?.index ?? 0}
+        open={phoneLook !== null}
+        onOpenChange={(open) => {
+          if (open) return;
+          setPeekId(null);
+          if (mapUI.isDrawerOpen) handleCloseDrawer();
+        }}
+        onIndexChange={(index) => {
+          // Stepping off a deep-linked place is the list's pager now.
+          if (mapUI.isDrawerOpen) handleCloseDrawer();
+          setPeek(index);
+        }}
+        hrefFor={placeHref}
+        // H-29: the card's rank is the rank on the list the map came from.
+        fromListId={searchParams.list}
+        onRankChanged={rereadMap}
+      />
     </div>
   );
 }

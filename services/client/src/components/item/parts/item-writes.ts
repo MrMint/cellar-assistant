@@ -18,7 +18,7 @@ import type {
   DeleteItemReviewMutation,
 } from "@/lib/api/items";
 import { failureFromTransport, unwrapResult } from "@/lib/api/result";
-import { openedByFinishing, undoFinishInput } from "../finish-bottle";
+import { finishedFrom, undoFinishInput } from "../finish-bottle";
 import type { RestoreCellarItemMutation } from "../fragments";
 
 /**
@@ -124,8 +124,8 @@ export const movedNote = (
 
 /**
  * Finish your own bottle, open or sealed, in one write and with no check-in.
- * Undo restores the level the server kept and, for one that was sealed, that
- * it was (VJ-1).
+ * Undo restores the level the server kept (or 0, R-255) and, for one that was
+ * sealed, that it was (VJ-1).
  */
 export async function finishBottle(
   deps: {
@@ -146,13 +146,14 @@ export async function finishBottle(
   if (response.error) return transport(response.error);
   const result = unwrapResult(response.data?.emptyCellarItem, "CellarItem");
   if (!result.ok) return refused(result.error.message);
-  const sealed = openedByFinishing(
+  const from = finishedFrom(
     readFragment(CellarItemRowFragment, result.data),
+    result.data.levelBeforeEmpty,
   );
   return {
     ok: true,
     undo: async () => {
-      const back = await deps.update({ ...at, input: undoFinishInput(sealed) });
+      const back = await deps.update({ ...at, input: undoFinishInput(from) });
       if (back.error) return transport(back.error);
       const restored = unwrapResult(back.data?.updateCellarItem, "CellarItem");
       return restored.ok ? { ok: true } : refused(restored.error.message);

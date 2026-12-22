@@ -20,11 +20,21 @@ GlobalRegistrator.register({ url: "http://localhost/tier-lists/tl-1" });
 /** DESK-7: from `md` but under `lg`, where a column has no room. */
 let narrow = false;
 // From md: every media query matches (the page is the desktop's).
+/** R-251: a phone, which can be turned (`turn`). */
+let phone = false;
+const turned = new Set<() => void>();
+const matches = (query: string) =>
+  !phone && !(narrow && query.includes("1200"));
 window.matchMedia = ((query: string) => ({
-  matches: !(narrow && query.includes("1200")),
+  matches: matches(query),
   media: query,
   onchange: null,
-  addEventListener: () => {},
+  addEventListener: (
+    _: string,
+    heard: (event: { matches: boolean }) => void,
+  ) => {
+    turned.add(() => heard({ matches: matches(query) }));
+  },
   removeEventListener: () => {},
   addListener: () => {},
   removeListener: () => {},
@@ -361,6 +371,7 @@ beforeEach(() => {
   calls.length = 0;
   addParam = null;
   narrow = false;
+  phone = false;
   geoLocation = null;
   asked.length = 0;
   window.localStorage.clear();
@@ -737,6 +748,63 @@ describe("Lists-desktop add (F-88, F-91, F-92)", () => {
       calls.filter((c) => c.startsWith("undo")),
       [],
     );
+  });
+});
+
+describe("R-251: Add keeps its surface and its text as the phone is turned", () => {
+  const turn = async (onSide: boolean) => {
+    phone = !onSide;
+    await act(async () => {
+      for (const tell of turned) tell();
+    });
+    await wait(40);
+  };
+  const search = () =>
+    document.querySelector<HTMLInputElement>('[role="dialog"] input');
+
+  for (const [what, list] of [
+    ["a drinks list", undefined],
+    ["a place list", places],
+  ] as const) {
+    test(what, async () => {
+      phone = true;
+      addParam = "1";
+      await render(list);
+      await wait(40);
+      const field = search();
+      assert.ok(field);
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          Object.getPrototypeOf(field),
+          "value",
+        )?.set?.call(field, "Muga");
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      for (const onSide of [true, false]) {
+        await turn(onSide);
+        assert.equal(search()?.value, "Muga");
+        assert.equal(addPlacesOpen(), false);
+      }
+    });
+  }
+
+  test("opened on desktop, Add places stays, and what it hands on is still placed", async () => {
+    addParam = "1";
+    await render(places);
+    await wait(40);
+    await turn(false);
+    assert.ok(addPlacesOpen());
+    await click(button("Add these"));
+    assert.ok(document.querySelector('[role="dialog"][aria-label="Place it"]'));
+  });
+
+  test("not the owner: no Add at either width", async () => {
+    addParam = "1";
+    await render({ ...places, isOwner: false });
+    await wait(40);
+    assert.equal(addPlacesOpen(), false);
+    await turn(false);
+    assert.equal(search(), null);
   });
 });
 

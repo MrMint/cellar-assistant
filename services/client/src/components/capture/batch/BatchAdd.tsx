@@ -1,6 +1,7 @@
 "use client";
 
 import { type ClipboardEvent, type ReactNode, useRef } from "react";
+import { useOpenedOnPhone } from "@/app/(authenticated)/add/(index)/PhoneOnly";
 import { DropZone } from "@/components/app/DropZone";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
@@ -93,7 +94,8 @@ export function BatchAdd({
 
 /**
  * `PinnedCellarCapture`'s switch: the phone camera below `md`, the batch
- * panel from `md` up. A draft being finished (`?draft=`) keeps the form.
+ * panel from `md` up. A draft being finished (`?draft=`) keeps the form, and
+ * a page opened below `md` stays the camera while it is on screen (R-250).
  */
 export function DesktopBatchAdd({
   cellarId,
@@ -105,7 +107,8 @@ export function DesktopBatchAdd({
   children: ReactNode;
 }) {
   const desktop = useMediaQuery(breakpointUp("md"));
-  return desktop ? (
+  const held = useOpenedOnPhone();
+  return desktop && !held ? (
     <BatchAdd cellarId={cellarId} cellarName={cellarName} />
   ) : (
     children

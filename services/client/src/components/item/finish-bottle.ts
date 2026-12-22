@@ -33,24 +33,31 @@ export type FinishSnapshot = {
   openAt: string | null;
 };
 
+/** What `emptyCellarItem`'s answer says the bottle was, for Undo. */
+export type FinishedFrom = {
+  /** Finishing it is what opened it. */
+  sealed: boolean;
+  /** It stood at 0% (R-255); absent when it did not, or nobody said. */
+  atZero?: true;
+};
+
 export type FinishState =
   | { phase: "idle"; error: string | null }
   | { phase: "confirming"; snapshot: FinishSnapshot }
   /** `asked`: it came through "Finished it?", which shows the progress. */
   | { phase: "finishing"; snapshot: FinishSnapshot; asked: boolean }
-  | { phase: "finished"; snapshot: FinishSnapshot; sealed: boolean }
-  | { phase: "undoing"; snapshot: FinishSnapshot; sealed: boolean }
+  | ({ phase: "finished"; snapshot: FinishSnapshot } & FinishedFrom)
+  | ({ phase: "undoing"; snapshot: FinishSnapshot } & FinishedFrom)
   /**
    * Undo was refused (or the network dropped it): the bottle is still
    * finished. The toast stays up with the reason and "Try again" — an Undo
    * that fails silently would read as done.
    */
-  | {
+  | ({
       phase: "undoFailed";
       snapshot: FinishSnapshot;
-      sealed: boolean;
       error: string;
-    }
+    } & FinishedFrom)
   /** "Put back" on a bottle that was finished earlier. */
   | { phase: "restoring" }
   /** F-150: it is back; the toast ("Back in <cellar>") offers Undo. */
@@ -65,8 +72,7 @@ export type FinishEvent =
   | { type: "FINISH_NOW"; snapshot: FinishSnapshot }
   | { type: "CANCEL" }
   | { type: "CONFIRM" }
-  /** `sealed`: the server says finishing it is what opened it. */
-  | { type: "FINISHED"; sealed?: boolean }
+  | ({ type: "FINISHED" } & Partial<FinishedFrom>)
   | { type: "UNDO" }
   | { type: "UNDONE" }
   | { type: "DISMISS" }
@@ -76,6 +82,11 @@ export type FinishEvent =
   | { type: "FAILED"; message: string };
 
 export const initialFinishState: FinishState = { phase: "idle", error: null };
+
+const undoOf = ({ sealed, atZero }: FinishedFrom): FinishedFrom => ({
+  sealed,
+  ...(atZero === true ? { atZero } : {}),
+});
 
 /**
  * Events that do not apply to the current phase are ignored (a second tap on
@@ -107,12 +118,17 @@ export function finishReducer(
             phase: "finished",
             snapshot: state.snapshot,
             sealed: event.sealed === true,
+            ...(event.atZero === true ? { atZero: true } : {}),
           }
         : state;
     case "UNDO":
       if (state.phase === "restored") return { phase: "refinishing" };
       return state.phase === "finished" || state.phase === "undoFailed"
-        ? { phase: "undoing", snapshot: state.snapshot, sealed: state.sealed }
+        ? {
+            phase: "undoing",
+            snapshot: state.snapshot,
+            ...undoOf(state),
+          }
         : state;
     case "UNDONE":
       return state.phase === "undoing" ? initialFinishState : state;
@@ -135,12 +151,7 @@ export function finishReducer(
         return { phase: "idle", error: event.message };
       }
       return state.phase === "undoing"
-        ? {
-            phase: "undoFailed",
-            snapshot: state.snapshot,
-            sealed: state.sealed,
-            error: event.message,
-          }
+        ? { ...state, phase: "undoFailed", error: event.message }
         : state;
   }
 }
@@ -157,16 +168,35 @@ export const openedByFinishing = (finished: {
   typeof finished.openAt === "string" && finished.openAt === finished.emptyAt;
 
 /**
+ * What Undo needs of `emptyCellarItem`'s answer. The server keeps the level a
+ * bottle was finished at, and null says it stood at 0.
+ */
+export const finishedFrom = (
+  finished: Parameters<typeof openedByFinishing>[0],
+  levelBeforeEmpty: number | null | undefined,
+): FinishedFrom => ({
+  sealed: openedByFinishing(finished),
+  ...(levelBeforeEmpty === null ? { atZero: true } : {}),
+});
+
+/**
  * `UpdateCellarItemInput` for Undo. It names no level: the server puts back
  * the one it kept as the bottle was finished, which a pour on another device
- * may have changed since this page read it (VJ-1). A bottle that finishing
- * opened is sealed again; an opened one keeps its date.
+ * may have changed since this page read it (VJ-1). Only 0 is named: the
+ * server keeps none for it, and would leave a drop as for Put back (R-255).
+ * A bottle that finishing opened is sealed again; an opened one keeps its date.
  */
-export const undoFinishInput = (
-  sealed: boolean,
-): { emptyAt: null; openAt?: null } => ({
+export const undoFinishInput = ({
+  sealed,
+  atZero,
+}: FinishedFrom): {
+  emptyAt: null;
+  openAt?: null;
+  percentageRemaining?: 0;
+} => ({
   emptyAt: null,
   ...(sealed ? { openAt: null } : {}),
+  ...(atZero === true ? { percentageRemaining: 0 } : {}),
 });
 
 /**
@@ -193,8 +223,8 @@ export type WriteOutcome = { ok: true } | { ok: false; message: string };
 
 export type FinishDeps = {
   dispatch: (event: FinishEvent) => void;
-  /** `emptyCellarItem`; `sealed` is `openedByFinishing` of its answer. */
-  empty: () => Promise<WriteOutcome & { sealed?: boolean }>;
+  /** `emptyCellarItem`, with `finishedFrom` of its answer. */
+  empty: () => Promise<WriteOutcome & Partial<FinishedFrom>>;
   /** `updateCellarItem(input)`. */
   update: (
     input:
@@ -212,16 +242,20 @@ export async function performFinish(deps: FinishDeps): Promise<void> {
     deps.dispatch({ type: "FAILED", message: outcome.message });
     return;
   }
-  deps.dispatch({ type: "FINISHED", sealed: outcome.sealed === true });
+  deps.dispatch({
+    type: "FINISHED",
+    sealed: outcome.sealed === true,
+    ...(outcome.atZero === true ? { atZero: true } : {}),
+  });
   deps.refresh();
 }
 
 /** Run after `UNDO`: put the bottle back as it was. */
 export async function performUndo(
   deps: FinishDeps,
-  sealed: boolean,
+  from: FinishedFrom,
 ): Promise<void> {
-  const outcome = await deps.update(undoFinishInput(sealed));
+  const outcome = await deps.update(undoFinishInput(from));
   if (!outcome.ok) {
     deps.dispatch({ type: "FAILED", message: outcome.message });
     return;
