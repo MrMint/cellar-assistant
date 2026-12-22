@@ -73,6 +73,10 @@ let saveRefused = false;
 /** The bottles in the cellar, by id: the same id twice is one bottle. */
 const shelf = new Set<string>();
 let adds = 0;
+/** Every bottle in it answers, but its answer is lost on the way back. */
+let addAnswersLost = false;
+/** Reads of the shelf get no answer. */
+let shelfDown = false;
 /** The add with this number is refused, once. */
 let addFailsAt = 0;
 /** How many of the added bottles were opened before Undo. */
@@ -184,26 +188,32 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   WhichOne: (v) => ({ itemOnboarding: session(v.onboardingId) }),
   DraftNow: (v) => ({ itemOnboarding: session(v.onboardingId) }),
-  MovedBottle: (v) => ({
-    myCellars: {
-      __typename: "CellarConnection",
-      edges: [
-        {
-          node: {
-            __typename: "Cellar",
-            id: "home",
-            item: shelf.has(String(v.bottleId))
-              ? {
-                  __typename: "CellarItem",
-                  id: v.bottleId,
-                  item: { __typename: "Wine", id: "w1", type: "WINE" },
-                }
-              : null,
+  DraftItem: (v) => ({
+    itemOnboarding: { ...session(v.onboardingId), itemId: "wine-1" },
+  }),
+  MovedBottle: (v) =>
+    shelfDown
+      ? {}
+      : {
+          myCellars: {
+            __typename: "CellarConnection",
+            edges: [
+              {
+                node: {
+                  __typename: "Cellar",
+                  id: "home",
+                  item: shelf.has(String(v.bottleId))
+                    ? {
+                        __typename: "CellarItem",
+                        id: v.bottleId,
+                        item: { __typename: "Wine", id: "w1", type: "WINE" },
+                      }
+                    : null,
+                },
+              },
+            ],
           },
         },
-      ],
-    },
-  }),
   ConfirmItemOnboarding: () => ({
     confirmItemOnboarding: {
       __typename: "ConfirmedItemOnboarding",
@@ -231,7 +241,9 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
     adds += 1;
     if (adds === addFailsAt) return { addItemToCellar: notFound };
     const { cellarItemId } = v.input as { cellarItemId: string };
+    if (v.cellarId === refusedCellarId) return { addItemToCellar: notFound };
     shelf.add(cellarItemId);
+    if (addAnswersLost) return {};
     return { addItemToCellar: { __typename: "CellarItem", id: cellarItemId } };
   },
   TakeBackCellarItems: (v) => {
@@ -381,6 +393,8 @@ beforeEach(() => {
   wantRefused = false;
   shelf.clear();
   adds = 0;
+  addAnswersLost = false;
+  shelfDown = false;
   addFailsAt = 0;
   openedSince = 0;
   refreshed = 0;
@@ -841,6 +855,7 @@ describe("a draft finished or deleted already (R-32)", () => {
     await act(async () => root.unmount());
     root = createRoot(container);
     read = { status: "CONFIRMED" };
+    shelf.add(draftBottleId(id, 0));
     await render(page(id));
     assert.match(said(), /This draft is already finished/);
     noForm();
@@ -850,6 +865,181 @@ describe("a draft finished or deleted already (R-32)", () => {
     read = { draftFields: { name: "Back again" }, reopenCount: 1 };
     await render(page(id));
     assert.equal(nameInput()?.value, "Back again");
+  });
+});
+
+describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
+  const CELLARS = [
+    { id: "home", name: "Home Cellar" },
+    { id: "cabin", name: "Cabin" },
+  ];
+  const page = (id: string, cellars = CELLARS) => (
+    <ItemOnboarding
+      type="BEER"
+      chooseType
+      leading={close}
+      resumeId={id}
+      cellars={cellars}
+    />
+  );
+  const said = () => document.body.textContent ?? "";
+  const draft = (more: Record<string, unknown> = {}) => {
+    read = {
+      itemType: "BEER",
+      cellarId: "home",
+      displayName: "Case Lager",
+      draftFields: { name: "Case Lager", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+      ...more,
+    };
+  };
+  const reload = async (id: string, cellars = CELLARS) => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await render(page(id, cellars));
+  };
+  const ids = (id: string, n: number) =>
+    Array.from({ length: n }, (_, i) => draftBottleId(id, 0, i));
+  const filedInto = () =>
+    sent
+      .filter((s) => s.operationName === "AddItemToCellarFromItem")
+      .map((s) => s.variables.cellarId);
+
+  test("item saved, bottle lost: reopened, it says so and adds it with the draft's id", async () => {
+    const id = newDraft();
+    draft();
+    await render(page(id));
+    addFailsAt = 1;
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.equal(shelf.size, 0);
+    draft({ status: "CONFIRMED" });
+    await reload(id);
+    assert.equal(nameInput(), null);
+    assert.match(said(), /Case Lager is saved, but its \w+ isn’t in any/);
+    assert.doesNotMatch(said(), /nothing left to add/);
+    assert.ok(button(/Add to Home Cellar/), said());
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.deepEqual([...shelf], ids(id, 1));
+    assert.match(said(), /nothing left to add/);
+    assert.ok(toasts.some((t) => t.title === "Added to Home Cellar"));
+  });
+
+  test("answer lost, bottle landed: nothing left to add, and no offer", async () => {
+    const id = newDraft();
+    draft();
+    await render(page(id));
+    addAnswersLost = true;
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.match(said(), /Couldn’t reach the server/);
+    draft({ status: "CONFIRMED" });
+    await reload(id);
+    assert.match(said(), /nothing left to add/);
+    assert.equal(button(/\|Add /), undefined);
+    assert.equal(shelf.size, 1);
+  });
+
+  test("the offer's own answer lost: it finds the bottle and offers no second", async () => {
+    const id = newDraft();
+    draft({ status: "CONFIRMED" });
+    await render(page(id));
+    addAnswersLost = true;
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.deepEqual([...shelf], ids(id, 1));
+    assert.match(said(), /nothing left to add/);
+  });
+
+  test("landed since it was opened: Add files no second one", async () => {
+    const id = newDraft();
+    draft({ status: "CONFIRMED" });
+    await render(page(id));
+    for (const one of ids(id, 1)) shelf.add(one);
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.equal(count("AddItemToCellarFromItem"), 0);
+    assert.match(said(), /nothing left to add/);
+  });
+
+  test("two of three landed: it adds the third, and Undo takes only that one", async () => {
+    const id = newDraft();
+    const [first, second, third] = ids(id, 3);
+    draft({ status: "CONFIRMED", quantity: 3 });
+    shelf.add(first ?? "");
+    shelf.add(third ?? "");
+    await render(page(id));
+    assert.match(said(), /2 of its 3 \w+ are in a cellar\. 1 isn’t yet/);
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(shelf.size, 3);
+    // The landed one names the item: nothing is confirmed again.
+    assert.equal(count("ConfirmItemOnboarding"), 0);
+    const undo = toasts.find((t) => t.title === "Added to Home Cellar")?.undo;
+    assert.ok(undo);
+    await act(async () => undo());
+    await flush();
+    assert.deepEqual([...shelf].sort(), [first, third].sort());
+    assert.ok(!shelf.has(second ?? ""));
+    assert.equal(count("ReopenDraft"), 0);
+  });
+
+  test("a shelf that can't be read claims nothing, and Try again reads it", async () => {
+    draft({ status: "CONFIRMED" });
+    shelfDown = true;
+    await render(page(newDraft()));
+    assert.match(said(), /Couldn’t check whether its bottle is in a cellar/);
+    assert.equal(button(/\|Add /), undefined);
+    shelfDown = false;
+    await click(button(/Try again/), "Try again");
+    assert.match(said(), /isn’t in any of your cellars/);
+  });
+
+  test("MATCHED with no bottle found: no claim either way", async () => {
+    draft({ status: "MATCHED" });
+    await render(page(newDraft()));
+    assert.match(said(), /already finished/);
+    assert.doesNotMatch(said(), /nothing left to add|isn’t in/);
+    assert.equal(button(/\|Add /), undefined);
+  });
+
+  test("its cellar no longer theirs: one is picked first, and a refusal adds nothing", async () => {
+    const id = newDraft();
+    draft({ status: "CONFIRMED", cellarId: "friends" });
+    await render(page(id));
+    assert.ok(button(/Pick a cellar/), said());
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.match(said(), /Pick a cellar first/);
+    assert.equal(shelf.size, 0);
+    refusedCellarId = "cabin";
+    await click(button(/Pick a cellar/), "Pick a cellar");
+    await click(
+      document.querySelectorAll<HTMLElement>('[role="option"]')[1],
+      "Cabin",
+    );
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.equal(shelf.size, 0);
+    assert.match(said(), /You can’t add to that cellar/);
+    assert.deepEqual(filedInto(), ["cabin"]);
+  });
+
+  test("the form says so before Add, and its picker is there", async () => {
+    draft({ cellarId: "friends" });
+    await render(page(newDraft()));
+    assert.ok(nameInput(), said());
+    assert.match(said(), /You can’t add to that cellar\. Pick another cellar/);
+    assert.ok(document.querySelector('[data-slot="cellar-picker"]'));
+    assert.equal(button(/Add a (beer|bottle|can)/), undefined);
+  });
+
+  test("refused on Add: another cellar is picked there, and takes the bottle", async () => {
+    const id = newDraft();
+    draft();
+    await render(page(id));
+    refusedCellarId = "home";
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assert.match(said(), /You can’t add to that cellar/);
+    assert.equal(shelf.size, 0);
+    await click(button(/Add to Cabin/), "Cabin");
+    await click(button(/Try again/), "Try again");
+    assert.deepEqual([...shelf], ids(id, 1));
+    assert.deepEqual(filedInto(), ["home", "cabin"]);
   });
 });
 

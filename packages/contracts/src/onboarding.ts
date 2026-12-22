@@ -190,6 +190,12 @@ export type ItemOnboardingDto = {
    * `CONFIRMED` session, how many its finish added.
    */
   readonly quantity: number;
+  /**
+   * R-47: the item a `CONFIRMED` session made. Only `get` looks it up; it is
+   * `null` on any other status, until the item is written, and when which
+   * item it was can't be told. So `null` is "not known", never "none".
+   */
+  readonly itemId?: string | null;
 };
 
 /** CAPTURE-13: the most bottles one draft lands as, the import's own cap. */

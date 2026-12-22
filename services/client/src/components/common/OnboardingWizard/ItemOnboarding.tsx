@@ -65,7 +65,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
-import { addedWords } from "@/components/drafts/needs";
+import { addedWords, draftCellarId } from "@/components/drafts/needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
@@ -132,6 +132,7 @@ import {
   undoLanding,
 } from "./undo-file";
 import { useDraftWrite } from "./useDraftWrite";
+import { WhereTo } from "./WhereTo";
 
 export type ItemOnboardingProps = {
   /** The type to read the label as: the route's, or the first default. */
@@ -1175,6 +1176,17 @@ const ItemOnboardingRun = ({
       live = false;
     };
   }, [inForm, resumeId, urqlClient, send]);
+  // R-47: as To finish has it (R-37), a draft in a cellar the person can't
+  // add to has none: it is said, and the picker shows, before Add.
+  const noAdding =
+    inForm &&
+    context.resumed &&
+    context.cellarId !== undefined &&
+    context.cellarId !== pinnedCellarId &&
+    draftCellarId({ cellarId: context.cellarId }, cellars ?? []) === null;
+  useEffect(() => {
+    if (noAdding) send({ type: "REFUSE_CELLAR" });
+  }, [noAdding, send]);
   // H-62: said once, when the read comes back without its cellar.
   const { refusedCellarId } = context;
   const toldRefused = useRef(false);
@@ -1887,9 +1899,9 @@ const ItemOnboardingRun = ({
   const typeLabel = itemTypeLabel(itemType);
   // Not over a cellar that isn't theirs to add to: it would read "the
   // catalog" for a bottle that goes there.
+  const canPick = cellars !== undefined && cellars.length > 0;
   const showCellarPicker =
-    cellars !== undefined &&
-    cellars.length > 0 &&
+    canPick &&
     (context.cellarId === undefined ||
       cellars.some((cellar) => cellar.id === context.cellarId));
 
@@ -1960,6 +1972,9 @@ const ItemOnboardingRun = ({
   const goesTo =
     state.value === "unopened" ? (
       "Draft"
+    ) : state.value === "addFailed" && canPick ? (
+      // The cellar is picked beside Try again.
+      `Add a ${typeWords(itemType).container}`
     ) : showCellarPicker ? (
       <CellarPicker
         cellars={cellars ?? []}
@@ -2106,7 +2121,11 @@ const ItemOnboardingRun = ({
       )}
 
       {state.value === "unopened" && context.closedDraft !== undefined && (
-        <ClosedDraftState closed={context.closedDraft} />
+        <ClosedDraftState
+          closed={context.closedDraft}
+          cellars={cellars}
+          cellarId={context.cellarId}
+        />
       )}
 
       {state.value === "unopened" && context.closedDraft === undefined && (
@@ -2133,6 +2152,18 @@ const ItemOnboardingRun = ({
             <ErrorIcon aria-hidden />
             <AlertDescription className="gap-2">
               <p>{context.error}</p>
+              {canPick && (
+                <WhereTo
+                  cellars={cellars.filter(
+                    ({ id }) => id !== context.addRefusedBy,
+                  )}
+                  value={context.cellarId}
+                  onValueChange={(cellarId) => {
+                    onPickCellar(cellarId);
+                    send({ type: "SET_CELLAR", cellarId });
+                  }}
+                />
+              )}
               <Button onClick={() => send({ type: "RETRY" })}>Try again</Button>
             </AlertDescription>
           </Alert>

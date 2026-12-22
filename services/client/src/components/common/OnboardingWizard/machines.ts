@@ -46,6 +46,7 @@ import {
   type OnboardingDefaults,
 } from "./adapter";
 import type { CatalogMatch } from "./catalog-match";
+import { CellarRefused } from "./draft-bottles";
 
 /**
  * How long `matching` waits for `itemSearch` before showing the form anyway.
@@ -346,6 +347,8 @@ export const OnboardingMachine = createMachine(
         onRestart?: () => void;
         /** Why the last step failed, when it did (upload, add to cellar). */
         error?: string;
+        /** R-47: the cellar that refused the bottle: another is to be picked. */
+        addRefusedBy?: string;
         /** The display photo could not be saved; the item was. */
         imageError?: string;
         /** MC-whichone: the session's catalogue look-alikes, counted. */
@@ -379,6 +382,8 @@ export const OnboardingMachine = createMachine(
         | { type: "SET_TYPE"; itemType: ApiItemType }
         | { type: "SET_CELLAR"; cellarId: string | null }
         | { type: "CLOSED"; closed: ClosedDraft }
+        /** R-47: the draft's cellar is not one the person can add to. */
+        | { type: "REFUSE_CELLAR" }
         | { type: "SET_QUANTITY"; quantity: number }
         | { type: "CREATED"; itemId: string; name?: string }
         | { type: "USE_MATCH" }
@@ -912,6 +917,13 @@ export const OnboardingMachine = createMachine(
             target: "unopened",
             actions: assign({ closedDraft: ({ event }) => event.closed }),
           },
+          // As H-62's: it goes nowhere until a cellar is picked.
+          REFUSE_CELLAR: {
+            actions: assign({
+              refusedCellarId: ({ context }) => context.cellarId,
+              cellarId: undefined,
+            }),
+          },
           // F-4: a typed draft keeps its kind open on the form.
           SET_TYPE: {
             guard: ({ context }) => typedDraft(context),
@@ -1068,7 +1080,7 @@ export const OnboardingMachine = createMachine(
         },
       },
       addItemToCellar: {
-        entry: assign({ error: undefined }),
+        entry: assign({ error: undefined, addRefusedBy: undefined }),
         invoke: {
           src: "insertCellarItem",
           input: ({
@@ -1109,6 +1121,10 @@ export const OnboardingMachine = createMachine(
                 event.error instanceof Error
                   ? event.error.message
                   : "Failed to add cellar item.",
+              addRefusedBy: ({ event, context }) =>
+                event.error instanceof CellarRefused
+                  ? context.cellarId
+                  : undefined,
             }),
           },
         },
