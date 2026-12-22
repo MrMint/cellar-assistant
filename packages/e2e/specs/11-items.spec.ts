@@ -169,7 +169,9 @@ test("the item page: hero, taste header, fact sheet, Your bottles, the ⋯ menu"
   const yours = primary.getByRole("region", { name: "Your rating" });
   await expect(yours.getByText("E2 lovely")).toBeVisible();
   await expect(
-    yours.getByRole("button", { name: "Change your rating" }),
+    yours.getByRole("button", {
+      name: `Your rating for ${teaName}, 4.5, change it`,
+    }),
   ).toBeVisible();
 
   // No bottom bar: the heart ends the stars row, the rest in ⋯. Want to

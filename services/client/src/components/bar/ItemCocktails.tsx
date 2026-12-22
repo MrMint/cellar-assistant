@@ -53,7 +53,9 @@ export function ItemCocktails({ itemId, type }: ItemCocktailsProps) {
         <Link
           href="/recipes/bar"
           underline="none"
-          className="relative t-cap font-medium text-ink-2 after:absolute after:-inset-3 after:content-['']"
+          // The 44 px reach up from the line: the first row covers what
+          // would hang lower.
+          className="relative t-cap font-medium text-ink-2 after:absolute after:-inset-x-3 after:-bottom-2 after:h-11 after:content-['']"
         >
           What can I make
         </Link>

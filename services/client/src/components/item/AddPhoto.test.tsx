@@ -47,7 +47,7 @@ mock.module("@/components/capture/CaptureCamera", () => ({
   ),
 }));
 
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AddPhotoModal } = await import("./AddPhoto");
 
@@ -95,6 +95,39 @@ describe("Add photo camera (FI2-1)", () => {
       document.getElementById(labelledBy)?.textContent,
       "Photo of this bottle",
     );
+  });
+
+  test("Escape puts focus back on the button that opened it (VD-6)", async () => {
+    function Page() {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Update photo
+          </button>
+          <AddPhotoModal
+            open={open}
+            onClose={() => setOpen(false)}
+            onCapture={async () => {}}
+          />
+        </>
+      );
+    }
+    await act(async () => root.render(<Page />));
+    const opener = byText("Update photo")[0];
+    await act(async () => {
+      opener?.focus();
+      opener?.click();
+    });
+    assert.ok(document.querySelector('[data-slot="add-photo"]') !== null);
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    assert.equal(document.querySelector('[data-slot="add-photo"]'), null);
+    assert.equal(document.activeElement, opener);
   });
 
   test("Close closes it", async () => {

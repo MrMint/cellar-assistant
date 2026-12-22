@@ -248,6 +248,7 @@ export function ItemPageView({
     photoUrl === null ? null : photoBottle !== null ? (
       <ItemImageWithCaptureClient
         url={photoUrl}
+        name={item.name}
         placeholder={photoPlaceholder}
         fallback={null}
         itemId={item.itemId}
@@ -260,6 +261,7 @@ export function ItemPageView({
     ) : (
       <ItemImage
         url={photoUrl}
+        name={item.name}
         placeholder={photoPlaceholder}
         fallback={
           <LabelPlate
@@ -280,6 +282,7 @@ export function ItemPageView({
     photoBottle !== null || selected === null ? (
       <ItemImageWithCaptureClient
         url={null}
+        name={item.name}
         fallback={
           <span className="flex size-full flex-col items-center justify-center gap-1.5 bg-raised">
             <TypeGlyph type={item.type} className="size-7 text-glyph" />
@@ -370,6 +373,7 @@ export function ItemPageView({
         <AddReview
           itemId={item.itemId}
           type={item.type}
+          name={item.name}
           myReview={item.myReview}
         />
         <div

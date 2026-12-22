@@ -300,34 +300,11 @@ export const levelValueText = (
 /* What the writes send                                                        */
 /* -------------------------------------------------------------------------- */
 
-/** The bottle as the sheet found it — what Undo puts back. */
+/** The bottle as the sheet found it. */
 export type BottleBefore = {
   readonly percentageRemaining: number;
   readonly openAt: string | null;
 };
-
-/**
- * The one `updateCellarItem` a pour ends with: the new
- * level, and for a sealed bottle `openAt` — the pour's time, so the bottle
- * reads as opened when it was. The last pour writes 0 too, and the bottle
- * block then asks "Finished it?" in the card (FI2-7).
- */
-export const pourBottleInput = (
-  before: BottleBefore,
-  level: number,
-  drankAt: string,
-): { percentageRemaining: number; openAt?: string } => ({
-  percentageRemaining: clampLevel(level),
-  ...(before.openAt === null ? { openAt: drankAt } : {}),
-});
-
-/** Undo's `updateCellarItem`: the level back, and a sealed bottle sealed again. */
-export const undoPourBottleInput = (
-  before: BottleBefore,
-): { percentageRemaining: number; openAt?: null } => ({
-  percentageRemaining: clampLevel(before.percentageRemaining),
-  ...(before.openAt === null ? { openAt: null } : {}),
-});
 
 /**
  * "Not yet" after the last pour: the bottle is not finished, so it keeps a

@@ -11,6 +11,7 @@
  */
 import type { CellarItemsArgs, PageArgs } from "@cellar-assistant/contracts";
 import {
+  ConflictError,
   ForbiddenError,
   itemActorId,
   NotFoundError,
@@ -533,6 +534,37 @@ describe("cellar mutations (§8.3)", () => {
     expect(calls[6]?.args).toEqual([
       { viewerId: viewer.id, kind: "user", requestId: "req-test" },
       { bottle: { cellarId: CELLAR_ID, cellarItemId: cellarItem.id } },
+    ]);
+  });
+
+  it("VC-3: setCellarItemPercentage hands on the expected level and openAt, and its conflict", async () => {
+    const { invoke, calls } = stubSidecar({
+      "CellarActor.setItemPercentage": () => {
+        throw new ConflictError("moved", "LEVEL_CHANGED");
+      },
+    });
+    const send = (args: string) =>
+      run(
+        `mutation { setCellarItemPercentage(cellarId: "${CELLAR_ID}", cellarItemId: "${cellarItem.id}", percentageRemaining: 80${args}) {
+           __typename ... on ConflictError { reason } } }`,
+        testContext(invoke, viewer),
+      );
+    const conflict = await send(
+      ', expectedPercentage: 100, openAt: "2026-10-08T19:30:00.000Z"',
+    );
+    expect(conflict.data).toEqual({
+      setCellarItemPercentage: {
+        __typename: "ConflictError",
+        reason: "LEVEL_CHANGED",
+      },
+    });
+    await send(", expectedPercentage: 0, openAt: null");
+    await send("");
+    expect(calls.map((call) => call.args.slice(2))).toEqual([
+      [80, { expected: 100, openAt: "2026-10-08T19:30:00.000Z" }],
+      [80, { expected: 0, openAt: null }],
+      // The released client names neither.
+      [80, {}],
     ]);
   });
 });

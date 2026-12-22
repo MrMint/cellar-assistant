@@ -173,7 +173,7 @@ describe("RecipeDetails (Recipes-Page)", () => {
         viewerId="me"
       />,
     );
-    assert.match(signedIn, /aria-label="Negroni: favorite — tap to remove"/);
+    assert.match(signedIn, /aria-label="Favorite Negroni"/);
     assert.match(signedIn, /data-slot="heart"[^>]*data-state="on"/);
     assert.match(stripTags(signedIn), /Want to try/);
     assert.match(signedIn, /data-makeability="one_away"/);

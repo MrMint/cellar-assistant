@@ -25,7 +25,6 @@ import {
   notYetLevel,
   parseCompanions,
   pourAmount,
-  pourBottleInput,
   pouredMessage,
   pourLabel,
   pourWords,
@@ -34,7 +33,6 @@ import {
   putBackLevel,
   putBackMessage,
   rememberedCompanions,
-  undoPourBottleInput,
 } from "./pour-plan";
 
 const glassOf = (type: keyof typeof GLASS_PRESETS) => {
@@ -142,27 +140,7 @@ describe("the level", () => {
 });
 
 describe("what the writes send", () => {
-  const sealed = { percentageRemaining: 100, openAt: null };
   const open = { percentageRemaining: 60, openAt: "2026-10-01T18:00:00.000Z" };
-  const at = "2026-10-08T20:00:00.000Z";
-
-  test("the first pour opens the bottle when it was poured", () => {
-    assert.deepEqual(pourBottleInput(sealed, 80, at), {
-      percentageRemaining: 80,
-      openAt: at,
-    });
-    assert.deepEqual(pourBottleInput(open, 40, at), {
-      percentageRemaining: 40,
-    });
-  });
-
-  test("Undo puts the level back, and a sealed bottle sealed again", () => {
-    assert.deepEqual(undoPourBottleInput(sealed), {
-      percentageRemaining: 100,
-      openAt: null,
-    });
-    assert.deepEqual(undoPourBottleInput(open), { percentageRemaining: 60 });
-  });
 
   test("Not yet after the last pour leaves a drop", () => {
     assert.equal(notYetLevel(open), 5);

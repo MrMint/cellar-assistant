@@ -143,10 +143,12 @@ enum ActorErrorReason {
   AI_BILLING
   AI_UNCONFIGURED
   ALREADY_FRIENDS
+  BOTTLE_FINISHED
   CANNOT_FRIEND_SELF
   FRIEND_REQUEST_ALREADY_RECEIVED
   FRIEND_REQUEST_ALREADY_SENT
   IMAGE_SEARCH_UNAVAILABLE
+  LEVEL_CHANGED
   LOOKS_LIKE_MENU
   NOTHING_READ
   NOT_REVIEW_AUTHOR
@@ -5291,7 +5293,23 @@ type Mutation {
     """°C, 1–100. Null or absent: typical."""
     waterTempC: Int
   ): SetBrewPrefsResult!
-  setCellarItemPercentage(cellarId: ID!, cellarItemId: ID!, percentageRemaining: Float!): SetCellarItemPercentageResult!
+
+  """
+  With `expectedPercentage`, a bottle at another level (or finished) is left alone: a `ConflictError` with reason LEVEL_CHANGED or BOTTLE_FINISHED. Without it the level is set whatever it was.
+  """
+  setCellarItemPercentage(
+    cellarId: ID!
+    cellarItemId: ID!
+
+    """The level this change was worked out from."""
+    expectedPercentage: Float
+
+    """
+    Opens a sealed bottle at this time; one already open keeps its own. An explicit null seals it again (Undo of a first pour).
+    """
+    openAt: DateTime
+    percentageRemaining: Float!
+  ): SetCellarItemPercentageResult!
 
   """
   H-119 / FR-21: the privacy new cellars get by default. Existing cellars keep their own.

@@ -54,6 +54,7 @@ import { RecapPeriodRows, RecapPeriodSheet } from "./RecapPeriodList";
 import { RecapShareDialog } from "./RecapShareDialog";
 import {
   currentRecapPeriod,
+  RECAP_NEEDS,
   type RecapCardView,
   type RecapPeriodOption,
   recapCardCopy,
@@ -591,9 +592,7 @@ function EmptyMonth({
             ? `Nothing to recap for ${short}`
             : `Nothing to recap for ${short} yet`
         }
-        description={
-          first ? "Rate or check in to get your first recap." : undefined
-        }
+        description={first ? RECAP_NEEDS : undefined}
         action={
           latestPeriod === null || latest == null ? (
             first && (

@@ -164,7 +164,7 @@ test("a retried Love stays loved, and the recipe page agrees", async ({
 
   await page.goto(`/recipes/${recipeId}`);
   const loved = page.getByRole("button", {
-    name: /: favorite — tap to remove$/,
+    name: /^Favorite /,
   });
   await expect(loved).toHaveAttribute("aria-pressed", "true");
   await loved.tap();

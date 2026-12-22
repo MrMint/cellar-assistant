@@ -73,15 +73,8 @@ export function RecipeLoveButton({
       onToggle={toggle}
       size="page"
       disabled={isPending}
-      label={
-        name === undefined
-          ? isLoved
-            ? "Favorite — tap to remove"
-            : "Favorite this recipe"
-          : isLoved
-            ? `${name}: favorite — tap to remove`
-            : `Favorite ${name}`
-      }
+      // One name on or off: `aria-pressed` says which (VD-8).
+      label={`Favorite ${name ?? "this recipe"}`}
       className={cn("border border-edge-2", className)}
     />
   );

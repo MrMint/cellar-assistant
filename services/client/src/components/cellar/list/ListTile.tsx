@@ -362,7 +362,7 @@ function RateButton({
     <button
       type="button"
       data-slot="cellar-tile-rate"
-      aria-label={`Your rating ${score}, change it`}
+      aria-label={`Your rating for ${bottle.name}, ${score}, change it`}
       onClick={onRate}
       className="relative z-10 -ml-1.5 flex h-11 min-w-0 items-center gap-1.5 rounded-md pl-1.5 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
     >
@@ -422,7 +422,7 @@ function RateChoices({
     >
       <RatingInput
         value={bottle.rating}
-        label="Your rating"
+        label={`Your rating for ${bottle.name}`}
         disabled={!writes.ready}
         onChange={(score) => {
           writes.rate(bottle, score);
