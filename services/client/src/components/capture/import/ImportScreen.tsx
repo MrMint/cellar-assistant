@@ -489,18 +489,27 @@ export function ImportScreen({
       landed.added > 0
         ? `Added ${landed.added} to ${into.name}`
         : `${landed.toFinish} in To finish`;
+    // The first send's drafts are among those kept: Undo takes them back too,
+    // so only the others are left, and none of them once Discard has been used.
+    const keptOnly = draftIds.filter((id) => !landed.draftIds.includes(id));
+    const lineAfter = keptLine(
+      kept === null ? null : { ...kept, draftIds: keptOnly },
+      into.name,
+    );
     const undo = (offerDiscard: boolean) =>
       void undoImport(
         into,
         landed.cellarItemIds,
-        landed.draftIds,
-        line === null || !offerDiscard
+        offerDiscard
+          ? landed.draftIds
+          : landed.draftIds.filter((id) => !draftIds.includes(id)),
+        lineAfter === null || !offerDiscard
           ? null
           : {
-              line,
-              ...(draftIds.length === 0
+              line: lineAfter,
+              ...(keptOnly.length === 0
                 ? {}
-                : { discard: () => void discardKept(draftIds) }),
+                : { discard: () => void discardKept(keptOnly) }),
             },
       ).then((back) => {
         // R-257: nor does this Undo reach the page nobody answered for.

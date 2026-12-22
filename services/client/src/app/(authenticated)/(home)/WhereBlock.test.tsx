@@ -48,7 +48,10 @@ describe("WhereBlock: Rate a drink here on a narrow phone (R-273)", () => {
     const source = readFileSync(new URL("./WhereBlock.tsx", import.meta.url), {
       encoding: "utf8",
     });
-    const hiddenTo = /NO_ROOM_FOR_ICON = "max-\[(\d+)px\]:hidden"/.exec(source);
-    assert.equal(Number(hiddenTo?.[1]), 374);
+    // Tailwind's max- is exclusive: max-[375px] stops at 374.
+    const hiddenBelow = /NO_ROOM_FOR_ICON = "max-\[(\d+)px\]:hidden"/.exec(
+      source,
+    );
+    assert.equal(Number(hiddenBelow?.[1]), 375);
   });
 });

@@ -1991,8 +1991,11 @@ describe("ImportScreen", () => {
 
   describe("R-271: closed after a part-way send", () => {
     /** 101 rows typed before: the first page of 100 lands, the last doesn't. */
-    const closeAfterPart = async () => {
-      answer = () => ({ status: "MATCH", ids: ["a"] });
+    const closeAfterPart = async ({ draft = false } = {}) => {
+      answer = ({ rowIndex }) =>
+        draft && rowIndex === 1
+          ? { status: "NEW", ids: [] }
+          : { status: "MATCH", ids: ["a"] };
       sessionStorage.setItem(
         `ca.draft:${viewer}:import-table`,
         JSON.stringify({
@@ -2018,14 +2021,28 @@ describe("ImportScreen", () => {
           return { data: null, errors: [{ message: "busy" }] };
         }
         if (rows[0]?.rowIndex !== 0 || !refused) return real(vars);
-        // The first page again: the cellar has it, and opens no draft.
+        // The first page again: the cellar has it, opens no draft, and names
+        // the one it opened the first time.
         return {
           data: {
             importCellarItems: {
               __typename: "ImportCellarItemsPayload",
               added: 0,
               toFinish: 0,
-              rows: { edges: [] },
+              rows: {
+                edges: draft
+                  ? [
+                      {
+                        node: {
+                          rowIndex: 1,
+                          cellarItemId: null,
+                          cellarItemIds: [],
+                          draftId: "d-1",
+                        },
+                      },
+                    ]
+                  : [],
+              },
             },
           },
         };
@@ -2033,9 +2050,14 @@ describe("ImportScreen", () => {
       try {
         render("type", "home");
         await settle(350);
-        await click(/^Add 101 to Home Cellar$/);
+        await click(draft ? /^Add 100 to Home/ : /^Add 101 to Home Cellar$/);
         await settle(20);
-        assert.match(page(), /100 bottles are in Home Cellar/);
+        assert.match(
+          page(),
+          draft
+            ? /99 bottles are in Home Cellar/
+            : /100 bottles are in Home Cellar/,
+        );
         toasts.length = 0;
         await chevron();
       } finally {
@@ -2076,6 +2098,37 @@ describe("ImportScreen", () => {
         mutations.map((m) => m.onboardingId),
         ["d-100"],
       );
+    });
+
+    test("a draft the first send opened goes with Undo, and is not counted as kept after", async () => {
+      await closeAfterPart({ draft: true });
+      assert.equal(toasts[0]?.opts.description, "Kept 2 in To finish.");
+      mutations.length = 0;
+      await undo();
+      assert.deepEqual(
+        mutations.flatMap((m) => (m.draftIds as string[] | undefined) ?? []),
+        ["d-1"],
+      );
+      assert.equal(toasts.at(-1)?.opts.description, "Kept in To finish.");
+      mutations.length = 0;
+      await undo();
+      assert.deepEqual(
+        mutations.map((m) => m.onboardingId),
+        ["d-100"],
+      );
+    });
+
+    test("nor is it taken back again once Discard has removed it", async () => {
+      await closeAfterPart({ draft: true });
+      await act(async () => second()?.onClick());
+      await settle(20);
+      mutations.length = 0;
+      await undo();
+      assert.equal(
+        mutations.some((m) => m.draftIds !== undefined),
+        false,
+      );
+      assert.match(String(toasts.at(-1)?.title), /^Took back 99/);
     });
 
     test("Discard first: the draft goes, and Undo is still offered, with no Discard after", async () => {

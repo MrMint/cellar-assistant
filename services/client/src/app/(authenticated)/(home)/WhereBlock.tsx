@@ -180,7 +180,7 @@ const NAME = "t-screen min-w-0 text-ink";
 const GUESS_NAME = "t-head min-w-0 text-ink md:t-screen";
 
 /** VQ-11, R-273: under 375 px "Rate a drink here" has room only without its star. */
-const NO_ROOM_FOR_ICON = "max-[374px]:hidden";
+const NO_ROOM_FOR_ICON = "max-[375px]:hidden";
 
 /**
  * The picked cellar's trigger ("You're at Home Cellar ▾"): a control, so a
