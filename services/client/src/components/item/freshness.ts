@@ -312,6 +312,44 @@ export const freshnessModel = (
   };
 };
 
+/**
+ * ITEM-7: the item page's one line on when to drink the bottle, in the words
+ * Drink soon uses: "Drink by Jan 2016, typical for this style". Null with no
+ * window.
+ */
+export const windowLine = (
+  bottle: FreshnessBottle,
+  item: FreshnessItem,
+  today: string,
+): string | null => {
+  const { window, status } = freshnessModel(bottle, item, today);
+  if (window === null || status === null || bottle.emptyAt !== null) {
+    return null;
+  }
+  const { from, until } = window;
+  if (bottle.openAt !== null) {
+    const best = until ?? from;
+    if (best === null) return null;
+    const day = formatDay(best, today);
+    return status.tone === "past"
+      ? `Past its best since ${day}, typical once open`
+      : `Best by ${day}, typical once open`;
+  }
+  const line =
+    status.tone === "wait" && from !== null
+      ? { words: `Drink from ${formatMonth(from)}`, source: window.fromSource }
+      : until === null
+        ? { words: "Ready to drink", source: window.fromSource }
+        : {
+            words:
+              status.tone === "past"
+                ? `Past its window, ended ${formatMonth(until)}`
+                : `Drink by ${formatMonth(until)}`,
+            source: window.untilSource,
+          };
+  return `${line.words}, ${line.source === "user" ? "your date" : "typical for this style"}`;
+};
+
 function windowRow(
   field: "drinkFrom" | "drinkUntil",
   label: string,
@@ -457,7 +495,7 @@ export type FreshnessDraft = {
 };
 
 /** An instant's day in the person's own zone ("" for none). */
-const dayOf = (iso: string | null): string => {
+export const dayOf = (iso: string | null): string => {
   if (iso === null) return "";
   const at = new Date(iso);
   return Number.isNaN(at.getTime()) ? "" : localDay(at);
@@ -475,6 +513,7 @@ export const draftOf = (bottle: FreshnessBottle): FreshnessDraft => ({
 });
 
 export type FreshnessPatch = {
+  percentageRemaining?: number;
   openAt?: string | null;
   packagedOn?: string | null;
   acquiredOn?: string | null;
@@ -521,6 +560,9 @@ export const freshnessPatch = (
   if ((opened ?? "") !== dayOf(bottle.openAt)) {
     patch.openAt =
       opened === null ? null : new Date(`${opened}T12:00:00`).toISOString();
+    // A sealed bottle is full: a level left under 100 would still read as
+    // open here and as sealed in the cellar (ITEM-19).
+    if (opened === null) patch.percentageRemaining = 100;
   }
 
   const from = date(draft.drinkFrom);

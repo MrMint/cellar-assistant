@@ -1,7 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
-import { useQuery } from "urql";
+import { useClient, useQuery } from "urql";
 import { ConfirmSheet } from "@/components/app/ConfirmSheet";
 import { notify } from "@/components/app/notify";
 import { BandSheet } from "@/components/app/parts/BandSheet";
@@ -22,7 +22,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { BandPopover } from "./BandPopover";
-import { useRefreshAfterWrite } from "./parts/pane-refresh";
+import { paneQuery, useRefreshAfterWrite } from "./parts/pane-refresh";
 
 export type ItemTierListEntry = {
   id: string;
@@ -185,6 +185,7 @@ export function ItemTierLists({
   const [{ data }] = useQuery({
     query: MyRankListsQuery,
     pause: entries.length === 0,
+    requestPolicy: "cache-and-network",
   });
   const viewerId = data?.me?.id ?? null;
   const lists: OwnList[] =
@@ -241,10 +242,18 @@ function RankRow({
   const refreshAfterWrite = useRefreshAfterWrite();
   const navigate = useNavigate();
   const list = entry.tier_list;
-  const [{ data }, reexecute] = useQuery({
+  const [{ data }] = useQuery({
     query: ListRanksQuery,
     variables: { id: list.id },
+    // The list is edited on its own page, which this cache never hears of
+    // (LISTS-1): draw what is held, then the rank as it is now.
+    requestPolicy: "cache-and-network",
   });
+  // Not `reexecute`: beside a page refresh it repeats without end (YourLog).
+  const client = useClient();
+  const rereadRanks = () => {
+    paneQuery(client)(ListRanksQuery, { id: list.id }).catch(() => undefined);
+  };
   // F-81 (C-core-5): removal goes through the shared action, which turns a
   // transport failure into words (`transportError`) and returns the
   // removal's own edit seq for Undo (H5-187).
@@ -275,7 +284,7 @@ function RankRow({
       return;
     }
     notify(`Moved to ${bandName(next)} · #${plan.rank} · ${subject}`);
-    reexecute({ requestPolicy: "network-only" });
+    rereadRanks();
     refreshAfterWrite();
   };
 
@@ -311,7 +320,7 @@ function RankRow({
       });
       return;
     }
-    reexecute({ requestPolicy: "network-only" });
+    rereadRanks();
     refreshAfterWrite();
   };
 

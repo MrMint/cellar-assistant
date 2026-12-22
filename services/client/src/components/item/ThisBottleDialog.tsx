@@ -16,16 +16,22 @@ import {
 import { readFragment } from "@/lib/api/graphql";
 import { feedback } from "@/lib/feedback";
 import { ThisBottleForm } from "./BottleFreshnessFields";
-import type { FreshnessBottle } from "./freshness";
+import { dayOf, type FreshnessBottle } from "./freshness";
 import { LoadingButton } from "./LoadingButton";
 import {
   type MoveTarget,
   moveBottle,
+  movedNote,
   moveTargets,
   type UndoableResult,
 } from "./parts/item-writes";
 
-type MoveBottle = { id: string; cellarId: string; emptyAt: string | null };
+type MoveBottle = {
+  id: string;
+  cellarId: string;
+  emptyAt: string | null;
+  location?: string | null;
+};
 
 /**
  * The cellars "This bottle"'s Move offers: your other cellars, and none for
@@ -61,7 +67,7 @@ export async function moveFromDialog(
     };
   }
   return moveBottle(update, {
-    bottle: { id: bottle.id, cellarId: bottle.cellarId, isOwner: true },
+    bottle: { ...bottle, isOwner: true },
     to,
     targets,
   });
@@ -85,7 +91,10 @@ export function ThisBottleDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  bottle: MoveBottle & { cellarName: string | null };
+  bottle: MoveBottle & {
+    cellarName: string | null;
+    createdAt?: string | null;
+  };
   itemType: string;
   /** Your cellars, which Move may use (`addableCellars`). */
   cellars?: readonly MoveTarget[];
@@ -125,7 +134,8 @@ export function ThisBottleDialog({
             openAt: f.openAt ?? null,
             emptyAt: f.emptyAt ?? null,
             packagedOn: f.packagedOn ?? null,
-            acquiredOn: f.acquiredOn ?? null,
+            // The day its row shows, until the person sets another (CELLAR-39).
+            acquiredOn: f.acquiredOn ?? (dayOf(row.createdAt ?? null) || null),
             drinkFrom: f.drinkFrom ?? null,
             drinkUntil: f.drinkUntil ?? null,
             priceAmount: f.priceAmount ?? null,
@@ -153,6 +163,7 @@ export function ThisBottleDialog({
     onOpenChange(false);
     onMoved?.(target.id);
     notify(`Moved to ${target.name}`, {
+      description: movedNote(row.location),
       undo: () => {
         void result.undo().then((undone) => {
           if (!undone.ok) {

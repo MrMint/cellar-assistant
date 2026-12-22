@@ -33,6 +33,8 @@ interface ItemImageWithCaptureClientProps {
   className?: string;
   /** Passed to `ItemImage`: open the camera on mount (`?photo=1`). */
   startOpen?: boolean;
+  /** Passed to `ItemImage`: the page's big photo. */
+  hero?: boolean;
 }
 
 /**
@@ -73,6 +75,7 @@ export function ItemImageWithCaptureClient({
   cellarItemId,
   className,
   startOpen = false,
+  hero = false,
 }: ItemImageWithCaptureClientProps) {
   const client = useClient();
   const router = useRouter();
@@ -138,6 +141,7 @@ export function ItemImageWithCaptureClient({
       fallback={fallback ?? <AddPhotoPlate type={itemType} />}
       onCaptureImage={handleCaptureImage}
       className={className}
+      hero={hero}
       startOpen={startOpen}
     />
   );

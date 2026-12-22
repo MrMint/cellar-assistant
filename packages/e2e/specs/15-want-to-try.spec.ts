@@ -125,14 +125,14 @@ test("the API: set is idempotent, the list follows, kinds filter", async ({
   expect(off.setWantToTry).toMatchObject({ wantToTry: false, changed: true });
 });
 
-test("a saved drink is on Lists › Want to try; the item page has no toggle, the row removes it with Undo", async ({
+test("a saved drink is on Lists › Want to try and marked on its page; the row removes it with Undo", async ({
   primary,
   api,
 }) => {
   const noise = watch(primary);
-  // F-106 (fix-fu-item #910, FR-8): no item board draws Want to try, so the
-  // item page has no button for it. F-8 (FR-1): each /want-to-try row offers
-  // Remove with an Undo toast.
+  // FRESH-12 (qa2 L14, over FR-8): the page of an item you don't own has the
+  // Want to try toggle. F-8 (FR-1): each /want-to-try row offers Remove with an
+  // Undo toast.
   const tea = { itemType: "TEA", itemId: teaId };
   const listed = async () => keys((await api.query(LIST, {})) as ListAnswer);
   const on = await api.query(SET, { target: tea, on: true });
@@ -147,7 +147,7 @@ test("a saved drink is on Lists › Want to try; the item page has no toggle, th
     primary
       .getByRole("main")
       .getByRole("button", { name: "Want to try", exact: true }),
-  ).toHaveCount(0);
+  ).toHaveAttribute("aria-pressed", "true");
   await expect.poll(listed).toContain(`tea:${teaId}`);
 
   // Lists › Want to try: pinned on the Lists index (lists #870).
