@@ -31,10 +31,10 @@ import {
   seedItemOfType,
   seedItemReview,
   seedItemVector,
-  seedPlace,
   seedBeer as seedNamedBeer,
   seedWine as seedNamedWine,
   seedCellar as seedOwnedCellar,
+  seedPlace,
   seedWine,
   unitVector,
 } from "../lib/search-testing.ts";
