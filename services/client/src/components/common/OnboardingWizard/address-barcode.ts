@@ -1,5 +1,5 @@
 import { onOverlayEntry, onPageEntry } from "@/components/app/overlays/layers";
-import { barcodeInHand } from "@/components/capture/add/cold-add";
+import { barcodeInHand, phoneAddHeld } from "@/components/capture/add/cold-add";
 
 /** H-78: the barcode this address still carries (`/add?barcode=`). */
 export const addressBarcode = (): string | undefined => {
@@ -11,6 +11,12 @@ export const addressBarcode = (): string | undefined => {
 /** It went with a drink: the address drops it, so a refresh does too. */
 export const spendAddressBarcode = (): void => {
   if (addressBarcode() === undefined) return;
+  // On a desktop this page is up only for the barcode: without it the shell
+  // takes the page away, and the sheet that says it was added with it.
+  if (onOverlayEntry() && !phoneAddHeld()) {
+    onPageEntry(spendAddressBarcode);
+    return;
+  }
   const url = new URL(window.location.href);
   url.searchParams.delete("barcode");
   rewrite(url);
@@ -28,15 +34,19 @@ const rewrite = (url: URL, quietly = false): void =>
     `${url.pathname}${url.search}`,
   );
 
-/** The sheet's mark, which names the address it is for. */
+/**
+ * The sheet's mark, which names the address it is for. Without Next's own
+ * keys, or it takes the write for its own and isn't told: its next refresh
+ * would then push the address it still has.
+ */
 const markFor = (url: URL): unknown =>
   Object.fromEntries(
-    Object.entries(window.history.state as Record<string, unknown>).map(
-      ([key, value]) => [
+    Object.entries(window.history.state as Record<string, unknown>)
+      .filter(([key]) => !key.startsWith("_"))
+      .map(([key, value]) => [
         key,
         value === window.location.href ? url.href : value,
-      ],
-    ),
+      ]),
   );
 
 const TYPING = "typing";

@@ -13,8 +13,9 @@ if (typeof window === "undefined") {
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const went: string[] = [];
 mock.module("@/lib/cache/invalidate-pages", () => ({
-  invalidatePages: async () => {},
+  invalidatePages: async () => void went.push("pages read again"),
 }));
 
 /** The session's entries, and a Back that lands later, as a browser's does. */
@@ -70,10 +71,10 @@ const { createRoot } = await import("react-dom/client");
 const { useOverlayLayer, resetLayers } =
   await import("@/components/app/overlays/layers");
 const { recordNavigation } = await import("@/components/app/nav-history");
+const { holdPhoneAdd } = await import("@/components/capture/add/cold-add");
 const { landOn } = await import("./land-on");
 const { spendAddressBarcode } = await import("./address-barcode");
 
-const went: string[] = [];
 const navigate = {
   push: (href: string) => void went.push(`push ${href}`),
   replace: (href: string) => {
@@ -111,17 +112,20 @@ beforeEach(() => {
 });
 
 describe("landOn (R-610)", () => {
-  test("the next page takes the add page's place", () => {
+  test("the next page takes the add page's place, after the save's refresh", async () => {
     visit("/cellars", "/add");
+    setTimeout(() => went.push("refresh"), 0);
     landOn(navigate, "/cellars/c/items");
-    assert.deepEqual(went, ["replace /cellars/c/items"]);
+    await wait();
+    assert.deepEqual(went, ["refresh", "replace /cellars/c/items"]);
   });
-  test("the page it was opened from is gone back to, not shown twice", () => {
+  test("the page it was opened from is gone back to, not shown twice", async () => {
     for (const add of ["/add?cellar=c", "/cellars/c/items/add"]) {
       went.length = 0;
       visit("/cellars", "/cellars/c/items?sort=name", add);
       landOn(navigate, "/cellars/c/items");
-      assert.deepEqual(went, ["back 1"]);
+      await wait();
+      assert.deepEqual(went, ["pages read again", "back 1"]);
     }
   });
   test("in the dialog over another page, that page stays behind", () => {
@@ -144,10 +148,19 @@ test("R-609: the code spent under a sheet leaves one page when it closes", async
   visit("/search", "/add?mode=bottle&barcode=012345678905");
   const show = sheet();
   await show(true);
+  // On a desktop, once the sheet is gone: the page is up only for it.
+  spendAddressBarcode();
+  assert.match(window.location.search, /barcode/);
+  const letGo = holdPhoneAdd();
+  put({ ...window.history.state, __NA: true }, "");
   spendAddressBarcode();
   assert.equal(window.location.search, "?mode=bottle", "spent at once");
+  const { state } = window.history;
+  assert.equal(state.caOverlayUrl, window.location.href);
+  assert.equal("__NA" in state, false, "or Next isn't told");
   await show(false);
   await wait();
   assert.deepEqual(behind(), ["/search"]);
   assert.equal(entries[at]?.url, "/add?mode=bottle");
+  letGo();
 });

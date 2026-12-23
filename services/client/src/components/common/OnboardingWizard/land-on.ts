@@ -30,20 +30,21 @@ export const landOn = (
     behind !== null &&
     behind.path === new URL(href, window.location.href).pathname
   ) {
-    // Back shows the router's kept copy, from before the save.
-    window.addEventListener(
-      "popstate",
-      () => setTimeout(() => void invalidatePages().catch(() => {}), 0),
-      { once: true },
-    );
-    navigate.back({ steps: behind.steps });
-    return;
-  }
-  if (overlays === 0) {
-    navigate.replace(href);
+    // Next puts a page left in the middle of a refresh back over the one gone
+    // to, so ours waits for any already asked for. It also drops the router's
+    // copy of the page behind, from before the save.
+    const page = window.location.pathname;
+    void invalidatePages()
+      .catch(() => {})
+      .then(() => {
+        if (window.location.pathname === page)
+          navigate.back({ steps: behind.steps });
+      });
     return;
   }
   // A sheet still up holds the entry on top: the page's own is the one to go.
-  leavePage(overlays);
+  if (overlays > 0) leavePage(overlays);
+  // Never before the refresh a save asks for (`refreshPages`): Next would push
+  // the replace that a Server Action follows.
   afterHistorySettles(() => navigate.replace(href));
 };
