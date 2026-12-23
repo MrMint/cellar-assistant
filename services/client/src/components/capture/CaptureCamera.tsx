@@ -802,12 +802,15 @@ export function CaptureCamera({
       )}
 
       {/* The shoot row (R8 §5): five fixed slots, Photos · Type it ·
-          shutter · (empty) · Done, so nothing moves between states. */}
+          shutter · (empty) · Done, so nothing moves between states. The
+          slots grow with the text but never past their fifth of the row, or
+          Done would be cut (H-190). It stays one row: a second would push the
+          shutter off the foot of the screen. */}
       <div
         data-slot="shoot-row"
-        className="grid grid-cols-5 items-center justify-items-center px-2 pt-2 pb-4"
+        className="grid grid-cols-5 items-center justify-items-center px-[8px] pt-2 pb-4"
       >
-        <div className="flex size-16 items-center justify-center">
+        <div className="flex size-16 max-w-full items-center justify-center">
           {library && !off && (
             <DockSlot
               glyph={<PhotoLibrary />}
@@ -817,7 +820,7 @@ export function CaptureCamera({
             />
           )}
         </div>
-        <div className="flex min-h-16 items-center justify-center">
+        <div className="flex min-h-16 max-w-full items-center justify-center">
           {leftAction}
         </div>
         {noShutter ? (
@@ -849,8 +852,8 @@ export function CaptureCamera({
             />
           </button>
         )}
-        <div className="size-16" />
-        <div className="flex min-h-16 items-center justify-center">
+        <div className="size-16 max-w-full" />
+        <div className="flex min-h-16 max-w-full items-center justify-center">
           {rightAction}
         </div>
       </div>

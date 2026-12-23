@@ -178,6 +178,16 @@ describe("Select's batches", () => {
     });
   });
 
+  test("undone: one is it, and a Put back is finished again (YB-9)", () => {
+    const undone = { status: "UNDONE", bottlesDone: 0 } as const;
+    expect(words(move({ ...undone, bottlesUndone: 1 })).title).toBe(
+      "1 back where it was",
+    );
+    expect(
+      words(move({ ...undone, action: "PUT_BACK", bottlesUndone: 1021 })).title,
+    ).toBe("1,021 finished again");
+  });
+
   test("Finished and Put back have their own word", () => {
     const finish = move({
       action: "FINISH",

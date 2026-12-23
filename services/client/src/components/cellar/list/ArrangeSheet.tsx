@@ -12,7 +12,12 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { CELLAR_STATUSES, type CellarStatus } from "../cellarItemsQuery";
-import { ARRANGEMENTS, type Arrangement, arrangementOf } from "./model";
+import {
+  ARRANGEMENTS,
+  type Arrangement,
+  arrangementOf,
+  formatCount,
+} from "./model";
 
 export type ArrangeSheetProps = {
   arrangement: Arrangement;
@@ -148,7 +153,7 @@ export function ArrangeSheet({
                 type="button"
                 role="menuitemradio"
                 aria-checked={on}
-                aria-label={`${entry.label}, ${statusCounts[entry.value]}`}
+                aria-label={`${entry.label}, ${formatCount(statusCounts[entry.value])}`}
                 onClick={() => showStatus(entry.value)}
                 className={cn(
                   "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
@@ -158,7 +163,7 @@ export function ArrangeSheet({
                 {entry.label}
                 <span className="flex items-center gap-3">
                   <span className="t-cap tabular text-ink-2">
-                    {statusCounts[entry.value]}
+                    {formatCount(statusCounts[entry.value])}
                   </span>
                   <RadioMark on={on} />
                 </span>

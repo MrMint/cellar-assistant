@@ -94,3 +94,23 @@ describe("SegmentedControl sm keeps a 44 target on a phone (F-32)", () => {
     }
   });
 });
+
+test("a count has its thousands grouped (YB-10)", async () => {
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await act(async () => {
+    root?.render(
+      <SegmentedControl
+        aria-label="Show"
+        value="in"
+        onValueChange={() => {}}
+        options={[{ value: "in", label: "In cellar", count: 1022 }]}
+      />,
+    );
+  });
+  assert.equal(
+    container.querySelector('[role="radio"]')?.textContent,
+    "In cellar 1,022",
+  );
+});

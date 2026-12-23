@@ -14,13 +14,14 @@
  */
 import { CATALOG_CANDIDATES_KEY } from "@cellar-assistant/contracts";
 import { MANY_CELLARS, type ManyDraft, manyDrafts } from "../corpus/many.ts";
-import { daysAgo, fixtureId, pool } from "../lib/api.ts";
+import { daysAgo, pool } from "../lib/api.ts";
 import { db, exists, one, runStage, sql, userIdFor } from "../lib/db.ts";
 import {
   cellarNamed,
   inCatalog,
   MANY_EMAIL,
   MANY_WIDTH,
+  manyDraftId,
   manyItemId,
   saveDraft,
 } from "../lib/many-seed.ts";
@@ -33,7 +34,7 @@ export const stage = {
   users: [{ key: "me", email: MANY_EMAIL }],
 } as const satisfies StageInfo;
 
-const draftId = (d: ManyDraft): string => fixtureId(`many-draft:${d.key}`);
+const draftId = (d: ManyDraft): string => manyDraftId(d.key);
 
 /** What the label read left on the row, for the three needs a read makes. */
 export function readOf(d: ManyDraft): {

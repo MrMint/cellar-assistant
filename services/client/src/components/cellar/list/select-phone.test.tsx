@@ -55,6 +55,11 @@ let down = false;
 let split: Promise<void> | null = null;
 let batch: Record<string, unknown> | null = null;
 let went: string[] = [];
+/** The one list, its rows' ids, its last edit and the one Undo took back. */
+let hasList = true;
+const onList: string[] = [];
+let seq = 0;
+let redo: number | null = null;
 const start = Date.now();
 const answer = (op: string, variables: Record<string, unknown>): unknown => {
   const input = (variables.input ?? variables) as Record<string, unknown>;
@@ -157,6 +162,77 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
           bottleIds: went,
         },
       };
+    case "MyListOptionsPage":
+      return {
+        me: { __typename: "User", id: "me" },
+        myTierLists: {
+          __typename: "TierListConnection",
+          pageInfo: { hasNextPage: false, endCursor: null },
+          edges: hasList
+            ? [
+                {
+                  cursor: "1",
+                  node: {
+                    __typename: "TierList",
+                    id: "tl",
+                    name: "My beers",
+                    listType: "beer",
+                    createdById: "me",
+                    itemCount: onList.length,
+                    bands: { edges: [] },
+                  },
+                },
+              ]
+            : [],
+        },
+      };
+    case "AddTierList":
+      hasList = true;
+      return { createTierList: { __typename: "TierList", id: "tl" } };
+    case "AddItemsToTierList": {
+      const ids = (input.entries as { tierListItemId: string }[]).map(
+        (e) => e.tierListItemId,
+      );
+      if (!ids.every((id) => onList.includes(id))) {
+        onList.push(...ids);
+        seq += 1;
+      }
+      return {
+        addTierListItems: {
+          __typename: "AddTierListItemsPayload",
+          skippedCount: 0,
+          seq,
+          added: { totalCount: ids.length, edges: [] },
+        },
+      };
+    }
+    case "UndoTierListEdit":
+      if (redo === variables.expectedSeq)
+        return {
+          undoTierListEdit: {
+            __typename: "ConflictError",
+            code: "CONFLICT",
+            reason: "TIER_LIST_HISTORY_MOVED",
+            message: "moved",
+          },
+        };
+      redo = variables.expectedSeq as number;
+      onList.length = 0;
+      return {
+        undoTierListEdit: {
+          __typename: "TierListHistoryStep",
+          applied: {},
+          history: {},
+        },
+      };
+    case "TierListRedo":
+      return {
+        tierList: {
+          __typename: "TierList",
+          id: "tl",
+          editHistory: { redo: redo === null ? null : { seq: redo } },
+        },
+      };
     case "GetCellars":
       return {
         myCellars: {
@@ -190,7 +266,10 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     });
   if (down) throw new TypeError("Failed to fetch");
   if (op === "SelectBatchBottles" && split !== null) await split;
-  const write = /^(Move|Finish|PutBack)Bottles$/.test(op);
+  const write =
+    /^((Move|Finish|PutBack)Bottles|AddItemsToTierList|UndoTierListEdit)$/.test(
+      op,
+    );
   const lost = write ? lose : null;
   if (write) lose = null;
   if (lost === "before") throw new TypeError("Failed to fetch");
@@ -290,6 +369,10 @@ beforeEach(async () => {
   down = false;
   split = null;
   batch = null;
+  hasList = true;
+  onList.length = 0;
+  seq = 0;
+  redo = null;
   client = new Client({
     url: "http://localhost/api/graphql",
     exchanges: [fetchExchange],
@@ -460,6 +543,12 @@ describe("selecting on a phone", () => {
     assert.match(slot("cellar-select-head")?.textContent ?? "", /not moved/);
     assert.equal(box("b1"), null, "only what was left is shown");
     assert.ok(box("b3"));
+    // R-416: undone, it left nothing over: the whole list, the same ticks.
+    await tap(named(/^Undo/));
+    await settle();
+    assert.ok(box("b1"), "the one that went is on show again");
+    assert.ok(slot("cellar-list-toolbar"));
+    assert.equal(head(), "3 selected");
   });
 
   test("refused: nothing changed, the ticks stay, Try again is the same batch", async () => {
@@ -1051,4 +1140,170 @@ describe("selecting leaves the list where it was (R-362, R-365)", () => {
     await tap(named(/^Stop selecting$/));
     assert.equal(scroller.scrollTop, 0);
   });
+});
+
+describe("Add to list, its answer lost (R-412)", () => {
+  const adds = () =>
+    sent
+      .filter((s) => s.op === "AddItemsToTierList")
+      .map((s) =>
+        (s.input.entries as { tierListItemId: string }[]).map(
+          (e) => e.tierListItemId,
+        ),
+      );
+  const addTwo = async (cut = false) => {
+    await draw({
+      bottles: [bottle(1, { rating: 4 }), bottle(2, { rating: 3 })],
+    });
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(box("b2"));
+    await tap(slot("cellar-select-list"));
+    await settle();
+    down = cut;
+    await tap(slot("cellar-select-list-target"));
+    await settle();
+  };
+
+  for (const at of ["after", "before"] as const)
+    test(`lost ${at} the list had it: added once, with Undo`, async () => {
+      lose = at;
+      await addTwo();
+      assert.match(dock(), /Added 2 to My beers/);
+      assert.ok(named(/^Undo/));
+      assert.equal(onList.length, 2);
+      assert.equal(adds().length, 2);
+      assert.deepEqual(adds()[0], adds()[1]);
+    });
+
+  test("nothing gets through: Try again, and the list chosen again, send the same ids", async () => {
+    await addTwo(true);
+    assert.match(dock(), /Couldn’t reach the server\s*They may be on My beers/);
+    assert.equal(named(/^Undo/), undefined);
+    assert.equal(head(), "2 selected");
+    await tap(named(/^Try again$/));
+    await tap(named(/^Close$/));
+    down = false;
+    await tap(slot("cellar-select-list"));
+    await settle();
+    await tap(slot("cellar-select-list-target"));
+    await settle();
+    assert.match(dock(), /Added 2 to My beers/);
+    assert.equal(new Set(adds().flat()).size, 2);
+  });
+
+  test("an Undo whose answer is lost is off the list, and says so", async () => {
+    await addTwo();
+    lose = "after";
+    await tap(named(/^Undo/));
+    await settle();
+    assert.match(dock(), /Taken off My beers/);
+    assert.equal(onList.length, 0);
+  });
+
+  test("that Undo pressed twice at once asks as often as pressed once", async () => {
+    await addTwo();
+    lose = "after";
+    const undo = named(/^Undo/);
+    assert.ok(undo);
+    await act(async () => {
+      undo.click();
+      undo.click();
+    });
+    await settle();
+    // The lost one and its one retry.
+    assert.equal(sent.filter((s) => s.op === "UndoTierListEdit").length, 2);
+    assert.match(dock(), /Taken off My beers/);
+  });
+
+  test("no list of the kind: New list makes one, and they go on it (YB-12)", async () => {
+    hasList = false;
+    await draw({ bottles: [bottle(1, { rating: 4 })] });
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-list"));
+    await settle();
+    await tap(slot("cellar-select-new-list"));
+    await settle(100);
+    await tap(named(/^Create list$/));
+    await settle(100);
+    assert.match(dock(), /Added 1 to My beers/);
+    assert.equal(onList.length, 1);
+  });
+});
+
+describe("a second tap after the bar has gone (R-414)", () => {
+  const press = async (el: Element, x: number) => {
+    const event = new MouseEvent("click", {
+      bubbles: true,
+      cancelable: true,
+      detail: 1,
+      clientX: x,
+      clientY: 800,
+    });
+    await act(async () => el.dispatchEvent(event));
+    await settle();
+    return event;
+  };
+
+  test("lands on nothing; a tap elsewhere, or a later one, does", async () => {
+    const tab = document.createElement("button");
+    let opened = 0;
+    tab.onclick = () => {
+      opened += 1;
+    };
+    document.body.append(tab);
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    const finish = slot("cellar-select-finish");
+    assert.ok(finish);
+    await press(finish, 300);
+    assert.equal(slot("cellar-select-bar"), null);
+    await press(tab, 304);
+    assert.equal(opened, 0);
+    await press(tab, 60);
+    assert.equal(opened, 1);
+    await settle(550);
+    await press(tab, 304);
+    assert.equal(opened, 2);
+  });
+
+  test("Select all, tapped twice, opens nothing of the actions", async () => {
+    await tap(slot("cellar-select"));
+    const all = slot("cellar-select-all");
+    assert.ok(all);
+    await press(all, 200);
+    const finish = slot("cellar-select-finish");
+    assert.ok(finish);
+    await press(finish, 200);
+    assert.equal(batches().length, 0);
+  });
+
+  test("two boxes ticked quickly are two ticks", async () => {
+    await tap(slot("cellar-select"));
+    for (const key of ["b1", "b1"]) {
+      const el = box(key);
+      assert.ok(el);
+      await press(el, 100);
+    }
+    assert.equal(head(), "Select bottles");
+  });
+});
+
+test("the search has a row of its own while it is typed in (R-415)", async () => {
+  const input = document.querySelector<HTMLInputElement>(
+    '[data-slot="cellar-list-toolbar"] input[type="search"]',
+  );
+  const row = input?.closest(
+    ".max-md\\:has-\\[input\\:not\\(\\:placeholder-shown\\)\\]\\:flex-wrap",
+  );
+  assert.ok(input && row);
+  assert.ok(!row.classList.contains("max-md:flex-wrap"));
+  await act(async () => input.focus());
+  assert.ok(row.classList.contains("max-md:flex-wrap"));
+  // Focus going to Arrange moves nothing from under the finger.
+  await act(async () => slot("cellar-arrange")?.focus());
+  assert.ok(row.classList.contains("max-md:flex-wrap"));
+  await act(async () => (document.activeElement as HTMLElement).blur());
+  assert.ok(!row.classList.contains("max-md:flex-wrap"));
 });

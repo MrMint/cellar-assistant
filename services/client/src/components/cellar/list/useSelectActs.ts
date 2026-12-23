@@ -395,6 +395,8 @@ export function useSelectActs({
     if (how === "undone") {
       dropBack(done.picks);
       told.current = new Set();
+      // Nothing is left over from it any more: the whole list again (R-416).
+      setOnly(null);
     }
     if (how !== "stopped" && how !== "failed") return;
     let live = true;

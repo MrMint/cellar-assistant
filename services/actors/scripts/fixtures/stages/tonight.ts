@@ -1,7 +1,8 @@
 /**
  * Stage `tonight` (qa2 PR 2, Drink-tonight): who said "Not tonight" to what, on test@test.com.
  * - `--left <n>`: everything in Lake House Fridge is put away for the night but the last `n` of
- *   {@link TONIGHT_LAST}, the board's own (`two`, `home-one`; 0 is `done` and `home-skipped`).
+ *   {@link TONIGHT_LAST}, the board's own (`two`, `home-one`). 0 is `done` and `home-skipped`:
+ *   every cellar's drinks, since a cellar with nothing left shows the other cellars' picks.
  * - `--nothing`: a Home Cellar with bottles and no reason to open one (`nothing-fits`): sealed
  *   spirits, which don't age, never rated.
  *
@@ -103,7 +104,7 @@ async function skipAllBut(left: number): Promise<void> {
            ${SKIPPED_UNTIL}::timestamptz
     from cellar_items ci
     left join beers b on b.id = ci.beer_id
-    where ci.cellar_id = ${lake}::uuid and ci.empty_at is null
+    where (${left === 0} or ci.cellar_id = ${lake}::uuid) and ci.empty_at is null
       and (b.name is null or not (b.name = any(array[${sql.join(
         kept.map((name) => sql`${name}`),
         sql`, `,
