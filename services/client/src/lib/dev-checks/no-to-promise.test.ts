@@ -56,11 +56,26 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "the is-it-yours place read for its nearest few (F-13).",
   },
   "drafts/NeedsDetailsScreen.tsx": {
-    calls: 1,
+    calls: 3,
     reason:
       "R-101: one network-only read of the draft None of these left, awaited " +
       "before its pane opens as a form. One object, taken into its own row " +
-      "by id, and the pane's answers are held while it is on its way.",
+      "by id, and the pane's answers are held while it is on its way. A " +
+      "chip's page is read on the press and merged by id, each chip keeping " +
+      "its own place. An open draft that left the list is read again by id.",
+  },
+  "drafts/StayedDialog.tsx": {
+    calls: 2,
+    reason:
+      "What an Undo left in, read once per opening: a counter drops the " +
+      "answer of a batch opened before this one, and each draft is read by id.",
+  },
+  "drafts/useFinishMany.ts": {
+    calls: 4,
+    reason:
+      "The summary after READY_CHANGED, the chooser's pages (a counter drops " +
+      "an older answer, rows merge by id), and a set's batch until it settles " +
+      "with what its Undo left in: both outlive the page, so no hook can.",
   },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
