@@ -16,6 +16,12 @@ mock.module("@/components/shell/DesktopHeader", () => ({
   ),
 }));
 
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, refresh: () => {}, prefetch: () => {} }),
+  usePathname: () => "/cellars/all",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
 const { CellarHomeShell } = await import("./CellarHomeShell");
 
 describe("CellarHomeShell (F-261)", () => {
@@ -38,5 +44,17 @@ describe("CellarHomeShell (F-261)", () => {
       html,
       /data-slot="header-content" data-scope="cellars" data-placeholder="Search this cellar"/,
     );
+  });
+
+  test("All bottles says its own name while it loads, and Open and the kinds wait blank", () => {
+    const html = renderToStaticMarkup(<CellarHomeShell all />);
+    assert.match(html, /<h1[^>]*>All bottles<\/h1>/);
+    assert.match(html, /data-placeholder="Search all bottles"/);
+    const strip = html.match(
+      /data-slot="cellar-shell-strip"[^>]*>(.*?)<\/div>/,
+    )?.[1];
+    assert.ok(strip);
+    assert.doesNotMatch(strip, />[^<]+</);
+    assert.match(strip, /w-26/);
   });
 });

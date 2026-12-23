@@ -236,17 +236,57 @@ test("the old overview lands on the cellar list: name, count, strip, tiles", asy
     page.locator('#main-content [data-slot="cellar-list-count"]').first(),
   ).toHaveText(/^3 bags · 2 open$/);
   const strip = page.getByRole("group", { name: "Show only" });
-  await expect(strip.getByRole("button", { name: /Open/ })).toContainText("2");
+  const open = strip.getByRole("button", { name: /^Open only, 2 / });
+  await expect(open).toHaveAttribute("aria-pressed", "false");
   await expect(strip.getByRole("button", { name: /Tea/ })).toContainText("3");
 
   // Open only: the pair of open Lapsangs on one tile, badged with what is left.
-  await strip.getByRole("button", { name: /Open/ }).click();
+  await open.click();
+  await expect(open).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/[?&]open=1/);
   await expect(tiles(page)).toHaveCount(1);
   await expect(tiles(page).first()).toContainText(names.lapsang);
   await expect(tiles(page).first()).toContainText(/Open · \d+%/);
 
   // Nothing scrolls sideways.
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBe(0);
+  expect(noise.pageErrors, noise.pageErrors.join("\n")).toEqual([]);
+});
+
+test("All bottles: every cellar in one list, each tile saying its cellar", async ({
+  page,
+  noise,
+}) => {
+  await page.goto("/cellars");
+  await page.locator('[data-slot="cellars-all-bottles"]').click();
+  await expect(page).toHaveURL(/\/cellars\/all$/);
+  await expect(
+    page.locator("#main-content").getByRole("heading", { name: "All bottles" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await settleNetwork(page);
+
+  // The Lapsang is in both cellars, so it is two tiles.
+  await page
+    .getByRole("searchbox", { name: "Search all bottles" })
+    .fill(names.lapsang);
+  await expect(page).toHaveURL(/[?&]search=/);
+  const lapsangs = tiles(page).filter({ hasText: names.lapsang });
+  await expect(lapsangs).toHaveCount(2, { timeout: 20_000 });
+  await expect(lapsangs.filter({ hasText: cartName })).toHaveCount(1);
+
+  // Open leaves the pair at home; its tile stands for both.
+  await page
+    .getByRole("group", { name: "Show only" })
+    .getByRole("button", { name: /^Open only/ })
+    .click();
+  await expect(lapsangs).toHaveCount(1);
+  await expect(lapsangs).not.toContainText(cartName);
+  await expect(lapsangs).toContainText("×2");
+
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
