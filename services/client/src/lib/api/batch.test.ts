@@ -10,8 +10,8 @@ import { buildSchema, isObjectType } from "graphql";
 import { AllBottlesCountsQuery } from "./all-bottles.ts";
 import {
   addBottles,
-  BottleBatchQuery,
   type BottleBatch,
+  BottleBatchQuery,
   checkInNewDrink,
   confirmDrafts,
   finishBottles,
