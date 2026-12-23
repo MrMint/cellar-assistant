@@ -316,6 +316,8 @@ export const DraftNowQuery = graphql(
         confirmedFields
         vintageAnswer
         frontLabelImageId
+        barcode
+        barcodeType
         updatedAt
         photoTakenAt
         place {

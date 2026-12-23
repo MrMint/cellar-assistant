@@ -4,6 +4,10 @@ import {
   finishDraft,
 } from "@/components/capture/which-one/add-new";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
+import {
+  readUnsaved,
+  type Unsaved,
+} from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { announceSave } from "@/components/pwa/install-prompt";
@@ -180,6 +184,7 @@ export const addTypedBottles = async ({
   urqlClient,
   barcode,
   sessionBarcode,
+  typedDetails,
   ...add
 }: Omit<Parameters<typeof finishDraft>[0], "client"> & {
   urqlClient: Client;
@@ -187,7 +192,9 @@ export const addTypedBottles = async ({
   barcode: string;
   /** The code the session was opened with (scanned), if any. */
   sessionBarcode?: string;
-}): Promise<AddedNewBottles> => {
+  /** What the person typed on the form, by its path. */
+  typedDetails?: Readonly<Record<string, string>>;
+}): Promise<AddedNewBottles & { unsaved: Unsaved | null }> => {
   const typed = requireBarcode(barcode);
   const added = await finishDraft({
     ...add,
@@ -205,11 +212,19 @@ export const addTypedBottles = async ({
     await waitForItem(urqlClient, added.itemId, added.itemType).catch(() => {});
   }
   announceSave();
-  await linkTypedBarcode(urqlClient, typed, sessionBarcode, {
-    id: added.itemId,
-    type: added.itemType,
-  });
-  return added;
+  const item = { id: added.itemId, type: added.itemType };
+  const link = () => linkTypedBarcode(urqlClient, typed, sessionBarcode, item);
+  // LB28: the catalog's own drink takes what it can, and Add is no failure for
+  // what it can't.
+  const unsaved = await readUnsaved(urqlClient, {
+    onboardingId: add.draft.onboardingId,
+    item,
+    ...(typedDetails === undefined ? {} : { typed: typedDetails }),
+    typedCode: typed === normalizeBarcode(sessionBarcode ?? "") ? "" : typed,
+    link,
+  }).catch(() => null);
+  if (unsaved === null) await link();
+  return { ...added, unsaved };
 };
 
 /**

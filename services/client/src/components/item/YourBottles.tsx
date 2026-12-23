@@ -431,8 +431,8 @@ export function YourBottles({
     pause: !partial,
     requestPolicy: "cache-and-network",
   });
-  // Opened, finished or added since: they are counted again.
-  const drawn = `${total} ${bottles.map(({ id, openAt, emptyAt }) => `${id} ${openAt} ${emptyAt}`).join()}`;
+  // Opened, finished, moved or added since: they are counted again.
+  const drawn = `${total} ${bottles.map(({ id, cellarId: at, openAt, emptyAt }) => `${id} ${at} ${openAt} ${emptyAt}`).join()}`;
   const countedFor = useRef(drawn);
   useEffect(() => {
     if (countedFor.current === drawn) return;

@@ -94,6 +94,8 @@ let shelfDown = false;
 let confirmAnswerLost = false;
 /** The drafts a finish closed. */
 const finished = new Set<unknown>();
+/** What the server holds of one draft, over what every one answers. */
+const drafts = new Map<unknown, Record<string, unknown>>();
 /** The add with this number is refused, once. */
 let addFailsAt = 0;
 /** How many of the added bottles were opened before Undo. */
@@ -148,6 +150,7 @@ const session = (id: unknown) => ({
   duplicateChecked: false,
   candidates: { __typename: "C", edges: [] },
   ...read,
+  ...drafts.get(id),
   ...(finished.has(id) ? { status: "CONFIRMED" } : {}),
 });
 const lookAlike = (i: number, name: string) => ({
@@ -605,6 +608,7 @@ beforeEach(() => {
   addAnswersLost = false;
   confirmAnswerLost = false;
   finished.clear();
+  drafts.clear();
   shelfDown = false;
   addFailsAt = 0;
   openedSince = 0;
@@ -1893,6 +1897,7 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
   };
 
   test("R-397: closed once the finish was sent: three are in, and the form is empty again", async () => {
+    viewer = "me";
     const page = await closedAfter("ConfirmDrafts");
     assert.equal(shelf.size, 3);
     await render(page());
@@ -1906,6 +1911,118 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.equal(savedName(), "One Lager Ale");
     assert.equal(lastSave()?.quantity, 3);
     assert.equal(lastSave()?.cellarId, CELLAR);
+  });
+
+  describe("R-423: left before the save was answered, the form is that draft", () => {
+    /** Left so, with the draft as the server has it. */
+    const left = async (over: Record<string, unknown> = {}) => {
+      viewer = "me";
+      const page = await closedAfter("SaveOnboardingDraft");
+      const id = String(lastSave()?.onboardingId);
+      drafts.set(id, {
+        status: "NEEDS_DETAILS",
+        cellarId: CELLAR,
+        quantity: 3,
+        draftFields: { name: "One Lager Ale", attributes: { style: "LAGER" } },
+        confirmedFields: ["name"],
+        updatedAt: "2030-01-02T00:00:00Z",
+        ...over,
+      });
+      const again = async () => {
+        await render(page());
+        await click(button(/Type it/), "Type it");
+      };
+      return { id, page, again };
+    };
+
+    test("added from the form, it is that draft which is finished", async () => {
+      const { id, again } = await left();
+      await again();
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      assert.equal(countInput()?.value, "3");
+      assert.doesNotMatch(shownText(), /changed somewhere else/);
+      await click(button(/Add 3 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 3 }]);
+      assertOnlyBatch(id, 3);
+    });
+
+    test("added from To finish first, the form no longer offers it", async () => {
+      const { id, again } = await left();
+      finished.add(id);
+      await again();
+      assert.equal(nameInput()?.value, "");
+      assert.equal(countInput()?.value, "1");
+      await typeName("Another Ale");
+      await click(button(/Add( a)? beer|Add 1/), "Add");
+      const [{ id: next } = { id: "" }] = finishesSent();
+      assert.notEqual(next, id, "the next drink is its own");
+      assertOnlyBatch(next, 1);
+    });
+
+    test("deleted there, neither", async () => {
+      const { again } = await left({ status: "DISCARDED" });
+      await again();
+      assert.equal(nameInput()?.value, "");
+    });
+
+    test("added from To finish while the form stood: Add adds nothing", async () => {
+      const { id, again } = await left();
+      await again();
+      finished.add(id);
+      for (const n of [0, 1, 2]) shelf.add(draftBottleId(id, 0, n));
+      await click(button(/Add 3 beers/), "Add");
+      assert.equal(shelf.size, 3);
+      assert.deepEqual(finishesSent(), []);
+      assert.match(shownText(), /finished/);
+    });
+
+    test("changed on To finish since, it is as that left it", async () => {
+      const { id, again } = await left({
+        quantity: 5,
+        draftFields: { name: "Two Lager Ale", attributes: { style: "LAGER" } },
+      });
+      await again();
+      assert.equal(nameInput()?.value, "Two Lager Ale");
+      await click(button(/Add 5 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 5 }]);
+    });
+
+    test("the save never landed: what was typed is still there", async () => {
+      const { id, again } = await left({
+        status: "COMPLETED",
+        cellarId: null,
+        quantity: 1,
+        draftFields: null,
+      });
+      await again();
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      await click(button(/Add 3 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 3 }]);
+    });
+
+    test("a second reload brings it back too, still as that draft", async () => {
+      const { id, again } = await left();
+      await again();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await again();
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      await click(button(/Add 3 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 3 }]);
+    });
+
+    test("only hidden, and added from To finish meanwhile: shown again it is empty", async () => {
+      const { id, page } = await left();
+      const shown = (yes: boolean) =>
+        render(<Activity mode={yes ? "visible" : "hidden"}>{page()}</Activity>);
+      await shown(true);
+      await click(button(/Type it/), "Type it");
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      await shown(false);
+      finished.add(id);
+      await shown(true);
+      assert.equal(nameInput()?.value ?? "", "");
+    });
   });
 
   test("changed to 2, it lands 2", async () => {
@@ -2763,7 +2880,9 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     return id;
   };
   const undo = async () => {
-    const added = toasts.find((t) => t.title === "Added Vigneto Rosso");
+    const added = toasts.find(
+      (t) => t.title === "Added 3 bottles of Vigneto Rosso",
+    );
     assert.ok(added?.undo, JSON.stringify(toasts));
     await act(async () => added.undo?.());
     await flush();
