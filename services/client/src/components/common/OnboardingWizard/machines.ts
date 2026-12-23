@@ -72,6 +72,8 @@ type DraftInput = {
   ) => string;
   /** R-452: `UploadFilesInput.onSending`. */
   readonly onSending?: UploadFilesInput["onSending"];
+  /** R-461: `InsertCellarItemInput.onAdding`. */
+  readonly onAdding?: InsertCellarItemInput["onAdding"];
 };
 
 /**
@@ -756,6 +758,8 @@ export const OnboardingMachine = createMachine(
             ...(noCellar && !resumed ? { noCellar } : {}),
             ...(routedItemType === undefined ? {} : { routedItemType }),
             ...(shot === undefined ? {} : { shot }),
+            // LB36: a saved draft is on To finish as it is.
+            ...(resumed ? {} : { keepsIfLeft: true }),
             draft:
               draft === undefined
                 ? undefined
@@ -1245,6 +1249,7 @@ export const OnboardingMachine = createMachine(
               urqlClient,
               displayImageDataUrl,
               displayImageFileId,
+              draft,
             },
           }) => ({
             itemId: existingItemId ?? "",
@@ -1256,6 +1261,9 @@ export const OnboardingMachine = createMachine(
             urqlClient,
             displayImage: displayImageDataUrl,
             displayImageFileId,
+            ...(draft?.onAdding === undefined
+              ? {}
+              : { onAdding: draft.onAdding }),
           }),
           onDone: {
             target: "finalPrompt",

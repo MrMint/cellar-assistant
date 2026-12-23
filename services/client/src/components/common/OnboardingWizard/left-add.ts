@@ -48,8 +48,8 @@ export type Adding = {
   /** How many bottles; null is a drink with none. */
   readonly quantity: number | null;
   readonly cellarId: string | null;
-  /** What the form held, for Undo. */
-  readonly chosen: ChosenDraft;
+  /** What the form held, for Undo; a drink the read was sure of had none. */
+  readonly chosen?: ChosenDraft;
   readonly outcome: Promise<AddOutcome>;
 };
 

@@ -120,10 +120,11 @@ import { feedback } from "@/lib/feedback";
 import { createLatestOnly, type LatestOnly } from "@/lib/latest-only";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
-import { closeSettled } from "./actors/closeOnboarding";
+import { closeSettled, sendClose } from "./actors/closeOnboarding";
 import { readDefaults } from "./actors/fetchDefaults";
 import type {
   DefaultValuesResult,
+  InsertCellarItemResult,
   ShotFacts,
   UploadFilesResult,
 } from "./actors/types";
@@ -160,8 +161,14 @@ import {
   TO_FINISH_HREF,
 } from "./draft-save";
 import { type OnboardingResult, OnboardingWizard } from "./index";
-import { type Adding, sayLeftAdd } from "./left-add";
-import { holdPage, keepLeftPhoto, readOfRun } from "./left-photo";
+import { keepRead, whenPageGoes } from "./keep-left-read";
+import { type Adding, type AddOutcome, sayLeftAdd } from "./left-add";
+import {
+  holdPage,
+  keepLeftPhoto,
+  type LeftPhoto,
+  readOfRun,
+} from "./left-photo";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
 import {
@@ -616,7 +623,6 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })),
         },
         {
-          save: (variables) => saveCount(variables),
           openToFinish: () => navigate.push(TO_FINISH_HREF),
           onKept: () => {
             if (entry.replaces !== undefined) onShotSent(entry.replaces);
@@ -1795,6 +1801,8 @@ const ItemOnboardingRun = ({
 
   // R-452: the label photo on its way up.
   const sending = useRef<Promise<UploadFilesResult> | null>(null);
+  // R-461: the bottle of a drink the read was sure of, on its way in.
+  const landing = useRef<Promise<InsertCellarItemResult> | null>(null);
   const [state, send] = useActor(OnboardingMachine, {
     input: {
       urqlClient,
@@ -1806,6 +1814,9 @@ const ItemOnboardingRun = ({
         resumeHref,
         onSending: (now) => {
           sending.current = now;
+        },
+        onAdding: (now) => {
+          landing.current = now;
         },
       },
       resumeId,
@@ -1887,24 +1898,88 @@ const ItemOnboardingRun = ({
       },
     });
   };
+  /** R-461: the same for the bottle of a drink the read was sure of. */
+  const leaveLanding = (added: Promise<InsertCellarItemResult>) => {
+    const { itemOnboardingId: id, existingItemId } = context;
+    leaveAdding({
+      onboardingId: id,
+      itemType,
+      name: context.itemName ?? itemTypeLabel(itemType),
+      quantity: context.quantity,
+      cellarId: context.cellarId ?? null,
+      ...(chosen.current === undefined ? {} : { chosen: chosen.current }),
+      outcome: added.then(
+        ({ cellarItemIds, batchId, count }): AddOutcome => {
+          // The bottle is in, so its read asks nothing.
+          void sendClose(urqlClient, id, context.reopenCount);
+          return {
+            how: "added",
+            itemId: existingItemId,
+            itemType,
+            filed: {
+              itemType,
+              cellarItemIds,
+              count,
+              ...(cellarItemIds[0] === undefined
+                ? {}
+                : { cellarItemId: cellarItemIds[0] }),
+              ...(batchId === undefined ? {} : { batchId }),
+            },
+          };
+        },
+        async (refused: unknown): Promise<AddOutcome> => ({
+          how: "failed",
+          words: refused instanceof Error ? refused.message : "Not added",
+          saved: await keepRead(urqlClient, id).then(
+            () => true,
+            () => false,
+          ),
+        }),
+      ),
+    });
+  };
   const uploading = state.value === "upload";
   useEffect(() => (uploading ? holdPage() : undefined), [uploading]);
-  /** R-452: left before its photo was up: it goes up, and is kept, anyway. */
-  const leavePhoto = (photo: string, sent: Promise<UploadFilesResult>) => {
+  // LB36: a label read that is no draft yet, so nothing lists it.
+  const { frontLabel, frontLabelFileId } = context;
+  const unkept =
+    resumeId === undefined &&
+    (frontLabel !== undefined || frontLabelFileId !== undefined);
+  const readingLabel =
+    unkept && includes(state.value, ["analyze", "retryAnalyze", "matching"]);
+  const landsSure =
+    unkept && state.value === "addItemToCellar" && adding.current === null;
+  // The read watches over itself while it is on its way (`watchRead`).
+  const pageKeeps = landsSure || (readingLabel && state.value === "matching");
+  useEffect(
+    () =>
+      pageKeeps
+        ? whenPageGoes(() => {
+            keepRead(urqlClient, context.itemOnboardingId).catch(() => {});
+          })
+        : undefined,
+    [pageKeeps, urqlClient, context.itemOnboardingId],
+  );
+  /**
+   * R-452, LB36: left before its photo was up, or read: it goes up, and is
+   * kept, anyway.
+   */
+  const leavePhoto = (sent: LeftPhoto["sending"]) => {
     kept.current = true;
-    const id = context.itemOnboardingId;
+    // One that never went up was read as no photo at all: that isn't it.
+    const id =
+      readingLabel && frontLabelFileId === undefined
+        ? crypto.randomUUID()
+        : context.itemOnboardingId;
     void keepLeftPhoto(
       urqlClient,
       {
-        photo,
-        read: readOfRun(context),
+        ...(frontLabel === undefined ? {} : { photo: frontLabel }),
+        read: { ...readOfRun(context), itemOnboardingId: id },
         resumeHref: resumeHref(id, itemType, context.cellarId),
-        sending: sent.then(({ frontLabelFileId }) => ({
-          fileId: frontLabelFileId,
-        })),
+        sending: sent,
       },
       {
-        save: (variables) => saveDraft(variables),
         openToFinish: () => navigate.push(TO_FINISH_HREF),
         onKept: refresh,
       },
@@ -1912,13 +1987,14 @@ const ItemOnboardingRun = ({
   };
   useOnHide(() => {
     if (restarted.current) return;
-    if (
-      uploading &&
-      resumeId === undefined &&
-      context.frontLabel !== undefined &&
-      sending.current !== null
-    ) {
-      leavePhoto(context.frontLabel, sending.current);
+    if (uploading && unkept && sending.current !== null) {
+      leavePhoto(
+        sending.current.then((sent) => ({ fileId: sent.frontLabelFileId })),
+      );
+    } else if (readingLabel) {
+      leavePhoto({ fileId: frontLabelFileId });
+    } else if (landsSure && landing.current !== null) {
+      leaveLanding(landing.current);
     }
     // XB-5: added, so Back finds no sheet that says so again.
     const added = includes(state.value, ["finalPrompt", "leaving", "done"]);
@@ -2566,7 +2642,14 @@ const ItemOnboardingRun = ({
     return () => clearTimeout(timer);
   }, [reading]);
 
+  const awayHref =
+    context.cellarId === undefined ? "/" : `/cellars/${context.cellarId}/items`;
   const keepGoingInBackground = () => {
+    if (uploading || readingLabel) {
+      // Leaving sees it through, and says so (R-452, LB36).
+      navigate.push(awayHref);
+      return;
+    }
     const id = context.itemOnboardingId;
     const label = kindKnown ? itemTypeLabel(itemType).toLowerCase() : "draft";
     const href = resumeHref(id, itemType, context.cellarId);
@@ -2606,13 +2689,7 @@ const ItemOnboardingRun = ({
         });
       }
     });
-    // R-452: with the photo still going up, leaving sees it through.
-    if (!tracked && !uploading) return;
-    navigate.push(
-      context.cellarId === undefined
-        ? "/"
-        : `/cellars/${context.cellarId}/items`,
-    );
+    if (tracked) navigate.push(awayHref);
   };
 
   // Remember where bottles go, and forget the draft once it is filed.

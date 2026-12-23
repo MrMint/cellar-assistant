@@ -19,45 +19,51 @@ import { attachDisplayImage } from "./uploadItemImage";
  * and the confirm files bottles without their photo.
  */
 export const insertCellarItem = fromPromise(
-  async ({
-    input: {
-      itemId,
-      itemType,
-      cellarId,
-      draftId,
-      quantity,
-      isMatch,
-      displayImage,
-      displayImageFileId,
-      urqlClient,
-    },
+  ({
+    input,
   }: {
     input: InsertCellarItemInput;
   }): Promise<InsertCellarItemResult> => {
-    // WN-2: asked on their own, so a page's hung read of the draft can't hold
-    // them up.
-    const soon = readsSoon(urqlClient);
-    const add = await lookBeforeAdding(soon, draftId, { isMatch, itemId });
-    const displayImageId = await attachDisplayImage(
-      urqlClient,
-      itemId,
-      itemType,
-      displayImage,
-      displayImageFileId,
-    );
-    const added = await addDraftBottles(urqlClient, {
-      add,
-      cellarId,
-      item: { id: itemId, type: itemType },
-      quantity,
-      displayImageId,
-    }).catch(async (refused) => {
-      throw await whyRefused(soon, draftId, refused, itemId);
-    });
-    // A bottle filed: the install prompt waits for the first (N15). This is
-    // the only save on the wizard's "it's one we know" path, which never
-    // reaches `createItem`.
-    announceSave();
-    return { ...added, alreadyIn: add.alreadyIn };
+    const adding = insert(input);
+    input.onAdding?.(adding);
+    return adding;
   },
 );
+
+const insert = async ({
+  itemId,
+  itemType,
+  cellarId,
+  draftId,
+  quantity,
+  isMatch,
+  displayImage,
+  displayImageFileId,
+  urqlClient,
+}: InsertCellarItemInput): Promise<InsertCellarItemResult> => {
+  // WN-2: asked on their own, so a page's hung read of the draft can't hold
+  // them up.
+  const soon = readsSoon(urqlClient);
+  const add = await lookBeforeAdding(soon, draftId, { isMatch, itemId });
+  const displayImageId = await attachDisplayImage(
+    urqlClient,
+    itemId,
+    itemType,
+    displayImage,
+    displayImageFileId,
+  );
+  const added = await addDraftBottles(urqlClient, {
+    add,
+    cellarId,
+    item: { id: itemId, type: itemType },
+    quantity,
+    displayImageId,
+  }).catch(async (refused) => {
+    throw await whyRefused(soon, draftId, refused, itemId);
+  });
+  // A bottle filed: the install prompt waits for the first (N15). This is
+  // the only save on the wizard's "it's one we know" path, which never
+  // reaches `createItem`.
+  announceSave();
+  return { ...added, alreadyIn: add.alreadyIn };
+};

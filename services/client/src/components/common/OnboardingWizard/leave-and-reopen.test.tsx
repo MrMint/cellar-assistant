@@ -922,6 +922,230 @@ describe("R-452: left before the label photo is up", () => {
   });
 });
 
+describe("LB36: left while the label is being read", () => {
+  const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const KEPT = ["Reading the label", "Kept in To finish"];
+  const titles = () => toasts.map((toast) => toast.title);
+  const real = globalThis.fetch;
+  /** What is asked of the server, held while its gate is shut. */
+  const gates = new Map<string, Promise<void>>();
+  const asked: { name: string; keepalive: boolean }[] = [];
+  const hold = (operation: string) => {
+    let open = () => {};
+    gates.set(
+      operation,
+      new Promise((resolve) => {
+        open = resolve;
+      }),
+    );
+    return () => {
+      gates.delete(operation);
+      open();
+    };
+  };
+  const saves = () =>
+    sent
+      .filter((s) => /^(SaveOnboardingDraft|KeepRead)$/.test(s.operationName))
+      .map((s) => s.variables);
+  const starts = () =>
+    sent
+      .filter((s) => s.operationName === "OnboardingStart")
+      .map((s) => s.variables);
+  const startsAsked = () =>
+    asked.filter((one) => one.name === "OnboardingStart").length;
+  const settle = async (until: () => boolean) => {
+    for (let n = 0; n < 80 && !until(); n += 1) {
+      await flush();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    assert.ok(
+      until(),
+      `${titles().join(" / ")} | ${asked.map((one) => one.name).join(" ")}`,
+    );
+  };
+  const leave = async () => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  };
+  const show = (state: "hidden" | "visible") => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: state,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const matches = () => ({
+    itemSearch: {
+      __typename: "ItemSearchConnection",
+      edges: [
+        {
+          node: {
+            __typename: "ItemSearchResult",
+            distance: null,
+            item: { ...lookAlike(1, "Ridge Geyserville"), vintage: "2019" },
+          },
+        },
+      ],
+    },
+  });
+
+  beforeEach(() => {
+    asked.length = 0;
+    gates.clear();
+    read = {
+      itemType: "WINE",
+      detectedItemType: "WINE",
+      defaults: { name: "Ridge Geyserville", vintage: "2019" },
+      confidence: 0.95,
+      frontLabelImageId: "file-label",
+    };
+    answers.KeepRead = (v) => ({
+      startItemOnboarding: session(v.onboardingId),
+      saveDraft: session(v.onboardingId),
+    });
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      const body = String(args[1]?.body ?? "");
+      const name = /(?:mutation|query)\s+(\w+)/.exec(body)?.[1] ?? "";
+      asked.push({ name, keepalive: args[1]?.keepalive === true });
+      await gates.get(name);
+      return real(...args);
+    }) as typeof fetch;
+  });
+  afterEach(() => {
+    show("visible");
+    Reflect.deleteProperty(document, "visibilityState");
+    globalThis.fetch = real;
+    delete answers.KeepRead;
+    delete answers.OnboardingCatalogMatches;
+  });
+
+  for (const how of ["the X", "Back or a link"] as const) {
+    test(`by ${how}: read once, kept once, and said when it is`, async () => {
+      const answer = hold("OnboardingStart");
+      await shoot(PHOTO);
+      await settle(() => startsAsked() === 1);
+      if (how === "the X") await click(button(/Close/), "Close");
+      await leave();
+      await settle(() => titles().length === 1);
+      assert.deepEqual(titles(), KEPT.slice(0, 1));
+      assert.equal(saves().length, 0);
+      answer();
+      await settle(() => titles().length === 2);
+      assert.deepEqual(titles(), KEPT);
+      assert.equal(toasts.at(-1)?.actionLabel, "View");
+      assert.equal(starts().length, 1);
+      // Nothing but whose it is: the server says what it became.
+      assert.deepEqual(saves(), [{ input: { onboardingId: readId() } }]);
+      assert.equal(discarded().length, 0);
+      assert.equal(shelf.size, 0);
+    });
+  }
+
+  test("a read that fails is kept too", async () => {
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    await leave();
+    readFails = "NOTHING_READ";
+    answer();
+    await settle(() => titles().length === 2);
+    assert.deepEqual(titles(), KEPT);
+    assert.equal(saves().length, 1);
+  });
+
+  test("left as the read ends: one draft, and no bottle", async () => {
+    answers.OnboardingCatalogMatches = matches;
+    const looked = hold("OnboardingCatalogMatches");
+    await shoot(PHOTO, { cellars: TWO_CELLARS, cellarId: HOME });
+    await settle(() =>
+      asked.some((one) => one.name === "OnboardingCatalogMatches"),
+    );
+    await leave();
+    looked();
+    await settle(() => titles().at(-1) === "Kept in To finish");
+    assert.equal(new Set(starts().map((v) => v.onboardingId)).size, 1);
+    assert.deepEqual(saves(), [{ input: { onboardingId: readId() } }]);
+    assert.equal(shelf.size, 0);
+  });
+
+  test("left once the page has gone on with it: leaving adds nothing", async () => {
+    read = { ...read, confidence: 0.6 };
+    await shoot(PHOTO);
+    await settle(() => saves().length === 1);
+    await flush();
+    await leave();
+    await flush();
+    assert.deepEqual(titles(), []);
+    assert.equal(saves().length, 1);
+  });
+
+  test("it can't be kept: says so, and Try again keeps the same draft", async () => {
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    await leave();
+    signedOut = true;
+    answer();
+    await settle(() => titles().at(-1) === "The photo wasn’t saved");
+    signedOut = false;
+    await act(async () => toasts.at(-1)?.undo?.());
+    await settle(() => titles().at(-1) === "Kept in To finish");
+    assert.equal(new Set(starts().map((v) => v.onboardingId)).size, 1);
+  });
+
+  for (const how of ["hidden", "closed"] as const) {
+    test(`the page is ${how}: kept once, by a request that outlives it`, async () => {
+      const answer = hold("OnboardingStart");
+      await shoot(PHOTO);
+      await settle(() => startsAsked() === 1);
+      if (how === "hidden") show("hidden");
+      window.dispatchEvent(new Event("pagehide"));
+      await flush();
+      const kept = asked.filter((one) => one.name === "KeepRead");
+      assert.deepEqual(kept, [{ name: "KeepRead", keepalive: true }]);
+      answer();
+      await settle(() => starts().length === 1);
+      const [start] = starts();
+      // The page may go on with it too: that is the same draft.
+      assert.deepEqual(saves().slice(0, 1), [
+        {
+          onboardingId: start?.onboardingId,
+          start: start?.input,
+          save: { onboardingId: start?.onboardingId },
+        },
+      ]);
+    });
+  }
+
+  test("the page goes, and the read moves to another kind: one draft", async () => {
+    read = { ...read, detectedItemType: "BEER", defaults: null };
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    window.dispatchEvent(new Event("pagehide"));
+    answer();
+    await settle(() => discarded().length === 1);
+    const [first, second] = starts().map((v) => v.onboardingId);
+    assert.notEqual(first, second);
+    assert.deepEqual(discarded(), [first]);
+  });
+
+  test("left as a sure match goes in: its bottle is said, and no draft kept", async () => {
+    answers.OnboardingCatalogMatches = matches;
+    const added = hold("AddBottles");
+    await shoot(PHOTO, { cellars: TWO_CELLARS, cellarId: HOME });
+    await settle(() => asked.some((one) => one.name === "AddBottles"));
+    await leave();
+    added();
+    await settle(() => titles().some((title) => /Added/.test(title)));
+    assert.equal(shelf.size, 1);
+    assert.equal(saves().length, 0);
+    assert.equal(count("CloseItemOnboarding"), 1);
+  });
+});
+
 describe("Don't add to a cellar holds on every way in (WM-2)", () => {
   const CELLARS = [{ id: "home", name: "Home Cellar" }];
   const started = () =>

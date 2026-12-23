@@ -9,27 +9,27 @@ import { uploadFile } from "@/lib/api/files";
 import { dataUrlToFile } from "@/lib/items/data-url";
 import { readDefaults } from "./actors/fetchDefaults";
 import type { FetchDefaultsInput } from "./actors/types";
-import { readDraftNow } from "./draft-bottles";
-import {
-  finishLaterToast,
-  type SaveDraft,
-  saveOnboardingDraft,
-} from "./draft-save";
+import { finishLaterToast } from "./draft-save";
+import { keepRead } from "./keep-left-read";
+
+/** The photo once it is up, and what the router said of it. */
+type SentPhoto = {
+  readonly fileId?: string | undefined;
+  readonly itemType?: ApiItemType;
+  readonly routedItemType?: ApiItemType | null;
+};
 
 /** What a photo still going up is read with, once it is. */
 export type LeftPhoto = {
-  readonly photo: string;
+  /** Absent for one only the server holds. */
+  readonly photo?: string;
   readonly read: Omit<
     FetchDefaultsInput,
     "urqlClient" | "draft" | "resumed" | "frontLabelFileId"
   >;
   readonly resumeHref: string;
-  /** The upload already under way, and what the router said of it. */
-  readonly sending: Promise<{
-    readonly fileId?: string | undefined;
-    readonly itemType?: ApiItemType;
-    readonly routedItemType?: ApiItemType | null;
-  }>;
+  /** The upload already under way, or what came of it. */
+  readonly sending: SentPhoto | Promise<SentPhoto>;
 };
 
 /** What a run still sending its photo would have read it with. */
@@ -66,75 +66,67 @@ export const holdPage = (): (() => void) => {
 /** Reads the photo `fileId` holds and puts it on To finish. */
 const keepPhoto = async (
   client: Client,
-  save: SaveDraft,
   { photo, read, resumeHref }: LeftPhoto,
   fileId: string,
 ): Promise<void> => {
-  const { itemType, itemOnboardingId: id, shot } = read;
+  const { itemType, itemOnboardingId: id } = read;
   const result = await captureDrafts.track(
     id,
-    { label: itemTypeLabel(itemType).toLowerCase(), resumeHref, photo },
+    {
+      label: itemTypeLabel(itemType).toLowerCase(),
+      resumeHref,
+      ...(photo === undefined ? {} : { photo }),
+    },
     () =>
-      readDefaults({ ...read, urqlClient: client, frontLabelFileId: fileId }),
+      readDefaults({
+        ...read,
+        urqlClient: client,
+        frontLabelFileId: fileId,
+        keepsIfLeft: true,
+      }),
   );
   // A read followed to another kind has a session of its own.
-  const onboardingId = result.itemOnboardingId ?? id;
-  // A photo that couldn't be read is on To finish by itself.
-  const now = await readDraftNow(client, onboardingId);
-  if (now?.status !== "FAILED") {
-    await saveOnboardingDraft({
-      save,
-      type: result.itemType ?? itemType,
-      onboardingId,
-      cellarId: result.cellarRefused === true ? null : (read.cellarId ?? null),
-      ...(read.noCellar === undefined ? {} : { noCellar: read.noCellar }),
-      values: result.defaults.values,
-      brandName: result.defaults.brandName,
-      guessed: [],
-      touched: new Set(),
-      keepKind: result.unknownKind === true,
-      ...(shot === undefined ? {} : { shot }),
-    });
-  }
+  await keepRead(client, result.itemOnboardingId ?? id);
   // To finish has it now, and says more than this read does.
   captureDrafts.release(id);
 };
 
 /**
- * R-452: Add was left while a label photo was still going up. The upload goes
- * on without it, and one toast says how far it is: kept only once it is.
+ * R-452, R-461 (LB36): Add was left while a label photo was still going up, or
+ * was being read. It goes on without the page, and one toast says how far it
+ * is: kept only once it is.
  */
 export const keepLeftPhoto = async (
   client: Client,
   left: LeftPhoto,
-  {
-    save,
-    openToFinish,
-    onKept,
-  }: { save: SaveDraft; openToFinish: () => void; onKept: () => void },
+  { openToFinish, onKept }: { openToFinish: () => void; onKept: () => void },
 ): Promise<void> => {
   const say = (words: string, options: NotifyOptions = {}) =>
     void notify(words, {
       ...options,
       id: `left-photo-${left.read.itemOnboardingId}`,
     });
-  const release = holdPage();
-  let sent: Awaited<LeftPhoto["sending"]> = {};
-  say("Saving the photo", { tone: "loading" });
+  let release = () => {};
+  let sent: SentPhoto = left.sending instanceof Promise ? {} : left.sending;
   try {
-    sent = await left.sending;
+    if (sent.fileId === undefined) {
+      release = holdPage();
+      say("Saving the photo", { tone: "loading" });
+      sent = await left.sending;
+    }
     let { fileId } = sent;
     if (fileId === undefined) {
-      const file = dataUrlToFile(left.photo, "front-label.jpg");
+      const file = dataUrlToFile(left.photo ?? "", "front-label.jpg");
       if (file === null) throw new Error("no photo");
       fileId = await uploadFile(client, file, "label-front");
     }
     sent = { ...sent, fileId };
+    // Closed from here on, the server keeps it (`watchRead`).
+    release();
     say("Reading the label", { tone: "loading" });
     const { itemType = left.read.itemType, routedItemType } = sent;
     await keepPhoto(
       client,
-      save,
       {
         ...left,
         read: {
@@ -156,8 +148,8 @@ export const keepLeftPhoto = async (
       undo: () =>
         void keepLeftPhoto(
           client,
-          { ...left, sending: Promise.resolve(sent) },
-          { save, openToFinish, onKept },
+          { ...left, sending: sent },
+          { openToFinish, onKept },
         ),
       durationMs: 60_000,
     });
