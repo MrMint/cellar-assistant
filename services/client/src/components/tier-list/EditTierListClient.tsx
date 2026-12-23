@@ -6,9 +6,9 @@
  * both go back to the list.
  */
 
-import { useCallback } from "react";
+import { useCallback, useRef } from "react";
 import { useNavigate } from "@/components/app/useNavigate";
-import { leaveSaved, leaveTo } from "@/components/make/leave";
+import { useLeaveOnce } from "@/components/make/leave";
 import type { ResultOf } from "@/lib/api/graphql";
 import type { TierListEditFragment } from "./fragments";
 import { ListDetailsForm } from "./lists/ListSheets";
@@ -19,17 +19,26 @@ interface EditTierListClientProps {
 
 export function EditTierListClient({ tierList }: EditTierListClientProps) {
   const navigate = useNavigate();
+  const { leave, begin } = useLeaveOnce(navigate);
+  const listHref = `/tier-lists/${tierList.id}`;
+  /** Taken as each save starts. */
+  const leaveSaved = useRef<ReturnType<typeof begin> | null>(null);
   // Back, not on to the list again: its Back would reopen this form (R-526).
-  const leave = useCallback(
-    () => leaveTo(navigate, `/tier-lists/${tierList.id}`),
-    [navigate, tierList.id],
-  );
-  const saved = useCallback(
-    () => leaveSaved(navigate, `/tier-lists/${tierList.id}`),
-    [navigate, tierList.id],
-  );
+  const cancel = useCallback(() => leave(listHref), [leave, listHref]);
+  const saved = useCallback(() => leaveSaved.current?.(listHref), [listHref]);
 
   return (
-    <ListDetailsForm tierList={tierList} onSubmitted={saved} onCancel={leave} />
+    <div
+      className="contents"
+      onSubmitCapture={() => {
+        leaveSaved.current = begin();
+      }}
+    >
+      <ListDetailsForm
+        tierList={tierList}
+        onSubmitted={saved}
+        onCancel={cancel}
+      />
+    </div>
   );
 }

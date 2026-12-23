@@ -28,10 +28,15 @@ mock.module("next/navigation", () => ({
 }));
 
 let answers = false;
+/** What a save's answer waits for. */
+let saveWaits: Promise<void> | undefined;
 const updates: Record<string, unknown>[] = [];
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body));
-  if (String(body.query).includes("mutation")) updates.push(body.variables);
+  if (String(body.query).includes("mutation")) {
+    updates.push(body.variables);
+    await saveWaits;
+  }
   const data = answers
     ? {
         updateItem: {
@@ -45,7 +50,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   });
 }) as typeof fetch;
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { renderToString } = await import("react-dom/server");
 const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
@@ -139,5 +144,56 @@ test("a save goes back to the item, so its Back never reopens the form (R-544)",
   await act(async () => host.querySelector("form")?.requestSubmit());
   await act(() => new Promise((r) => setTimeout(r, 50)));
   assert.deepEqual(moves, ["back"]);
+  await act(async () => root.unmount());
+});
+
+test("R-559: Back while it saves is the leave: the save goes back no more", async () => {
+  answers = true;
+  moves.length = 0;
+  updates.length = 0;
+  let answer = () => {};
+  saveWaits = new Promise((resolve) => {
+    answer = resolve;
+  });
+  window.sessionStorage.clear();
+  for (const path of ["/", "/beers/b1", "/beers/b1/edit"])
+    recordNavigation(path);
+  const client = new Client({
+    url: "http://localhost/api/graphql",
+    exchanges: [fetchExchange],
+    preferGetMethod: false,
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  // As Next has a page that was left: hidden, not unmounted.
+  const page = (mode: "visible" | "hidden") =>
+    act(async () =>
+      root.render(
+        <Provider value={client}>
+          <Activity mode={mode}>
+            <ItemForm
+              id="b1"
+              type="BEER"
+              defaultValues={{
+                name: "Night Stout",
+                description: "",
+                country: "",
+                attributes: { alcoholContentPercentage: "8" },
+              }}
+              onSavedHref="/beers/b1"
+            />
+          </Activity>
+        </Provider>,
+      ),
+    );
+  await page("visible");
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  await act(() => new Promise((r) => setTimeout(r, 20)));
+  assert.equal(updates.length, 1);
+  recordNavigation("/beers/b1");
+  await page("hidden");
+  answer();
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  assert.deepEqual(moves, []);
   await act(async () => root.unmount());
 });

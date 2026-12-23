@@ -863,9 +863,33 @@ describe("what is left, cases, titles and totals (LB45)", () => {
       ]);
   });
 
-  it("R-550: a drink called Total has a year, a maker or a price of its own", () => {
+  it("R-558: a sum that is less than a bottle’s price is no drink", () => {
+    const under = (head: string, lines: string[]) =>
+      readFile([head, ...lines].join("\n")).rows.map(([name]) => name);
+    expect(
+      under("Wine,Producer,Year,Bottles,Price", [
+        ...["Muscadet,Luneau,2020,4,14", "Rioja,Muga,2018,5,18"],
+        ...["Subtotal,,,9,32", "Barolo,Vajra,2016,2,60"],
+        ...["Hermitage,Chave,2012,1,240", "Subtotal,,,3,300"],
+        "Total,,,12,332",
+      ]),
+    ).toEqual(["Muscadet", "Rioja", "Barolo", "Hermitage"]);
+    for (const total of ["Total,,,4,29.00", "Total,,,4,0", "Total Wine,,,1,12"])
+      expect([total, readFile(`${PRICED}\n${total}`).rows.length]).toEqual([
+        total,
+        2,
+      ]);
+    expect(
+      under("Wein,Weingut,Jahrgang,Anzahl,Bewertung", [
+        ...["Riesling,Loosen,2019,12,93", "Silvaner,Wirsching,2020,6,91"],
+        "Summe,,,18,91",
+      ]),
+    ).toEqual(["Riesling", "Silvaner"]);
+  });
+
+  it("R-550: a drink called Total has a year, a maker or a longer name", () => {
     for (const drink of [
-      ...["Total,,2019,2,", "Total Value,,2019,1,12", "Total Wine,,,1,12"],
+      ...["Total,,2019,2,", "Total Value,,2019,1,12"],
       ...["Total,Piedmont,,1,", "Total Eclipse,,,1,", "Total Recall,,,,12"],
     ])
       expect([drink, readFile(`${PRICED}\n${drink}`).rows.length]).toEqual([

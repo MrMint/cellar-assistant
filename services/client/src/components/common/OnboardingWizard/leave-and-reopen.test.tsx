@@ -85,6 +85,8 @@ type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let read: Record<string, unknown> = {};
 let saveRefused = false;
+/** What each save waits for. */
+let savesWait: Promise<void> | undefined;
 /** The session ended: every save is refused as a signed-out one. */
 let signedOut = false;
 /** The bottles in the cellar, by id: the same id twice is one bottle. */
@@ -504,6 +506,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (operationName === "SaveOnboardingDraft") await savesWait;
   // `None of these`, taken: the look-alikes go.
   if (/resolveItemOnboardingCandidate/.test(body.query ?? "")) {
     read = { ...read, candidates: { __typename: "C", edges: [] } };
@@ -604,6 +607,7 @@ beforeEach(() => {
   read = {};
   readFails = null;
   saveRefused = false;
+  savesWait = undefined;
   signedOut = false;
   refusedCellarId = "";
   wantRefused = false;
@@ -660,6 +664,55 @@ describe("Close over a typed bottle (START-1)", () => {
     kept?.undo?.();
     await flush();
     assert.equal(count("DiscardNeedsDetailsDraft"), 1);
+  });
+
+  let answerSave = () => {};
+  const slowly = () => {
+    savesWait = new Promise((resolve) => {
+      answerSave = resolve;
+    });
+  };
+  const keptSaid = () =>
+    toasts.filter((t) => t.title === "Kept in To finish").length;
+
+  test("R-556: X again while it is kept leaves now, and only once", async () => {
+    await openForm();
+    await typeName("Half a name");
+    slowly();
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 0);
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 1);
+    await click(button(/Close/), "Close");
+    answerSave();
+    await flush();
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 1);
+    assert.equal(count("SaveOnboardingDraft"), 1);
+    assert.equal(keptSaid(), 1);
+  });
+
+  test("R-556: X, then Back while it is kept: it is kept, and nothing goes back again", async () => {
+    const page = (mode: "visible" | "hidden") =>
+      render(
+        <Activity mode={mode}>
+          <ItemOnboarding type="WINE" chooseType leading={close} />
+        </Activity>,
+      );
+    await page("visible");
+    await click(button(/Type it/), "Type it");
+    await typeName("Half a name");
+    slowly();
+    await click(button(/Close/), "Close");
+    await page("hidden");
+    answerSave();
+    await flush();
+    assert.equal(closed, 0);
+    assert.equal(count("SaveOnboardingDraft"), 1);
+    assert.equal(keptSaid(), 1);
+    // The next visit is a new bottle, not the one kept.
+    await page("visible");
+    assert.notEqual(nameInput()?.value, "Half a name");
   });
 
   test("X never has the router write /add again: it would undo the leaving (R-509)", async () => {

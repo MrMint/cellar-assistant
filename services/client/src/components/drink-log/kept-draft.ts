@@ -163,6 +163,9 @@ export const forgetDraft = (userId: string | null, itemId: string): void => {
  *
  * `landedAt`: it is known to be saved, and this is its time. The next one sent
  * is another (R-386). `drink`: what a new drink's check-in made with it.
+ *
+ * `cleared`: Clear all was pressed since. The next one sent is another here
+ * too, on the drink this one made, if it did (R-560).
  */
 export type KeptSend = {
   readonly batchId: string;
@@ -171,6 +174,7 @@ export type KeptSend = {
   readonly at?: number;
   readonly landedAt?: string;
   readonly drink?: { readonly id: string; readonly type: ApiItemType };
+  readonly cleared?: true;
 };
 
 const sendKey = (userId: string, draftId: string): string =>
@@ -199,6 +203,7 @@ export const readKeptSend = (
             ? { landedAt: kept.landedAt }
             : {}),
           ...(drink === null ? {} : { drink }),
+          ...(kept.cleared === true ? { cleared: true } : {}),
         }
       : null;
   } catch {

@@ -154,6 +154,18 @@ describe("confirmedFieldsFrom", () => {
     );
   });
 
+  test("R-557: one typed where the read said nothing, or another thing, is", () => {
+    assert.deepEqual(
+      confirmedFieldsFrom(
+        ["name"],
+        new Set(["description", "attributes.style", "country"]),
+        "Tempier",
+        ["description", "attributes.style", "brandName"],
+      ),
+      ["description", "style"],
+    );
+  });
+
   // R-324: `draftNeedOf` asks for the name until somebody stood behind it.
   test("a name typed where the read left none is confirmed", () => {
     assert.deepEqual(

@@ -42,7 +42,7 @@ import {
   NON_VINTAGE,
   staticOptionValues,
 } from "@/components/item-api/itemFormRules";
-import { leaveSaved } from "@/components/make/leave";
+import { useLeaveOnce } from "@/components/make/leave";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
@@ -208,6 +208,7 @@ export const ItemForm = ({
 }: ItemFormProps) => {
   const router = useRouter();
   const navigate = useNavigate();
+  const leaving = useLeaveOnce(navigate);
   const [, updateItem] = useMutation(UpdateItemMutation);
   const brands = useBrandChange(type, id);
   // What it opened on, or last saved: a newer read of the item behind the
@@ -569,6 +570,7 @@ export const ItemForm = ({
       unconfirmed ?? [],
       new Set([...Array.from(settled), ...edited]),
     );
+    const leaveSaved = leaving.begin();
     const response = await updateItem({
       itemId: id,
       type,
@@ -624,7 +626,7 @@ export const ItemForm = ({
     } else if (onSavedHref !== undefined) {
       // Back, not on to the item again: its Back would reopen this form
       // (R-544). It refreshes the page behind itself.
-      leaveSaved(navigate, onSavedHref);
+      leaveSaved(onSavedHref);
       return;
     }
     router.refresh();
