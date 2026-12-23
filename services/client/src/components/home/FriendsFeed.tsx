@@ -355,6 +355,16 @@ function AuthorChips({
 }
 
 /**
+ * What Home asks for under each whose chip. One object each, not one a render:
+ * a refresh keeps the pages read for the same arguments (R-429).
+ */
+const HOME_ARGS: Record<AuthorChip, FeedArgs> = {
+  All: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
+  You: { authors: AUTHORS_OF_CHIP.You, kinds: [] },
+  Friends: { authors: AUTHORS_OF_CHIP.Friends, kinds: [] },
+};
+
+/**
  * Home's Activity (J-7; Landing "end", HOM-67, RA-19(2)): the same events as
  * `/activity`'s All, the viewer's and their friends', newest first, the
  * first {@link HOME_FEED_ROWS} rows and See all. Home keeps the whose chips
@@ -391,7 +401,7 @@ export function FriendsFeed({
     initialNodes,
     initialCursor,
     initialHasMore,
-    initialArgs: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
+    initialArgs: HOME_ARGS.All,
     follow,
   });
   const now = useMountedNow();
@@ -406,10 +416,7 @@ export function FriendsFeed({
     refill();
     if (author === "All") setFollow(seed);
     else {
-      void reset(
-        { authors: AUTHORS_OF_CHIP[author], kinds: [] },
-        { fresh: true },
-      );
+      void reset(HOME_ARGS[author], { fresh: true });
     }
   }, [seed, author, refill, reset]);
   const resetting = feed.status === "resetting";
@@ -464,10 +471,7 @@ export function FriendsFeed({
 
   const read = (next: AuthorChip) => {
     refill();
-    return feed.reset(
-      { authors: AUTHORS_OF_CHIP[next], kinds: [] },
-      FEED_RESET,
-    );
+    return feed.reset(HOME_ARGS[next], FEED_RESET);
   };
   const changeAuthor = (next: AuthorChip) => {
     setAuthor(next);

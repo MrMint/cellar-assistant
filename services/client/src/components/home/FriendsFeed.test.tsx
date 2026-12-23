@@ -219,6 +219,89 @@ describe("R-408: Home's Activity follows what was done", () => {
     }
   });
 
+  /** A first page that folds to one row, and Sam's days behind it. */
+  const folded = async (
+    then: (mountAgain: () => Promise<void>) => Promise<void>,
+    second: () => Promise<unknown>,
+  ) => {
+    const day = Array.from({ length: 20 }, (_, i) =>
+      node(VIEWER, 0, "CHECKED_IN", `P${i}`),
+    );
+    const page2 = Array.from({ length: 12 }, (_, i) =>
+      node(
+        { ...SAM, id: `s${i}`, displayName: `Sam${i}` },
+        60 * 48 + i,
+        "REVIEWED",
+        `Q${i}`,
+      ),
+    );
+    const answer = {
+      data: {
+        me: {
+          friendsFeed: {
+            edges: page2.map((each) => ({ node: each })),
+            pageInfo: { endCursor: "c2", hasNextPage: false },
+          },
+        },
+      },
+    };
+    const real = client.query;
+    let reads = 0;
+    client.query = (() => ({
+      toPromise: () => {
+        reads += 1;
+        return reads === 1 ? Promise.resolve(answer) : second();
+      },
+    })) as unknown as typeof client.query;
+    const show = () =>
+      mount(
+        <FriendsFeed
+          initialNodes={[...day]}
+          initialCursor="c1"
+          initialHasMore
+          friendCount={1}
+          viewerId="v"
+        />,
+      );
+    try {
+      await show();
+      await act(async () => {});
+      await then(show);
+      assert.equal(reads, 2, "the second page is read again");
+    } finally {
+      client.query = real;
+    }
+  };
+  const count = () => host.querySelectorAll("[data-feed-row]").length;
+
+  test("R-429: rows from its later pages stand while they are read again", async () => {
+    await folded(
+      async (again) => {
+        const rows = count();
+        assert.ok(rows > 1);
+        for (let n = 0; n < 5; n += 1) await press("j");
+        const picked = selected()[0]?.textContent;
+        assert.ok(picked);
+        await again();
+        assert.equal(count(), rows);
+        assert.equal(selected()[0]?.textContent, picked);
+      },
+      () => new Promise(() => {}),
+    );
+  });
+
+  test("R-429: and when that read fails", async () => {
+    await folded(
+      async (again) => {
+        const rows = count();
+        await again();
+        await act(async () => {});
+        assert.equal(count(), rows);
+      },
+      () => Promise.reject(new Error("offline")),
+    );
+  });
+
   test("scrolled into it, nothing moves until its head is back", async () => {
     await mount(home(NODES));
     let top = -80;
