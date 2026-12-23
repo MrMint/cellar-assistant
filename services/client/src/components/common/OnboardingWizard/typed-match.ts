@@ -3,6 +3,7 @@
  * is asked about ("Is this it?") before the form makes a second one.
  */
 import type { Client } from "urql";
+import { readSoon } from "@/components/capture/which-one/read-soon";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
   itemCardFromFragment,
@@ -17,7 +18,6 @@ import {
   readVintage,
   sameVintage,
 } from "./catalog-match";
-import { within } from "./draft-bottles";
 import {
   CATALOG_MATCH_MAX_DISTANCE,
   OnboardingCatalogMatchQuery,
@@ -25,8 +25,6 @@ import {
 
 /** One name can have many years: enough to tell one from several. */
 const SAME_NAME_LIMIT = 20;
-/** How long Add or Check in waits to hear of one. */
-const SAME_NAME_MS = 5_000;
 
 export const candidateOf = (node: {
   readonly distance: number | null;
@@ -71,23 +69,14 @@ export const findTyped = async (
   type: ApiItemType,
   values: ItemFormValues,
 ): Promise<CatalogCandidate | null> => {
-  const answer = await within(
-    client
-      .query(
-        OnboardingCatalogMatchQuery,
-        {
-          text: values.name.trim(),
-          itemTypes: [type],
-          first: SAME_NAME_LIMIT,
-          limit: SAME_NAME_LIMIT,
-          maxDistance: CATALOG_MATCH_MAX_DISTANCE,
-        },
-        { requestPolicy: "network-only" },
-      )
-      .toPromise(),
-    SAME_NAME_MS,
-  );
-  const found = answer?.data?.itemSearch;
+  const { data } = await readSoon(client, OnboardingCatalogMatchQuery, {
+    text: values.name.trim(),
+    itemTypes: [type],
+    first: SAME_NAME_LIMIT,
+    limit: SAME_NAME_LIMIT,
+    maxDistance: CATALOG_MATCH_MAX_DISTANCE,
+  });
+  const found = data?.itemSearch;
   return found?.__typename === "ItemSearchConnection"
     ? onlyOneNamed(
         type,
