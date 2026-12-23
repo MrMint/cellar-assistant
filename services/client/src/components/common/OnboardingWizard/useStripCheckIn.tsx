@@ -164,7 +164,14 @@ export function useStripCheckIn({
     [contextPlace, entryNow],
   );
 
-  const onSaved = ({ entryId, score, offers, batchId, placeId }: Saved) => {
+  const onSaved = ({
+    entryId,
+    score,
+    offers,
+    batchId,
+    drink,
+    placeId,
+  }: Saved) => {
     if (checking === null) return;
     const { entry: opened, defaultPlace } = checking;
     // What happened to it while the sheet was up stays.
@@ -184,6 +191,19 @@ export function useStripCheckIn({
         checkIn: made,
         bottle: withoutDraft(entry.bottle),
         bottleWas: entry.bottle,
+      });
+      return;
+    }
+    if (drink !== undefined) {
+      // Its first check-in made the drink and finished the draft. Undo takes
+      // back this one only.
+      onCheckedIn({
+        ...entry,
+        item: drink,
+        noDraft: true,
+        status: "checked",
+        closed: true,
+        checkIn: made,
       });
       return;
     }

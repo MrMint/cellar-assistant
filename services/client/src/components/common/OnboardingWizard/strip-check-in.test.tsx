@@ -632,6 +632,63 @@ describe("a drink the catalog lacks", () => {
     assert.match(toasts.join(), /your check-in stays/);
   });
 
+  test("R-386: saved though its answer was lost, the next is another, and Undo takes that one only", async () => {
+    const checkInNew = base.CheckInNewDrink;
+    answers = {
+      ...base,
+      CheckInNewDrink: (v) => {
+        checkInNew?.(v);
+        return null;
+      },
+      ItemDrinkLog: () => ({
+        item: {
+          __typename: "QueryItemSuccess",
+          data: {
+            __typename: "Wine",
+            id: "made-1",
+            checkIns: {
+              totalCount: 1,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              edges: [
+                {
+                  node: {
+                    __typename: "ItemCheckIn",
+                    id: newCheckIn?.checkInId,
+                    createdAt: "2026-12-22T10:00:00.000Z",
+                    score: null,
+                    note: null,
+                    tags: [],
+                    place: null,
+                    photo: null,
+                    companionIds: [],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      }),
+    };
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    await send();
+    await click(/^Cancel$/);
+    await click(/^Check in Sotol$/);
+    assert.match(page(), /Already checked in\. This adds another\./);
+    await send();
+    assert.equal(of("CheckInNewDrink").length, 1);
+    const [log] = of("LogDrink") as { id: string; input: Variables }[];
+    assert.deepEqual(log.input.item, { type: "WINE", id: "made-1" });
+    assert.match(strip(), /Checked in/);
+    await click(/^Undo the check-in$/);
+    assert.deepEqual(
+      (of("DeleteDrinkLog") as { id: string }[]).map(({ id }) => id),
+      [log.id],
+    );
+    assert.equal(draft.status, "CONFIRMED", "its draft stays finished");
+    assert.ok(button(/^Check in Sotol$/));
+  });
+
   test("checked in, Add puts in a bottle of what it made", async () => {
     await shoot(atBar);
     await click(/^Check in Sotol$/);
