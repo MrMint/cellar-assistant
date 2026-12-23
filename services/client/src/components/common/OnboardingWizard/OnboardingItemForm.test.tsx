@@ -169,7 +169,7 @@ test("R-608: the count row isn't back under a tap that leaves a field", async ()
   await act(async () => field().focus());
   await act(async () => {
     document
-      .querySelector('[role="combobox"]')
+      .querySelector('button[role="combobox"]')
       ?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
     await new Promise((r) => setTimeout(r, 400));
   });
