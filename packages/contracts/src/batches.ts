@@ -21,7 +21,11 @@ import type {
   JobActorInterface,
   JobDto,
 } from "./jobs.ts";
-import type { SaveDraftFields, VintageAnswer } from "./onboarding.ts";
+import {
+  draftBottleId,
+  type SaveDraftFields,
+  type VintageAnswer,
+} from "./onboarding.ts";
 import type { Page, PageArgs } from "./page.ts";
 
 export const BOTTLE_BATCH_JOB_ACTOR_TYPE = "BottleBatchJobActor";
@@ -212,6 +216,27 @@ export const BATCH_UNDO_HOURS = 24;
 export const BATCH_KEEP_DAYS = 7;
 /** What `ItemActor.create`'s follow-ups wait in a batch (B8). */
 export const BATCH_FOLLOW_UP_DELAY_MS = 5 * 60_000;
+
+/* -------------------------------------------------------------------------- */
+/* One drink's own Add new                                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The index of the batch one tap finishes a draft as, among its
+ * `draftBottleId`s: between the bottles' and its `draftBatchIds`.
+ */
+export const DRAFT_FINISH_INDEX = 106;
+
+/**
+ * The batch "Add new" finishes one draft as (CONFIRM_DRAFTS): the same on a
+ * retry and on another device, and the next one after an Undo. Being named so
+ * is also what tells it from To finish's own Add, whose id is random:
+ * `UserActor.lastBatch` passes over it (LB24).
+ */
+export const draftFinishBatchId = (
+  onboardingId: string,
+  reopenCount: number,
+): string => draftBottleId(onboardingId, reopenCount, DRAFT_FINISH_INDEX);
 
 /* -------------------------------------------------------------------------- */
 /* What a batch is asked to do                                                 */
