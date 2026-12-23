@@ -2592,7 +2592,13 @@ export class ItemOnboardingActor
       repeat && row.status === "CONFIRMED"
         ? null
         : ((repeat ? await this.#filedAs(bottleIds) : null) ??
-          (await catalogDrinksOf(this.db, [dto])).get(this.key) ??
+          (
+            await catalogDrinksOf(
+              this.db,
+              [dto],
+              await this.#madeBy(batchId, itemType),
+            )
+          ).get(this.key) ??
           null);
     const status = known === null ? "CONFIRMED" : "MATCHED";
     const brandName = known === null ? words("brandName") : null;
@@ -2632,6 +2638,17 @@ export class ItemOnboardingActor
         afterStamp: written.stamp,
       },
     };
+  }
+
+  /** The drinks of a kind the batch has made so far, on any page (LB20). */
+  async #madeBy(batchId: string, itemType: ItemType): Promise<string[]> {
+    const { rows } = await this.db.execute<{ readonly id: string }>(sql`
+      select t.id::text as id
+      from ${ITEM_TABLES[itemType]} t
+      join ${itemOnboardings} d on d.id = t.item_onboarding_id
+      where d.batch_id = ${batchId} and d.status = 'CONFIRMED'
+    `);
+    return rows.map(({ id }) => id);
   }
 
   /** The drink this draft's bottles were filed as, once they are. */

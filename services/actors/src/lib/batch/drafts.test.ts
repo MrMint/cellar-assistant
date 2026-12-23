@@ -580,6 +580,52 @@ describe("CONFIRM_DRAFTS, run", () => {
     });
   });
 
+  it("keeps two makers' drinks of one name apart, and one answered None of these (LB20)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const other = await seedUser(db);
+      const drink = (brandName: string, rest: Partial<DraftRow> = {}) => ({
+        noCellar: true,
+        draftFields: {
+          name: `Riserva ${me}`,
+          brandName: `${brandName} ${me}`,
+          attributes: { vintage: "2019-01-01", style: "RED" },
+        },
+        ...rest,
+      });
+      await seedDraft(db, other, drink("A"));
+      await batchOf(db, other, 1, 0);
+      // A's again, but the person has said it is none of the catalog's; twice,
+      // so the second finds the first's. And one of B's.
+      const none = drink("A", { defaults: { catalogCandidates: [] } });
+      await seedDraft(db, me, none);
+      await seedDraft(db, me, none);
+      await seedDraft(db, me, drink("B"));
+      const { deps } = depsOf(db);
+      const run = runOf(me, confirmAll(3, 0));
+      const entries = await open(deps, run);
+      // A page each, as when the job goes on after a restart.
+      const results = [];
+      for (const entry of entries) {
+        results.push(...(await runDraftPage(deps, run, [entry])));
+      }
+      expect(results.map(({ status }) => status)).toEqual(
+        Array(3).fill("DONE"),
+      );
+      expect(results.filter(({ created }) => created !== null)).toHaveLength(2);
+      expect(await winesOf(db, me)).toHaveLength(2);
+      const undone = await undoDraftPage(
+        deps,
+        run,
+        newestFirst(stored(entries, results)),
+      );
+      expect(undone.map(({ status }) => status)).toEqual(
+        Array(3).fill("UNDONE"),
+      );
+      expect(await winesOf(db, me)).toEqual([]);
+    });
+  });
+
   it("finds a drink someone else has added by now", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
