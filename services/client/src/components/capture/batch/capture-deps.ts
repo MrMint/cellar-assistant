@@ -26,10 +26,17 @@ import {
 } from "@/components/common/OnboardingWizard/catalog-match";
 import { saveOnboardingDraft } from "@/components/common/OnboardingWizard/draft-save";
 import {
+  keepRead,
+  type LeftReads,
+  OUTLIVES,
+  watchPage,
+} from "@/components/common/OnboardingWizard/keep-left-read";
+import {
   CATALOG_MATCH_LIMIT,
   CATALOG_MATCH_MAX_DISTANCE,
   OnboardingCatalogMatchQuery,
   SaveDraftMutation,
+  SettleBottleMutation,
 } from "@/components/common/OnboardingWizard/queries";
 import {
   SomeStayed,
@@ -162,6 +169,68 @@ export function settleDepsFor(client: Client): SettleDeps {
 }
 
 /**
+ * R-565 (LB50): `deps` for one read, watched until it is settled. Should the
+ * page go meanwhile, the draft is kept, or its bottle goes in: never both.
+ */
+const watchSettle = (
+  client: Client,
+  leftReads: LeftReads,
+  onboardingId: string,
+  deps: SettleDeps,
+): { deps: SettleDeps; end: (lost: boolean) => void } => {
+  const keep = () => void keepRead(leftReads, onboardingId).catch(() => {});
+  let end = watchPage(keep);
+  /** A write failed that settling goes on without. */
+  let missed = false;
+  const next = (go: () => void) => {
+    end(false);
+    end = watchPage(go);
+  };
+  return {
+    deps: {
+      ...deps,
+      addBottle: async (bottle) => {
+        const { cellarId, itemId, itemType, cellarItemId } = bottle;
+        // The same bottle again, then the draft closed if it is in.
+        next(
+          () =>
+            void client
+              .mutation(
+                SettleBottleMutation,
+                {
+                  cellarId,
+                  input: { cellarItemId, item: { id: itemId, type: itemType } },
+                  save: { onboardingId },
+                },
+                OUTLIVES,
+              )
+              .toPromise(),
+        );
+        try {
+          const id = await deps.addBottle(bottle);
+          next(keep);
+          return id;
+        } catch (failure) {
+          if (!(failure instanceof LostAnswer)) next(keep);
+          throw failure;
+        }
+      },
+      close: async (id) => {
+        const closed = await deps.close(id);
+        missed = closed === false;
+        return closed;
+      },
+      saveDraft: async (draft) => {
+        missed = true;
+        await deps.saveDraft(draft);
+        missed = false;
+      },
+    },
+    end: (lost) => end(lost || missed),
+  };
+};
+
+/**
  * The live `CaptureDeps`: `itemType` is the kind a photo is first read as
  * (the last used); the read moves it when the label says otherwise (F-227).
  */
@@ -170,8 +239,8 @@ export function captureDepsFor(
   itemType: ApiItemType,
   /** `useTakeBack`'s, for a bottle the server has still to file (R-6). */
   takeBack: TakeBack,
-  /** Throw out a session on the server (`discardDraft`, the caller's hook). */
-  discard: (onboardingId: string) => void = () => {},
+  /** `useLeftReads`': keeps a read the page goes during, or throws one out. */
+  leftReads?: LeftReads,
 ): CaptureDeps {
   const settle = settleDepsFor(client);
   type Read = Awaited<ReturnType<typeof readDefaults>>;
@@ -194,19 +263,25 @@ export function captureDepsFor(
     cellarId: string,
   ): Promise<CaptureOutcome> => {
     let outcome: CaptureOutcome;
+    const watch =
+      leftReads === undefined
+        ? undefined
+        : watchSettle(client, leftReads, held.read.itemOnboardingId, settle);
     try {
       outcome = await settleRead(
         held.read,
         { cellarId, itemType },
         {
-          ...settle,
+          ...(watch?.deps ?? settle),
           lookUp: async (...asked) => {
             held.match ??= await settle.lookUp(...asked);
             return held.match;
           },
         },
       );
+      watch?.end(false);
     } catch (failure) {
+      watch?.end(true);
       if (!(failure instanceof LostAnswer)) throw failure;
       unanswered.set(rowId, held);
       return {
@@ -242,7 +317,7 @@ export function captureDepsFor(
       // finish, where it can still be thrown out.
       if (replaces !== undefined) {
         captureDrafts.release(replaces);
-        discard(replaces);
+        void leftReads?.drop({ onboardingId: replaces });
       }
       const id = crypto.randomUUID();
       let read: Read;
@@ -262,6 +337,7 @@ export function captureDepsFor(
                 itemOnboardingId: id,
                 frontLabelFileId: fileId,
                 cellarId,
+                ...(leftReads === undefined ? {} : { leftReads }),
               },
               true,
               // CAPTURE-25: this screen has no form "below".

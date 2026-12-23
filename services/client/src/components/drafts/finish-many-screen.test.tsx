@@ -223,6 +223,7 @@ const drink = (
   cellarId,
   quantity,
   need,
+  kindUnknown: need === "NO_KIND",
   displayName: name,
   draftFields: { name },
 });

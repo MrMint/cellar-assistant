@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import {
   type Context,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -728,14 +729,30 @@ export const askAgain = (again: () => void): (() => void) => {
   return stop;
 };
 
+/** A cellar list with no answer by then has failed. */
+const NO_ANSWER_MS = 15_000;
+
+export type WhereCellarsRead = {
+  readonly cellars: WhereCellar[] | null;
+  /** The last read failed, or never answered: an empty list means nothing. */
+  readonly failed: boolean;
+  /** Asks again now. */
+  readonly retry: () => void;
+};
+
 /**
  * The viewer's cellars they may add to, read through the client directly
  * (see `useWhere`). `null` until the read answers; empty while it fails (it
  * is asked again, {@link askAgain}) or when there is no client.
  */
-export function useWhereCellars(): WhereCellar[] | null {
+export const useWhereCellars = (): WhereCellar[] | null =>
+  useWhereCellarsRead().cellars;
+
+/** {@link useWhereCellars}, for who has to tell a failed read from no cellar. */
+export function useWhereCellarsRead(): WhereCellarsRead {
   const client = useContext(UrqlContext);
   const [cellars, setCellars] = useState<WhereCellar[] | null>(null);
+  const [isFailed, setFailed] = useState(false);
   const [tries, setTries] = useState(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` asks again.
   useEffect(() => {
@@ -748,13 +765,22 @@ export function useWhereCellars(): WhereCellar[] | null {
     let stop = () => {};
     const failed = () => {
       if (!live) return;
+      setFailed(true);
       setCellars((was) => (was?.length === 0 ? was : []));
       stop = askAgain(() => setTries((n) => n + 1));
     };
+    // Torn down, or asking again would only join the read that hangs.
+    const giveUp = setTimeout(() => {
+      const request = urql.createRequest(WhereCellarsQuery, {});
+      const teardown = client.createRequestOperation?.("teardown", request);
+      if (teardown !== undefined) client.reexecuteOperation?.(teardown);
+      failed();
+    }, NO_ANSWER_MS);
     client
       .query(WhereCellarsQuery, {})
       .toPromise()
       .then(({ data, error }) => {
+        clearTimeout(giveUp);
         if (!live) return;
         const connection = data?.myCellars;
         if (connection == null && error !== undefined) {
@@ -763,9 +789,11 @@ export function useWhereCellars(): WhereCellar[] | null {
         }
         if (connection?.__typename !== "CellarConnection") {
           // A failed read trusts no cellar: none is "where you are".
+          setFailed(true);
           setCellars([]);
           return;
         }
+        setFailed(false);
         setCellars(
           writableCellars(
             connection.edges.map(({ node }) => ({
@@ -779,10 +807,17 @@ export function useWhereCellars(): WhereCellar[] | null {
       .catch(failed);
     return () => {
       live = false;
+      clearTimeout(giveUp);
       stop();
     };
   }, [client, tries]);
-  return cellars;
+  const retry = useCallback(() => {
+    setFailed(false);
+    // Not known again: empty and not failed would read as no cellar.
+    setCellars((was) => (was?.length === 0 ? null : was));
+    setTries((n) => n + 1);
+  }, []);
+  return { cellars, failed: isFailed, retry };
 }
 
 /**

@@ -29,6 +29,7 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
+import { holdPage } from "@/components/common/OnboardingWizard/left-photo";
 import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
@@ -47,7 +48,7 @@ import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
 import { type SurePlace, SurePlaceProbe } from "./sure-place";
 import { WebcamCapture } from "./WebcamCapture";
-import { useWhere, useWhereCellars } from "./where";
+import { useWhere, useWhereCellarsRead } from "./where";
 
 /** Label · Menu · Recipe, the dialog's tabs (Add-desktop `add`). */
 export type AddTab = "label" | "menu" | "recipe";
@@ -136,8 +137,10 @@ export function AddDialog({
   const online = useOnlineStatus();
   // Only the cellars the viewer may add to (creator or co-owner), read
   // through the client, as the where sheet reads them.
-  const read = useWhereCellars();
-  const cellars: readonly AddableCellar[] | null = given ?? read;
+  const read = useWhereCellarsRead();
+  const cellars: readonly AddableCellar[] | null = given ?? read.cellars;
+  const isListed =
+    given !== undefined || (read.cellars !== null && !read.failed);
   // DESK-1: a cellar picked by hand holds while the dialog is open; else it
   // is the carried one, or the one this page is.
   const [picked, setPicked] = useState<string | null>(null);
@@ -156,8 +159,11 @@ export function AddDialog({
   // The webcam's shot has a time; a dropped file says nothing sure of its own.
   const [takenAt, setTakenAt] = useState<string | null>(null);
   const [run, setRun] = useState(0);
-  // Files Add was opened with, held until the target cellar is known.
-  const [pending, setPending] = useState<readonly File[] | null>(null);
+  // R-565: label photos held, in order, until the cellar list answers.
+  const [held, setHeld] = useState<readonly File[]>([]);
+  const isHolding = held.length > 0;
+  /** The `start` whose files are taken already. */
+  const taken = useRef<OpenAddOptions | undefined>(undefined);
   const chooser = useRef<HTMLInputElement | null>(null);
 
   // Listed only while Add is open: a Keys sheet lists the keys its page
@@ -168,7 +174,18 @@ export function AddDialog({
   // (MC-captures) into the title's cellar, drawn inline in the dialog.
   const { queue } = useCaptures();
   const startCaptures = useStartCaptures();
-  useLeftRun(open);
+  useLeftRun(open, {
+    count: held.length,
+    problem: read.failed
+      ? "failed"
+      : isListed && cellarId === null
+        ? "no-cellar"
+        : null,
+    retry: read.retry,
+    reopen: () => onOpenChange(true),
+  });
+  // Held nowhere but here, as a photo not sent yet: the browser asks.
+  useEffect(() => (isHolding ? holdPage() : undefined), [isHolding]);
   const running =
     tab === "label" &&
     queue !== null &&
@@ -177,6 +194,10 @@ export function AddDialog({
 
   const takeFiles = async (files: readonly File[]) => {
     const images = photosOnly(files);
+    if (tab === "label" && !none && !isListed) {
+      setHeld((was) => [...was, ...images]);
+      return;
+    }
     if (tab === "label" && cellarId !== null) {
       if (images.length === 0) return;
       if (running) queue.add(images);
@@ -186,9 +207,11 @@ export function AddDialog({
     }
     const first = images[0];
     if (first === undefined) return;
-    if (none && tab === "label" && images.length > 1) {
+    if (tab === "label" && images.length > 1) {
       notify("Only the first photo is used", {
-        description: "Pick a cellar to add several at once.",
+        description: none
+          ? "Pick a cellar to add several at once."
+          : "Make a cellar to add several at once.",
       });
     }
     const shot = await libraryImageToDataUrl(first);
@@ -218,17 +241,25 @@ export function AddDialog({
       goImport(start.mode, targetOf(null));
       return;
     }
-    setPending(
-      start?.files !== undefined && start.files.length > 0 ? start.files : null,
-    );
+    if (start?.files !== undefined && taken.current !== start) {
+      taken.current = start;
+      const photos = photosOnly(start.files);
+      setHeld((was) => [...was, ...photos]);
+    }
   }, [open, start]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: takeFiles reads this render's run.
+  // A run starts wherever the dialog is by now, closed too; the one-photo
+  // form (no cellar) only where it can be seen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: takes this render's run.
   useEffect(() => {
-    if (pending === null || cellarId === null) return;
-    setPending(null);
-    void takeFiles(pending);
-  }, [pending, cellarId]);
+    if (!isHolding || (!isListed && !none)) return;
+    if (cellarId !== null) {
+      setHeld([]);
+      startCaptures(held, cellarId);
+    } else if (open && tab === "label" && view === "drop") {
+      setHeld([]);
+      void takeFiles(held);
+    }
+  }, [held, isListed, none, cellarId, open, tab, view]);
 
   // W-a-1: the dialog's history entry has to come off before the push, or
   // the push lands on it (made a replace) and the dialog's Back pops it.
@@ -456,21 +487,30 @@ export function AddDialog({
               className="flex-1"
             />
           ) : view === "drop" ? (
-            <DropBody
-              tab={tab}
-              onFiles={(files) => void takeFiles(files)}
-              onChoose={choose}
-              onType={() => pressImport("type")}
-              onPasteRecipe={() => {
-                // CAPTURE-8: as `goImport`, once the dialog's entry is off.
-                onOpenChange(false);
-                afterHistorySettles(() =>
-                  navigate.push("/recipes/new?from=paste"),
-                );
-              }}
-              onWebcam={() => setView("cam")}
-              onImport={() => pressImport("import")}
-            />
+            <>
+              {tab === "label" && isHolding && online && (
+                <HeldPhotos
+                  count={held.length}
+                  failed={read.failed}
+                  onRetry={read.retry}
+                />
+              )}
+              <DropBody
+                tab={tab}
+                onFiles={(files) => void takeFiles(files)}
+                onChoose={choose}
+                onType={() => pressImport("type")}
+                onPasteRecipe={() => {
+                  // CAPTURE-8: as `goImport`, once the dialog's entry is off.
+                  onOpenChange(false);
+                  afterHistorySettles(() =>
+                    navigate.push("/recipes/new?from=paste"),
+                  );
+                }}
+                onWebcam={() => setView("cam")}
+                onImport={() => pressImport("import")}
+              />
+            </>
           ) : view === "cam" ? (
             <WebcamCapture
               onCancel={back}
@@ -530,6 +570,44 @@ export function AddDialog({
         </div>
       </div>
     </ResponsiveDialog>
+  );
+}
+
+/** R-565: photos picked before the cellar list has answered. */
+function HeldPhotos({
+  count,
+  failed,
+  onRetry,
+}: {
+  count: number;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  const waiting = `${count} photo${count > 1 ? "s are" : " is"} waiting`;
+  return (
+    <div
+      data-slot="held-photos"
+      role={failed ? "alert" : "status"}
+      className="flex min-h-11 items-center justify-between gap-3 rounded-md bg-surface-1 px-3 py-2"
+    >
+      <p className="t-cap text-ink-2">
+        {failed ? (
+          <>
+            <span className="t-head block text-ink">
+              Couldn’t load your cellars
+            </span>
+            {waiting}
+          </>
+        ) : (
+          `Loading your cellars. ${waiting}.`
+        )}
+      </p>
+      {failed && (
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
   );
 }
 

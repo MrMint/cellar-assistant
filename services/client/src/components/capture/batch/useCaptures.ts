@@ -5,8 +5,7 @@ import { useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { useTakeBack } from "@/components/capture/import/take-back";
-import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
-import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
+import { useLeftReads } from "@/components/common/OnboardingWizard/useLeftReads";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { defaultItemType, readCapturePrefs } from "@/lib/capture/capture-prefs";
 import { captureDepsFor } from "./capture-deps";
@@ -56,8 +55,7 @@ export function useStartCaptures(): (
   cellarId: string,
 ) => CaptureQueue {
   const client = useClient();
-  // F-178: a session a resend or Replace photo replaces is thrown out.
-  const discardDraft = useDraftWrite(DiscardNeedsDetailsDraftMutation);
+  const leftReads = useLeftReads();
   const takeBack = useTakeBack();
   const refresh = useBackgroundRefresh();
   return useCallback(
@@ -69,16 +67,14 @@ export function useStartCaptures(): (
           client,
           defaultItemType(null, readCapturePrefs()),
           takeBack,
-          (onboardingId) => {
-            void discardDraft({ onboardingId });
-          },
+          leftReads,
         ),
       );
       // V1-10: once the photos are read, "N to finish" is read again.
       void queue.idle().then(refresh);
       return queue;
     },
-    [client, discardDraft, takeBack, refresh],
+    [client, leftReads, takeBack, refresh],
   );
 }
 

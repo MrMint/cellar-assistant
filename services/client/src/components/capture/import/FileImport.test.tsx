@@ -1016,6 +1016,39 @@ describe("importing a file", () => {
     assert.ok(button(/^Column 2, When, is Year, check this$/));
   });
 
+  test("R-569: a first row that names no column can be made a drink, and undone", async () => {
+    for (const desktop of [false, true]) {
+      wide = desktop;
+      await open();
+      await load("Alpha\nBeta\nGamma\n");
+      assert.match(page(), /2 rows/);
+      await click(/^The first row is a drink$/);
+      assert.match(page(), /3 rows/);
+      assert.equal(all(/^The first row is a drink$/).length, 0);
+      await act(async () =>
+        (toasts.at(-1)?.opts.undo as (() => void) | undefined)?.(),
+      );
+      await settle();
+      assert.match(page(), /2 rows/);
+      await load("Wine\nBeta\nGamma\n");
+      assert.equal(all(/^The first row is a drink$/).length, 0);
+      act(() => root.unmount());
+      document.body.innerHTML = "";
+      sessionStorage.clear();
+    }
+    await open();
+  });
+
+  test("R-572: the dialog is never wider than the room beside the rail", async () => {
+    wide = true;
+    await open();
+    await load("Wine\nBeta\nGamma\n");
+    assert.match(
+      document.body.querySelector('[role="dialog"]')?.className ?? "",
+      /max-w-\[min\(1080px,calc\(100%-7\.5rem\)\)\]/,
+    );
+  });
+
   test("two bottle counts: the one taken says Check this, until it is picked over (R-470)", async () => {
     for (const desktop of [false, true]) {
       wide = desktop;

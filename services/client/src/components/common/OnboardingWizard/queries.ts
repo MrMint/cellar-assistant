@@ -206,6 +206,7 @@ export const OnboardingStartMutation = graphql(
         detectedItemType
         toFinishReason
         duplicateChecked
+        refusedItemIds
         photoTakenAt
         place {
           __typename
@@ -287,6 +288,30 @@ export const SettleAddMutation = graphql(
         id
         status
       }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * R-565: {@link SettleAddMutation} for the one bottle of a sure match. The
+ * same bottle id again adds nothing twice.
+ */
+export const SettleBottleMutation = graphql(
+  `
+  mutation SettleBottle(
+    $cellarId: ID!
+    $input: AddCellarItemInput!
+    $save: SaveDraftInput!
+  ) {
+    addItemToCellar(cellarId: $cellarId, input: $input) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
       ...ActorErrorFields
     }
   }

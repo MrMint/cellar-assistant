@@ -34,7 +34,14 @@ import {
 import { IntoCellar } from "./IntoCellar";
 import type { LoadedFile } from "./kept-file";
 import { type Asking, PickSheet } from "./PickSheet";
-import { MAX_IMPORT_ROWS, parseSheet, SHEET_OFFERED, textOf } from "./parse";
+import {
+  firstRowMayBeDrink,
+  MAX_IMPORT_ROWS,
+  parseSheet,
+  SHEET_OFFERED,
+  textOf,
+  withFirstRow,
+} from "./parse";
 import {
   goesToFinish,
   IMPORT_NAME_MAX,
@@ -373,6 +380,19 @@ export function SheetImport({
     });
   };
   const setPicks = (next: Picks) => onFile({ ...file, picks: next });
+  /** LB52. The picks name rows by their place, so they start again. */
+  const firstRowIsDrink = () => {
+    const next = withFirstRow(sheet);
+    const { map: nextMap, guessed } = readColumns(next);
+    onFile({
+      ...file,
+      sheet: next,
+      map: nextMap,
+      guessed: [...guessed],
+      picks: NO_PICKS,
+    });
+    notify("The first row is a drink now", { undo: () => onFile(file) });
+  };
   /** The rows leave the tab they were on, so the way back is on the toast. */
   const tellPick = (what: string, count: number, was: Picks) => {
     setAsking(null);
@@ -634,6 +654,21 @@ export function SheetImport({
             open={!hasName}
             menu={columnMenu}
           />
+        )}
+        {firstRowMayBeDrink(sheet) && (
+          <div className="flex shrink-0 items-center justify-between gap-3 md:justify-start">
+            <p className="t-cap line-clamp-2 min-w-0 wrap-anywhere text-ink">
+              “{sheet.headers.filter((cell) => cell !== "").join(", ")}” is read
+              as the column names
+            </p>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={firstRowIsDrink}
+            >
+              The first row is a drink
+            </Button>
+          </div>
         )}
         {!map.includes("bottles") && (
           <NoCount

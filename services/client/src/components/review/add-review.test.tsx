@@ -357,6 +357,20 @@ describe("R-279: a note left by Back", () => {
     assert.equal(shownNote(), "");
   });
 
+  test("R-571: stars given and not added are there again, with no words", async () => {
+    await render(null);
+    await click("Add a note");
+    await click("pick 4");
+    await leaveAndReturn(null);
+    await click("Add a note");
+    assert.equal(shownScore(), "4");
+    assert.equal(shownNote(), "");
+    await click("Cancel");
+    await leaveAndReturn(null);
+    await click("Add a note");
+    assert.notEqual(shownScore(), "4");
+  });
+
   test("an edit of a saved note too; Cancel throws it away", async () => {
     await render(saved);
     await click("Edit your note");
