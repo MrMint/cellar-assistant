@@ -38,6 +38,7 @@ import {
   duplicateCheckedOf,
   ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
+  isKindUnknown,
   isWhichOne,
   itemActorId,
   itemAttributeSpec,
@@ -48,6 +49,7 @@ import {
   offsetPage,
   onboardingCandidatesOf,
   parseItemActorId,
+  REFUSED_ITEMS_KEY,
   REVERSE_EDGE_MAX_PARENTS,
   readDefaultsOf,
   smartTitleCase,
@@ -222,6 +224,17 @@ const OnboardingCandidateConnection = builder.connectionObject(
   { name: "OnboardingCandidateEdge" },
 );
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const refusedItemIdsOf = (defaults: string | null): string[] => {
+  const stored: unknown = defaults === null ? null : JSON.parse(defaults);
+  const ids = isRecord(stored) ? stored[REFUSED_ITEMS_KEY] : null;
+  return Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === "string")
+    : [];
+};
+
 /**
  * The stored candidates the viewer can load, in order: one `Item` loader
  * batch, so the `item` field after it reads the same cards. A candidate whose
@@ -286,9 +299,23 @@ export const ItemOnboardingType = builder
           "not to this schema — the actor stores it verbatim. The catalogue " +
           "look-alikes stored beside it are `candidates`, not part of this.",
         resolve: (onboarding) => {
-          const read = readDefaultsOf(onboarding.defaults);
-          return read === null ? null : JSON.parse(read);
+          const text = readDefaultsOf(onboarding.defaults);
+          return text === null ? null : JSON.parse(text);
         },
+      }),
+      kindUnknown: t.boolean({
+        description:
+          "Its `itemType` only fills the column: the read or the import row " +
+          "named no kind, and nobody has chosen one since.",
+        resolve: (onboarding) =>
+          isKindUnknown(onboarding.defaults) ||
+          toFinishReasonOf(onboarding, false) === "UNKNOWN_KIND",
+      }),
+      refusedItemIds: t.idList({
+        description:
+          "The catalogue items you turned down for this draft, by None of " +
+          "these or Not this. Don't offer them for it again.",
+        resolve: (onboarding) => refusedItemIdsOf(onboarding.defaults),
       }),
       candidates: t.field({
         type: OnboardingCandidateConnection,
@@ -912,9 +939,6 @@ const ItemOnboardingCandidateResolutionType = builder
       }),
     }),
   });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * What "None of these" keeps the draft with: its own fields, else all the

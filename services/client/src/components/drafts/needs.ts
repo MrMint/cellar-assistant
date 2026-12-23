@@ -71,14 +71,35 @@ export const NEED_WORDS: Readonly<Record<DraftNeed, string>> = {
 const isOneMatch = (draft: Pick<Draft, "matchCount">): boolean =>
   draft.matchCount === 1;
 
-/** A need's words for the drafts that have it: one match isn't several. */
+/**
+ * The kind a No kind row surely has (it lacks only its style), else null. A
+ * wine is sure only once the server says so: a row with no kind is stored as
+ * one (R-570).
+ */
+export const sureKind = (
+  draft: Pick<Draft, "itemType" | "reason" | "kindUnknown">,
+): ItemType | null =>
+  draft.kindUnknown === true ||
+  draft.reason === "UNKNOWN_KIND" ||
+  (draft.itemType === "WINE" && draft.kindUnknown !== false)
+    ? null
+    : draft.itemType;
+
+/**
+ * A need's words for the drafts that have it: one match isn't several, and a
+ * drink of a known kind lacks its style.
+ */
 export const needWords = (
   need: DraftNeed,
-  drafts: readonly Pick<Draft, "matchCount">[],
-): string =>
-  need === "SEVERAL_MATCHES" && drafts.length > 0 && drafts.every(isOneMatch)
-    ? "One match"
-    : NEED_WORDS[need];
+  drafts: readonly Draft[],
+): string => {
+  const all = (are: (draft: Draft) => boolean) =>
+    drafts.length > 0 && drafts.every(are);
+  if (need === "SEVERAL_MATCHES" && all(isOneMatch)) return "One match";
+  if (need === "NO_KIND" && all((draft) => sureKind(draft) !== null))
+    return "No style";
+  return NEED_WORDS[need];
+};
 
 /** What a draft that asks for its drink asks. */
 export const whichWords = (draft: Pick<Draft, "matchCount">): string =>
@@ -130,6 +151,8 @@ export type Draft = {
   readonly reason?: ToFinishReason | null;
   /** Null: it is ready. Undefined: the server hasn't said. */
   readonly need?: DraftNeed | null;
+  /** Its kind only fills the column: nobody chose it, no read named it. */
+  readonly kindUnknown?: boolean;
   /** YC-15: how many drinks it may be, when it asks which. */
   readonly matchCount?: number | null;
   /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
@@ -196,6 +219,7 @@ export const draftOf = (
   imageUrl: node.imageUrl ?? null,
   reason: node.toFinishReason ?? null,
   need: node.need,
+  kindUnknown: node.kindUnknown,
   matchCount: node.matchCount ?? null,
   readFailure: node.readFailure ?? null,
   confidence: node.confidence ?? null,
@@ -561,7 +585,7 @@ export const rowOf = (draft: Draft): DraftRow => {
   const kindKnown =
     kind !== "failed" &&
     draft.reason !== "UNKNOWN_KIND" &&
-    !(draft.need === "NO_KIND" && draft.itemType === "WINE");
+    !(draft.need === "NO_KIND" && sureKind(draft) === null);
   const asked = draft.need ?? null;
   return {
     draft,

@@ -113,7 +113,6 @@ import {
   type NeedChip,
   PICK_WORDS,
   type PickOf,
-  sureKind,
 } from "./finish-many";
 import { MenuGlyph } from "./glyphs";
 import type { FinishManyLoad, LoadedDraft } from "./load";
@@ -140,6 +139,7 @@ import {
   rowAria,
   rowOf,
   statusLine,
+  sureKind,
   type Typed,
   typedOf,
   verbAria,

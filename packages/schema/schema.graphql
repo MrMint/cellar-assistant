@@ -4705,6 +4705,11 @@ type ItemOnboarding {
   itemType: ItemType!
 
   """
+  Its `itemType` only fills the column: the read or the import row named no kind, and nobody has chosen one since.
+  """
+  kindUnknown: Boolean!
+
+  """
   How many catalog items a `WHICH_ONE` draft may be: one asks if it is that one, more ask which. Null when it asks neither.
   """
   matchCount: Int
@@ -4734,6 +4739,11 @@ type ItemOnboarding {
   F-79: why the label read failed, on a `FAILED` session; null on any other, and on a failed session stored before this was kept.
   """
   readFailure: ReadFailure
+
+  """
+  The catalogue items you turned down for this draft, by None of these or Not this. Don't offer them for it again.
+  """
+  refusedItemIds: [ID!]!
 
   """
   H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.

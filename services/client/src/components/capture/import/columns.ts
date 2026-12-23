@@ -85,6 +85,8 @@ const LESS_SURE: Readonly<
  * and what was bought less so than a plain one (LB45), but surer than a number.
  */
 const doubtOf = (header: string, field: Named): number => {
+  // Any count of bottles is surer than one of cases.
+  if (field === "bottles" && countsCases(header)) return 1.75;
   const part = field === "bottles" ? partOf(headerKey(header)) : null;
   if (part !== null) return part.of === "left" ? -1 : 1.5;
   return (
@@ -180,6 +182,18 @@ const PARTS = (
   fits: new RegExp(`^(?:(?:${words})(.*)|(.*?)(?:${words}))$`),
 }));
 
+/** "Cases", in the six languages; one alone may be the place it lies in. */
+const CASES = anyOf(`
+  cases boxes cartons ctns crates packs dozens
+  kisten kartons pakete
+  caisses caissettes cartons douzaines
+  cajas docenas
+  casse cassette cartoni scatole dozzine
+  caixas duzias`);
+const COUNTS_CASES = new RegExp(
+  `^(?:#|(?:n|no|nr|nb|nbre|number|nombre|numero|anzahl|qty|quantity|quantite|cantidad|quantita|quantidade)(?:of|der|de|di)?)?(?:${CASES})$`,
+);
+
 /**
  * "Bottles remaining", "Qty bought", "Left": which of the bottles a count is
  * of. `bare` says nothing but that, so its cells have to be counts.
@@ -191,10 +205,22 @@ const partOf = (
     const found = fits.exec(key);
     if (found === null) continue;
     const rest = found[1] ?? found[2] ?? "";
-    if (rest === "" || headerNames(rest, "bottles"))
+    if (rest === "" || headerNames(rest, "bottles") || COUNTS_CASES.test(rest))
       return { of, bare: rest === "" };
   }
   return null;
+};
+
+/** Whether a header counts cases: how many bottles is in doubt (LB52). */
+const countsCases = (header: string): boolean => {
+  const key = headerKey(header);
+  return (
+    COUNTS_CASES.test(key) ||
+    PARTS.some(({ fits }) => {
+      const found = fits.exec(key);
+      return COUNTS_CASES.test(found?.[1] ?? found?.[2] ?? "");
+    })
+  );
 };
 
 /** "6", "x6", "2 cases": no date, price or year. */
@@ -244,7 +270,8 @@ const saidBy = (header: string, cells: readonly string[]): Named | null => {
   );
   if (said !== undefined) return said;
   // "Purchased" may be a day and "In cellar" a place.
-  return partOf(key) !== null && (cells.length === 0 || mostly(COUNT_CELL))
+  return (partOf(key) !== null || countsCases(header)) &&
+    (cells.length === 0 || mostly(COUNT_CELL))
     ? "bottles"
     : null;
 };
@@ -380,6 +407,7 @@ function chooseColumns(
       if (field === "bottles")
         countInDoubt =
           could.filter(({ fits }) => fits).length > 1 ||
+          countsCases(headers[best.column] ?? "") ||
           // Some of what was bought may be gone.
           partOf(headerKey(headers[best.column] ?? ""))?.of === "bought" ||
           numbersRows(headers[best.column] ?? "", under(best.column));

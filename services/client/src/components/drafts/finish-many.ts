@@ -13,6 +13,7 @@ import {
   fieldsOf,
   kindSpec,
   needWords,
+  sureKind,
 } from "./needs";
 
 /** The batches this page speaks for: what puts drafts in, and the import. */
@@ -210,15 +211,6 @@ export const yearsFrom = (year: number): number[] =>
 /** The kinds that can't go in without a style: the pick goes on to it. */
 export const asksStyle = (kind: ApiItemType): boolean =>
   kindSpec(kind).styleRequired;
-
-/**
- * The kind a No kind row surely has (it lacks only its style), else null. A
- * wine is never sure: a row with no kind is stored as one.
- */
-export const sureKind = (draft: Draft): ApiItemType | null =>
-  draft.reason === "UNKNOWN_KIND" || draft.itemType === "WINE"
-    ? null
-    : draft.itemType;
 
 /** The rows a kind pick can answer: a row that has another kind keeps it (F3). */
 export const takesKind = <D extends Draft>(
