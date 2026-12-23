@@ -242,9 +242,10 @@ test("a per-type cellar add names the cellar; View bag shows the bag, unopened",
     .getByRole("button", { name: "Add a bag", exact: true })
     .tap();
 
-  const sheet = page.getByRole("dialog", { name: "+1 bag" });
+  const sheet = page.getByRole("dialog", { name: "1 bag added" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
-  await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
+  await expect(sheet).toContainText(name);
+  await expect(sheet).toContainText(`In ${cellarName}`);
   await sheet.getByRole("button", { name: "View bag" }).tap();
   await page.waitForURL(
     new RegExp(`/cellars/${cellarId}/teas/[0-9a-f-]{36}$`),
@@ -302,11 +303,12 @@ test("a typed drink checks in from ＋ with its place, and no bottle; Undo takes
 }) => {
   test.setTimeout(150_000);
   await stubCamera(context, "denied");
-  await page.goto(`/add?place=${placeId}&at=page&cellar=${cellarId}&type=tea`);
+  await page.goto(`/add?place=${placeId}&at=page&cellar=${cellarId}`);
   await page.getByRole("button", { name: "Type it" }).first().tap();
   await expect(page.locator('[data-slot="draft-card"]')).toBeVisible({
     timeout: 45_000,
   });
+  await page.getByRole("main").getByText("Tea", { exact: true }).tap();
   const name = unique("E2 Capture Tea Sip");
   await page.getByLabel("Name").fill(name);
   await page.getByRole("combobox", { name: /Category/ }).tap();
