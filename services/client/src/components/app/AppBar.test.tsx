@@ -51,6 +51,8 @@ describe("AppBar sticky offset (F-238)", () => {
     );
     // From `md` the desktop header is the bar: this one does not stick.
     assert.match(headerOf(html), /\bmd:static\b/);
+    // A row's chevron and buttons are z-10, and pass under the bar.
+    assert.match(headerOf(html), /\sz-20\b/);
   });
 
   test("a bar that does not stick takes no offset", () => {

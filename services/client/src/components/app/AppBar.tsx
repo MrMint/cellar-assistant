@@ -215,10 +215,11 @@ export function AppBar({
           "absolute inset-x-0 top-0 z-10 px-3 pt-[calc(env(safe-area-inset-top)+12px)]",
         // F-238: the scroller pads 16 and its sticky edge is inside that
         // padding, so `top-0` pinned the bar 16 below where its `-mt-4` puts
-        // it, over the large title. `-top-4` pins it where it sits.
+        // it, over the large title. `-top-4` pins it where it sits. `z-20`: a
+        // row's own controls are `z-10`, and pass under it.
         sticky &&
           !photo &&
-          "sticky -top-4 z-10 -mx-4 -mt-4 bg-background px-4 pt-4 pb-2 transition-shadow duration-(--ca-dur-short) data-[stuck]:shadow-bar md:static md:data-[stuck]:shadow-none",
+          "sticky -top-4 z-20 -mx-4 -mt-4 bg-background px-4 pt-4 pb-2 transition-shadow duration-(--ca-dur-short) data-[stuck]:shadow-bar md:static md:data-[stuck]:shadow-none",
         className,
       )}
     >
