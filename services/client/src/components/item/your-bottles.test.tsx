@@ -503,6 +503,7 @@ describe("Finished it? in the block (ITM-28)", () => {
           __typename: "Tea",
           id: "t-1",
           myReview: null,
+          myBottleCounts: { edges: [] },
           tierListEntries: { edges: [] },
         },
       },

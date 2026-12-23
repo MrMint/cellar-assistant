@@ -36,8 +36,9 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
     name,
     vintage: null,
     brands: { edges: [] },
-    myBottles: {
-      edges: cellarId === null ? [] : [{ node: { id: `b-${id}`, cellarId } }],
+    myBottleCounts: {
+      edges:
+        cellarId === null ? [] : [{ node: { cellarId, sealed: 1, open: 0 } }],
     },
   },
 });

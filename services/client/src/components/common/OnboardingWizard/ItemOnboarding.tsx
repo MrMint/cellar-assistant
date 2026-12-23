@@ -45,10 +45,7 @@ import {
 import { routePhoto } from "@/components/capture/route/route-photo";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { TypePicker } from "@/components/capture/TypePicker";
-import {
-  makeItCount,
-  makeItProblem,
-} from "@/components/capture/which-one/add-batch";
+import { makeItProblem } from "@/components/capture/which-one/add-batch";
 import {
   type AddedNew,
   type AddedNewBottles,
@@ -75,6 +72,7 @@ import {
   LOOKS_LIKE_MENU,
   type StripEntry,
 } from "@/components/capture/which-one/strip";
+import { useMakeIt } from "@/components/capture/which-one/use-make-it";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { WhichOneRow } from "@/components/capture/which-one/which-one-rows";
@@ -329,6 +327,8 @@ export type VisitEntry = StripEntry & {
   cellarId?: string;
   /** New: the read, which `Add new` creates the item from. */
   defaults?: OnboardingDefaults;
+  /** New: how many were asked for on Is this it?, before `Not this`. */
+  quantity?: number;
   /** New: its draft save (To finish lists it as New), awaited before Add new. */
   saved?: Promise<unknown>;
   /**
@@ -425,7 +425,9 @@ const filedNewOf = (
 /** That drink on the strip, and its page: the draft's own when it wasn't read. */
 const madeOf = (
   draftId: string,
-  added: AddedNew | AddedNewBottles,
+  added:
+    | AddedNewBottles
+    | (Pick<AddedNew, "itemType"> & { itemId?: string; cellarItemId?: string }),
   cellarId: string | null | undefined,
 ): Pick<VisitEntry, "item" | "href" | "batchId" | "count"> => {
   const { itemId, itemType, cellarItemId } = added;
@@ -833,7 +835,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 client: urqlClient,
                 save: (variables) => saveCount(variables),
                 cellarId: entry.cellarId,
-                quantity: 1,
+                quantity: entry.quantity ?? 1,
               });
         refresh();
         feedback("success");
@@ -1215,23 +1217,30 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   });
   /** The added photo whose sheet is up (Capture-Quantity `how-many`). */
   const howMany = entries.find((entry) => entry.id === howManyId);
+  const makeIt = useMakeIt();
   const makeItEntry = async (
     entry: VisitEntry,
     count: number,
   ): Promise<string | null> => {
     if (entry.batchId === undefined) return makeItProblem(null);
-    const made = await makeItCount(urqlClient, entry.batchId, count);
-    if (!made.ok) return makeItProblem(made.error.reason);
-    const { bottlesDone } = made.data;
-    replaceEntry(entry.id, (now) => ({
-      ...now,
-      count: bottlesDone,
-      ...(now.bottle === undefined || now.bottle.cellarId === null
-        ? {}
-        : { bottle: { ...now.bottle, madeIt: bottlesDone } }),
-    }));
-    refresh();
-    return null;
+    return makeIt(entry.batchId, count, (inNow) => {
+      if (inNow === null) {
+        // Nobody can say how many: no number on the strip, and no sheet of it.
+        replaceEntry(entry.id, (now) => ({ ...now, countUnread: true }));
+        setHowManyId(null);
+        notify("Couldn’t save. Checking how many are in.", { tone: "error" });
+        return;
+      }
+      replaceEntry(entry.id, ({ countUnread: _, ...now }) => ({
+        ...now,
+        count: inNow,
+        quantity: inNow,
+        ...(now.bottle === undefined || now.bottle.cellarId === null
+          ? {}
+          : { bottle: { ...now.bottle, madeIt: inNow } }),
+      }));
+      refresh();
+    });
   };
   // At a place the ask only says which drink it is; the strip then asks what
   // to do with it. With no cellar, its own Add still asks where.
@@ -1247,9 +1256,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     setAsking(null);
   };
   /** The label's own drink, which the catalog lacks. */
-  const readAsNew = (entry: VisitEntry): VisitEntry => ({
+  const readAsNew = (entry: VisitEntry, quantity?: number): VisitEntry => ({
     ...entry,
     status: "new",
+    ...(quantity === undefined ? {} : { quantity }),
     name: entry.defaults?.values.name.trim() || entry.name,
     ...(entry.defaults?.brandName.trim()
       ? { maker: entry.defaults.brandName.trim() }
@@ -1489,12 +1499,14 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                     pickRow(picked);
                     return;
                   }
-                  replaceEntry(asking.id, readAsNew);
+                  replaceEntry(asking.id, (entry) => readAsNew(entry));
                 },
               }
             : {})}
           // N22 c: `Not this` makes the read New (`New · Add new`).
-          onNotThis={() => replaceEntry(asking.id, readAsNew)}
+          onNotThis={(quantity) =>
+            replaceEntry(asking.id, (entry) => readAsNew(entry, quantity))
+          }
           onEdit={() => {
             replaceEntry(asking.id, () => null);
             resumeDraft(asking.id, asking.itemType);
@@ -2367,21 +2379,26 @@ const ItemOnboardingRun = ({
   // `photo-not-saved`, which the board draws as one.
   /** The number "Make it 6" left in, once it was tapped. */
   const [madeIt, setMadeIt] = useState<number | null>(null);
+  const makeIt = useMakeIt();
   const filedOnce = useRef(false);
   const shotFromCamera = context.frontLabel !== undefined;
   useEffect(() => {
     if (state.value !== "finalPrompt" || filedOnce.current) return;
     // A bottle from the barcode card lands on the strip too (ADD-45).
     if (!(shotFromCamera || cardShot.current)) return;
-    if (context.existingItemId === undefined) return;
+    const itemId = context.existingItemId;
+    if (itemId === undefined && context.filedCount === undefined) return;
     filedOnce.current = true;
     const name = context.itemName ?? itemTypeLabel(itemType);
-    const href = finishedHref({
-      type: itemType,
-      itemId: context.existingItemId,
-      cellarId: context.cellarId,
-      cellarItemId: context.cellarItemId,
-    });
+    const made = madeOf(
+      context.itemOnboardingId,
+      {
+        itemType,
+        ...(itemId === undefined ? {} : { itemId }),
+        cellarItemId: context.cellarItemId,
+      },
+      context.cellarId,
+    );
     feedback("success");
     if (context.imageError !== undefined) {
       notify("Added, photo not saved", { tone: "error" });
@@ -2391,12 +2408,11 @@ const ItemOnboardingRun = ({
       status: "added",
       name,
       itemType,
-      item: { id: context.existingItemId, type: itemType },
       // Under the name in Check in's sheet, as when it waited.
-      ...(context.catalogMatch?.item.itemId === context.existingItemId
+      ...(itemId !== undefined && context.catalogMatch?.item.itemId === itemId
         ? { meta: matchMeta(context.catalogMatch) }
         : {}),
-      href,
+      ...made,
       ...(context.frontLabelFileId === undefined
         ? {}
         : { fileId: context.frontLabelFileId }),
@@ -2734,6 +2750,7 @@ const ItemOnboardingRun = ({
     pause:
       state.value !== "finalPrompt" ||
       shotFromCamera ||
+      context.existingItemId === undefined ||
       !isNotNil(context.cellarId),
     requestPolicy: "network-only",
   });
@@ -3369,11 +3386,19 @@ const ItemOnboardingRun = ({
             defaultValues={context.defaults ?? emptyDefaults()}
             refill={context.refill}
             sessionBarcode={scanned?.text}
-            onCreated={(itemId, name) => {
+            onCreated={(itemId, name, filed) => {
               noteChosen();
-              send({ type: "CREATED", itemId, name });
+              send({
+                type: "CREATED",
+                name,
+                ...(itemId === undefined ? {} : { itemId }),
+                ...(filed === undefined ? {} : { filed }),
+              });
             }}
             onClosed={(closed) => send({ type: "CLOSED", closed })}
+            {...(showCellarPicker
+              ? { onCellarRefused: () => send({ type: "REFUSE_CELLAR" }) }
+              : {})}
             cellarId={context.cellarId ?? null}
             noCellar={context.noCellar}
             cellarPicked={cellarPicked}
@@ -3531,17 +3556,12 @@ const ItemOnboardingRun = ({
         {...(context.batchId === undefined
           ? {}
           : {
-              onMakeIt: async (count: number) => {
-                const made = await makeItCount(
-                  urqlClient,
-                  context.batchId ?? "",
-                  count,
-                );
-                if (!made.ok) return makeItProblem(made.error.reason);
-                setMadeIt(made.data.bottlesDone);
-                refresh();
-                return null;
-              },
+              onMakeIt: (count: number) =>
+                makeIt(context.batchId ?? "", count, (inNow) => {
+                  if (inNow === null) return;
+                  setMadeIt(inNow);
+                  refresh();
+                }),
             })}
         alreadyIn={context.alreadyIn}
         photo={displayPhoto}

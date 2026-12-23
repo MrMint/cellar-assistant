@@ -12,7 +12,13 @@
  * match percentage, no estimate, and a missing number is said in words.
  */
 
-import { bottleBlock, bottleState } from "@/components/cellar/bottle-state";
+import {
+  type BlockNoun,
+  type BottleBlock,
+  bottleBlock,
+  bottleState,
+  countOf,
+} from "@/components/cellar/bottle-state";
 import { cellarNoun } from "@/components/cellar/list/model";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
@@ -379,6 +385,85 @@ export const menuNextUp = (
     emptyAt: lead.emptyAt,
     percentageRemaining: lead.percentageRemaining,
     location: lead.location ?? null,
+  };
+};
+
+/** An item's bottles in one of your cellars, as the server counts them. */
+export type CellarCount = {
+  readonly cellarId: string;
+  readonly sealed: number;
+  readonly open: number;
+};
+
+/**
+ * The bottle block of an item with more bottles than were read (R-399): its
+ * numbers from `counts`, and with none yet (null) no number at all. A group
+ * that may go on past the last row read says so ("50+ beers"). `names` are
+ * your cellars', for one with none of its bottles among the rows.
+ */
+export const countedBlock = (
+  block: BottleBlock,
+  counts: readonly CellarCount[] | null,
+  noun: BlockNoun,
+  names: ReadonlyMap<string, string>,
+): BottleBlock => {
+  const { lead } = block;
+  const leadIsSealed =
+    lead !== null && bottleState(lead, null).kind === "sealed";
+  const sealed = counts?.reduce((sum, count) => sum + count.sealed, 0) ?? 0;
+
+  const sealedRead = new Map<string, number>();
+  const lastSealed = new Map<string, number>();
+  block.rows.forEach((row, index) => {
+    const cellarId = row.bottles[0]?.cellarId;
+    if (row.kind !== "sealed" || cellarId === undefined) return;
+    sealedRead.set(
+      cellarId,
+      (sealedRead.get(cellarId) ?? 0) + row.bottles.length,
+    );
+    lastSealed.set(cellarId, index);
+  });
+  const isShort = (cellarId: string): boolean =>
+    counts === null ||
+    (counts.find((count) => count.cellarId === cellarId)?.sealed ?? 0) >
+      (sealedRead.get(cellarId) ?? 0);
+
+  const known = new Map(block.cellars.map((cellar) => [cellar.id, cellar]));
+  const inOrder =
+    counts === null
+      ? []
+      : [
+          ...block.cellars.flatMap(
+            ({ id }) => counts.find((count) => count.cellarId === id) ?? [],
+          ),
+          ...counts.filter(({ cellarId }) => !known.has(cellarId)),
+        ];
+  return {
+    ...block,
+    status: !leadIsSealed
+      ? block.status
+      : sealed > 1
+        ? `${sealed} sealed`
+        : "Sealed",
+    rows: block.rows.map((row, index) => {
+      const cellarId = row.bottles[0]?.cellarId ?? "";
+      return row.bottles.length > 1 &&
+        lastSealed.get(cellarId) === index &&
+        isShort(cellarId)
+        ? { ...row, title: `${row.bottles.length}+ ${noun.many}` }
+        : row;
+    }),
+    cellars:
+      counts === null
+        ? block.cellars.map((cellar) => ({ ...cellar, count: "" }))
+        : inOrder.map((count) => ({
+            id: count.cellarId,
+            name:
+              known.get(count.cellarId)?.name ??
+              names.get(count.cellarId) ??
+              "Your cellar",
+            count: countOf(noun, count.sealed + count.open),
+          })),
   };
 };
 

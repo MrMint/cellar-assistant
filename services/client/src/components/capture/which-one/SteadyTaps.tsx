@@ -1,0 +1,76 @@
+"use client";
+
+import {
+  type MouseEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+} from "react";
+import { gesture } from "@/lib/motion";
+
+/** Two taps this close are one place. */
+const SAME_PLACE_PX = 4 * gesture.slopPx;
+/** A tap this soon after another was meant for what stood there then. */
+const SAME_TAP_MS = 2 * gesture.holdMs;
+
+type Tap = {
+  readonly control: Element | null;
+  readonly x: number;
+  readonly y: number;
+  readonly at: number;
+};
+
+/**
+ * R-398: one press, one drink. In a list whose rows leave or open on a tap,
+ * the next row moves under the finger, and a second tap would take it too.
+ * Here a tap where the last one was, on another control, does nothing until
+ * the person has had time to see what is there now: a moment after the first
+ * tap, and after the list last moved. A tap anywhere else, or on the same
+ * control, is left alone, and so are keys.
+ *
+ * Goes around the list and any sheet its rows open (React's tree, so one in a
+ * portal counts).
+ */
+export function SteadyTaps({
+  layout = "",
+  children,
+}: {
+  /** Changes whenever what stands where does. */
+  layout?: string;
+  children: ReactNode;
+}) {
+  const last = useRef<Tap | null>(null);
+  const moved = useRef({ layout, at: Number.NEGATIVE_INFINITY });
+  useLayoutEffect(() => {
+    if (moved.current.layout === layout) return;
+    moved.current = { layout, at: performance.now() };
+  }, [layout]);
+  const steady = (event: MouseEvent) => {
+    // A key, or a script: it names its control, wherever that stands.
+    if (event.detail === 0) return;
+    const at = performance.now();
+    const control =
+      event.target instanceof Element
+        ? event.target.closest("a, button, input, label, [role]")
+        : null;
+    const before = last.current;
+    if (
+      before !== null &&
+      control !== null &&
+      control !== before.control &&
+      Math.hypot(event.clientX - before.x, event.clientY - before.y) <=
+        SAME_PLACE_PX &&
+      (at - before.at < SAME_TAP_MS || at - moved.current.at < gesture.holdMs)
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    last.current = { control, x: event.clientX, y: event.clientY, at };
+  };
+  return (
+    <div className="contents" onClickCapture={steady}>
+      {children}
+    </div>
+  );
+}

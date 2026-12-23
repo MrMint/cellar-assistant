@@ -7,6 +7,7 @@ import { addCountWords, unitNoun } from "@/components/item/add-to-cellar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { KnownDrink } from "./KnownDrink";
+import { SteadyTaps } from "./SteadyTaps";
 import { useWhichOne, WhichOneBody, type WhichOneOptions } from "./useWhichOne";
 import type { WhichOneRow } from "./which-one-rows";
 
@@ -75,7 +76,7 @@ export function WhichOneSheet({
     />
   );
   return (
-    <>
+    <SteadyTaps>
       <BottomSheet
         open={open}
         onOpenChange={onOpenChange}
@@ -144,6 +145,6 @@ export function WhichOneSheet({
         value={undefined}
         onPick={state.place}
       />
-    </>
+    </SteadyTaps>
   );
 }

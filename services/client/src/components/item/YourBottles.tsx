@@ -8,7 +8,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import { useMutation } from "urql";
+import { useMutation, useQuery } from "urql";
 import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -33,6 +33,7 @@ import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
 import { NOT_YET_LEVEL, putBackMessage } from "@/components/pour/pour-plan";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import {
   CellarItemRowFragment,
   EmptyCellarItemMutation,
@@ -47,10 +48,11 @@ import { AddToCellarSheet } from "./AddToCellarActions";
 import { bottleHref } from "./adapter";
 import { useFinishToast } from "./FinishBottleDialogs";
 import { openedByFinishing } from "./finish-bottle";
+import { MyBottleCountsQuery } from "./fragments";
 import { type FreshnessItem, localDay, windowLine } from "./freshness";
 import { HeldBackNote } from "./HeldBackNote";
 import { useItemActions } from "./ItemActions";
-import type { YourBottle } from "./item-page-model";
+import { countedBlock, type YourBottle } from "./item-page-model";
 import { LoadingButton } from "./LoadingButton";
 import { finishBottle, openBottle } from "./parts/item-writes";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
@@ -456,10 +458,45 @@ export function YourBottles({
   const words = typeWords(itemType);
   // Not yet holds for the bottle it was said of, until another leads.
   const leadId = bottleBlock(itemType, bottles).lead?.id ?? null;
-  const block = bottleBlock(itemType, bottles, {
+  const read = bottleBlock(itemType, bottles, {
     notYet: notYetId !== null && notYetId === leadId,
     visiting,
   });
+  // R-399: the rows stop at a page; what is said of all of them doesn't.
+  const partial = (total ?? 0) > bottles.length;
+  const countOfItem = { itemId, type: itemType };
+  const recount = useReread(MyBottleCountsQuery, countOfItem);
+  const [{ data: counted }] = useQuery({
+    query: MyBottleCountsQuery,
+    variables: countOfItem,
+    pause: !partial,
+    requestPolicy: "cache-and-network",
+  });
+  // Opened, finished or added since: they are counted again.
+  const drawn = `${total} ${bottles.map(({ id, openAt, emptyAt }) => `${id} ${openAt} ${emptyAt}`).join()}`;
+  const countedFor = useRef(drawn);
+  useEffect(() => {
+    if (countedFor.current === drawn) return;
+    countedFor.current = drawn;
+    if (partial) void recount();
+  }, [drawn, partial, recount]);
+  const counts =
+    counted?.item?.__typename === "QueryItemSuccess"
+      ? (counted.item.data?.myBottleCounts.edges.map(({ node }) => node) ??
+        null)
+      : null;
+  const block = partial
+    ? countedBlock(
+        read,
+        counts,
+        noun,
+        new Map(addableCellars.map(({ id, name }) => [id, name])),
+      )
+    : read;
+  const heldNow =
+    partial && counts !== null
+      ? counts.reduce((sum, count) => sum + count.sealed + count.open, 0)
+      : bottles.filter((bottle) => bottle.emptyAt === null).length;
   const lead = block.lead;
   const asking = block.asking ? lead : null;
   const [asked, setAsked] = useState<{
@@ -931,9 +968,11 @@ export function YourBottles({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="t-body truncate">{cellar.name}</span>
-                    <span className="t-cap tabular text-ink-2">
-                      {cellar.count}
-                    </span>
+                    {cellar.count !== "" && (
+                      <span className="t-cap tabular text-ink-2">
+                        {cellar.count}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight aria-hidden className="size-5 text-ink-3" />
                 </Link>
@@ -979,11 +1018,7 @@ export function YourBottles({
           bottle={sheetFor}
           itemType={itemType}
           cellars={addableCellars}
-          others={
-            bottles.filter(
-              (bottle) => bottle.emptyAt === null && bottle.id !== sheetFor.id,
-            ).length
-          }
+          others={heldNow - (sheetFor.emptyAt === null ? 1 : 0)}
           onSaved={changed}
           onMoved={(to) => {
             // The bottle's URL names its cellar: follow it there, once the
