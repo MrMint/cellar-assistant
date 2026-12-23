@@ -395,7 +395,58 @@ describe.skipIf(skip)("DraftsCollectionActor (SV-B)", () => {
       await session.closeAsMatched(ctx, {});
       expect(await listed()).toEqual([]);
       await session.reopenDraft(ctx);
-      expect((await listed()).sort()).toEqual([failed, older].sort());
+      // R-315: one bottle, one entry, whichever way its draft came back.
+      expect(await listed()).toEqual([older]);
+      await session.discardDraft(ctx);
+      expect(await listed()).toEqual([failed]);
+    });
+  });
+
+  it("R-315: a failed back label's read stays out of To finish while its bottles' draft waits, and is back once that is deleted", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const stranger = await seedUser(db);
+      const image = await seedFile(db, viewer);
+      // The front's read failed first, then the back label's.
+      const front = await seedOnboarding(db, {
+        userId: viewer,
+        status: "FAILED",
+        frontLabelImageId: image,
+        secondsAgo: 120,
+      });
+      const back = await seedOnboarding(db, {
+        userId: viewer,
+        status: "FAILED",
+        frontLabelImageId: image,
+        secondsAgo: 60,
+      });
+      const ctx = userCtx(viewer, "r");
+      const actor = await activate(
+        createActor(DraftsCollectionActor, viewer, db),
+      );
+      const listed = async () => {
+        const rows = await actor.toFinish(ctx, {});
+        expect(await actor.toFinishCount(ctx, {})).toBe(rows.length);
+        return rows.map((row) => [row.id, row.status]);
+      };
+      expect(await listed()).toEqual([[back, "FAILED"]]);
+      const session = await activate(
+        createActor(ItemOnboardingActor, front, db),
+      );
+      const typed = {
+        fields: { name: "Typed by hand" },
+        confirmedFields: ["name"],
+        vintageAnswer: "UNANSWERED" as const,
+        quantity: 2,
+      };
+      await expect(
+        session.saveDraft(userCtx(stranger, "w"), typed),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(await listed()).toEqual([[back, "FAILED"]]);
+      await session.saveDraft(ctx, typed);
+      expect(await listed()).toEqual([[front, "NEEDS_DETAILS"]]);
+      await session.discardDraft(ctx);
+      expect(await listed()).toEqual([[back, "FAILED"]]);
     });
   });
 

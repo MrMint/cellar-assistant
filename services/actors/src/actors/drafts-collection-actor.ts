@@ -364,7 +364,7 @@ export class DraftsCollectionActor
               and later.id <> ${itemOnboardings.id}
               and (
                 (later.created_at, later.id) > (${itemOnboardings.createdAt}, ${itemOnboardings.id})
-                or later.status in ('CONFIRMED', 'MATCHED')
+                or later.status in ('CONFIRMED', 'MATCHED', 'NEEDS_DETAILS')
               )
           )`,
         ),

@@ -137,10 +137,14 @@ const ReviewEditor = ({
   const [held, setHeld] = useState<NoteDraft | null>(null);
   const [restores, setRestores] = useState(0);
   const note = wordsOf(myReview?.text);
-  const written = open && wordsOf(text) !== note;
+  // R-318: what the editor opened on. A review changed elsewhere meanwhile is
+  // not what was typed here: it is neither kept as a draft nor sent.
+  const [openedOn, setOpenedOn] = useState<Review | null>(null);
+  const written = open && wordsOf(text) !== wordsOf(openedOn?.text);
+  const pickedScore = score === openedOn?.score ? undefined : score;
   const { forget } = useKeptDraft(
     `rating-note:${itemId}`,
-    open ? (written ? { score, text } : null) : held,
+    open ? (written ? { score: pickedScore, text } : null) : held,
     (kept, typed) => {
       if (kept === null) {
         setHeld(null);
@@ -217,7 +221,16 @@ const ReviewEditor = ({
               itemId,
               type,
               reviewId: myReview.id,
-              input: { score, text },
+              input: {
+                score:
+                  pickedScore ??
+                  (myReview.score === openedOn?.score ? score : undefined),
+                // The editor rewrites a note's markup when it is only focused.
+                text:
+                  written || myReview.text === openedOn?.text
+                    ? text
+                    : undefined,
+              },
             })
           ).data?.updateItemReview,
           "ItemReview",
@@ -277,6 +290,7 @@ const ReviewEditor = ({
       (myReview === null ? picked : null) ?? held?.score ?? myReview?.score,
     );
     setText(held?.text ?? myReview?.text ?? undefined);
+    setOpenedOn(myReview);
     setHeld(null);
     setError(null);
     focusOnOpen.current = true;
