@@ -37,7 +37,7 @@ export function TodayHeader({
   desktopLine?: ReactNode;
   /** The loading shell's header: the field drawn but not yet a link. */
   still?: boolean;
-  /** "240 items" or "No items yet" — streamed in by the page. */
+  /** The "240 bottles" door or "No bottles yet", streamed in by the page. */
   collectionLine?: ReactNode;
 }) {
   const viewer = useShellViewer();
@@ -51,7 +51,7 @@ export function TodayHeader({
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <GreetingHeading displayName={displayName} />
-            <div className="flex min-h-5 items-center">{collectionLine}</div>
+            <div className="flex min-h-9 items-center">{collectionLine}</div>
           </div>
           {/* Me on a phone (RA-18 (1), L41): the header's right end. The
               desktop rail carries it from `md` up. */}

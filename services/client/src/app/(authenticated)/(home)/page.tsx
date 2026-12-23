@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { type ReactNode, Suspense } from "react";
 import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { Page } from "@/components/app/Page";
+import { DrinkTonightPending } from "@/components/home/DrinkTonight";
 import { ActivityLoading } from "@/components/home/FriendsFeed";
 import {
   HomeColumns,
@@ -21,6 +22,7 @@ import {
   NewPersonGate,
   preloadHome,
   ToFinishSection,
+  TonightSection,
   WhereSection,
 } from "@/components/home/sections";
 import { TodayHeader } from "@/components/home/TodayHeader";
@@ -42,10 +44,11 @@ const HOME_HEAD_ID = "home-head";
  *
  * Top to bottom on a phone (Landing round 8 and (c)):
  *
- * 1. **The greeting**, the item count under it and the Me avatar; the
+ * 1. **The greeting**, the bottle count under it, a door to them all, and the Me avatar; the
  *    **search field** with Scan and Photo.
  * 2. **You're at** — the cellar, the place, or "Where are you?" — which
  *    opens the where sheet (HOM-3).
+ *    Right under it, **Drink tonight**, when something fits.
  * 3. **Favorites, Want to try, Top rated** (HOM-4).
  * 4. **To finish**, only when something waits (HOM-5).
  * 5. **Open**, the rail past its best first; **Near**; then **Activity**.
@@ -78,7 +81,8 @@ export default async function Today() {
     </Suspense>
   );
   const desktopLine = (
-    <Suspense fallback={null}>
+    // The header centres its two lines: the door's height is held for it.
+    <Suspense fallback={<span className="inline-block h-9 align-middle" />}>
       <CollectionLine inline />
     </Suspense>
   );
@@ -157,6 +161,11 @@ export default async function Today() {
                 <>
                   <NearLimit />
                   {where}
+                  <HomeSlot at="tonight">
+                    <Suspense fallback={<DrinkTonightPending />}>
+                      <TonightSection />
+                    </Suspense>
+                  </HomeSlot>
                   {/* Landing `bar` (F-182): at a place, Near comes right
                       under To finish (on a phone) or You're at; else after
                       Open. */}

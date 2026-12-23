@@ -5,7 +5,8 @@ import { graphql } from "@/lib/api/graphql";
 /**
  * Home's top (Landing): the AI jobs the shell's watcher follows, the To
  * finish count (`toFinishCount`, the number `/to-finish` and the shelf
- * show, L27) with the menu matches it holds (FR-7). The where-block reads
+ * show, L27) with the menu matches it holds (FR-7), and your first cellar,
+ * for the doors that go to it when it is the only one. The where-block reads
  * the cellars it may add to itself (`useWhereCellars`, H5-135).
  */
 export const HomeTopQuery = graphql(
@@ -21,6 +22,18 @@ export const HomeTopQuery = graphql(
           }
         }
       }
+    }
+    myCellars(first: 1) {
+      __typename
+      ... on CellarConnection {
+        edges {
+          node {
+            __typename
+            id
+          }
+        }
+      }
+      ...ActorErrorFields
     }
     toFinishCount
     toFinishMenuMatches(first: 50) {

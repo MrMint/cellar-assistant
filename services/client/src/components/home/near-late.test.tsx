@@ -398,7 +398,7 @@ describe("a live location that comes late (VL-2)", () => {
     await settle();
     assert.ok(near()?.hasAttribute("data-near-late"));
     const slot = renderToString(<HomeSlot at="nearAfterOpen">x</HomeSlot>);
-    assert.match(slot, /max-lg:has-\[\[data-near-late\]\]:order-9/);
+    assert.match(slot, /max-lg:has-\[\[data-near-late\]\]:order-10/);
   });
 });
 

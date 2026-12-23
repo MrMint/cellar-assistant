@@ -39,6 +39,15 @@ const cues: string[] = [];
 /** Each operation's answer; a pending promise holds the request open. */
 const answers: Record<string, () => Promise<unknown>> = {};
 
+type Line = { status: string; drinksDone: number; drinksTotal: number };
+let line: Line | null = null;
+const asked: unknown[] = [];
+mock.module("@/components/batch/useLastBatch", () => ({
+  useLastBatch: (options: unknown) => {
+    asked.push(options);
+    return { batch: line && { bottlesFailed: 0, ...line } };
+  },
+}));
 mock.module("urql", () => ({
   useMutation: (document: {
     definitions?: { kind?: string; name?: { value?: string } }[];
@@ -96,6 +105,8 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   calls.length = 0;
+  asked.length = 0;
+  line = null;
   toasts.length = 0;
   cues.length = 0;
   for (const key of Object.keys(answers)) delete answers[key];
@@ -184,6 +195,31 @@ describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
       row()?.getAttribute("aria-label"),
       "4 to finish Reading 1 label · 2 menu matches",
     );
+  });
+
+  test("Finish-many `back`: drinks going in together say how far", async () => {
+    line = { status: "RUNNING", drinksDone: 311, drinksTotal: 402 };
+    await render(<HomeInbox initialJobs={[]} toFinish={200} menuMatches={2} />);
+    assert.equal(sub(), "Adding 311 of 402");
+    assert.equal(
+      row()?.getAttribute("aria-label"),
+      "200 to finish Adding 311 of 402",
+    );
+    assert.deepEqual(asked[0], { actions: ["CONFIRM_DRAFTS", "IMPORT"] });
+  });
+
+  test("the last of them going in still has a row", async () => {
+    line = { status: "RUNNING", drinksDone: 311, drinksTotal: 402 };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} />);
+    assert.equal(row()?.textContent, "Adding 311 of 402");
+  });
+
+  test("a batch that is over, stopped or being undone isn't adding", async () => {
+    for (const status of ["COMPLETED", "STOPPED", "FAILED", "UNDOING"]) {
+      line = { status, drinksDone: 311, drinksTotal: 402 };
+      await render(<HomeInbox initialJobs={[]} toFinish={4} key={status} />);
+      assert.equal(row()?.textContent, "4 to finish", status);
+    }
   });
 
   test("HOM-12 `ai-busy`: a burst of reads spins and says who needs you", async () => {
