@@ -98,5 +98,7 @@ import "./budget.ts";
 // J-44 (MC-import): `importMatches` and `importCellarItems`. References
 // `ItemType` from `item.ts`.
 import "./cellar-import.ts";
+import "./bottle-batch.ts";
+import "./drink-tonight.ts";
 
 export const schema = builder.toSchema();

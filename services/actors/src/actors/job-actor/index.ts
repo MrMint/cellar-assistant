@@ -98,7 +98,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { jobs } from "@cellar-assistant/db";
-import { eq } from "@cellar-assistant/db/orm";
+import { and, eq, lt, ne } from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import { EntityActorBase } from "../../lib/actor-base.ts";
 import type { DbOrTx } from "../../lib/db.ts";
@@ -261,6 +261,8 @@ const messageOf = (error: unknown): string =>
 export abstract class JobActor<
   TCursor = unknown,
   TPayload = Record<string, unknown>,
+  /** What `start` takes, where that is more than what `jobs.payload` keeps. */
+  TStart = TPayload,
 > extends EntityActorBase<JobRow> {
   static override readonly category: ActorCategory = "job";
 
@@ -293,17 +295,14 @@ export abstract class JobActor<
    */
   protected abstract authorizeStart(
     ctx: Ctx,
-    payload: TPayload,
+    payload: TStart,
   ): void | Promise<void>;
 
   /**
    * Refuse a payload before anything is written — where a human is watching,
    * rather than three batches in. Runs after `authorizeStart`. Default: none.
    */
-  protected validateStart(
-    _ctx: Ctx,
-    _payload: TPayload,
-  ): void | Promise<void> {}
+  protected validateStart(_ctx: Ctx, _payload: TStart): void | Promise<void> {}
 
   protected async loadAggregate(id: string): Promise<JobRow | null> {
     const [row] = await this.db.select().from(jobs).where(eq(jobs.id, id));
@@ -396,7 +395,7 @@ export abstract class JobActor<
    * Idempotent: calling it twice on the same job id returns the existing row
    * without scheduling a second chain, so a re-delivered `start` is harmless.
    */
-  async start(ctx: Ctx, payload: TPayload): Promise<JobDto> {
+  async start(ctx: Ctx, payload: TStart): Promise<JobDto> {
     // Who, then what (module doc). Both before the idempotent return below,
     // so an existing row is not a way around either.
     await this.authorizeStart(ctx, payload);
@@ -414,9 +413,7 @@ export abstract class JobActor<
     }
 
     await this.tx(async (tx) => {
-      await tx.insert(jobs).values({
-        id: this.key,
-        kind: this.kind,
+      await this.insertJob(tx, {
         status: "running",
         cursor: { batch: 0, value: null },
         payload: payload ?? {},
@@ -544,22 +541,34 @@ export abstract class JobActor<
       throw error;
     }
 
+    await this.settleBatch(ctx, job, batch, outcome);
+    return { ran: true, processed: outcome.processed, done: outcome.done };
+  }
+
+  /**
+   * Commit what batch `batch` did and schedule the next one, or complete the
+   * job. `runBatch`'s last step, and a subclass's own when it runs its first
+   * batch in `start`'s turn: the outbox row for that batch then finds the
+   * cursor moved on and is a `duplicate`.
+   */
+  protected async settleBatch(
+    ctx: Ctx,
+    job: JobRow,
+    batch: number,
+    outcome: BatchOutcome<TCursor>,
+  ): Promise<void> {
     const next = batch + 1;
     await this.tx(async (tx) => {
-      await tx
-        .update(jobs)
-        .set({
-          cursor: { batch: next, value: outcome.cursor ?? null },
-          processed: job.processed + outcome.processed,
-          ...(outcome.total === undefined ? {} : { total: outcome.total }),
-          ...(outcome.done
-            ? { status: "completed" as const, finishedAt: new Date() }
-            : {}),
-          attempts: 0,
-          lastError: null,
-          updatedAt: new Date(),
-        })
-        .where(eq(jobs.id, this.key));
+      await this.writeJobIn(tx, {
+        cursor: { batch: next, value: outcome.cursor ?? null },
+        processed: job.processed + outcome.processed,
+        ...(outcome.total === undefined ? {} : { total: outcome.total }),
+        ...(outcome.done
+          ? { status: "completed" as const, finishedAt: new Date() }
+          : {}),
+        attempts: 0,
+        lastError: null,
+      });
       // §2.6: the next batch is scheduled by an outbox row targeting the same
       // actor, committed with the progress it follows from.
       if (!outcome.done) await this.scheduleBatch(tx, next, ctx);
@@ -578,7 +587,6 @@ export abstract class JobActor<
         },
       });
     }
-    return { ran: true, processed: outcome.processed, done: outcome.done };
   }
 
   /**
@@ -668,19 +676,51 @@ export abstract class JobActor<
   /* ---------------------------------------------------------------------- */
 
   /**
-   * The **only** place `jobs` is written outside `runBatch`/`start`.
+   * How a subclass writes `jobs`; `writeJobIn` does it in a transaction.
    *
    * §3 gives the table to `JobActor`, and the single-writer test resolves that
    * to this module — so a subclass that needs to touch its row calls this
    * instead of importing `jobs`.
    */
   protected async writeJob(patch: Partial<JobRow>): Promise<void> {
-    await this.tx(async (tx) => {
-      await tx
-        .update(jobs)
-        .set({ ...patch, updatedAt: new Date() })
-        .where(eq(jobs.id, this.key));
-    });
+    await this.tx((tx) => this.writeJobIn(tx, patch));
+  }
+
+  /** `writeJob`, committed with whatever else `tx` holds. */
+  protected async writeJobIn(
+    tx: DbOrTx,
+    patch: Partial<JobRow>,
+  ): Promise<void> {
+    await tx
+      .update(jobs)
+      .set({ ...patch, updatedAt: new Date() })
+      .where(eq(jobs.id, this.key));
+  }
+
+  /** This job's row, by its own id and kind. */
+  protected async insertJob(
+    tx: DbOrTx,
+    row: Omit<typeof jobs.$inferInsert, "id" | "kind">,
+  ): Promise<void> {
+    await tx.insert(jobs).values({ ...row, id: this.key, kind: this.kind });
+  }
+
+  /** Deletes `createdBy`'s jobs of this kind made before `before`. */
+  protected async purgeJobs(
+    tx: DbOrTx,
+    createdBy: string,
+    before: Date,
+  ): Promise<void> {
+    await tx
+      .delete(jobs)
+      .where(
+        and(
+          eq(jobs.kind, this.kind),
+          eq(jobs.createdBy, createdBy),
+          lt(jobs.createdAt, before),
+          ne(jobs.id, this.key),
+        ),
+      );
   }
 
   /**
@@ -696,6 +736,7 @@ export abstract class JobActor<
     // type, so the handle is looked up by `this.getActorType()` — and the
     // annotation is the bound the outbox allow-list scan reads.
     const target: (typeof OUTBOX_TARGETS)[
+      | "BottleBatchJobActor.runBatch"
       | "MenuMatchJobActor.runBatch"
       | "OnboardingReprocessJobActor.runBatch"
       | "OvertureReloadJobActor.runBatch"

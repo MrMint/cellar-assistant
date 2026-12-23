@@ -363,7 +363,19 @@ const ASKS =
   "asks a model a question and writes nothing, so there is no stored value " +
   "for null to clear";
 
+const RUNS_A_BATCH =
+  "qa2: starts a batch whose input says all of it; a null is 'not given', " +
+  "and changes nothing that is stored";
+
 const NOT_PATCHES: Readonly<Record<string, string>> = {
+  addBottles: RUNS_A_BATCH,
+  checkInNewDrink: RUNS_A_BATCH,
+  confirmDrafts: RUNS_A_BATCH,
+  finishBottles: RUNS_A_BATCH,
+  importBottles: RUNS_A_BATCH,
+  moveBottles: RUNS_A_BATCH,
+  putBackBottles: RUNS_A_BATCH,
+  setDrafts: RUNS_A_BATCH,
   acceptPlaceSuggestion: PICKS,
   addItemReview: CREATES,
   addItemToCellar: CREATES,

@@ -109,7 +109,7 @@ const DrinkLogBottleInput = builder.inputType("DrinkLogBottleInput", {
   }),
 });
 
-const LogDrinkInput = builder.inputType("LogDrinkInput", {
+export const LogDrinkInput = builder.inputType("LogDrinkInput", {
   description:
     "A drink you had. `item` or `bottle` (or both, agreeing), or a " +
     "`recipeId` alone. Everything else " +
@@ -193,7 +193,7 @@ const UPDATE_DRINK_LOG = {
   drankAt: { policy: "reject", map: String },
 } satisfies PatchPolicy<typeof UpdateDrinkLogInput.$inferInput>;
 
-const toLogInput = (
+export const toLogInput = (
   input: typeof LogDrinkInput.$inferInput,
 ): LogDrinkInputType => ({
   ...(present(input.item)

@@ -67,10 +67,15 @@ import type {
   CollectionSection,
   CollectionStatsDto,
   Ctx,
+  DrinkTonightArgs,
+  DrinkTonightDto,
   ItemRef,
   ItemType,
+  ItemTypeCountsDto,
   Page,
   PageArgs,
+  ViewerItemGroupPage,
+  ViewerItemGroupsArgs,
 } from "@cellar-assistant/contracts";
 import {
   BOTTLE_SEARCH_RESULT_CAP,
@@ -82,6 +87,7 @@ import {
   ITEM_TYPES,
   isItemType,
   mapPage,
+  notBuilt,
   REVERSE_EDGE_CAP,
   requireReverseEdgeBatch,
   ValidationError,
@@ -278,13 +284,20 @@ export class CellarsCollectionActor
     `);
 
     const arc = ARCS.cellarItems;
-    const perType = ITEM_TYPES.map(
-      (type) =>
-        sql`count(${sql.identifier("ci")}.${sql.identifier(
-          arc.columns[type].name,
-        )})::int as ${sql.identifier(type)}`,
-    );
-    const itemRows = await this.db.execute<Record<ItemType, number>>(sql`
+    const perType = ITEM_TYPES.flatMap((type) => {
+      const count = sql`count(${sql.identifier("ci")}.${sql.identifier(
+        arc.columns[type].name,
+      )})`;
+      return [
+        sql`${count}::int as ${sql.identifier(type)}`,
+        // `CellarDto.openCount`'s rule: opened, or poured from.
+        sql`(${count} filter (
+            where ci.open_at is not null or ci.percentage_remaining < 100
+          ))::int
+          as ${sql.identifier(`${type}_open`)}`,
+      ];
+    });
+    const itemRows = await this.db.execute<Record<string, number>>(sql`
       select ${sql.join(perType, sql`, `)}
       from public.cellar_items ci
       join public.cellars c on c.id = ci.cellar_id
@@ -292,15 +305,22 @@ export class CellarsCollectionActor
     `);
 
     const counted = itemRows.rows[0];
-    const byType = Object.fromEntries(
-      ITEM_TYPES.map((type) => [type, Number(counted?.[type] ?? 0)]),
-    ) as Record<ItemType, number>;
-    return {
-      cellarCount: Number(cellarRows.rows[0]?.count ?? 0),
-      itemCounts: {
+    const countsOf = (suffix: string): ItemTypeCountsDto => {
+      const byType = Object.fromEntries(
+        ITEM_TYPES.map((type) => [
+          type,
+          Number(counted?.[`${type}${suffix}`] ?? 0),
+        ]),
+      ) as Record<ItemType, number>;
+      return {
         total: ITEM_TYPES.reduce((sum, type) => sum + byType[type], 0),
         byType,
-      },
+      };
+    };
+    return {
+      cellarCount: Number(cellarRows.rows[0]?.count ?? 0),
+      itemCounts: countsOf(""),
+      openCounts: countsOf("_open"),
     };
   }
 
@@ -671,5 +691,19 @@ export class CellarsCollectionActor
    */
   async #visibilityClause(ctx: Ctx) {
     return visibleWhere(this.db, ctx, CELLAR_ROW);
+  }
+
+  async itemGroups(
+    _ctx: Ctx,
+    _args: ViewerItemGroupsArgs,
+  ): Promise<ViewerItemGroupPage> {
+    return notBuilt("CellarsCollectionActor.itemGroups");
+  }
+
+  async drinkTonight(
+    _ctx: Ctx,
+    _args: DrinkTonightArgs,
+  ): Promise<DrinkTonightDto> {
+    return notBuilt("CellarsCollectionActor.drinkTonight");
   }
 }

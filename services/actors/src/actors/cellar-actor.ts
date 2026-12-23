@@ -86,10 +86,13 @@
  * `EmbeddingActor` for semantic sort — is the single synchronous entity →
  * search call §8.5 allows. This actor is an outbox *target*, not a source.
  */
+
 import { randomUUID } from "node:crypto";
 import type {
   ActorCategory,
   AddCellarItemInput,
+  AddManyInput,
+  BatchBottleResult,
   BottleLogSummaryDto,
   CappedList,
   CellarActorInterface,
@@ -119,14 +122,17 @@ import type {
   ItemType,
   ItemTypeCountsDto,
   LeftCellar,
+  MoveManyInput,
   Page,
   PageArgs,
   PermissionType,
   RemovedCellarItem,
   RestoreCellarItemInput,
   SetItemPercentageOptions,
+  StampedBottlesInput,
   StarterCellarInput,
   TakenBackItemsDto,
+  UndoManyInput,
   UpdateCellarInput,
   UpdateCellarItemInput,
 } from "@cellar-assistant/contracts";
@@ -152,6 +158,7 @@ import {
   isItemType,
   NOT_YET_LEVEL,
   NotFoundError,
+  notBuilt,
   offsetPage,
   openedDrinkSoon,
   orderOwnBottles,
@@ -870,6 +877,48 @@ export class CellarActor
       .from(userSettings)
       .where(eq(userSettings.userId, userId));
     return row?.privacy ?? null;
+  }
+
+  /* -- batches (qa2 PR 2): `system` only, from `BottleBatchJobActor` ------- */
+
+  async addMany(
+    ctx: Ctx,
+    _input: AddManyInput,
+  ): Promise<readonly BatchBottleResult[]> {
+    requireSystem(ctx, "only a batch calls addMany");
+    return notBuilt("CellarActor.addMany");
+  }
+
+  async moveMany(
+    ctx: Ctx,
+    _input: MoveManyInput,
+  ): Promise<readonly BatchBottleResult[]> {
+    requireSystem(ctx, "only a batch calls moveMany");
+    return notBuilt("CellarActor.moveMany");
+  }
+
+  async finishMany(
+    ctx: Ctx,
+    _input: StampedBottlesInput,
+  ): Promise<readonly BatchBottleResult[]> {
+    requireSystem(ctx, "only a batch calls finishMany");
+    return notBuilt("CellarActor.finishMany");
+  }
+
+  async putBackMany(
+    ctx: Ctx,
+    _input: StampedBottlesInput,
+  ): Promise<readonly BatchBottleResult[]> {
+    requireSystem(ctx, "only a batch calls putBackMany");
+    return notBuilt("CellarActor.putBackMany");
+  }
+
+  async undoMany(
+    ctx: Ctx,
+    _input: UndoManyInput,
+  ): Promise<readonly BatchBottleResult[]> {
+    requireSystem(ctx, "only a batch calls undoMany");
+    return notBuilt("CellarActor.undoMany");
   }
 
   /**
@@ -2067,6 +2116,7 @@ export class CellarActor
     placeId: string | null = aggregate.cellar.placeId,
   ): CellarDto {
     const itemCounts = activeCounts(aggregate.items);
+    const open = aggregate.items.filter(isOpenRow);
     return {
       id: aggregate.cellar.id,
       name: aggregate.cellar.name,
@@ -2079,7 +2129,8 @@ export class CellarActor
       finishedCount: aggregate.items.filter((row) => row.emptyAt !== null)
         .length,
       // H5-181: the dashboard's `openCount`, by the same predicate.
-      openCount: aggregate.items.filter(isOpenRow).length,
+      openCount: open.length,
+      openCounts: activeCounts(open),
       placeId,
       createdAt: requiredIso(aggregate.cellar.createdAt),
       updatedAt: requiredIso(aggregate.cellar.updatedAt),

@@ -1,0 +1,794 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ffa1d2b0-97ca-4a68-ba5e-d252342f59f0",
+  "prevIds": [
+    "c204b9e7-03a2-4a28-82a7-1d6b061deaa2"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "batch_entries"
+      ],
+      "writes": [
+        "s|tbl|public.batch_entries",
+        "n|tbl|public.batch_entries",
+        "e|tbl|public.batch_entries",
+        "n|rel|public.batch_entries",
+        "n|type|public.batch_entries",
+        "n|rel|public.batch_entries_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.item_type"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "drink_tonight_skips"
+      ],
+      "writes": [
+        "s|tbl|public.drink_tonight_skips",
+        "n|tbl|public.drink_tonight_skips",
+        "e|tbl|public.drink_tonight_skips",
+        "n|rel|public.drink_tonight_skips",
+        "n|type|public.drink_tonight_skips",
+        "n|rel|public.drink_tonight_skips_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.item_type"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "cellar_items",
+        "batch_id"
+      ],
+      "writes": [
+        "s|col|public.cellar_items.batch_id",
+        "n|col|public.cellar_items.batch_id",
+        "e|col|public.cellar_items.batch_id"
+      ],
+      "reads": [
+        "n|tbl|public.cellar_items",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "item_onboardings",
+        "batch_id"
+      ],
+      "writes": [
+        "s|col|public.item_onboardings.batch_id",
+        "n|col|public.item_onboardings.batch_id",
+        "e|col|public.item_onboardings.batch_id"
+      ],
+      "reads": [
+        "n|tbl|public.item_onboardings",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "batch_entries",
+        "idx_batch_entries_batch_status"
+      ],
+      "writes": [
+        "s|idx|public.idx_batch_entries_batch_status",
+        "n|idx|public.idx_batch_entries_batch_status",
+        "e|idx|public.idx_batch_entries_batch_status",
+        "n|rel|public.idx_batch_entries_batch_status"
+      ],
+      "reads": [
+        "n|tbl|public.batch_entries",
+        "n|sch|public",
+        "n|col|public.batch_entries.batch_id",
+        "n|col|public.batch_entries.status",
+        "n|col|public.batch_entries.seq"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "batch_entries",
+        "idx_batch_entries_from_cellar_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_batch_entries_from_cellar_id",
+        "n|idx|public.idx_batch_entries_from_cellar_id",
+        "e|idx|public.idx_batch_entries_from_cellar_id",
+        "n|rel|public.idx_batch_entries_from_cellar_id"
+      ],
+      "reads": [
+        "n|tbl|public.batch_entries",
+        "n|sch|public",
+        "n|col|public.batch_entries.from_cellar_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "batch_entries",
+        "idx_batch_entries_to_cellar_id"
+      ],
+      "writes": [
+        "s|idx|public.idx_batch_entries_to_cellar_id",
+        "n|idx|public.idx_batch_entries_to_cellar_id",
+        "e|idx|public.idx_batch_entries_to_cellar_id",
+        "n|rel|public.idx_batch_entries_to_cellar_id"
+      ],
+      "reads": [
+        "n|tbl|public.batch_entries",
+        "n|sch|public",
+        "n|col|public.batch_entries.to_cellar_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "jobs",
+        "idx_jobs_bottle_batches"
+      ],
+      "writes": [
+        "s|idx|public.idx_jobs_bottle_batches",
+        "n|idx|public.idx_jobs_bottle_batches",
+        "e|idx|public.idx_jobs_bottle_batches",
+        "n|rel|public.idx_jobs_bottle_batches"
+      ],
+      "reads": [
+        "n|tbl|public.jobs",
+        "n|sch|public",
+        "n|col|public.jobs.created_by",
+        "n|col|public.jobs.created_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "batch_entries"
+      ],
+      "writes": [
+        "s|fk|public.batch_entries.batch_entries_batch_id_jobs_id_fkey",
+        "n|fk|public.batch_entries.batch_entries_batch_id_jobs_id_fkey",
+        "e|fk|public.batch_entries.batch_entries_batch_id_jobs_id_fkey",
+        "n|con|public.batch_entries.batch_entries_batch_id_jobs_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.batch_entries",
+        "n|sch|public",
+        "n|tbl|public.jobs",
+        "n|sch|public",
+        "n|col|public.batch_entries.batch_id",
+        "n|col|public.jobs.id",
+        "e|uniqueness|public.jobs.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "drink_tonight_skips"
+      ],
+      "writes": [
+        "s|fk|public.drink_tonight_skips.drink_tonight_skips_user_id_user_id_fkey",
+        "n|fk|public.drink_tonight_skips.drink_tonight_skips_user_id_user_id_fkey",
+        "e|fk|public.drink_tonight_skips.drink_tonight_skips_user_id_user_id_fkey",
+        "n|con|public.drink_tonight_skips.drink_tonight_skips_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.drink_tonight_skips",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.drink_tonight_skips.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "batch_entries",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "drink_tonight_skips",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "seq",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "kind",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "subject_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "status",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'PENDING'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "code",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "from_cellar_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "to_cellar_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "bottles",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "1",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "bottle_ids",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": "'{}'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "input",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "before",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "after_stamp",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "created_item_type",
+        "type": "item_type",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "created_item_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "cellar_items",
+        "name": "batch_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drink_tonight_skips",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drink_tonight_skips",
+        "name": "item_type",
+        "type": "item_type",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drink_tonight_skips",
+        "name": "item_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drink_tonight_skips",
+        "name": "until",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "item_onboardings",
+        "name": "batch_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "idx_batch_entries_batch_status",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "batch_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "seq",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "idx_batch_entries_from_cellar_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "from_cellar_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "idx_batch_entries_to_cellar_id",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "to_cellar_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "jobs",
+        "name": "idx_jobs_bottle_batches",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "created_by",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "created_at",
+            "isExpression": false,
+            "asc": false,
+            "nullsFirst": true,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": "(kind = 'bottle-batch'::text)",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_entries_batch_id_jobs_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "batch_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "jobs",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drink_tonight_skips",
+        "name": "drink_tonight_skips_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_entries_pkey",
+        "columns": [
+          "batch_id",
+          "seq"
+        ],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "drink_tonight_skips",
+        "name": "drink_tonight_skips_pkey",
+        "columns": [
+          "user_id",
+          "item_type",
+          "item_id"
+        ],
+        "nameExplicit": true,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_entries_kind_check",
+        "value": "(kind = ANY (ARRAY['BOTTLE'::text, 'DRAFT'::text, 'ROW'::text]))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_entries_status_check",
+        "value": "(status = ANY (ARRAY['PENDING'::text, 'DONE'::text, 'SKIPPED'::text, 'FAILED'::text, 'UNDONE'::text, 'STAYED'::text]))",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_entries_bottles_check",
+        "value": "(bottles >= 0)",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "batch_entries",
+        "name": "batch_entries_created_item_check",
+        "value": "((created_item_type IS NULL) = (created_item_id IS NULL))",
+        "entityType": "checks"
+      }
+    }
+  ]
+}

@@ -2660,6 +2660,7 @@ describe.skipIf(skip)("CellarActor — the cellar home (X04)", () => {
       expect(cellar.openCount).toBe(2);
       const dashboard = await actor.dashboard(ctx, { timeZone: null });
       expect(cellar.openCount).toBe(dashboard.openCount);
+      expect(cellar.openCounts.total).toBe(cellar.openCount);
 
       // The wrong user learns no count of a PRIVATE cellar.
       await expect(actor.get(userCtx(stranger, "r"))).rejects.toThrow();

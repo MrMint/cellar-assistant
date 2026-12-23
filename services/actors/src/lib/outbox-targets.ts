@@ -190,6 +190,7 @@ import type {
   DeadDeliveryNotice,
 } from "@cellar-assistant/contracts";
 import {
+  BottleBatchJobActorDescriptor,
   CellarActorDescriptor,
   FileActorDescriptor,
   FlavourProfileActorDescriptor,
@@ -1051,8 +1052,8 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
 
   /* ------------------------------------------------- Job actors (§2.6) ---- */
   /* `JobActor.scheduleBatch` enqueues `jobRunBatchTarget(this.getActorType())`
-     (below), typed as one of exactly these seven. The test holds them to the
-     `JobActor` subclasses the registry registers, so an eighth job actor is a
+     (below), typed as one of exactly these eight. The test holds them to the
+     `JobActor` subclasses the registry registers, so a ninth job actor is a
      red test here rather than a throw at its first batch. `targetId` is
      `this.key`.
 
@@ -1061,6 +1062,14 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
      when the host died mid-batch on the last attempt and `runBatch` never got
      the turn to say so itself. */
 
+  "BottleBatchJobActor.runBatch": target(
+    BottleBatchJobActorDescriptor,
+    "runBatch",
+    {
+      enqueuedBy: [{ module: "actors/job-actor", targetId: "self" }],
+      onDead: "markFailed",
+    },
+  ),
   "MenuMatchJobActor.runBatch": target(
     MenuMatchJobActorDescriptor,
     "runBatch",
@@ -1116,6 +1125,13 @@ export const OUTBOX_TARGETS = defineOutboxTargets({
 
   /* `JobActor.markFailed`, the compensation every `runBatch` above names. */
 
+  "BottleBatchJobActor.markFailed": compensation(
+    BottleBatchJobActorDescriptor,
+    "markFailed",
+    {
+      compensation: JOB_MARK_FAILED,
+    },
+  ),
   "MenuMatchJobActor.markFailed": compensation(
     MenuMatchJobActorDescriptor,
     "markFailed",
@@ -1173,8 +1189,9 @@ export type OutboxTargetKey = keyof typeof OUTBOX_TARGETS;
 /* Job actors: the one target whose actor is chosen at runtime                  */
 /* -------------------------------------------------------------------------- */
 
-/** The seven `runBatch` pairs `JobActor.scheduleBatch` can enqueue. */
+/** The eight `runBatch` pairs `JobActor.scheduleBatch` can enqueue. */
 export type JobRunBatchKey =
+  | "BottleBatchJobActor.runBatch"
   | "MenuMatchJobActor.runBatch"
   | "OnboardingReprocessJobActor.runBatch"
   | "OvertureReloadJobActor.runBatch"
@@ -1189,6 +1206,7 @@ const JOB_RUN_BATCH: ReadonlyMap<
 > = new Map(
   (
     [
+      "BottleBatchJobActor.runBatch",
       "MenuMatchJobActor.runBatch",
       "OnboardingReprocessJobActor.runBatch",
       "OvertureReloadJobActor.runBatch",
@@ -1207,7 +1225,7 @@ const JOB_RUN_BATCH: ReadonlyMap<
  *
  * The base class cannot name its subclass in a type, so this is the one
  * lookup by runtime value left on the enqueue path. What bounds it is this
- * table: the result is one of the seven declared `runBatch` handles or a throw,
+ * table: the result is one of the eight declared `runBatch` handles or a throw,
  * never an undeclared pair (before handles, an unknown job type was written to
  * the outbox and dead-lettered by the drainer instead). `outbox-targets.test.ts`
  * holds the table to exactly the `JobActor` subclasses `registry.ts` registers.

@@ -51,6 +51,7 @@ import type {
   RemovedCellarItem,
   UpdateCellarInput as UpdateCellarInputType,
   UpdateCellarItemInput as UpdateCellarItemInputType,
+  ViewerItemGroupDto,
 } from "@cellar-assistant/contracts";
 import {
   BOTTLE_SEARCH_RESULT_CAP,
@@ -145,6 +146,15 @@ const CollectionStatsType = builder
           "count 2.",
         resolve: (stats) => stats.itemCounts,
       }),
+      openCount: t.int({
+        description: "How many of them are open: `openCounts.total`.",
+        resolve: (stats) => stats.openCounts.total,
+      }),
+      openCounts: t.field({
+        type: ItemTypeCountsType,
+        description: "The open ones of `itemCounts`, per type.",
+        resolve: (stats) => stats.openCounts,
+      }),
     }),
   });
 
@@ -164,7 +174,7 @@ const CellarSearchMeaningEnum = builder.enumType("CellarSearchMeaning", {
   values: CELLAR_SEARCH_MEANINGS,
 });
 
-const CellarItemSourceEnum = builder.enumType("CellarItemSource", {
+export const CellarItemSourceEnum = builder.enumType("CellarItemSource", {
   description: "`cellar_items.source_type` — how the bottle got here.",
   values: CELLAR_ITEM_SOURCES,
 });
@@ -173,7 +183,7 @@ const CellarItemSourceEnum = builder.enumType("CellarItemSource", {
 /* ux-c L02 — drink windows and Drink soon                                     */
 /* -------------------------------------------------------------------------- */
 
-const DrinkWindowSourceEnum = builder.enumType("DrinkWindowSource", {
+export const DrinkWindowSourceEnum = builder.enumType("DrinkWindowSource", {
   description:
     "Where one end of a drink window came from: USER — the owner's own " +
     "date; TYPICAL — the shelf-life table's rule of thumb for the style " +
@@ -181,7 +191,7 @@ const DrinkWindowSourceEnum = builder.enumType("DrinkWindowSource", {
   values: ["USER", "TYPICAL"] as const,
 });
 
-const sourceOf = (source: "user" | "typical" | null) =>
+export const sourceOf = (source: "user" | "typical" | null) =>
   source === null ? null : source === "user" ? "USER" : "TYPICAL";
 
 const DrinkWindowType = builder
@@ -599,10 +609,13 @@ const loadCellars = async (
     }),
   );
 
-const CellarLoadable = builder.loadableObjectRef<CellarDto, string>("Cellar", {
-  load: loadCellars,
-  toKey: (cellar) => cellar.id,
-});
+export const CellarLoadable = builder.loadableObjectRef<CellarDto, string>(
+  "Cellar",
+  {
+    load: loadCellars,
+    toKey: (cellar) => cellar.id,
+  },
+);
 
 export const CellarType = CellarLoadable.implement({
   description:
@@ -641,6 +654,11 @@ export const CellarType = CellarLoadable.implement({
         "Non-empty bottles per item type (UI parity G1). Bottles, not " +
         "distinct items: two bottles of one wine count 2.",
       resolve: (cellar) => cellar.itemCounts,
+    }),
+    openCounts: t.field({
+      type: ItemTypeCountsType,
+      description: "The open ones of `itemCounts`, per type.",
+      resolve: (cellar) => cellar.openCounts,
     }),
     place: t.field({
       type: PlaceStubType,
@@ -931,7 +949,7 @@ const BulkCheckInPayloadType = builder
 /* Inputs                                                                      */
 /* -------------------------------------------------------------------------- */
 
-const ItemRefInput = builder.inputType("ItemRefInput", {
+export const ItemRefInput = builder.inputType("ItemRefInput", {
   description: "A typed reference to an item: which table, and which row.",
   fields: (t) => ({
     type: t.field({ type: ItemTypeEnum, required: true }),
@@ -1046,7 +1064,7 @@ const UpdateCellarItemInput = builder.inputType("UpdateCellarItemInput", {
 /* Argument marshalling                                                        */
 /* -------------------------------------------------------------------------- */
 
-const toItemRef = (input: { type: ItemType; id: string }): ItemRef => ({
+export const toItemRef = (input: { type: ItemType; id: string }): ItemRef => ({
   type: input.type,
   id: String(input.id),
 });
@@ -1077,7 +1095,7 @@ const UPDATE_CELLAR = {
   placeId: { policy: "clearable", map: String },
 } satisfies PatchPolicy<typeof UpdateCellarInput.$inferInput>;
 
-const toAddItemInput = (input: {
+export const toAddItemInput = (input: {
   item: { type: ItemType; id: string };
   cellarItemId?: string | null;
   percentageRemaining?: number | null;
@@ -1694,5 +1712,97 @@ builder.objectField(Viewer, "collectionStats", (t) =>
           viewerCollectionActorId(viewer.id),
         )
         .stats(),
+  }),
+);
+
+/* -------------------------------------------------------------------------- */
+/* qa2 PR 2: every bottle of yours, as one list                                */
+/* -------------------------------------------------------------------------- */
+
+const ViewerItemGroupType = builder
+  .objectRef<ViewerItemGroupDto>("ViewerItemGroup")
+  .implement({
+    description:
+      "Identical bottles in one of your cellars. The same drink in two " +
+      "cellars is two groups.",
+    fields: (t) => ({
+      cellar: t.field({ type: CellarType, resolve: (hit) => hit.cellarId }),
+      group: t.field({
+        type: CellarItemGroupType,
+        resolve: (hit) => hit.group,
+      }),
+    }),
+  });
+
+type ViewerItemGroupConnectionShape = Connection<ViewerItemGroupDto> & {
+  readonly bottleCount: number;
+  readonly meaning: CellarSearchMeaning;
+};
+
+const ViewerItemGroupConnection = builder.connectionObject(
+  {
+    type: ViewerItemGroupType,
+    name: "ViewerItemGroupConnection",
+    fields: (t) => ({
+      bottleCount: t.int({
+        description:
+          "Bottles across every group of the whole list, not just this page.",
+        resolve: (connection) =>
+          (connection as unknown as ViewerItemGroupConnectionShape).bottleCount,
+      }),
+      meaning: t.field({
+        type: CellarSearchMeaningEnum,
+        resolve: (connection) =>
+          (connection as unknown as ViewerItemGroupConnectionShape).meaning,
+      }),
+    }),
+  },
+  { name: "ViewerItemGroupEdge" },
+);
+
+builder.objectField(Viewer, "itemGroups", (t) =>
+  t.field({
+    type: ViewerItemGroupConnection,
+    description:
+      "`Cellar.itemGroups` over every cellar you created or co-own, always " +
+      "grouped. A cellar's own arguments, less `group`.",
+    args: {
+      ...t.arg.connectionArgs(),
+      offset: t.arg.int({
+        required: false,
+        description: OFFSET_ARG_DESCRIPTION,
+      }),
+      sort: t.arg({ type: CellarItemSortEnum, required: false }),
+      search: t.arg.string({
+        required: false,
+        description:
+          "Free text that narrows; overrides `sort`, as on a cellar.",
+      }),
+      types: t.arg({ type: [ItemTypeEnum], required: false }),
+      status: t.arg({
+        type: CellarItemStatusEnum,
+        required: false,
+        defaultValue: "ACTIVE",
+      }),
+    },
+    resolve: async (viewer, args, context) => {
+      const page = await context
+        .actor(
+          CellarsCollectionActorDescriptor,
+          viewerCollectionActorId(viewer.id),
+        )
+        .itemGroups({
+          page: toPageArgs(args),
+          sort: args.sort ?? null,
+          search: args.search ?? null,
+          types: args.types ?? null,
+          status: args.status ?? "ACTIVE",
+        });
+      return {
+        ...connectionFromPage(page),
+        bottleCount: page.bottleCount,
+        meaning: page.meaning,
+      };
+    },
   }),
 );
