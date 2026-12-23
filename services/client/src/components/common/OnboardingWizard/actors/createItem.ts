@@ -22,6 +22,7 @@ import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { confirmInputFrom } from "../adapter";
 import {
   AddConflict,
+  BarcodeUnsaved,
   DraftClosedError,
   requireNoneIn,
   throwIfClosed,
@@ -67,15 +68,6 @@ export type CreateOnboardedItemInput = {
 
 const BARCODE_NOT_SAVED =
   "The bottle was added, but its barcode wasn't. Clear the barcode and tap Add again.";
-
-/** The drink and its bottles are in; only the code typed for it isn't. */
-export class BarcodeUnsaved extends Error {
-  readonly added: AddedNewBottles;
-  constructor(message: string, added: AddedNewBottles) {
-    super(message);
-    this.added = added;
-  }
-}
 
 /**
  * Why the confirm was refused, in words for the person (L9): never the
