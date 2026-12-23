@@ -877,6 +877,26 @@ describe("CONFIRM_DRAFTS, run", () => {
     });
   });
 
+  it("makes one drink of two drafts whose makers are spelled differently (LB22)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      for (const maker of ["Château", "Ch."]) {
+        await seedDraft(db, me, {
+          noCellar: true,
+          draftFields: {
+            name: `Riserva ${me}`,
+            brandName: `${maker} ${me}`,
+            attributes: { vintage: "2019-01-01", style: "RED" },
+          },
+        });
+      }
+      const { results } = await batchOf(db, me, 2, 0);
+      expect(results.map(({ status }) => status)).toEqual(["DONE", "DONE"]);
+      expect(results.filter(({ created }) => created !== null)).toHaveLength(1);
+      expect(await winesOf(db, me)).toHaveLength(1);
+    });
+  });
+
   it("finds a drink someone else has added by now", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
@@ -2105,7 +2125,7 @@ describe("IMPORT", () => {
         page: 0,
         rows: [
           { ...row, rowIndex: 0, maker: "Somebody Else" },
-          { ...row, rowIndex: 1, maker: `  NORTON  ${me}` },
+          { ...row, rowIndex: 1, maker: `  Bodegas  NORTON  ${me}` },
           // One that says no maker says nothing against it.
           { ...row, rowIndex: 2 },
           { ...row, rowIndex: 3, itemId: plain, maker: "Somebody Else" },
