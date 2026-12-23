@@ -15,6 +15,10 @@ mock.module("next/image", () => ({
     <span data-next-image="art" data-alt={props.alt} />
   ),
 }));
+mock.module("next/navigation", () => ({
+  useRouter: () => ({ push: () => {}, back: () => {}, prefetch: () => {} }),
+  usePathname: () => "/makers/b1",
+}));
 
 const { BrandCard } = await import("./BrandCard");
 const { BrandDetails } = await import("./BrandDetails");

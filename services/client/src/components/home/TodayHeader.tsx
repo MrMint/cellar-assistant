@@ -33,7 +33,7 @@ export function TodayHeader({
 }: {
   /** The session's name; the shell's, once it is here, is newer (PEOPLE-3). */
   displayName?: string;
-  /** The count as the desktop header's meta line: inline, no block of its own. */
+  /** The count in the desktop header: right after the greeting (R-578). */
   desktopLine?: ReactNode;
   /** The loading shell's header: the field drawn but not yet a link. */
   still?: boolean;
@@ -64,7 +64,14 @@ export function TodayHeader({
           replaces the pill. */}
       <DesktopHeaderContent
         title={<GreetingWords displayName={displayName} />}
-        meta={desktopLine ?? undefined}
+        beside={
+          // R-578: a 36 px door under the title left it no room above.
+          desktopLine && (
+            <div className="t-cap shrink-0 whitespace-nowrap text-ink-2">
+              {desktopLine}
+            </div>
+          )
+        }
       />
     </>
   );

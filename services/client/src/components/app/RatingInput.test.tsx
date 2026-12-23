@@ -33,7 +33,11 @@ describe("RatingInput", () => {
       renderToStaticMarkup(
         <RatingInput value={value} onChange={() => {}} onClear={() => {}} />,
       );
-    assert.match(html(4), /Clear rating<\/button><\/div><\/div>$/);
+    // R-581: one line; a phone draws only "Clear", and the name stays whole.
+    assert.match(
+      html(4),
+      /<button(?![^>]*whitespace-normal)[^>]*aria-label="Clear rating"[^>]*>Clear<span class="max-\[429px\]:hidden"> rating<\/span><\/button><\/div><\/div>$/,
+    );
     assert.match(score(html(4)), /\bt-title\b/);
     assert.doesNotMatch(html(null), /Clear rating/);
   });

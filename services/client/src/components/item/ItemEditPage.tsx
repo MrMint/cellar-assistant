@@ -60,12 +60,10 @@ export async function itemEditMetadata(
 export async function ItemEditPage({
   type,
   itemId,
-  cellarName,
   backHref,
 }: {
   type: ApiItemType;
   itemId: string;
-  cellarName?: string;
   backHref: string;
 }) {
   const data = await loadItemSummary(type, itemId);
@@ -110,7 +108,6 @@ export async function ItemEditPage({
         // Cellars-Pour 31: the bar says what the page is; the crumbs carry
         // which item.
         title="Edit details"
-        cellarName={cellarName}
         itemName={itemName}
       />
       {isCreator ? (

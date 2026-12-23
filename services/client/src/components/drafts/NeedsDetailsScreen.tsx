@@ -1685,6 +1685,7 @@ export function NeedsDetailsScreen({
   };
 
   const parent = cellar === null ? "/" : `/cellars/${cellar.id}/items`;
+  const backLabel = `Back to ${cellar?.name ?? "Home"}`;
   // What stands over the list: a batch, and what is ready beside it.
   const { batch, live, state, refused, stopped } = finish;
   const refusedList = refused !== null && refused.drafts.length > 0 && (
@@ -1825,12 +1826,7 @@ export function NeedsDetailsScreen({
         <Page data-slot="needs-details" className="md:mx-0 md:ml-4 md:min-w-0">
           {desktop && (
             <DesktopHeaderContent
-              back={
-                <DesktopBack
-                  href={parent}
-                  label={cellar === null ? "Home" : cellar.name}
-                />
-              }
+              back={<DesktopBack href={parent} label={backLabel} />}
               title="To finish"
               meta={meta}
               actions={<CellarScope cellar={cellar} cellars={sheetCellars} />}
@@ -1838,7 +1834,13 @@ export function NeedsDetailsScreen({
             />
           )}
           {!desktop && (
-            <AppBar title="To finish" meta={meta} parent={parent} sticky />
+            <AppBar
+              title="To finish"
+              meta={meta}
+              parent={parent}
+              backLabel={backLabel}
+              sticky
+            />
           )}
 
           {failed ? (

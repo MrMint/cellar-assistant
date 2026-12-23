@@ -113,4 +113,10 @@ test("a count has its thousands grouped (YB-10)", async () => {
     container.querySelector('[role="radio"]')?.textContent,
     "In cellar 1,022",
   );
+  // R-579: "Everyone" is whole in a third of 320.
+  assert.ok(
+    container
+      .querySelector('[role="radio"]')
+      ?.classList.contains("max-[359px]:px-2"),
+  );
 });

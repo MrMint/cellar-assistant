@@ -61,7 +61,6 @@ export async function CellarItemEditPage({
     <ItemEditPage
       type={type}
       itemId={bottle?.item.id ?? id}
-      cellarName={cellar.data.name}
       backHref={bottleHref(cellarId, type, bottle?.id ?? id)}
     />
   );

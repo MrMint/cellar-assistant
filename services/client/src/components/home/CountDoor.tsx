@@ -6,8 +6,7 @@ import { PressLink } from "./PressLink";
 
 /**
  * "225 bottles ›" under the greeting (All-bottles `door-home`): 36 drawn, 44
- * to tap. `inline` is the desktop header's meta line, which clips what leaves
- * it, so the focus outline is drawn inside.
+ * to tap. `inline` is the desktop header's, which fades nothing in.
  */
 export function CountDoor({
   href,
@@ -25,9 +24,7 @@ export function CountDoor({
       className={cn(
         buttonVariants({ variant: "outline", size: "sm" }),
         "t-head tabular pr-2 text-ink",
-        inline
-          ? "focus-visible:-outline-offset-2"
-          : "animate-in fade-in duration-(--ca-dur-medium) ease-enter",
+        !inline && "animate-in fade-in duration-(--ca-dur-medium) ease-enter",
       )}
     >
       {children}
