@@ -315,9 +315,13 @@ type SessionEntries = {
  * a sheet and a filter have entries at this page's address, which are stepped
  * over, and the stack above can't tell a link to the last page from Back
  * (R-554). `overlays` is how many entries open overlays hold, for a browser
- * that can't list its entries.
+ * that can't list its entries. `samePath` counts an entry at this page's
+ * address as a page: a view of a page is at the page's own path.
  */
-export function pageBehind(overlays: number): PageBehind | null {
+export function pageBehind(
+  overlays: number,
+  samePath = false,
+): PageBehind | null {
   if (!canGoBack()) return null;
   const { navigation } = window as { navigation?: SessionEntries };
   const index = navigation?.currentEntry?.index;
@@ -325,10 +329,10 @@ export function pageBehind(overlays: number): PageBehind | null {
   if (index === undefined || index < 0 || entries === undefined)
     return { steps: overlays + 1, path: null };
   const here = window.location.pathname;
-  for (let at = index - 1; at >= 0; at -= 1) {
+  for (let at = index - 1 - (samePath ? overlays : 0); at >= 0; at -= 1) {
     const url = entries[at]?.url;
     const path = url ? new URL(url).pathname : null;
-    if (path !== here) return { steps: index - at, path };
+    if (samePath || path !== here) return { steps: index - at, path };
   }
   return null;
 }

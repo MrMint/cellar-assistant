@@ -142,6 +142,8 @@ describe("the header search", () => {
   test("a screen's scope and placeholder hold while it is mounted", async () => {
     await act(async () => root.render(<Shell lists />));
     assert.equal(field()?.placeholder, "Search lists");
+    // R-577: words that don't fit a narrow window end in an ellipsis.
+    assert.ok(field()?.classList.contains("text-ellipsis"));
     assert.equal(field()?.getAttribute("aria-label"), "Search lists");
     await act(async () => field()?.focus());
     await typeInto("rye");

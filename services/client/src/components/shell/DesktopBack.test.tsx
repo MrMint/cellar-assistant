@@ -8,7 +8,7 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
-import { describe, test } from "node:test";
+import { after, before, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -19,9 +19,12 @@ GlobalRegistrator.register({ url: "http://localhost/places/p1" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 let backs = 0;
+let pushed: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
-    push: () => {},
+    push: (href: string) => {
+      pushed.push(href);
+    },
     replace: () => {},
     prefetch: () => {},
     back: () => {
@@ -37,13 +40,39 @@ const { createRoot } = await import("react-dom/client");
 const { recordNavigation } = await import("@/components/app/nav-history");
 const { resetLayers, useOverlayLayer } =
   await import("@/components/app/overlays/layers");
-const { DesktopBack, useUpClick } = await import("./DesktopBack");
+const { useUpClick } = await import("@/components/app/useBack");
+const { DesktopBack } = await import("./DesktopBack");
+const { AppBar } = await import("@/components/app/AppBar");
+const { BrandShelf } = await import("@/components/brand/BrandShelf");
+const { DesktopHeader, DesktopHeaderProvider } =
+  await import("./DesktopHeader");
+const { createClient, fetchExchange, Provider } = await import("urql");
+const { ItemTop } = await import("@/components/item/parts/ItemTop");
 
 function Up() {
   return (
     <a href="/tier-lists/l1" onClick={useUpClick("/tier-lists/l1")}>
       Up
     </a>
+  );
+}
+
+const unanswered = createClient({
+  url: "http://localhost/graphql",
+  exchanges: [fetchExchange],
+  fetch: () => new Promise<Response>(() => {}),
+  preferGetMethod: false,
+});
+
+/** The desktop header, so what a page puts in it is drawn. */
+function HeaderHost({ children }: { children: React.ReactNode }) {
+  return (
+    <Provider value={unanswered}>
+      <DesktopHeaderProvider>
+        <DesktopHeader scrollerRef={{ current: null }} />
+        {children}
+      </DesktopHeaderProvider>
+    </Provider>
   );
 }
 
@@ -84,9 +113,12 @@ async function press(
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(node));
-  const link = host.querySelector("a");
+  const link = host.querySelector(
+    "[data-slot=desktop-back], button[aria-label^=Back], a",
+  );
   assert.ok(link);
   backs = 0;
+  pushed = [];
   went = [];
   const event = new MouseEvent("click", { bubbles: true, cancelable: true });
   await act(async () => {
@@ -96,6 +128,7 @@ async function press(
   await act(async () => root.unmount());
   host.remove();
   if (went.length > 0) return { label, went };
+  if (pushed.length > 0) return { label, pushed };
   return { label, backs, followed: backs === 0 };
 }
 
@@ -196,6 +229,108 @@ describe("where Back goes (R-525, R-526)", () => {
         .backs,
       0,
     );
+  });
+});
+
+describe("the app bar's Back is the same one (R-573 to R-575, LB51)", () => {
+  const lists = <AppBar parent="/tier-lists" backLabel="Back to Lists" />;
+
+  test("named for the parent only when it goes there", async () => {
+    assert.deepEqual(await press(lists, ["/", "/favorites"]), {
+      label: "Back",
+      backs: 1,
+      followed: false,
+    });
+    assert.deepEqual(await press(lists, ["/tier-lists", "/favorites"]), {
+      label: "Back to Lists",
+      backs: 1,
+      followed: false,
+    });
+    assert.deepEqual(await press(lists, ["/favorites"]), {
+      label: "Back to Lists",
+      pushed: ["/tier-lists"],
+    });
+  });
+
+  test("a day's view goes back to the page it is a view of", async () => {
+    const day = <AppBar parent="/activity" backLabel="Back to Activity" />;
+    assert.deepEqual(
+      await press(day, ["/", "/activity"], ["/", "/activity", "/activity?d=1"]),
+      { label: "Back to Activity", backs: 1, followed: false },
+    );
+  });
+
+  const itemTop = (parent: string) => (
+    <ItemTop
+      {...({
+        parent,
+        cellarName: "Home Cellar",
+        itemId: "i1",
+        itemType: "WINE",
+        itemName: "Barolo",
+        editHref: null,
+        selected: null,
+        nextUp: null,
+        held: [],
+        addableCellars: [],
+      } as unknown as Parameters<typeof ItemTop>[0])}
+    />
+  );
+  const cellar = "/cellars/c1/items";
+
+  for (const wide of [false, true]) {
+    describe(wide ? "an item from md" : "an item on a phone", () => {
+      const { matchMedia } = window;
+      before(() => {
+        window.matchMedia = ((query: string) => ({
+          matches: wide,
+          media: query,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        })) as unknown as typeof window.matchMedia;
+      });
+      after(() => {
+        window.matchMedia = matchMedia;
+      });
+      const named = async (node: React.ReactNode, visited: string[]) =>
+        (await press(<HeaderHost>{node}</HeaderHost>, visited)).label;
+
+      test("opened directly it is named for Home, where it goes (R-573)", async () => {
+        assert.equal(await named(itemTop("/"), ["/wines/i1"]), "Back to Home");
+      });
+      test("a bottle's own page names its cellar, and not after Next (R-575)", async () => {
+        assert.equal(
+          await named(itemTop(cellar), [cellar, `${cellar}/b1`]),
+          "Back to Home Cellar",
+        );
+        assert.equal(
+          await named(itemTop(cellar), [
+            cellar,
+            `${cellar}/b1`,
+            `${cellar}/b2`,
+          ]),
+          "Back",
+        );
+      });
+    });
+  }
+
+  test("a maker's page has a real, ringed Back (R-574)", async () => {
+    const maker = <BrandShelf name="Ridge" tiles={[]} total={0} />;
+    assert.deepEqual(await press(maker, ["/", "/wines/w1", "/makers/m1"]), {
+      label: "Back",
+      backs: 1,
+      followed: false,
+    });
+    assert.deepEqual(await press(maker, ["/makers", "/makers/m1"]), {
+      label: "Back to Makers",
+      backs: 1,
+      followed: false,
+    });
+    const back = /<a\b[^>]*href="\/makers"[^>]*>/.exec(
+      renderToStaticMarkup(maker),
+    )?.[0];
+    assert.match(back ?? "", /class="[^"]*(?<![:\w])border /);
   });
 });
 

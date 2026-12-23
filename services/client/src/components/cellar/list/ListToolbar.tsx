@@ -89,7 +89,8 @@ export function ListToolbar({
         // LB33: while the field is in use it takes the row, and the rest goes
         // under it, so what is typed can be read.
         className={cn(
-          "flex items-center gap-2 md:order-2 md:ml-auto",
+          // R-579: under 360 it always does: "Search" would not fit beside them.
+          "flex items-center gap-2 max-[359px]:flex-wrap md:order-2 md:ml-auto",
           "max-md:has-[input:not(:placeholder-shown)]:flex-wrap",
           typing && "max-md:flex-wrap",
         )}
@@ -108,7 +109,7 @@ export function ListToolbar({
           // false, so CSS hides it from md until then.
           <div
             className={cn(
-              "@container min-w-0 flex-1 has-[input:not(:placeholder-shown)]:basis-full md:hidden",
+              "@container min-w-0 flex-1 max-[359px]:basis-full has-[input:not(:placeholder-shown)]:basis-full md:hidden",
               typing && "basis-full",
             )}
           >
@@ -121,9 +122,6 @@ export function ListToolbar({
               onDebounced={(value) =>
                 onSearch(value.trim() === "" ? null : value)
               }
-              // VA-8: with no room for the whole word
-              // (320 wide), the magnifier says it alone.
-              className="@max-[8.25rem]:[&_input]:placeholder:text-transparent"
             />
           </div>
         )}

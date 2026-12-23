@@ -81,8 +81,7 @@ export default async function Today() {
     </Suspense>
   );
   const desktopLine = (
-    // The header centres its two lines: the door's height is held for it.
-    <Suspense fallback={<span className="inline-block h-9 align-middle" />}>
+    <Suspense fallback={null}>
       <CollectionLine inline />
     </Suspense>
   );

@@ -13,8 +13,8 @@ export type ItemAppBarProps = {
   parent: string;
   /** A visible title (the edit page); the item page leaves it to the hero. */
   title?: string;
-  /** The cellar the page is in: Back's name over a photo. */
-  cellarName?: string;
+  /** Back's name when it goes to `parent` (`AppBar`). */
+  backLabel?: string;
   itemName?: string;
   /** Share this item (the edit page): opens the share sheet with its QR. */
   share?: { itemId: string; itemType: ApiItemType };
@@ -81,7 +81,7 @@ export function useTitleGone(enabled: boolean): boolean {
 export function ItemAppBar({
   parent,
   title,
-  cellarName,
+  backLabel,
   itemName,
   share,
   onMore,
@@ -114,9 +114,7 @@ export function ItemAppBar({
         )
       }
       parent={parent}
-      backLabel={
-        floating && cellarName !== undefined ? `Back to ${cellarName}` : "Back"
-      }
+      backLabel={backLabel}
       tone={floating ? "photo" : "page"}
       actions={[action]}
       // F-78 (WALK-B-24): the bar sits in the scroller's 16 px padding

@@ -29,6 +29,18 @@ describe("map chrome", () => {
     assert.match(all, /ctrl-attrib\]:bg-surface-1/);
   });
 
+  test("R-579: on a narrow phone it wraps before the location button", () => {
+    // MapLibre pads it, content-box: the cap has to hold the padding too.
+    assert.match(
+      ATTRIBUTION_CLASSES.join(" "),
+      /max-md:\[&_\.maplibregl-ctrl-attrib\]:box-border!/,
+    );
+    assert.match(
+      ATTRIBUTION_CLASSES.join(" "),
+      /max-md:\[&_\.maplibregl-ctrl-attrib\]:max-w-\[calc\(100vw-/,
+    );
+  });
+
   test("a floating control has a 1 px edge-2 ring inside a surface rim", () => {
     const classes = MAP_CONTROL_EDGE.split(" ");
     for (const c of ["border", "border-edge-2", "ring-2", "ring-surface-1"])

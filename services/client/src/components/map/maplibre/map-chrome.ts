@@ -17,6 +17,9 @@ export const ATTRIBUTION_CLASSES = [
   "[&_.maplibregl-ctrl-attrib]:bg-surface-1/90! [&_.maplibregl-ctrl-attrib]:text-ink-3! [&_.maplibregl-ctrl-attrib_a]:text-ink-2!",
   "[&_.maplibregl-ctrl-attrib.maplibregl-compact]:border! [&_.maplibregl-ctrl-attrib.maplibregl-compact]:border-edge-2!",
   "[&_.maplibregl-ctrl-attrib-button]:after:absolute [&_.maplibregl-ctrl-attrib-button]:after:-inset-2.5 [&_.maplibregl-ctrl-attrib-button]:after:content-['']",
+  // R-579: it ends before the phone's location button (44, on 12 px margins).
+  "max-md:[&_.maplibregl-ctrl-attrib]:box-border!",
+  "max-md:[&_.maplibregl-ctrl-attrib]:max-w-[calc(100vw-5.25rem)]!",
 ] as const;
 
 /**

@@ -2,7 +2,7 @@
 
 import { type ReactNode, useMemo, useState } from "react";
 import { EmptyState } from "@/components/app/EmptyState";
-import { Business, ChevronLeft, ICON_STROKE } from "@/components/app/icons";
+import { Business, ICON_STROKE } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { CellarTile } from "@/components/app/parts/CellarTile";
@@ -10,6 +10,7 @@ import { Heart } from "@/components/app/parts/Heart";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { useFavorite } from "@/components/cellar/list/useFavorite";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { Button } from "@/components/ui/button";
 import { feedback } from "@/lib/feedback";
 import { type BrandTile, brandSubtitle } from "./shelf";
@@ -105,14 +106,7 @@ export function BrandShelf({
   return (
     <div className="flex flex-col gap-4">
       <header className="flex min-h-11 items-start gap-2">
-        <Link
-          href="/makers"
-          aria-label="Makers"
-          onClick={() => feedback("press")}
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 md:ml-0 md:rounded-full md:border md:border-edge-2 md:hover:bg-raised focus-visible:outline-solid focus-visible:outline-act-ink"
-        >
-          <ChevronLeft aria-hidden className="size-6" />
-        </Link>
+        <DesktopBack href="/makers" label="Back to Makers" />
         <div className="flex min-w-0 flex-col">
           {/* FI2-22: the board's large, light title, wrapping. */}
           <h1 className="t-large m-0 text-ink">{name}</h1>

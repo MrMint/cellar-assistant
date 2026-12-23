@@ -214,12 +214,11 @@ describe("F-261: before the page hydrates at a desk", () => {
       /<div[^>]*><div[^>]*data-slot="search-field"/,
     )?.[0];
     assert.ok(field, "the phone field is in the server markup");
-    // VA-8: with no room for "Search" (320 wide) the magnifier stands alone.
+    // R-579: too narrow for "Search" beside the rest, it has its own row.
     assert.match(field, /class="@container /);
-    assert.match(
-      html,
-      /@max-\[8\.25rem\]:\[&amp;_input\]:placeholder:text-transparent/,
-    );
+    assert.match(field, /max-\[359px\]:basis-full/);
+    assert.match(html, /class="[^"]*max-\[359px\]:flex-wrap/);
+    assert.doesNotMatch(html, /placeholder:text-transparent/);
     assert.match(field, /class="[^"]*\bmd:hidden\b/);
   });
 });
