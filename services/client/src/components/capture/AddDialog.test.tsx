@@ -491,6 +491,9 @@ describe("AddDialog", () => {
     await act(async () => onShot?.("data:image/jpeg;cam"));
     const form = seen.findLast((s) => s.name === "label");
     assert.equal(form?.props.initialPhoto, "data:image/jpeg;cam");
+    // R-440: the webcam's photo has a time of its own.
+    const takenAt = String(form?.props.initialPhotoTakenAt);
+    assert.ok(Math.abs(Date.now() - Date.parse(takenAt)) < 60_000, takenAt);
     assert.deepEqual(form?.props.contextPlace, {
       id: "p2",
       name: "Lakeside Tap House",

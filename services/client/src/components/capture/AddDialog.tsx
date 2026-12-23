@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
+import { now as clockNow } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
 import { importHref } from "./add/cold-add";
@@ -150,6 +151,8 @@ export function AddDialog({
   const [tab, setTab] = useState<AddTab>("label");
   const [view, setView] = useState<View>("drop");
   const [photo, setPhoto] = useState<string | null>(null);
+  // The webcam's shot has a time; a dropped file says nothing sure of its own.
+  const [takenAt, setTakenAt] = useState<string | null>(null);
   const [run, setRun] = useState(0);
   // Files Add was opened with, held until the target cellar is known.
   const [pending, setPending] = useState<readonly File[] | null>(null);
@@ -187,6 +190,7 @@ export function AddDialog({
     }
     const shot = await libraryImageToDataUrl(first);
     setPhoto(shot);
+    setTakenAt(null);
     setView("photo");
     setRun((n) => n + 1);
   };
@@ -469,6 +473,7 @@ export function AddDialog({
               onCancel={back}
               onShot={(shot) => {
                 setPhoto(shot);
+                setTakenAt(new Date(clockNow()).toISOString());
                 setView("photo");
                 setRun((n) => n + 1);
               }}
@@ -500,6 +505,7 @@ export function AddDialog({
                     ? {}
                     : { contextPlace: { id: sure.id, name: sure.name } })}
                   initialPhoto={photo ?? undefined}
+                  initialPhotoTakenAt={takenAt ?? undefined}
                   onScanAsMenu={(shot) => {
                     setTab("menu");
                     setPhoto(shot ?? null);

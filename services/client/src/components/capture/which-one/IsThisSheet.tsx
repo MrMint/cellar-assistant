@@ -4,15 +4,11 @@ import { useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { CountRow } from "@/components/app/CountRow";
-import { TypeGlyph } from "@/components/app/TypeChip";
 import {
   readUnsaved,
   sayUnsaved,
 } from "@/components/capture/which-one/unsaved";
-import {
-  type ApiItemType,
-  itemTypeLabel,
-} from "@/components/cellar-api/itemTypes";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
 import { draftAdder } from "@/components/common/OnboardingWizard/draft-batch";
 import {
@@ -48,6 +44,7 @@ import {
   fileCandidate,
   type ResolveCandidate,
 } from "./file-candidate";
+import { IsThisCard } from "./IsThisCard";
 import {
   heldLine,
   type IsThisRead,
@@ -344,41 +341,13 @@ export function IsThisSheet({
               </p>
             )
           ) : (
-            <div
-              data-slot="is-this-candidate"
-              className="flex items-center gap-3 rounded-lg bg-raised p-3"
-            >
-              <span
-                aria-hidden
-                className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-ink-2"
-              >
-                {row.photo === undefined ? (
-                  <TypeGlyph type={row.item.type} className="size-6" />
-                ) : (
-                  // biome-ignore lint/performance/noImgElement: the catalogue photo's presigned URL.
-                  <img
-                    src={row.photo}
-                    alt=""
-                    className="size-full object-cover"
-                  />
-                )}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="t-head line-clamp-2 text-ink">
-                  {row.item.name}
-                </span>
-                <span className="t-cap text-ink-2">
-                  {row.year !== undefined && (
-                    <b className="font-semibold text-ink">{row.year}</b>
-                  )}
-                  {row.year !== undefined && " · "}
-                  {itemTypeLabel(row.item.type)}
-                </span>
-                {held !== null && (
-                  <span className="t-cap text-ink-2">{held}</span>
-                )}
-              </span>
-            </div>
+            <IsThisCard
+              name={row.item.name}
+              type={row.item.type}
+              year={row.year}
+              photo={row.photo}
+              held={held}
+            />
           )}
           {bottled && row !== undefined && onPick === undefined && (
             <CountRow

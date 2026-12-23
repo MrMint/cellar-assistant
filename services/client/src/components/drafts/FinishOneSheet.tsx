@@ -197,6 +197,8 @@ export function FinishOneSheet({
   saving,
   error,
   onAdd,
+  onCheckIn,
+  covered = false,
   onLater,
   onDelete,
   onKind,
@@ -218,6 +220,10 @@ export function FinishOneSheet({
    * draft with no cellar: one of the cellars, or null for none.
    */
   onAdd: (row: DraftRow, edits: Edits, into?: string | null) => void;
+  /** LB31: check it in instead, for one left waiting at a bar. */
+  onCheckIn?: (row: DraftRow, edits: Edits) => void;
+  /** Another sheet is up over this one. */
+  covered?: boolean;
   /** Keep it in To finish. */
   onLater: (row: DraftRow) => void;
   /** Delete this draft (F-65); the list offers Undo. */
@@ -257,25 +263,48 @@ export function FinishOneSheet({
   // New cellar's "Add a name first" does; a refusal then says it as an alert.
   const why = error ?? (named ? null : blockedWords(["name"], type));
 
+  const checks = onCheckIn !== undefined && shown.draft.place?.waits === true;
+  // W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). Three don't
+  // fit a phone's row, so it goes under Check in and Add.
+  const laterButton = (
+    <Button
+      variant="outline"
+      className={cn(checks && "w-full")}
+      onClick={() => onLater(shown)}
+      disabled={saving}
+    >
+      Finish later
+    </Button>
+  );
+
   return (
     <>
       <ResponsiveDialog
         open={open}
         onOpenChange={(next) => {
-          if (!next && open && !saving && choosing === null) onLater(shown);
+          if (!next && open && !saving && !covered && choosing === null)
+            onLater(shown);
         }}
         title={title}
         hideTitle
         footer={
-          <div className="flex w-full items-center gap-3">
-            {/* W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). */}
-            <Button
-              variant="outline"
-              onClick={() => onLater(shown)}
-              disabled={saving}
-            >
-              Finish later
-            </Button>
+          <div className="flex w-full flex-wrap items-center gap-3">
+            {!checks && laterButton}
+            {checks && (
+              <Button
+                variant="outline"
+                className="flex-1"
+                disabled={saving}
+                aria-disabled={!named || undefined}
+                aria-describedby={why === null ? undefined : whyId}
+                onClick={() => {
+                  if (named) onCheckIn?.(shown, addEdits());
+                  else feedback("refuse");
+                }}
+              >
+                Check in
+              </Button>
+            )}
             <Button
               className={cn(
                 "flex-1",
@@ -304,6 +333,7 @@ export function FinishOneSheet({
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
               {saving ? "Adding" : addWords(shown.draft, into)}
             </Button>
+            {checks && laterButton}
           </div>
         }
       >

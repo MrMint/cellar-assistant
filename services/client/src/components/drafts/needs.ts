@@ -21,6 +21,7 @@ import {
   needsOf,
 } from "@cellar-assistant/contracts/draft-needs";
 import { itemAttributeSpec } from "@cellar-assistant/contracts/item-types";
+import { waitsAt } from "@/components/capture/waits-at";
 import { formatCount } from "@/components/cellar/list/model";
 import {
   type ApiItemType as ItemType,
@@ -137,6 +138,14 @@ export type Draft = {
   readonly updatedAt?: string | null;
   /** CAPTURE-13: how many bottles it lands as; one when nobody said. */
   readonly quantity?: number;
+  /** When its photo was taken. */
+  readonly photoTakenAt?: string | null;
+  /** Where. `waits`: a bar and the like, so it may be a check-in (LB31). */
+  readonly place?: {
+    readonly id: string;
+    readonly name: string;
+    readonly waits: boolean;
+  } | null;
   /** VM-2: its name was typed on this page, not read from the server. */
   readonly nameTyped?: boolean;
   /** Other details here are this page's own: an add of them didn't land. */
@@ -159,7 +168,13 @@ export const photoOf = (node: {
 
 /** A draft as the API answers it (`NeedsDetailsDraft`). */
 export const draftOf = (
-  node: Omit<Draft, "imageId" | "reason"> & {
+  node: Omit<Draft, "imageId" | "reason" | "place"> & {
+    readonly place?: {
+      readonly id: string;
+      readonly name: string;
+      readonly displayName?: string | null;
+      readonly primaryCategory: string | null;
+    } | null;
     readonly imageId: string | null;
     readonly frontLabelImageId?: string | null;
     readonly toFinishReason: ToFinishReason | null;
@@ -183,6 +198,15 @@ export const draftOf = (
   readFailure: node.readFailure ?? null,
   updatedAt: node.updatedAt,
   quantity: node.quantity,
+  photoTakenAt: node.photoTakenAt ?? null,
+  place:
+    node.place == null
+      ? null
+      : {
+          id: node.place.id,
+          name: node.place.displayName ?? node.place.name,
+          waits: waitsAt(node.place.primaryCategory),
+        },
 });
 
 /** What a kind must have, with the form's words for it. */

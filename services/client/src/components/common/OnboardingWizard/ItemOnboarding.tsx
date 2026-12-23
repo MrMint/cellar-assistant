@@ -222,6 +222,8 @@ export type ItemOnboardingProps = {
    * camera's place with the type row, and read on "Read this label".
    */
   initialPhoto?: string;
+  /** When it was taken; absent when only picked, as from the library. */
+  initialPhotoTakenAt?: string;
   /**
    * The read said "menu" (`surfaceKind`): switch to Menu mode with the same
    * photo. Without it, the photo is carried to `/add?mode=menu`.
@@ -810,6 +812,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const saysAdded = useAlreadyAdded();
   const alreadyAdded = useRef(saysAdded);
   alreadyAdded.current = saysAdded;
+  /** R-443: whether a check-in whose answer was lost had finished it. */
+  const foundIn = useRef<(id: string) => Promise<boolean>>(async () => false);
   // Two taps before the strip redraws: the first is the one that adds.
   const addingNew = useRef(new Set<string>());
   const addNewEntry = useCallback(
@@ -867,6 +871,11 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })(),
         }));
       } catch (caught) {
+        if (await foundIn.current(entry.id)) {
+          replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+          notify("It’s checked in already. Add puts in a bottle.");
+          return;
+        }
         const error = await whyRefused(readsSoon(urqlClient), entry.id, caught);
         feedback("refuse");
         replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
@@ -1122,7 +1131,24 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       setEntries((before) => [...before, entry]);
       restart();
     },
+    onFoundIn: (entry) => {
+      if (entryNow(entry.id) !== undefined) {
+        setAsking((now) => (now?.id === entry.id ? null : now));
+        replaceEntry(entry.id, () => entry);
+        return;
+      }
+      // Its form or its draft's page goes, if that is still what is up.
+      captureDrafts.release(entry.id);
+      setEntries((before) => [...before, entry]);
+      if (halfTyped.current?.id !== entry.id && showing.current !== entry.id) {
+        return;
+      }
+      halfTyped.current?.forget();
+      sayTyping(false);
+      restart();
+    },
   });
+  foundIn.current = checks.foundIn;
   const undoLast = useCallback(
     (entry: VisitEntry) =>
       entry.checkIn !== undefined && entry.checkIn.under !== true
@@ -1589,6 +1615,7 @@ const ItemOnboardingRun = ({
   leading,
   modeRow,
   initialPhoto,
+  initialPhotoTakenAt,
   onScanAsMenu,
   onRestart,
   strip,
@@ -2497,6 +2524,8 @@ const ItemOnboardingRun = ({
       ...(context.displayImageDataUrl === undefined
         ? {}
         : { photo: context.displayImageDataUrl }),
+      // R-440: a check-in on it is still where and when it was shot.
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
       ...(context.cellarId === undefined
         ? {}
         : { cellarId: context.cellarId, cellarName }),
@@ -2536,6 +2565,7 @@ const ItemOnboardingRun = ({
     context.imageError,
     context.catalogMatch,
     context.displayImageDataUrl,
+    context.shot,
     context.resumed,
     context.sessionOpen,
     context.filedMatch,
@@ -3139,7 +3169,12 @@ const ItemOnboardingRun = ({
                 >
                   <Button
                     onClick={() =>
-                      handleOnComplete({ frontLabelDataUrl: carried })
+                      handleOnComplete({
+                        frontLabelDataUrl: carried,
+                        ...(initialPhotoTakenAt === undefined
+                          ? {}
+                          : { photoTakenAt: initialPhotoTakenAt }),
+                      })
                     }
                   >
                     <Scan aria-hidden />
@@ -3530,6 +3565,25 @@ const ItemOnboardingRun = ({
             onUseDeclined={() =>
               void addLookAlike({ type: "USE_DECLINED_MATCH" }, true)
             }
+            {...(onCheckIn === undefined
+              ? {}
+              : {
+                  onCheckInTypedMatch: (match) =>
+                    onCheckIn({
+                      ...shown,
+                      // What was typed may have become a draft since.
+                      noDraft:
+                        shown.noDraft === true &&
+                        goingOn.current === null &&
+                        startedHere.current !== context.itemOnboardingId,
+                      status: "answer",
+                      name: match.item.name,
+                      itemType: match.type,
+                      item: { id: match.item.itemId, type: match.type },
+                      meta: matchMeta({ ...match, exact: true }),
+                      ...(waitsHere ? { waited: true } : {}),
+                    }),
+                })}
             onUseTypedMatch={(item) =>
               void addLookAlike({ type: "USE_IMAGE_MATCH", item }, true)
             }

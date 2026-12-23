@@ -183,6 +183,8 @@ export const undoCheckIn = async (
   if (!gone.ok && gone.error.code !== "NOT_FOUND") {
     throw new Error("Couldn’t undo that. You’re still checked in. Try again.");
   }
+  // One before it finished the draft, and stays.
+  if (checkIn.was !== undefined) return { draft: "none" };
   if (entry.status !== "checked" || entry.noDraft === true) {
     return { draft: "none" };
   }
@@ -202,6 +204,13 @@ export const afterUndoneCheckIn = (
 ): VisitEntry => {
   const { checkIn, bottleWas, rated: _r, opened: _o, ...rest } = entry;
   const now = { ...rest, busy: false };
+  if (checkIn?.was !== undefined) {
+    return {
+      ...now,
+      checkIn: checkIn.was,
+      ...(bottleWas === undefined ? {} : { bottleWas }),
+    };
+  }
   if (entry.status !== "checked") {
     return bottleWas === undefined ? now : { ...now, bottle: bottleWas };
   }

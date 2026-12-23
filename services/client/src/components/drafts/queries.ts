@@ -33,6 +33,14 @@ export const NeedsDetailsDraftFragment = graphql(`
     matchCount
     readFailure
     quantity
+    photoTakenAt
+    place {
+      __typename
+      id
+      name
+      displayName
+      primaryCategory
+    }
   }
 `);
 
