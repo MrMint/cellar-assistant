@@ -356,7 +356,9 @@ export function ItemPageView({
       data-slot="item-verdict"
       // F-120 (FI2-10): the score beside your stars is the board's hero
       // numeral, 64/60 at the thin weight, not the kit's bold t-score.
-      className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display"
+      // R-479: its line is the stars' 44, so the heart is on it too, and the
+      // stars are drawn 36 wide, 44 apart (the glyph fills 3/4 of its box).
+      className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display [&_.t-score]:leading-11! [&_[data-slot=stars]>*]:-mr-0.5 [&_[data-slot=stars]>*]:size-11.5"
     >
       <TasteHeader
         itemId={item.itemId}

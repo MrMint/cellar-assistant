@@ -21,8 +21,7 @@ import { useNoCamera } from "../add/no-camera";
 import { StripOffers } from "./StripOffers";
 import {
   addedCount,
-  FAILED_HINT,
-  FAILED_HINT_NO_CAMERA,
+  failedHint,
   isToFinish,
   leadLine,
   type StripEntry,
@@ -155,7 +154,7 @@ export function CaptureStrip({
               data-slot="strip-name"
               className={cn(
                 "text-[16.5px] leading-[22px]",
-                asks ? "line-clamp-2" : "truncate",
+                asks || failed ? "line-clamp-2" : "truncate",
               )}
             >
               {line.name ?? line.status}
@@ -164,12 +163,10 @@ export function CaptureStrip({
               {line.fromAi === true && line.name !== null && (
                 <AI aria-hidden className="size-3.5 shrink-0" />
               )}
-              <span className="truncate">
+              <span className={failed ? "line-clamp-2" : "truncate"}>
                 {line.name === null
                   ? failed
-                    ? noCamera
-                      ? FAILED_HINT_NO_CAMERA
-                      : FAILED_HINT
+                    ? failedHint(last, noCamera)
                     : null
                   : line.status}
               </span>

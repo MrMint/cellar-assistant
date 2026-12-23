@@ -731,8 +731,12 @@ export const ItemForm = ({
               on the tab bar (FI2-2), not a tab bar's height above it. */}
           <div
             className={cn(
-              "sticky bottom-0 z-10 -mx-4 flex gap-3 px-4 py-3",
-              surface === "page" ? "bg-background" : "bg-surface-1",
+              "sticky z-10 -mx-4 flex gap-3 px-4 py-3",
+              // R-480: a sticky foot stops at the scroller's padding, so on
+              // the page it goes 16 further, onto the tab bar.
+              surface === "page"
+                ? "-bottom-4 -mb-4 bg-background"
+                : "bottom-0 bg-surface-1",
             )}
             data-slot="item-form-footer"
           >
