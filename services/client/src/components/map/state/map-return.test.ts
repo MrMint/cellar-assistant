@@ -9,7 +9,8 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 if (!GlobalRegistrator.isRegistered) {
   GlobalRegistrator.register({ url: "http://localhost/map" });
 }
-const { readMapReturn, writeMapReturn } = await import("./map-return");
+const { readDeskReturn, readMapReturn, writeDeskReturn, writeMapReturn } =
+  await import("./map-return");
 
 // happy-dom keeps no history state, so the entry is stood in for.
 let state: unknown = null;
@@ -33,4 +34,22 @@ test("a new entry opens as new", () => {
   writeMapReturn({ peekId: "p1", detent: "full" });
   state = { tree: "next" };
   assert.equal(readMapReturn(), null);
+});
+
+test("a desk's picks and list come back on their own entry only (R-528)", () => {
+  const left = {
+    picks: ["a", "b", "c"],
+    pickMode: false,
+    planOpen: false,
+    view: "list",
+    sort: "rank",
+    top: 640,
+  } as const;
+  writeDeskReturn(left);
+  assert.deepEqual(readDeskReturn(), left);
+  // The phone's card is kept beside it, on the same entry.
+  writeMapReturn({ peekId: "p1", detent: "rest" });
+  assert.deepEqual(readDeskReturn(), left);
+  state = { tree: "next" };
+  assert.equal(readDeskReturn(), null);
 });

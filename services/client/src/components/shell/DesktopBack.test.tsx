@@ -1,4 +1,7 @@
 /**
+ * R-525, R-526: it goes back where you came from when a page of ours is
+ * behind, to its parent when none is, and is named for where it goes.
+ *
  * R-499 (LB39): from `md` every page's Back is one control, a 44 round
  * outline that says where it goes.
  */
@@ -7,15 +10,94 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { renderToStaticMarkup } from "react-dom/server";
 
+GlobalRegistrator.register({ url: "http://localhost/places/p1" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+let backs = 0;
 mock.module("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, replace: () => {}, prefetch: () => {} }),
+  useRouter: () => ({
+    push: () => {},
+    replace: () => {},
+    prefetch: () => {},
+    back: () => {
+      backs += 1;
+    },
+  }),
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { DesktopBack } = await import("./DesktopBack");
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { recordNavigation } = await import("@/components/app/nav-history");
+const { DesktopBack, useUpClick } = await import("./DesktopBack");
+
+function Up() {
+  return (
+    <a href="/tier-lists/l1" onClick={useUpClick("/tier-lists/l1")}>
+      Up
+    </a>
+  );
+}
+
+/** Clicks `node`'s link with these pages visited, the last one on screen. */
+async function press(node: React.ReactNode, visited: readonly string[]) {
+  window.sessionStorage.clear();
+  for (const path of visited) recordNavigation(path);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(node));
+  const link = host.querySelector("a");
+  assert.ok(link);
+  backs = 0;
+  const event = new MouseEvent("click", { bubbles: true, cancelable: true });
+  await act(async () => {
+    link.dispatchEvent(event);
+  });
+  const label = link.getAttribute("aria-label");
+  await act(async () => root.unmount());
+  host.remove();
+  return { label, backs, followed: backs === 0 };
+}
+
+describe("where Back goes (R-525, R-526)", () => {
+  const back = <DesktopBack href="/map" label="Back to Map" />;
+
+  test("back to the page you came from, never named for the parent", async () => {
+    const pressed = await press(back, ["/", "/want-to-try", "/places/p1"]);
+    assert.deepEqual(pressed, { label: "Back", backs: 1, followed: false });
+  });
+
+  test("back to the parent by name when that is where you came from", async () => {
+    const pressed = await press(back, ["/", "/map", "/places/p1"]);
+    assert.deepEqual(pressed, {
+      label: "Back to Map",
+      backs: 1,
+      followed: false,
+    });
+  });
+
+  test("opened directly, it is a link to the parent", async () => {
+    const pressed = await press(back, ["/places/p1"]);
+    assert.deepEqual(pressed, {
+      label: "Back to Map",
+      backs: 0,
+      followed: true,
+    });
+  });
+
+  test("a link up goes back only when its page is right behind", async () => {
+    const list = "/tier-lists/l1";
+    assert.equal((await press(<Up />, [list, "/map"])).backs, 1);
+    assert.equal((await press(<Up />, [list, "/", "/map"])).backs, 0);
+  });
+});
 
 describe("the desktop Back (R-499)", () => {
   test("a round, outlined link, 44 square, named for where it goes", () => {
