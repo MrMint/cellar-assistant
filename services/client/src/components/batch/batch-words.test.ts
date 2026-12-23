@@ -1,0 +1,220 @@
+import { describe, expect, test } from "bun:test";
+import {
+  type BatchView,
+  batchLeft,
+  batchProgress,
+  batchState,
+  canUndoBatch,
+  failedWords,
+  hasBatchWords,
+  keepsGoingWords,
+  lineWords,
+  panelTitle,
+  progressWords,
+  resumeRetries,
+  resumeWords,
+  undoName,
+  whenWords,
+} from "./batch-words";
+import { batchOf, HOME, LAKE, NOW, STARTED } from "./fixture";
+
+const words = (batch: BatchView, extra = {}) =>
+  lineWords(batch, { now: NOW, ...extra });
+
+describe("a batch that puts drinks in (Finish-many)", () => {
+  test("adding: how far, and that it keeps going", () => {
+    const batch = batchOf({ status: "RUNNING", bottlesDone: 226 });
+    expect(panelTitle(batch)).toBe("Adding 226 of 402");
+    expect(keepsGoingWords(batch, false, NOW)).toBe(
+      "You can leave. It keeps going.",
+    );
+    expect(batchProgress(batch).percent).toBe(56);
+    expect(canUndoBatch(batch, NOW)).toBe(false);
+  });
+
+  test("back: when it started, by the person's clock", () => {
+    const batch = batchOf({ status: "RUNNING", bottlesDone: 311 });
+    expect(keepsGoingWords(batch, true, NOW).replace(/\s/g, " ")).toBe(
+      "Started 3:12 PM. It keeps going.",
+    );
+  });
+
+  test("stopped: the rest by its number, not Try again (LB3)", () => {
+    const batch = batchOf({ status: "STOPPED", bottlesDone: 248 });
+    expect(panelTitle(batch)).toBe("248 of 402 added");
+    expect(resumeWords(batch)).toBe("Add the other 154");
+    expect(resumeRetries(batch)).toBe(false);
+    expect(failedWords(batch)).toBeNull();
+    expect(undoName(batch)).toBe("Undo, take the 248 back out");
+  });
+
+  test("stopped with failures: they are said, and not in the rest", () => {
+    const batch = batchOf({
+      status: "STOPPED",
+      bottlesDone: 248,
+      bottlesFailed: 4,
+    });
+    expect(resumeWords(batch)).toBe("Add the other 150");
+    expect(failedWords(batch)).toBe("4 didn’t go in");
+    const onlyFailed = batchOf({
+      status: "STOPPED",
+      bottlesDone: 398,
+      bottlesFailed: 4,
+    });
+    expect(resumeWords(onlyFailed)).toBe("Try again");
+    expect(resumeRetries(onlyFailed)).toBe(true);
+  });
+
+  test("part-failed: how many didn't go in, and Try again", () => {
+    const batch = batchOf({ bottlesDone: 347, bottlesFailed: 55 });
+    expect(batchState(batch)).toBe("failed");
+    expect(panelTitle(batch)).toBe("347 of 402 added");
+    expect(failedWords(batch)).toBe("55 didn’t go in");
+    expect(resumeWords(batch)).toBe("Try again");
+    // The whole run fell over: what never got its turn didn't go in either.
+    const fell = batchOf({ status: "FAILED", bottlesDone: 300 });
+    expect(failedWords(fell)).toBe("102 didn’t go in");
+    expect(batchLeft(fell)).toBe(102);
+  });
+
+  test("done, later, landed", () => {
+    const batch = batchOf();
+    expect(panelTitle(batch)).toBe("402 bottles added");
+    const { title, sub } = words(batch);
+    expect(title).toBe("402 bottles added");
+    expect(sub?.replace(/\s/g, " ")).toBe("Today, 3:12 PM");
+    expect(words(batch, { cellarId: HOME.id }).sub).toBe(
+      "31 in Lake House Fridge",
+    );
+    expect(panelTitle(batchOf({ bottlesTotal: 1, bottlesDone: 1 }))).toBe(
+      "1 bottle added",
+    );
+  });
+
+  test("undone: what came out, and what stayed", () => {
+    const batch = batchOf({
+      status: "UNDONE",
+      bottlesDone: 0,
+      bottlesUndone: 398,
+      bottlesStayed: 4,
+    });
+    expect(words(batch)).toEqual({
+      title: "398 bottles taken out",
+      sub: "4 stayed, poured or moved since",
+    });
+    expect(canUndoBatch(batch, NOW)).toBe(false);
+  });
+
+  test("undoing counts against all it takes back", () => {
+    const batch = batchOf({
+      status: "UNDOING",
+      bottlesDone: 300,
+      bottlesUndone: 100,
+      bottlesStayed: 2,
+    });
+    expect(progressWords(batch)).toBe("Taking out 102 of 402");
+  });
+});
+
+describe("Select's batches", () => {
+  const move = (over: Partial<BatchView> = {}) =>
+    batchOf({
+      action: "MOVE",
+      bottlesTotal: 57,
+      bottlesDone: 57,
+      cellars: [{ cellar: LAKE, bottles: 57 }],
+      ...over,
+    });
+
+  test("moving, in the bar and on a list", () => {
+    const batch = move({ status: "RUNNING", bottlesDone: 26 });
+    expect(progressWords(batch)).toBe("Moving 26 of 57");
+    expect(progressWords(batch, true)).toBe("26 of 57");
+  });
+
+  test("moved: to where, and the locations it cleared", () => {
+    expect(
+      words(
+        move({ bottlesTotal: 69, bottlesSkipped: 12, locationsCleared: 5 }),
+      ),
+    ).toEqual({
+      title: "Moved 57 to Lake House Fridge",
+      sub: "12 already there · 5 locations cleared",
+    });
+    expect(words(move({ locationsCleared: 1 })).sub).toBe("1 location cleared");
+    expect(words(move(), { quiet: true }).sub).toBeNull();
+    expect(
+      words(move({ cellars: [{ cellar: null, bottles: 57 }] })).title,
+    ).toBe("Moved 57");
+  });
+
+  test("stopped and part-failed", () => {
+    const stopped = move({ status: "STOPPED", bottlesDone: 40 });
+    expect(words(stopped).title).toBe("Moved 40 to Lake House Fridge");
+    expect(resumeWords(stopped)).toBe("Move the other 17");
+    const failed = move({ bottlesDone: 54, bottlesFailed: 3 });
+    expect(failedWords(failed)).toBe("3 didn’t move");
+    // On a list the line says it; beside the bar, the bar does.
+    expect(words(failed).sub).toBe("3 didn’t move");
+    expect(words(failed, { quiet: true }).sub).toBeNull();
+    expect(undoName(failed)).toBe("Undo, Moved 54 to Lake House Fridge");
+  });
+
+  test("undone", () => {
+    expect(
+      words(
+        move({
+          status: "UNDONE",
+          bottlesDone: 0,
+          bottlesUndone: 55,
+          bottlesStayed: 2,
+        }),
+      ),
+    ).toEqual({
+      title: "55 back where they were",
+      sub: "2 stayed, poured or moved since",
+    });
+  });
+
+  test("Finished and Put back have their own word", () => {
+    const finish = move({
+      action: "FINISH",
+      bottlesTotal: 6,
+      bottlesDone: 4,
+      bottlesFailed: 2,
+    });
+    expect(words(finish, { quiet: true }).title).toBe("Finished 4");
+    expect(failedWords(finish)).toBe("2 didn’t finish");
+    const back = move({ action: "PUT_BACK", bottlesTotal: 4, bottlesDone: 4 });
+    expect(words(back).title).toBe("Put back 4");
+    expect(progressWords({ ...back, status: "RUNNING", bottlesDone: 1 })).toBe(
+      "Putting back 1 of 4",
+    );
+  });
+});
+
+describe("Undo and the day", () => {
+  test("Undo needs something in, and its day", () => {
+    expect(canUndoBatch(batchOf(), NOW)).toBe(true);
+    expect(canUndoBatch(batchOf({ bottlesDone: 0 }), NOW)).toBe(false);
+    expect(canUndoBatch(batchOf({ undoableUntil: null }), NOW)).toBe(false);
+    expect(
+      canUndoBatch(batchOf({ undoableUntil: NOW.toISOString() }), NOW),
+    ).toBe(false);
+  });
+
+  test("today, yesterday, then nothing", () => {
+    const after = (days: number) =>
+      new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000);
+    expect(whenWords(STARTED, after(1))).toStartWith("Yesterday, ");
+    expect(whenWords(STARTED, after(3))).toBeNull();
+    expect(
+      keepsGoingWords(batchOf({ status: "RUNNING" }), true, after(3)),
+    ).toBe("It keeps going.");
+  });
+
+  test("a batch with words of its own elsewhere has none here", () => {
+    expect(hasBatchWords(batchOf({ action: "SET_DRAFTS" }))).toBe(false);
+    expect(hasBatchWords(batchOf({ action: "IMPORT" }))).toBe(true);
+  });
+});
