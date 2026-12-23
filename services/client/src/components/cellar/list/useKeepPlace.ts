@@ -14,6 +14,8 @@ type Place = { id: string; top: number };
  * changes with it (the title row, Added today), so a tile is noted first and
  * the scroller brings it back to where it stood. `note` is called just before
  * `selecting` turns: with the tile that was tapped, or for the first in view.
+ * A bottle picked from a copy of its tile (Added today, a shelf), which goes
+ * as selecting starts, has its own tile brought to where the copy stood.
  */
 export function useKeepPlace(
   root: RefObject<HTMLElement | null>,
@@ -26,18 +28,32 @@ export function useKeepPlace(
       const list = root.current;
       const scroller = list?.closest(SCROLLER_SELECTOR);
       if (list == null || scroller == null) return;
+      const view = scroller.getBoundingClientRect();
+      const from = view.top + OVER_TOP;
       if (key !== undefined) {
-        const tile = tileOf(list, tileId(key));
-        if (tile !== null)
-          place.current = {
-            id: tile.id,
-            top: tile.getBoundingClientRect().top,
-          };
+        const id = tileId(key);
+        const inView = (tile: HTMLElement) => {
+          const { top, bottom } = tile.getBoundingClientRect();
+          return bottom > from && top < view.bottom;
+        };
+        const tile = tileOf(list, id);
+        if (tile !== null && inView(tile)) {
+          place.current = { id, top: tile.getBoundingClientRect().top };
+          return;
+        }
+        const copy = Array.from(
+          list.querySelectorAll<HTMLElement>(`[data-key="${CSS.escape(key)}"]`),
+        ).find(inView);
+        // Whole, not half under the head or the bar.
+        const top = Math.min(
+          Math.max(copy?.getBoundingClientRect().top ?? from, from),
+          (from + view.bottom) / 2,
+        );
+        place.current = { id, top };
         return;
       }
       // At its top it stays there: the title is what was in view.
       if (scroller.scrollTop <= 0) return;
-      const from = scroller.getBoundingClientRect().top + OVER_TOP;
       for (const tile of list.querySelectorAll(`[id^="${tileId("")}"]`)) {
         const { top, bottom } = tile.getBoundingClientRect();
         if (bottom <= from) continue;

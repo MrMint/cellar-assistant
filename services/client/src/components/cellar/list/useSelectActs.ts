@@ -53,6 +53,13 @@ const LINE_ACTIONS = [
   "IMPORT",
 ] as const satisfies readonly BatchAction[];
 
+/** What a press asks for. */
+type Press = {
+  action: SelectAction;
+  picks: readonly Pick[];
+  to: MoveTarget | null;
+};
+
 export type SelectAct = {
   action: SelectAction;
   /** One id for one tap; the same again is the same batch. */
@@ -66,6 +73,15 @@ export type SelectAct = {
   phase: "sending" | "lost" | "refused" | "in";
   /** Why it was refused, where there is more to say than that it was. */
   why?: string;
+  /** Pressed while this one's answer was lost, and so not sent (R-381). */
+  untaken?: Press;
+};
+
+/** A press that was not sent: what it asked, and how many it leaves undone. */
+export type Untaken = {
+  action: SelectAction;
+  count: number;
+  to: MoveTarget | null;
 };
 
 /** What "Try again" does: it goes by what is ticked now. */
@@ -91,6 +107,8 @@ export type SelectActs = {
   /** How many of its bottles no longer exist. */
   gone: number;
   again: Again | null;
+  /** Said until the next act, beside what became of the one before it. */
+  untaken: Untaken | null;
   run: (action: SelectAction, picks: readonly Pick[], to?: MoveTarget) => void;
   /** Does what `again` says. */
   retry: () => void;
@@ -98,13 +116,13 @@ export type SelectActs = {
   dismiss: () => void;
 };
 
-const alreadyThere = (act: SelectAct): readonly string[] =>
+const alreadyThere = (act: Press): readonly string[] =>
   act.picks
     .filter((p) => act.to !== null && p.cellarId === act.to.id)
     .map((p) => p.id);
 
 /** How many of an act's bottles have to go anywhere at all. */
-export const actCount = (act: SelectAct): number =>
+export const actCount = (act: Press): number =>
   act.picks.length - alreadyThere(act).length;
 
 const sameBottles = (
@@ -204,6 +222,24 @@ type Rest = {
   gone: number;
 };
 
+/** What an act leaves of a press made while its answer was lost. */
+const untakenOf = (act: SelectAct, rest: Rest | null): Untaken | null => {
+  const { untaken: press, phase } = act;
+  if (press === undefined || phase === "sending") return null;
+  const { action, to } = press;
+  // The ones the act did itself, or may have done, are not left.
+  const same = action === act.action && to?.id === act.to?.id;
+  const dealt =
+    phase === "refused" || !same
+      ? new Set<string>()
+      : idsOf(act.picks.filter((p) => rest === null || !rest.left.has(p.id)));
+  const count = actCount({
+    ...press,
+    picks: press.picks.filter((p) => !dealt.has(p.id)),
+  });
+  return count === 0 ? null : { action, count, to };
+};
+
 /**
  * Select's acts: Move, Finish and Put back, each one batch on the server
  * however many bottles are ticked, and what becomes of the ticks. A bottle
@@ -220,17 +256,27 @@ export function useSelectActs({
   /** What an act left undone: the list shows only these (`stopped`). */
   setOnly: (ids: ReadonlySet<string> | null) => void;
   /** Told what was put back, and what its Undo finished again. */
-  putBack: { add: PutBack["add"]; drop: PutBack["drop"] };
+  putBack: Omit<PutBack, "hides" | "counted" | "ids">;
 }): SelectActs {
   const client = useClient();
   const refresh = useBackgroundRefresh();
-  const last = useLastBatch({
+  const { add: addBack, drop: dropBack, page: diaryPage } = putBack;
+  // The diary's page as this act was last sent, and what it has put back.
+  const sentAt = useRef<unknown>(null);
+  const told = useRef<ReadonlySet<string>>(new Set());
+  const lastBatch = useLastBatch({
     cellarId: cellarId ?? undefined,
     actions: LINE_ACTIONS,
   });
+  const last: LastBatch = {
+    ...lastBatch,
+    resume: () => {
+      sentAt.current = diaryPage();
+      return lastBatch.resume();
+    },
+  };
   const [act, setAct] = useState<SelectAct | null>(null);
   const [slow, setSlow] = useState(false);
-  const { add: addBack, drop: dropBack } = putBack;
   const [rest, setRest] = useState<Rest | null>(null);
 
   const mine =
@@ -289,6 +335,8 @@ export function useSelectActs({
 
   const send = async (next: SelectAct) => {
     turn.current += 1;
+    sentAt.current = diaryPage();
+    if (next.batchId !== act?.batchId) told.current = new Set();
     setAct({ ...next, phase: "sending" });
     const input = {
       batchId: next.batchId,
@@ -330,13 +378,24 @@ export function useSelectActs({
     handled.current = ended;
     const { act: done, state: how, picks: ticked, mine: batch } = now.current;
     if (done === null || batch === null) return;
+    // Each once: a page read since the first of them went is without those.
+    const tellBack = (went: readonly Pick[]) => {
+      addBack(
+        went.filter((p) => !told.current.has(p.id)),
+        sentAt.current,
+      );
+      told.current = new Set([...told.current, ...idsOf(went)]);
+    };
     if (how === "done") {
       setOnly(null);
-      if (done.action === "PUT_BACK") addBack(done.picks);
+      if (done.action === "PUT_BACK") tellBack(done.picks);
       ticked.untick(done.picks.map((p) => p.id));
       return;
     }
-    if (how === "undone") dropBack(done.picks);
+    if (how === "undone") {
+      dropBack(done.picks);
+      told.current = new Set();
+    }
     if (how !== "stopped" && how !== "failed") return;
     let live = true;
     const read = async () => {
@@ -356,7 +415,7 @@ export function useSelectActs({
         const left = idsOf(done.picks.filter((p) => !off.has(p.id)));
         setRest({ of: ended, left, gone: split.gone.size });
         if (done.action === "PUT_BACK")
-          addBack(done.picks.filter((p) => split.went.has(p.id)));
+          tellBack(done.picks.filter((p) => split.went.has(p.id)));
         const { picks: ticks } = now.current;
         if (!ticks.selecting) return;
         ticks.untick(off);
@@ -421,10 +480,16 @@ export function useSelectActs({
         return;
       }
       // Other bottles, while nobody knows if the first ones went: that first.
+      // Not sent later by itself: it would take the first one's Undo away, and
+      // come long after the tap. It is said, and the ticks stay.
       if (act.phase === "lost") {
         turn.current += 1;
-        setAct({ ...act, phase: "sending" });
-        if ((await settle(act)) !== "none") return;
+        const asked = { ...act, untaken: { action, picks: chosen, to } };
+        setAct({ ...asked, phase: "sending" });
+        if ((await settle(asked)) !== "none") {
+          feedback("refuse");
+          return;
+        }
       }
     }
     await send({
@@ -448,6 +513,7 @@ export function useSelectActs({
       picks.selecting,
     gone: known?.gone ?? 0,
     again,
+    untaken: act === null ? null : untakenOf(act, known),
     run: (action, chosen, to) => void begin(action, chosen, to ?? null),
     retry: () => {
       if (act === null || again === null || moving) return;
