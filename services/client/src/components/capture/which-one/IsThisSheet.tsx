@@ -144,7 +144,7 @@ export function IsThisSheet({
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
-  const { count, setCount, stop } = useDraftCount(
+  const { count, setCount, sendNow, stop } = useDraftCount(
     onboardingId,
     onboarding?.quantity,
   );
@@ -222,6 +222,7 @@ export function IsThisSheet({
       void pick();
       return;
     }
+    sendNow();
     if (
       cellarId === null &&
       cellars !== undefined &&

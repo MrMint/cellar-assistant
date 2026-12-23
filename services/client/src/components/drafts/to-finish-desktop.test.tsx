@@ -290,6 +290,7 @@ const DRAFTS = [
     displayName: "Quayside Stout",
     draftFields: { name: "Quayside Stout" },
     confirmedFields: [],
+    confidence: 0.6,
     imageId: "f-draft",
     reason: "UNFINISHED" as const,
   },

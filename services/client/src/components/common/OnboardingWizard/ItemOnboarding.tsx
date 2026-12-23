@@ -67,6 +67,7 @@ import { QuickAddSheet } from "@/components/capture/which-one/QuickAddSheet";
 import { quickAddWords } from "@/components/capture/which-one/quick-add";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
 import { NO_CELLAR } from "@/components/capture/which-one/resume-failed";
+import { SteadyTaps } from "@/components/capture/which-one/SteadyTaps";
 import {
   isToFinish,
   LOOKS_LIKE_MENU,
@@ -1318,7 +1319,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       />
     );
   return (
-    <>
+    // R-455: a second tap where a sheet stood is not one on what is under it.
+    <SteadyTaps
+      layout={[asking?.id, asking?.status, photosOpen, howManyId].join()}
+    >
       <ItemOnboardingRun
         key={run}
         {...props}
@@ -1599,7 +1603,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
       />
       {checks.sheet}
-    </>
+    </SteadyTaps>
   );
 };
 

@@ -138,17 +138,13 @@ const shotHere = (context: {
 }): boolean => context.frontLabel !== undefined && !context.resumed;
 
 /**
- * F-4: a draft nothing was read into ("Type it": no label photo, stored or
- * taken), so its kind is the person's choice, not a read's answer.
+ * F-4: a draft nothing was read into (typed, or R-454: a photo that couldn't
+ * be read), so its kind is the person's choice, not a read's answer.
  */
 export const typedDraft = (context: {
-  frontLabel?: string;
-  frontLabelFileId?: string;
+  wasRead: boolean;
   cellarItemId?: string;
-}): boolean =>
-  context.frontLabel === undefined &&
-  context.frontLabelFileId === undefined &&
-  context.cellarItemId === undefined;
+}): boolean => !context.wasRead && context.cellarItemId === undefined;
 
 /**
  * ADD-44: the photo could not be read. Either nothing on it was readable
@@ -280,6 +276,8 @@ export const OnboardingMachine = createMachine(
         itemOnboardingId: string;
         /** Whether a label photograph actually reached the read. */
         labelSent: boolean;
+        /** A label read found something. */
+        wasRead: boolean;
         /**
          * V1-4: the server holds this session. Opened offline, the form has
          * none yet, and nothing can be saved to it until one is started.
@@ -521,6 +519,7 @@ export const OnboardingMachine = createMachine(
       declinedItemIds: [],
       imageMatches: [],
       labelSent: false,
+      wasRead: false,
       sessionOpen: false,
       noCellar: input.noCellar === true,
       itemType: input.itemType,
@@ -816,6 +815,7 @@ export const OnboardingMachine = createMachine(
                     event.output.cellarRefused === true
                       ? context.cellarId
                       : undefined,
+                  wasRead: ({ event }) => event.output.wasRead === true,
                   labelSent: ({ event, context }) =>
                     event.output.labelSent ??
                     (isNotNil(context.frontLabelFileId) ||
@@ -1187,6 +1187,8 @@ export const OnboardingMachine = createMachine(
                         backLabelFileId: event.output.backLabelFileId,
                         confidence: event.output.confidence,
                         labelSent: true,
+                        wasRead:
+                          context.wasRead || event.output.wasRead === true,
                         sessionOpen: true,
                         ...(event.output.readAt === undefined
                           ? {}

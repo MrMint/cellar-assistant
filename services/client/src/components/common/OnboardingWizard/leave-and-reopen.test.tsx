@@ -668,6 +668,62 @@ describe("Close over a typed bottle (START-1)", () => {
   });
 });
 
+/** A finger's tap, at one place. */
+const pressAt = async (el: Element | null | undefined, x = 280, y = 700) => {
+  assert.ok(el);
+  await act(async () => {
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        detail: 1,
+      }),
+    );
+  });
+};
+
+describe("a second tap where the sheet stood (R-455)", () => {
+  test("it opens nothing on the strip; one a moment later does", async () => {
+    read = {
+      detectedItemType: "WINE",
+      defaults: { name: "Margaux", wine: { style: "RED" } },
+      duplicateChecked: true,
+      candidates: {
+        __typename: "C",
+        edges: ["Margaux 2015", "Margaux 2016"].map((name, i) => ({
+          __typename: "E",
+          node: { __typename: "N", confidence: 0.5, item: lookAlike(i, name) },
+        })),
+      },
+    };
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        readNow={{ photo: "data:image/jpeg;base64,/9j/AA==", itemType: "WINE" }}
+      />,
+    );
+    await flush();
+    await click(button(/Which one|Choose/), "Which one?");
+    const sheet = () => document.querySelector('[role="dialog"]');
+    await pressAt(button(/^Add, Margaux 2015/));
+    await flush();
+    await flush();
+    const body = document.querySelector('[data-slot="capture-strip"] button');
+    assert.equal(sheet(), null, "the ask is answered");
+    await pressAt(body);
+    assert.equal(sheet(), null, "nothing opened");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+    await pressAt(body);
+    assert.ok(sheet(), "it opens once it can be seen");
+  });
+});
+
 describe("a photo on the strip reopens as its draft (CAPTURE-5)", () => {
   test("None of these opens the draft's form, not the camera", async () => {
     read = {
@@ -3656,6 +3712,19 @@ describe("a back label read into a stored draft (R-280)", () => {
 });
 
 describe("a stored draft whose label can't be read (R-248)", () => {
+  test("R-454: its kind can be changed on the form, and is saved", async () => {
+    read = lager({ itemType: "WINE", draftFields: null, defaults: null });
+    readFails = "NOTHING_READ";
+    await openDraft(newDraft());
+    const kind = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="type-option"]'),
+    ].find((o) => o.textContent?.includes("Beer"));
+    await click(kind, `Beer: ${shownText()}`);
+    await typeName("Mine");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.itemType, "BEER");
+  });
+
   test("it opens in its own cellar, and Finish later saves at the first tap", async () => {
     read = lager({ cellarId: "attic", draftFields: null });
     readFails = "NOTHING_READ";
