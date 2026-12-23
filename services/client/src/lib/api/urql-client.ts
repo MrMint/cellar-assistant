@@ -215,6 +215,7 @@ export const makeApiClient = ({ fetch: fetchImpl }: ApiClientOptions = {}) => {
             ...batches.Mutation,
           },
           BottleBatch: batches.BottleBatch,
+          ...batches.held,
         },
       }),
       ssr,

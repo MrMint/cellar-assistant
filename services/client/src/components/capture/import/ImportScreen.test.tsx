@@ -1,5 +1,6 @@
 /**
- * J-44 · Add-desktop `import-map` and the type table, rendered: the file's
+ * J-44 · Add-desktop's type table, rendered (`FileImport.test.tsx` has a file's
+ * import): the
  * rows are checked against the catalogue, a matched row adds its item, an
  * unsure one goes to To finish as a draft (no item guessed), and the write
  * goes only into the picked cellar — never a carried id naming someone
@@ -294,7 +295,7 @@ describe("ImportScreen", () => {
     document.body.innerHTML = "";
   });
 
-  const render = (mode: "type" | "import", carried?: string) =>
+  const render = (mode: "type", carried?: string) =>
     act(() =>
       root.render(
         <Provider value={client as never}>
@@ -303,67 +304,32 @@ describe("ImportScreen", () => {
       ),
     );
 
-  const load = async (text: string | Uint8Array, name = "cellar.csv") => {
-    const input =
-      document.body.querySelector<HTMLInputElement>('input[type="file"]');
-    assert.ok(input);
-    const file = new File([text as BlobPart], name, { type: "text/csv" });
-    Object.defineProperty(input, "files", {
-      value: [file],
-      configurable: true,
-    });
-    await act(async () => {
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await settle(10);
+  /** Type it, opened on rows this tab kept. */
+  const openTyped = async (rows: readonly { name: string; qty?: number }[]) => {
+    sessionStorage.setItem(
+      `ca.draft:${viewer}:import-table`,
+      JSON.stringify({
+        rows: rows.map(({ name, qty = 1 }, key) => ({
+          key,
+          name,
+          kind: "WINE",
+          year: "",
+          qty: String(qty),
+        })),
+        cellarId: "home",
+        importId: "import-1",
+        sentIn: [],
+      }),
+    );
+    render("type", "home");
+    await settle(300);
   };
 
-  test("a carried friend's cellar is not the target: the write goes to home", async () => {
-    answer = (row) =>
-      row.name === "Alpha"
-        ? { status: "MATCH", ids: ["a"] }
-        : row.name === "Beta"
-          ? { status: "CHECK", ids: ["b1", "b2"] }
-          : { status: "NEW", ids: [] };
-    render("import", "friends-cellar");
-    await load("Wine,Type,Qty\nAlpha,Red,2\nBeta,Red,1\nGamma,Red,3\n");
-
-    assert.match(
-      document.body.textContent ?? "",
-      /1 match · 1 new · 1 to check/,
-    );
-    assert.match(document.body.textContent ?? "", /Into Home Cellar/);
-    assert.equal(queries[0]?.cellarId, "home");
-
-    await act(async () => {
-      button(/^Add 2 to Home Cellar$/).click();
-    });
-    await settle();
-
-    assert.equal(mutations.length, 1);
-    const input = mutations[0]?.input as {
-      cellarId: string;
-      importId: string;
-      rows: { rowIndex: number; itemId?: string; quantity: number }[];
-    };
-    assert.equal(input.cellarId, "home");
-    assert.deepEqual(
-      input.rows.map((r) => [r.rowIndex, r.itemId ?? null, r.quantity]),
-      [
-        [0, "a", 2],
-        // CHECK: a draft, never its first candidate.
-        [1, null, 1],
-        [2, null, 3],
-      ],
-    );
-    assert.deepEqual(replaced, ["/cellars/home/items?landed=ci-0"]);
-  });
-
-  test("F-39: a sheet over the per-call cap is said before it is sent", async () => {
+  test("F-39: a table over the per-call cap is said before it is sent", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    const rows = Array.from({ length: 12 }, (_, i) => `Wine ${i},Red,99`);
-    await load(`Wine,Type,Qty\n${rows.join("\n")}\n`);
+    await openTyped(
+      Array.from({ length: 12 }, (_, i) => ({ name: `Wine ${i}`, qty: 99 })),
+    );
     assert.match(
       document.body.textContent ?? "",
       /1,188 bottles is more than 1,000 in one go, so they go in as 2 sends/,
@@ -380,28 +346,6 @@ describe("ImportScreen", () => {
       ),
     );
     assert.deepEqual(sent, [990, 198]);
-  });
-
-  test("nothing is written while the catalogue has not answered", async () => {
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "basement");
-    const original = handlers.query;
-    let release: () => void = () => {};
-    handlers.query = (vars) =>
-      new Promise((resolve) => {
-        release = () => resolve(original(vars));
-      });
-    try {
-      await load("Name\nAlpha\n");
-      await act(async () => {
-        button(/^Add to Basement Racks$/).click();
-      });
-      assert.equal(mutations.length, 0);
-    } finally {
-      handlers.query = original;
-      release();
-      await settle();
-    }
   });
 
   test("type table: a typed name is matched, Return moves to the next row, Add writes it", async () => {
@@ -522,8 +466,7 @@ describe("ImportScreen", () => {
 
   test("F-28: a new cellar after a refused send starts a new import", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load("Name\nAlpha\n");
+    await openTyped([{ name: "Alpha" }]);
     refuseImports = 1;
     await act(async () => {
       button(/^Add 1 to Home Cellar$/).click();
@@ -559,37 +502,6 @@ describe("ImportScreen", () => {
     assert.notEqual(ids[0], ids[1], "the second cellar gets its own import");
   });
 
-  test("R-159: a new column map after a send is the same import, so no row that landed is added twice", async () => {
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load("Name,Notes\nAlpha,x\n");
-    refuseImports = 1;
-    await act(async () => {
-      button(/^Add 1 to Home Cellar$/).click();
-    });
-    await settle();
-    const notes = document.body.querySelector<HTMLButtonElement>(
-      'button[aria-label^="Column 2"]',
-    );
-    assert.ok(notes);
-    await press(notes, "Enter");
-    const year = [
-      ...document.body.querySelectorAll<HTMLElement>('[role="menuitemradio"]'),
-    ].find((o) => /^Year/.test(o.textContent ?? ""));
-    assert.ok(year, "the column menu opened");
-    await act(async () => {
-      year.click();
-    });
-    await settle(10);
-    await act(async () => {
-      button(/^Add 1 to Home Cellar$/).click();
-    });
-    await settle();
-    const ids = importIds();
-    assert.equal(ids.length, 2);
-    assert.equal(ids[0], ids[1], "rows keep the id they were sent with");
-  });
-
   /** The catalogue with no connection: `first` answers, then it fails. */
   const offline = async (run: () => Promise<void>) => {
     const real = handlers.query;
@@ -617,39 +529,6 @@ describe("ImportScreen", () => {
     }
   };
 
-  test("VI-3, VI-6: a check that failed offline says so, and is asked once more on reconnect", async () => {
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await offline(async () => {
-      await load("Name\nAlpha\n");
-      const text = document.body.textContent ?? "";
-      assert.match(text, /Couldn’t check these against the catalog\./);
-      assert.match(text, /Not checked/);
-      button(/^Try again$/);
-      assert.equal(queries.length, 1);
-    });
-    assert.equal(queries.length, 2);
-    assert.match(document.body.textContent ?? "", /1 match/);
-    button(/^Add 1 to Home Cellar$/);
-  });
-
-  test("VI-3: Try again asks by hand", async () => {
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    const real = handlers.query;
-    handlers.query = async (vars) => {
-      queries.push(vars);
-      return { data: null, errors: [{ message: "No" }] };
-    };
-    await load("Name\nAlpha\n");
-    await settle(30);
-    assert.equal(queries.length, 2, "one retry, no loop");
-    handlers.query = real;
-    await act(async () => button(/^Try again$/).click());
-    await settle(30);
-    button(/^Add 1 to Home Cellar$/);
-  });
-
   test("VI-3: Type it says its check failed, and asks again on reconnect", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
     render("type", "home");
@@ -668,52 +547,9 @@ describe("ImportScreen", () => {
     button(/^Add 1 to Home Cellar$/);
   });
 
-  test("VI-4: a Windows-1252 file keeps its accents", async () => {
-    render("import", "home");
-    await load(
-      Uint8Array.from("Name,Maker\nCh\xe2teau Margaux,Ch\xe2teau\n", (c) =>
-        c.charCodeAt(0),
-      ),
-    );
-    assert.deepEqual(
-      queries.flatMap(({ rows }) => (rows as Row[]).map(({ name }) => name)),
-      ["Château Margaux"],
-    );
-    assert.doesNotMatch(document.body.textContent ?? "", /\ufffd/);
-  });
-
-  test("VH-8: on a phone a tea or coffee row counts bags", async () => {
-    answer = () => ({ status: "NEW", ids: [] });
-    wide = false;
-    render("import", "home");
-    await load(
-      "Name,Kind,Bottles\nSencha,Tea,2\nKochere,Coffee,1\nMuga,Wine,2\n",
-    );
-    const text = document.body.textContent ?? "";
-    assert.match(text, /Tea · 2 bags/);
-    assert.match(text, /Coffee · 1 bag(?!s)/);
-    assert.match(text, /Wine · 2 bottles/);
-  });
-
-  test("F-29: every column menu is a 44 px target", async () => {
-    render("import", "home");
-    await load("Name,Notes\nAlpha,x\n");
-    const heads = [
-      ...document.body.querySelectorAll<HTMLButtonElement>(
-        'button[aria-label^="Column "]',
-      ),
-    ];
-    assert.equal(heads.length, 2);
-    for (const head of heads) {
-      assert.match(head.className, /\bh-11\b/);
-      assert.doesNotMatch(head.className, /\bh-10\b/);
-    }
-  });
-
   test("F-30: the toast counts what the button counted, and offers Undo", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load("Name,Qty\nAlpha,1\nBeta,1\n");
+    await openTyped([{ name: "Alpha" }, { name: "Beta" }]);
     await act(async () => {
       button(/^Add 2 to Home Cellar$/).click();
     });
@@ -735,8 +571,7 @@ describe("ImportScreen", () => {
 
   test("CAPTURE-15: rows of several bottles come back out whole, but for one opened since, and the page is read again", async () => {
     answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load("Name,Qty\nAlpha,2\nBeta,1\n");
+    await openTyped([{ name: "Alpha", qty: 2 }, { name: "Beta" }]);
     await act(async () => {
       button(/^Add 3 to Home Cellar$/).click();
     });
@@ -759,33 +594,6 @@ describe("ImportScreen", () => {
     assert.equal(refreshes, before + 1, "the shelf and its counts re-read");
   });
 
-  const previewed = () =>
-    [
-      ...document.body.querySelectorAll(
-        '[aria-label^="Preview of"] tbody tr, ul[aria-label^="Preview of"] > li',
-      ),
-    ].map((row) => row.textContent ?? "");
-
-  test("CAPTURE-14, CAPTURE-17: every row is shown, the ones to check first, a doubtful count among them", async () => {
-    answer = (row) =>
-      row.name === "Unsure"
-        ? { status: "CHECK", ids: ["b1", "b2"] }
-        : { status: "MATCH", ids: ["a"] };
-    render("import", "home");
-    const plain = Array.from({ length: 12 }, (_, i) => `Wine ${i},1`);
-    await load(
-      `Name,Qty\n${plain.join("\n")}\nCase,5000\nUnsure,1\nVague,lots\n`,
-    );
-    const rows = previewed();
-    assert.equal(rows.length, 15);
-    assert.match(rows[0] ?? "", /^Case5000Adds 99Check bottles$/);
-    assert.match(rows[1] ?? "", /^Unsure1Which one\?$/);
-    assert.match(rows[2] ?? "", /^VaguelotsAdds 1Check bottles$/);
-    assert.match(rows[3] ?? "", /^Wine 01Matches$/);
-    // 12 + 99 + 1: what will land, in bottles.
-    button(/^Add 112 to Home Cellar$/);
-  });
-
   const undo = async () => {
     const [toast] = toasts;
     mutations.length = 0;
@@ -798,10 +606,12 @@ describe("ImportScreen", () => {
       row.name === "Alpha"
         ? { status: "MATCH", ids: ["a"] }
         : { status: "NEW", ids: [] };
-    render("import", "home");
-    await load(
-      "Name,Qty,Kind\nAlpha,3,\nBeta,1,Red\nGamma,1,Red\nDelta,1,Red\n",
-    );
+    await openTyped([
+      { name: "Alpha", qty: 3 },
+      { name: "Beta" },
+      { name: "Gamma" },
+      { name: "Delta" },
+    ]);
     await act(async () => button(/^Add 3 to Home Cellar$/).click());
     await settle();
     changed.push("d-2");
@@ -817,8 +627,8 @@ describe("ImportScreen", () => {
   });
 
   test("VF-3: an import of drafts alone has Undo, and View; a refusal says where they are", async () => {
-    render("import", "home");
-    await load("Name,Kind\nBeta,Red\n");
+    answer = () => ({ status: "NEW", ids: [] });
+    await openTyped([{ name: "Beta" }]);
     await act(async () => button(/^Send 1 to To finish$/).click());
     await settle();
     assert.equal(
@@ -832,155 +642,6 @@ describe("ImportScreen", () => {
     assert.match(String(toasts[1]?.opts.description), /To finish/);
   });
 
-  const choose = async (label: RegExp, value: string) => {
-    const select = [
-      ...document.body.querySelectorAll<HTMLSelectElement>("select"),
-    ].find((one) => label.test(one.getAttribute("aria-label") ?? ""));
-    assert.ok(select, `no select ${label}`);
-    await act(async () => {
-      select.value = value;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-  };
-
-  test("VF-1: rows with no kind are counted, marked and left out with a word, until they get one", async () => {
-    answer = (row) =>
-      row.name === "Alpha"
-        ? { status: "MATCH", ids: ["a"] }
-        : { status: "NEW", ids: [] };
-    for (const phone of [false, true]) {
-      wide = !phone;
-      render("import", "home");
-      await load(
-        "Name,Kind\nAlpha,\nBeta,Red\nGamma,Kombucha\nDelta,\nEpsilon,\n,Red\n",
-      );
-      const text = document.body.textContent ?? "";
-      assert.match(text, /1 match · 1 new · 0 to check · 3 with no kind/);
-      assert.match(
-        text,
-        /3 rows have no kind this app knows, so they are left out/,
-      );
-      assert.equal(
-        previewed().filter((words) => words.includes("No kind")).length,
-        3,
-      );
-      button(/^Add 1 to Home Cellar, leave out 3 with no kind$/);
-    }
-    const order = previewed().map((words) => words.slice(0, 5));
-    await choose(/^Kind for every row/, "TEA");
-    await choose(/^Kind for Gamma, row 4$/, "BEER");
-    await choose(/^Kind for Epsilon, row 6$/, "");
-    assert.deepEqual(
-      previewed().map((words) => words.slice(0, 5)),
-      order,
-      "no row moves as its kind is picked",
-    );
-    assert.match(
-      document.body.textContent ?? "",
-      /1 match · 3 new · 0 to check · 1 with no kind/,
-    );
-    mutations.length = 0;
-    toasts.length = 0;
-    await act(async () =>
-      button(/^Add 1 to Home Cellar, leave out 1 with no kind$/).click(),
-    );
-    await settle();
-    const sent = mutations[0]?.input as {
-      rows: { rowIndex: number; itemType: string }[];
-    };
-    assert.deepEqual(
-      sent.rows.map((row) => [row.rowIndex, row.itemType]),
-      [
-        [0, "WINE"],
-        [1, "WINE"],
-        [2, "BEER"],
-        [3, "TEA"],
-      ],
-    );
-    assert.equal(
-      toasts[0]?.opts.description,
-      "3 kept in To finish · 1 left out with no kind · 1 left out with no name",
-    );
-  });
-
-  test("VF-1: a file with no kind in it adds nothing, and says what to do", async () => {
-    render("import", "home");
-    await load("Name\nBeta\n");
-    const add = button(/^Add to Home Cellar$/);
-    assert.equal(add.getAttribute("aria-disabled"), "true");
-    assert.match(
-      document.body.querySelector("#import-commit-why")?.textContent ?? "",
-      /Pick a kind/,
-    );
-    await choose(/^Kind for every row/, "WINE");
-    button(/^Send 1 to To finish$/);
-  });
-
-  test("VF-2, R-121: the maker goes with a new row, and an unsure row asks Which one?", async () => {
-    answer = (row) =>
-      row.name === "Unsure"
-        ? { status: "CHECK", ids: ["b1"] }
-        : { status: "NEW", ids: [] };
-    render("import", "home");
-    await load("Name,Maker,Kind\nBeta,Ridge,Red\nUnsure,,\n");
-    await act(async () => button(/^Send 2 to To finish$/).click());
-    await settle();
-    const sent = mutations[0]?.input as { rows: Vars[] };
-    assert.deepEqual(sent.rows, [
-      {
-        rowIndex: 0,
-        itemType: "WINE",
-        name: "Beta",
-        maker: "Ridge",
-        quantity: 1,
-      },
-      { rowIndex: 1, name: "Unsure", quantity: 1, askWhichOne: true },
-    ]);
-  });
-
-  test("VF-5: what is already there is said, on its row and in the summary, and asked again next time", async () => {
-    answer = (row) =>
-      row.name === "Alpha"
-        ? { status: "MATCH", ids: ["a"], inCellar: 7 }
-        : { status: "NEW", ids: [], draftWaiting: true };
-    render("import", "home");
-    await load("Name,Kind\nAlpha,\nBeta,Red\n");
-    assert.match(
-      document.body.textContent ?? "",
-      /1 already in Home Cellar · 1 already in To finish/,
-    );
-    const rows = previewed();
-    assert.match(rows[0] ?? "", /NewIn To finish already$/);
-    assert.match(rows[1] ?? "", /Matches7 in this cellar$/);
-    // Said, not stopped.
-    button(/^Add 1 to Home Cellar$/);
-    const before = queries.length;
-    act(() => root.unmount());
-    root = createRoot(host);
-    render("import", "home");
-    await load("Name,Kind\nAlpha,\nBeta,Red\n");
-    assert.equal(queries.length, before + 1);
-  });
-
-  test("R-84: to check counts the rows marked, a year it can't read among them", async () => {
-    answer = (row) =>
-      row.name === "Unsure"
-        ? { status: "CHECK", ids: ["b"] }
-        : { status: "MATCH", ids: ["a"] };
-    render("import", "home");
-    await load(
-      "Name,Year,Qty\nAlpha,2019,1\nBeta,20199,1\nGamma,2019/2020,1\nCase,NV,5000\nUnsure,20,lots\n",
-    );
-    const marked = previewed().filter((words) => /Check|Which one/.test(words));
-    assert.equal(marked.length, 4);
-    assert.match(
-      document.body.textContent ?? "",
-      /1 match · 0 new · 4 to check/,
-    );
-    assert.match(marked[0] ?? "", /^Beta20199Year left out1Check year$/);
-    assert.match(marked[1] ?? "", /^Gamma2019\/2020Reads as 20191Check year$/);
-  });
-
   test("VF-7, R-122: neither end is squeezed by the rows, and the cellar button clears the X", async () => {
     render("type", "home");
     const [head, foot] = ["header", "footer"].map((tag) =>
@@ -988,45 +649,6 @@ describe("ImportScreen", () => {
     );
     assert.match(head?.className ?? "", /\bshrink-0\b.*\bpr-18\b/);
     assert.match(foot?.className ?? "", /\bshrink-0\b/);
-  });
-
-  test("CAPTURE-20: a phone maps columns in a list and stacks each row", async () => {
-    wide = false;
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load("Wine,Maker,Qty\nAlpha,Ridge,2\n");
-    assert.equal(document.body.querySelector("table"), null);
-    assert.equal(
-      document.body.querySelectorAll('ul[aria-label="Columns"] > li').length,
-      3,
-    );
-    assert.deepEqual(previewed(), ["AlphaRidge · 2 bottlesMatches"]);
-    button(/^Add 2 to Home Cellar$/);
-  });
-
-  test("CAPTURE-18: a semicolon file is read by its columns", async () => {
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load('Name;Qty;"Notes, mine"\nAlpha, late;2;x\n');
-    assert.match(previewed()[0] ?? "", /^Alpha, late2x/);
-    button(/^Add 2 to Home Cellar$/);
-  });
-
-  test("CAPTURE-19: a file that isn't text is named, with what to do", async () => {
-    render("import", "home");
-    await load("PK\u0003\u0004zip", "cellar.xlsx");
-    assert.match(
-      document.body.textContent ?? "",
-      /cellar\.xlsx is an Excel file\. Save it as CSV first\./,
-    );
-    await load("%PDF-1.7", "cellar.pdf");
-    assert.match(
-      document.body.textContent ?? "",
-      /cellar\.pdf is a PDF\. .*save that as CSV first\./,
-    );
-    // A workbook under the wrong name is told by how it starts.
-    await load("PK\u0003\u0004zip", "cellar.csv");
-    assert.match(document.body.textContent ?? "", /cellar\.csv is an Excel/);
   });
 
   test("V1-30: Type it says which cellar it adds to, and can change it", async () => {
@@ -1196,8 +818,7 @@ describe("ImportScreen", () => {
       };
     };
     try {
-      render("import", "home");
-      await load("Name,Type\nAlpha,Red\nGamma,Red\n");
+      await openTyped([{ name: "Alpha" }, { name: "Gamma" }]);
       await act(async () => {
         button(/^Add 1 to Home Cellar$/).click();
       });
@@ -1214,23 +835,12 @@ describe("ImportScreen", () => {
     }
   });
 
-  test("F-33: the file chip draws the board's document glyph", async () => {
-    answer = () => ({ status: "MATCH", ids: ["a"] });
-    render("import", "home");
-    await load("Name\nAlpha\n");
-    assert.ok(
-      document.body.querySelector("svg.lucide-file-text"),
-      "the file chip draws the document glyph",
-    );
-  });
-
   test("FR-12: with adds the commit counts them, as the board draws it", async () => {
     answer = (row) =>
       row.name === "Alpha"
         ? { status: "MATCH", ids: ["a"] }
         : { status: "NEW", ids: [] };
-    render("import", "home");
-    await load("Name,Type\nAlpha,Red\nGamma,Red\n");
+    await openTyped([{ name: "Alpha" }, { name: "Gamma" }]);
     button(/^Add 1 to Home Cellar$/);
     assert.match(document.body.textContent ?? "", /1 goes to To finish/);
   });
@@ -1251,8 +861,7 @@ describe("ImportScreen", () => {
 
   test("FR-12: with nothing to add the commit says where the rows go", async () => {
     answer = () => ({ status: "NEW", ids: [] });
-    render("import", "home");
-    await load("Name,Type\nGamma,Red\nDelta,Red\n");
+    await openTyped([{ name: "Gamma" }, { name: "Delta" }]);
     button(/^Send 2 to To finish$/);
     assert.equal(
       [...document.body.querySelectorAll("button")].some((b) =>
@@ -1548,7 +1157,6 @@ describe("ImportScreen", () => {
       });
 
   describe("R-240: a send that stops part-way", () => {
-    const sheet = `Name\n${Array.from({ length: 250 }, (_, i) => `Wine ${i}`).join("\n")}\n`;
     let down = true;
     let restore = () => {};
     beforeEach(async () => {
@@ -1559,8 +1167,9 @@ describe("ImportScreen", () => {
           down &&
           (vars.input as { rows: Row[] }).rows.some((r) => r.rowIndex >= 100),
       );
-      render("import", "home");
-      await load(sheet);
+      await openTyped(
+        Array.from({ length: 250 }, (_, i) => ({ name: `Wine ${i}` })),
+      );
       await click(/^Add 250 to Home Cellar$/);
       await settle(20);
     });
@@ -1617,46 +1226,12 @@ describe("ImportScreen", () => {
       assert.equal(new Set(sentRows().map((s) => s.importId)).size, 1);
     });
 
-    test("leaving says it too, and its Undo takes them back", async () => {
-      await act(async () => {
-        document.body
-          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
-          ?.click();
-      });
-      await settle();
-      const said = toasts.at(-1);
-      assert.equal(said?.title, "Added 100 to Home Cellar");
-      assert.equal(said?.opts.description, "The other 150 weren’t confirmed.");
-      mutations.length = 0;
-      await act(async () => (said?.opts.undo as (() => void) | undefined)?.());
-      await settle(10);
-      assert.equal(
-        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
-        100,
-      );
-      assert.equal(mutations[0]?.cellarId, "home");
-    });
-
-    const goBack = () =>
-      act(async () => {
-        document.body
-          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
-          ?.click();
-      });
-
-    test("R-257: after Undo, the page nobody answered for is still said, here and on leaving", async () => {
+    test("R-257: after Undo, the page nobody answered for is still said", async () => {
       await click(/^Undo$/);
       await settle(20);
       const words =
         /150 weren’t confirmed\. Some may be in Home Cellar already\./;
       assert.match(page(), words);
-      await goBack();
-      await settle();
-      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
-      assert.equal(
-        toasts.at(-1)?.opts.description,
-        "Some may be in Home Cellar already.",
-      );
     });
 
     test("R-257: another try that lands settles them", async () => {
@@ -1670,134 +1245,14 @@ describe("ImportScreen", () => {
         /weren’t confirmed/,
       );
     });
-
-    test("another file says it before its own import starts", async () => {
-      await load("Name\nAlpha\n");
-      assert.equal(toasts.at(-1)?.title, "Added 100 to Home Cellar");
-      button(/^Add 1 to Home Cellar$/);
-    });
-  });
-
-  describe("R-256: a file left while it is sending", () => {
-    const sheet = `Name\n${Array.from({ length: 250 }, (_, i) => `Wine ${i}`).join("\n")}\n`;
-    const first = (vars: Vars) =>
-      (vars.input as { rows: Row[] }).rows[0]?.rowIndex ?? 0;
-    /** Sends the sheet, leaves while page 1 is held, then lets it go. */
-    const leaveMidSend = async (fails: (vars: Vars) => boolean) => {
-      answer = () => ({ status: "MATCH", ids: ["a"] });
-      const restore = failing(fails);
-      const answered = handlers.mutation;
-      let release = () => {};
-      const held = new Promise<void>((resolve) => {
-        release = resolve;
-      });
-      handlers.mutation = async (vars) => {
-        if (vars.input !== undefined) await held;
-        return answered(vars);
-      };
-      try {
-        render("import", "home");
-        await load(sheet);
-        await click(/^Add 250 to Home Cellar$/);
-        await act(async () => {
-          document.body
-            .querySelector<HTMLButtonElement>(
-              'button[aria-label="Back to Add"]',
-            )
-            ?.click();
-        });
-        await settle();
-        assert.deepEqual(replaced, ["/cellars/home/items"]);
-        assert.deepEqual(toasts, []);
-        act(() => root.render(null));
-        release();
-        await settle(30);
-      } finally {
-        restore();
-      }
-    };
-
-    test("stopped part-way: says what went in, and Undo takes that back", async () => {
-      await leaveMidSend((vars) => first(vars) >= 100);
-      const [said] = toasts;
-      assert.equal(toasts.length, 1);
-      assert.equal(said?.title, "Added 100 to Home Cellar");
-      assert.equal(said?.opts.description, "The other 150 weren’t confirmed.");
-      mutations.length = 0;
-      await act(async () => (said?.opts.undo as (() => void) | undefined)?.());
-      await settle(10);
-      assert.equal(mutations[0]?.cellarId, "home");
-      assert.equal(
-        ((mutations[0]?.cellarItemIds ?? []) as string[]).length,
-        100,
-      );
-      // R-257: the page nobody answered for wasn't taken back.
-      assert.equal(toasts.at(-1)?.title, "150 weren’t confirmed");
-    });
-
-    test("nothing answered: says none of it is sure, and reads the shelf again", async () => {
-      refreshes = 0;
-      await leaveMidSend(() => true);
-      assert.equal(refreshes, 1);
-      assert.deepEqual(
-        toasts.map((toast) => toast.title),
-        ["250 weren’t confirmed"],
-      );
-    });
-
-    test("all of it in: says so once, and leaves the person where they went", async () => {
-      await leaveMidSend(() => false);
-      assert.deepEqual(
-        toasts.map((toast) => toast.title),
-        ["Added 250 to Home Cellar"],
-      );
-      assert.deepEqual(replaced, ["/cellars/home/items"]);
-    });
   });
 
   describe("XB-1: every row's answer was lost", () => {
-    test("leaving says they may be in, reads the page behind again, and the same file says what is there", async () => {
-      answer = () => ({ status: "MATCH", ids: ["a"] });
-      const restore = failing(() => true);
-      try {
-        render("import", "home");
-        await load("Name\nAlpha\nBeta\n");
-        refreshes = 0;
-        await click(/^Add 2 to Home Cellar$/);
-        await settle(10);
-        assert.match(page(), /The import didn’t go through\. Try again\./);
-        assert.equal(refreshes, 1);
-        await act(async () => {
-          document.body
-            .querySelector<HTMLButtonElement>(
-              'button[aria-label="Back to Add"]',
-            )
-            ?.click();
-        });
-        await settle();
-      } finally {
-        restore();
-      }
-      assert.deepEqual(
-        toasts.map(({ title, opts }) => [title, opts.description]),
-        [["2 weren’t confirmed", "Some may be in Home Cellar already."]],
-      );
-      assert.equal(refreshes, 2);
-      // They were in after all: the file asks, and says so before it adds.
-      answer = () => ({ status: "MATCH", ids: ["a"], inCellar: 1 });
-      act(() => root.unmount());
-      root = createRoot(host);
-      render("import", "home");
-      await load("Name\nAlpha\nBeta\n");
-      assert.match(page(), /2 already in Home Cellar/);
-    });
-
     test("Try again that lands settles them: nothing more is said on leaving", async () => {
       answer = () => ({ status: "MATCH", ids: ["a"] });
       const restore = failing(() => true);
       try {
-        render("import", "home");
-        await load("Name\nAlpha\n");
+        await openTyped([{ name: "Alpha" }]);
         await click(/^Add 1 to Home Cellar$/);
         await settle(10);
       } finally {
@@ -1903,36 +1358,6 @@ describe("ImportScreen", () => {
       answer = () => ({ status: "MATCH", ids: ["a"] });
     });
 
-    test("in a file: its own row number, left out, and the rest go in", async () => {
-      render("import", "home");
-      await load(`Name\nAlpha\n\n${long}\nBeta\n`);
-      assert.match(page(), /The name in row 4 is over 500 characters/);
-      assert.match(page(), /Name too long/);
-      assert.deepEqual(
-        ((queries.at(-1)?.rows ?? []) as Row[]).map((r) => r.name),
-        ["Alpha", "Beta"],
-      );
-      await click(/^Add 2 to Home Cellar, leave out 1 with a long name$/);
-      await settle();
-      assert.equal(toasts[0]?.title, "Added 2 to Home Cellar");
-      assert.match(
-        String(toasts[0]?.opts.description),
-        /1 left out with a name over 500 characters/,
-      );
-    });
-
-    test("in a file: Back leaves at once, nothing of it is kept here", async () => {
-      render("import", "home");
-      await load(`Name\nAlpha\n${long}\n`);
-      await act(async () => {
-        document.body
-          .querySelector<HTMLButtonElement>('button[aria-label="Back to Add"]')
-          ?.click();
-      });
-      await settle();
-      assert.equal(backs + replaced.length, 1);
-    });
-
     test("typed: said on its field, the other row goes in, and Close warns first", async () => {
       render("type", "home");
       await typeInto(nameCell(1), "Alpha");
@@ -1957,27 +1382,6 @@ describe("ImportScreen", () => {
       await back();
       assert.equal(toasts[0]?.title, "Kept in To finish");
       assert.equal(backs + replaced.length, 1);
-    });
-
-    test("a refusal is never the server's own words", async () => {
-      const real = handlers.query;
-      handlers.query = async () => ({
-        data: {
-          importMatches: {
-            __typename: "ValidationError",
-            code: "VALIDATION",
-            message: "row 0: name must be at most 500 characters",
-          },
-        },
-      });
-      try {
-        render("import", "home");
-        await load("Name\nAlpha\n");
-        assert.doesNotMatch(page(), /row 0/);
-        assert.match(page(), /Couldn’t check these against the catalog/);
-      } finally {
-        handlers.query = real;
-      }
     });
   });
 

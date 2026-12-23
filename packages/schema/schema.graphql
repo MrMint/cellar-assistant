@@ -166,7 +166,7 @@ enum ActorErrorReason {
 }
 
 """
-`AddCellarItemInput` for several bottles alike: every field below `quantity` is given to each of them.
+`AddCellarItemInput` for several bottles alike: every field below `quantity` is given to each of them, but `openAt` and `percentageRemaining`, which are the first bottle's only. The rest are sealed.
 """
 input AddBottlesInput {
   acquiredOn: Date

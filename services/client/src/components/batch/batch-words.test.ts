@@ -4,6 +4,7 @@ import {
   batchLeft,
   batchProgress,
   batchState,
+  canResumeBatch,
   canUndoBatch,
   failedWords,
   hasBatchWords,
@@ -216,5 +217,63 @@ describe("Undo and the day", () => {
   test("a batch with words of its own elsewhere has none here", () => {
     expect(hasBatchWords(batchOf({ action: "SET_DRAFTS" }))).toBe(false);
     expect(hasBatchWords(batchOf({ action: "IMPORT" }))).toBe(true);
+  });
+});
+
+describe("an undo that gave up (R-328)", () => {
+  test("says the undo stopped, and goes on with the undo", () => {
+    const batch = batchOf({
+      status: "FAILED",
+      bottlesDone: 100,
+      bottlesUndone: 300,
+      bottlesStayed: 2,
+    });
+    expect(panelTitle(batch)).toBe("300 of 402 taken out");
+    expect(failedWords(batch)).toBe("The undo stopped part way");
+    expect(resumeWords(batch)).toBe("Undo the other 100");
+    expect(words({ ...batch, action: "MOVE" })).toEqual({
+      title: "300 of 402 back where they were",
+      sub: "The undo stopped part way",
+    });
+  });
+
+  test("nothing taken back yet: only when it was seen to be an undo", () => {
+    const batch = batchOf({ status: "FAILED", bottlesFailed: 0 });
+    expect(failedWords(batch)).toBeNull();
+    const seen = { ...batch, undoFailed: true };
+    expect(failedWords(seen)).toBe("The undo stopped part way");
+    expect(resumeWords(seen)).toBe("Undo the other 402");
+  });
+});
+
+describe("nothing to do, and nothing left that can succeed", () => {
+  test("all skipped: they were there already (R-329)", () => {
+    const batch = batchOf({
+      action: "MOVE",
+      bottlesTotal: 12,
+      bottlesDone: 0,
+      bottlesSkipped: 12,
+      cellars: [],
+    });
+    expect(words(batch, { quiet: true })).toEqual({
+      title: "12 already there",
+      sub: null,
+    });
+    expect(words({ ...batch, action: "FINISH" }).title).toBe(
+      "12 already finished",
+    );
+  });
+
+  test("a retry that changed nothing says why, and isn't offered (R-330)", () => {
+    const batch = batchOf({
+      action: "MOVE",
+      bottlesTotal: 3,
+      bottlesDone: 2,
+      bottlesFailed: 1,
+    });
+    expect(canResumeBatch(batch)).toBe(true);
+    const stuck = { ...batch, stuck: true };
+    expect(canResumeBatch(stuck)).toBe(false);
+    expect(failedWords(stuck)).toBe("1 didn’t move, no longer there");
   });
 });

@@ -76,7 +76,10 @@ export type BatchEntryStatus = (typeof BATCH_ENTRY_STATUSES)[number];
 export const BATCH_ENTRY_CODES = [
   /** Not there, or not theirs to write: the same answer (B3). */
   "NOT_FOUND",
-  /** A move to the cellar it is in, a finish of a finished bottle. */
+  /**
+   * A move to the cellar it is in, a finish of a finished bottle, a kind for a
+   * draft that has another.
+   */
   "ALREADY_THERE",
   /** A draft that still needs something. */
   "NOT_READY",
@@ -138,7 +141,11 @@ export const BATCH_FOLLOW_UP_DELAY_MS = 5 * 60_000;
 /* What a batch is asked to do                                                 */
 /* -------------------------------------------------------------------------- */
 
-/** What every bottle of an `ADD` is given. */
+/**
+ * What every bottle of an `ADD` is given, but `openAt` and
+ * `percentageRemaining`: those are the first one's (`seq` 0), and the rest are
+ * sealed, those `setBottleCount` adds included (LB21).
+ */
 export type BatchBottleFields = Omit<
   AddCellarItemInput,
   "item" | "cellarItemId" | "createdBy"
@@ -433,6 +440,8 @@ export type ClaimDraftInput = BatchActor & {
 /** A claimed draft: everything its drink and bottles are made from (D1). */
 export type ClaimedDraft = {
   readonly item: ItemRef;
+  /** The catalog had the drink by now, so nothing is made (D9). */
+  readonly exists: boolean;
   readonly create: CreateItemInput;
   readonly brandId: string | null;
   readonly cellarId: string | null;
@@ -450,7 +459,8 @@ export type ClaimDraftResult =
 /**
  * `ItemOnboardingActor.openFromBatch`: an import row that is not a drink yet,
  * as a draft of `actorUserId`'s. A name and a kind may both be missing (D13).
- * The same id again answers with the draft as it stands.
+ * The same id again answers with the draft as it stands: `DONE`, and no
+ * `afterStamp` once the person has changed it, for then it is theirs.
  */
 export type OpenBatchDraftInput = BatchActor & {
   readonly cellarId: string;
@@ -462,6 +472,11 @@ export type ReopenDraftInput = BatchActor & {
   readonly afterStamp: WriteStamp;
   /** The batch made the draft (an import row): delete it instead. */
   readonly discard: boolean;
+  /**
+   * The batch made the draft, and its drink could not be made: it stays the
+   * batch's, so Undo still deletes it.
+   */
+  readonly keep?: boolean;
 };
 
 export type PatchDraftInput = BatchActor & {
@@ -587,18 +602,19 @@ export const BottleBatchJobActorDescriptor: ActorDescriptor<
 > = {
   actorType: BOTTLE_BATCH_JOB_ACTOR_TYPE,
   category: "job",
+  // `modelBacked`: a page of `CONFIRM_DRAFTS` or `IMPORT` creates drinks, each
+  // with an embedding to come, and all of these run a page, queue one, or
+  // finish one that died.
   methods: {
     // One call's entries; a thousand ids are looked up and stored.
-    collect: { timeoutMs: 30_000 },
-    // The same, and the first page. Once a page creates drinks (each has an
-    // embedding to come), `start` and `resume` are `modelBacked` and
-    // `model-backed-fields.test.ts` says so.
-    start: { timeoutMs: 30_000 },
+    collect: { timeoutMs: 30_000, modelBacked: true },
+    // The same, and the first page.
+    start: { timeoutMs: 30_000, modelBacked: true },
     get: {},
-    cancel: {},
-    resume: {},
-    undo: {},
-    setBottleCount: { timeoutMs: 30_000 },
+    cancel: { modelBacked: true },
+    resume: { modelBacked: true },
+    undo: { modelBacked: true },
+    setBottleCount: { timeoutMs: 30_000, modelBacked: true },
     entries: {},
     bottleIds: {},
   },

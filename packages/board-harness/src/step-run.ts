@@ -12,6 +12,7 @@
 // device, fault and share, the receipt deadline (a health Undo's 8 s), and the virtual clock.
 // Fixtures and sign-in are board-shot's (session.ts); this file starts and stops nothing.
 
+import { extname } from "node:path";
 import type { BrowserContext, Page } from "playwright";
 import { clearAiScenario, writeAiScenario } from "./ai-scenario.ts";
 import { closestName, describeFailure, parseTap } from "./board-plan.ts";
@@ -24,6 +25,7 @@ import {
   waitForMotion,
 } from "./lib.ts";
 import {
+  chosenFile,
   DRAG_PATTERN,
   GEO_POINT,
   HOLD_WRITES,
@@ -145,6 +147,9 @@ async function holdTarget(page: Page, rest: string) {
   };
 }
 
+/** How long `choose` waits for the page to have a file input. */
+const CHOOSE_MS = 5000;
+
 /** The drop zone `drag <n> onto <rest>` means: a group or region by that name, else what a tap would hit. */
 async function dropTarget(page: Page, rest: string) {
   const want = parseTap(rest);
@@ -246,6 +251,28 @@ export async function act(
             }),
           );
       }, Number(count));
+      return;
+    }
+    case "choose": {
+      // What the person picks in the phone's file chooser, which no page can show: straight to
+      // the page's file input that takes this kind of file.
+      const path = chosenFile(rest);
+      if (path === null) return failWith(`no asset named ${rest}`);
+      const inputs = page.locator('input[type="file"]');
+      await inputs
+        .first()
+        .waitFor({ state: "attached", timeout: CHOOSE_MS })
+        .catch(() => undefined);
+      const takes = await inputs.evaluateAll(
+        (els, ext) =>
+          els.findIndex((el) => {
+            const accept = (el as HTMLInputElement).accept.toLowerCase();
+            return accept === "" || accept.split(/,\s*/).includes(ext);
+          }),
+        extname(path).toLowerCase(),
+      );
+      if (takes < 0) return failWith(`no file input takes ${rest}`);
+      await inputs.nth(takes).setInputFiles(path);
       return;
     }
     case "fill":
