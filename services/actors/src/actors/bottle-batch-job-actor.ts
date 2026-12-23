@@ -719,6 +719,10 @@ export class BottleBatchJobActor
           : sql`${batchEntries.subjectId} <> all(${sql.param([...kept])}::uuid[])`,
       );
       await tx.delete(batchEntries).where(this.#mine(gone));
+      // The number is the last word: a retry adds none on top of it (H-183).
+      await tx
+        .delete(batchEntries)
+        .where(this.#mine(eq(batchEntries.status, "FAILED")));
       await this.#insertEntries(
         tx,
         nextSeq,

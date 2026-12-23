@@ -1044,7 +1044,10 @@ export const draftBeforeOf = (
   displayMaker: row.displayMaker,
   defaults: row.defaults,
 });
-type DraftBefore = ReturnType<typeof draftBeforeOf>;
+type DraftBefore = ReturnType<typeof draftBeforeOf> & {
+  /** The batch that wrote it last, whose mark Undo gives back (R-341). */
+  readonly batchId?: string | null;
+};
 
 /** An entry's `before` as {@link draftBeforeOf} wrote it. */
 const storedBefore = (value: BatchJson): DraftBefore => {
@@ -3173,7 +3176,8 @@ export class ItemOnboardingActor
 
   /**
    * Undo of {@link patchDraft}: only while its write is still the draft's
-   * last. A repeat finds the draft as it was, and says so.
+   * last. A repeat finds the draft as it was, and says so. An earlier batch
+   * that had written the draft gets its mark back, so its own Undo still can.
    */
   async unpatchDraft(
     ctx: Ctx,
@@ -3193,13 +3197,17 @@ export class ItemOnboardingActor
         ? before.cellarId
         : null;
     const was = draftBeforeOf({ ...before, cellarId });
-    if (row.batchId === null && isDeepStrictEqual(draftBeforeOf(row), was)) {
+    const mark = before.batchId ?? null;
+    if (
+      (row.batchId === null || row.batchId === mark) &&
+      isDeepStrictEqual(draftBeforeOf(row), was)
+    ) {
       return await this.#undone();
     }
     const [written] = await this.tx((tx) =>
       tx
         .update(itemOnboardings)
-        .set({ ...was, batchId: null, updatedAt: new Date() })
+        .set({ ...was, batchId: mark, updatedAt: new Date() })
         .where(
           and(
             eq(itemOnboardings.id, this.key),

@@ -713,7 +713,11 @@ const runSet = async (
         : [
             {
               seq,
-              before: { ...jsonOf(draftBeforeOf(each.row)), stamp: each.stamp },
+              before: {
+                ...jsonOf(draftBeforeOf(each.row)),
+                batchId: each.row.batchId,
+                stamp: each.stamp,
+              },
             },
           ];
     }),
@@ -880,6 +884,44 @@ const undoFinish = async (
     });
 };
 
+/**
+ * The entries with the stamps to undo them by (R-341). A draft a later
+ * `SET_DRAFTS` wrote, and an Undo of that gave back, has this batch's mark
+ * again under a newer stamp: that one is taken for it. A person's write takes
+ * the mark off for good, so what they changed is never among these.
+ */
+const handedBack = async (
+  { db }: BatchDeps,
+  { batchId }: BatchRun,
+  entries: readonly StoredBatchEntry[],
+): Promise<readonly StoredBatchEntry[]> => {
+  const asked = entries.flatMap(({ subjectId, afterStamp }) =>
+    subjectId === null || afterStamp === null
+      ? []
+      : [{ id: subjectId, stamp: afterStamp }],
+  );
+  if (asked.length === 0) return entries;
+  // `batch_entries` has no index on the draft: read once for the page.
+  const { rows } = await db.execute<{ id: string; stamp: string }>(sql`
+    select d.id, d.updated_at::text as stamp
+    from jsonb_to_recordset(${JSON.stringify(asked)}::jsonb)
+      as a(id uuid, stamp timestamptz)
+    join public.item_onboardings d on d.id = a.id
+    where d.batch_id = ${batchId}::uuid and d.updated_at <> a.stamp
+      and (d.id, a.stamp) in (
+        select e.subject_id, (e.before ->> 'stamp')::timestamptz
+        from public.batch_entries e
+        where e.kind = 'DRAFT'
+          and (e.before ->> 'batchId')::uuid = ${batchId}::uuid
+      )
+  `);
+  const now = new Map(rows.map(({ id, stamp }) => [id, stamp]));
+  return entries.map((entry) => ({
+    ...entry,
+    afterStamp: now.get(entry.subjectId ?? "") ?? entry.afterStamp,
+  }));
+};
+
 /** A row's bottles, and its draft with the drink made of it. */
 const undoRow = async (
   deps: BatchDeps,
@@ -896,11 +938,8 @@ const undoRow = async (
   return kept === null ? { status: "UNDONE", code: null } : stayed(kept);
 };
 
-export const undoDraftPage: Handler["undoPage"] = async (
-  deps,
-  run,
-  entries,
-) => {
+export const undoDraftPage: Handler["undoPage"] = async (deps, run, page) => {
+  const entries = await handedBack(deps, run, page);
   if (isImport(run)) {
     return eachInTurn(entries, stayed, (entry) => undoRow(deps, run, entry));
   }
@@ -919,14 +958,18 @@ export const undoDraftPage: Handler["undoPage"] = async (
     }
     if (isSet(run)) {
       const { batchId, actorUserId } = run;
-      return deps
+      const { status, code, afterStamp } = await deps
         .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
         .unpatchDraft({
           batchId,
           actorUserId,
-          afterStamp: entry.afterStamp ?? "",
+          afterStamp: entry.afterStamp ?? NEVER,
           before: entry.before,
         });
+      // One that stays keeps its stamp: another Undo may take it back.
+      return status === "STAYED" && code !== null
+        ? stayed(code)
+        : { status, code, afterStamp };
     }
     return unknownAction(run);
   });

@@ -489,6 +489,109 @@ describe("undone after a later batch over their bottles was (R-332)", () => {
   );
 });
 
+describe("drafts set twice, both taken back (R-341)", () => {
+  const set = (w: JobWorld, ctx: Ctx, ids: string[], vintage: number) => {
+    const batchId = randomUUID();
+    return through(w, ctx, batchId, {
+      payload: { action: "SET_DRAFTS", pick: { year: { vintage } } },
+      call: { page: 0, ids },
+    }).then(() => batchId);
+  };
+  const yearOf = async (db: DbOrTx, id: string) =>
+    (
+      (await draftRow(db, id)).draftFields as {
+        attributes: { vintage?: string };
+      }
+    ).attributes.vintage?.slice(0, 4);
+  const undoableUntil = async (w: JobWorld, ctx: Ctx, batchId: string) =>
+    (await (await w.job(batchId)).get(ctx)).undoableUntil;
+
+  it("goes back a step at a time, the newest first", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const id = await seedDraft(db, me);
+      const before = await asItWas(db, id);
+      const w = jobWorld(db);
+      const a = await set(w, ctx, [id], 2015);
+      const b = await set(w, ctx, [id], 2016);
+      const c = await set(w, ctx, [id], 2017);
+      for (const [batchId, year] of [
+        [c, "2016"],
+        [b, "2015"],
+        [a, "2019"],
+      ] as const) {
+        expect(await through(w, ctx, batchId)).toMatchObject({
+          drinksDone: 0,
+          undoableUntil: null,
+        });
+        expect(await yearOf(db, id)).toBe(year);
+      }
+      expect(await asItWas(db, id)).toEqual(before);
+    });
+  });
+
+  it("takes the first back once the second is, though it was asked first", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const id = await seedDraft(db, me);
+      const w = jobWorld(db);
+      const a = await set(w, ctx, [id], 2015);
+      const b = await set(w, ctx, [id], 2016);
+      expect(await through(w, ctx, a)).toMatchObject({ undoableUntil: null });
+      expect(await yearOf(db, id)).toBe("2016");
+      await through(w, ctx, b);
+      expect(await undoableUntil(w, ctx, a)).not.toBeNull();
+      await through(w, ctx, a);
+      expect(await yearOf(db, id)).toBe("2019");
+      expect(await undoableUntil(w, ctx, a)).toBeNull();
+    });
+  });
+
+  it("keeps what the person wrote in between", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const id = await seedDraft(db, me);
+      const w = jobWorld(db);
+      const a = await set(w, ctx, [id], 2015);
+      // Every write of theirs takes the mark off.
+      await db
+        .update(itemOnboardings)
+        .set({ batchId: null, displayMaker: "Mine" })
+        .where(eq(itemOnboardings.id, id));
+      const b = await set(w, ctx, [id], 2016);
+      await through(w, ctx, b);
+      await through(w, ctx, a);
+      expect(await yearOf(db, id)).toBe("2015");
+      expect(await undoableUntil(w, ctx, a)).toBeNull();
+      expect((await draftRow(db, id)).displayMaker).toBe("Mine");
+    });
+  });
+
+  it("takes back an import whose draft was set since, and unset", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const cellarId = await seedCellar(db, me);
+      const w = jobWorld(db);
+      const batchId = randomUUID();
+      await through(w, ctx, batchId, {
+        payload: importInto(cellarId),
+        call: { page: 0, rows: [{ ...READY, vintage: null }] },
+      });
+      const id = importDraftId(me, cellarId, batchId, READY.rowIndex);
+      const b = await set(w, ctx, [id], 2016);
+      await through(w, ctx, batchId);
+      expect((await draftRow(db, id)).status).toBe("NEEDS_DETAILS");
+      await through(w, ctx, b);
+      await through(w, ctx, batchId);
+      expect((await draftRow(db, id)).status).toBe("DISCARDED");
+    });
+  });
+});
+
 describe("CONFIRM_DRAFTS, opened", () => {
   it("takes the ready drafts, less those left out", async () => {
     await withDb(async (db) => {
@@ -1686,6 +1789,42 @@ describe("through the job itself", () => {
       expect(await bottlesIn(db, cellarId)).toEqual([]);
       expect(await winesOf(db, me)).toEqual([]);
       expect(await asItWas(db, id)).toEqual(before);
+    });
+  });
+
+  it("adds nothing on top of the number a person set, whatever failed first (H-183)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = ctxOf(me);
+      const cellarId = await seedCellar(db, me);
+      const w = jobWorld(db);
+      const batchId = randomUUID();
+      await through(w, ctx, batchId, {
+        payload: {
+          action: "ADD",
+          targetCellarId: cellarId,
+          item: { type: "BEER", id: await seedBeer(db, me) },
+          quantity: 3,
+          bottle: {},
+        },
+        call: { page: 0 },
+      });
+      // One of the three never went in, and a retry may still add it.
+      const [lost] = await bottlesIn(db, cellarId);
+      await db.delete(cellarItems).where(eq(cellarItems.id, lost?.id ?? ""));
+      await db
+        .update(batchEntries)
+        .set({ status: "FAILED", code: "FAILED" })
+        .where(eq(batchEntries.subjectId, lost?.id ?? ""));
+      const job = await w.job(batchId);
+      expect(await job.setBottleCount(ctx, { quantity: 3 })).toMatchObject({
+        bottlesDone: 3,
+        bottlesFailed: 0,
+        bottlesTotal: 3,
+      });
+      await job.resume(ctx, { retryFailed: true });
+      await w.deliverAll(batchId);
+      expect(await bottlesIn(db, cellarId)).toHaveLength(3);
     });
   });
 
