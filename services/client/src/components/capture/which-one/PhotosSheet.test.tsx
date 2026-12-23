@@ -25,7 +25,7 @@ mock.module("@/components/app/BottomSheet", () => ({
   ),
 }));
 
-const { act } = await import("react");
+const { act, useEffect, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { createPortal } = await import("react-dom");
 const { PhotosSheet } = await import("./PhotosSheet");
@@ -219,6 +219,61 @@ describe("R-398: a sheet that opens under the finger", () => {
     now += 900;
     await press("Home");
     expect(picked).toEqual(["row", "cellar"]);
+  });
+});
+
+describe("R-514: the second of two quick taps", () => {
+  /** The sheet the first opened closes on a press outside, as Radix's does. */
+  const Row = () => {
+    const [open, setOpen] = useState(false);
+    useEffect(() => {
+      if (!open) return;
+      const outside = () => setOpen(false);
+      document.addEventListener("pointerdown", outside);
+      return () => document.removeEventListener("pointerdown", outside);
+    }, [open]);
+    return (
+      <SteadyTaps layout={String(open)}>
+        <button type="button" onClick={() => setOpen(true)}>
+          Finish
+        </button>
+        {open && <p>the sheet</p>}
+      </SteadyTaps>
+    );
+  };
+  const at = (type: string, target: Element, y = 500) =>
+    act(async () => {
+      target.dispatchEvent(
+        new MouseEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          clientX: 280,
+          clientY: y,
+          detail: 1,
+        }),
+      );
+    });
+  const isOpen = () => document.body.textContent?.includes("the sheet");
+
+  test("doesn't close what the first opened", async () => {
+    await act(async () => root.render(<Row />));
+    await at("pointerdown", button("Finish"));
+    await at("click", button("Finish"));
+    now += 90;
+    await at("pointerdown", document.body);
+    expect(isOpen()).toBe(true);
+    // A press meant for outside it still does.
+    now += 900;
+    await at("pointerdown", document.body);
+    expect(isOpen()).toBe(false);
+  });
+
+  test("a press somewhere else closes it at once", async () => {
+    await act(async () => root.render(<Row />));
+    await at("click", button("Finish"));
+    now += 90;
+    await at("pointerdown", document.body, 100);
+    expect(isOpen()).toBe(false);
   });
 });
 
