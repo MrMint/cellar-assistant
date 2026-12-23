@@ -487,9 +487,8 @@ describe("AddDialog", () => {
     assert.match(text(), /At Lakeside Tap House/);
     await act(async () => button("Use the webcam")?.click());
     const cam = seen.findLast((s) => s.name === "webcam");
-    await act(async () =>
-      (cam?.props.onShot as (shot: string) => void)("data:image/jpeg;cam"),
-    );
+    const onShot = cam?.props.onShot as ((shot: string) => void) | undefined;
+    await act(async () => onShot?.("data:image/jpeg;cam"));
     const form = seen.findLast((s) => s.name === "label");
     assert.equal(form?.props.initialPhoto, "data:image/jpeg;cam");
     assert.deepEqual(form?.props.contextPlace, {

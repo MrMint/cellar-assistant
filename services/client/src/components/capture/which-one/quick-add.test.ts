@@ -22,6 +22,12 @@ describe("quickAddWords (PLC-78)", () => {
     expect(words.meta).toBe("2006");
   });
 
+  test("a subtitle that names the maker says it once, last", () => {
+    expect(
+      quickAddWords({ style: "ÆRØ · India Pale Ale", maker: "ÆRØ" }).meta,
+    ).toBe("India Pale Ale · ÆRØ");
+  });
+
   test("empty and repeated parts drop out of the meta line", () => {
     expect(
       quickAddWords({ vintage: " ", style: "Stout", maker: "Stout" }).meta,
