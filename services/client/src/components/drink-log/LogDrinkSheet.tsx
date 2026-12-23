@@ -83,7 +83,9 @@ import {
   draftFromEntry,
   EMPTY_DRAFT,
   type FlavourSuggestion,
+  isDraftSubject,
   type LogDraft,
+  type LogDraftSubject,
   type LogSubject,
   logInput,
   MAX_CHECK_IN_NOTE_LENGTH,
@@ -150,10 +152,29 @@ export type CheckInOffers = {
   readonly sealed: { readonly id: string; readonly cellarId: string } | null;
 };
 
+/** C9: the drink at the sheet's head, when it opens from its photo (＋). */
+export type LogDrinkHead = {
+  /** The photo as taken. */
+  readonly photoUrl?: string;
+  /** Under the name: "2019 · Geuze · Boon", or "New to the catalog". */
+  readonly line?: string;
+};
+
+/** C9: a photo already uploaded (the label's), sent with no second upload. */
+export type LogStartPhoto = { readonly fileId: string; readonly url: string };
+
 export type LogDrinkSheetProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  subject: LogSubject;
+  subject: LogSubject | LogDraftSubject;
+  /** Draws the drink with its photo in place of the plain title. */
+  head?: LogDrinkHead;
+  /**
+   * A new check-in starts with this photo. As with `defaultPlace` it is only a
+   * starting value: it can be changed or removed, Clear brings it back, and
+   * alone it is nothing written, so closing the sheet keeps none of it.
+   */
+  startPhoto?: LogStartPhoto | null;
   mode?: LogDrinkMode;
   /**
    * The viewer's friends, when the page already read them (the bottle page
@@ -264,15 +285,24 @@ const restaffedFrom = (befores: readonly LogDraft[], after: LogDraft) =>
  * flavour gets no chips, and an AI that is unavailable or out of allowance
  * says so in a footnote — logging never waits on it.
  */
-export function LogDrinkSheet({
+export function LogDrinkSheet({ subject, ...props }: LogDrinkSheetProps) {
+  if (isDraftSubject(subject)) {
+    throw new Error("Not built: checking in a drink the catalog lacks (C10)");
+  }
+  return <ItemCheckInSheet subject={subject} {...props} />;
+}
+
+function ItemCheckInSheet({
   open,
   onOpenChange,
   subject,
+  head,
+  startPhoto = null,
   mode = { kind: "new" },
   friends,
   defaultPlace = null,
   onSaved,
-}: LogDrinkSheetProps) {
+}: Omit<LogDrinkSheetProps, "subject"> & { subject: LogSubject }) {
   const isNew = mode.kind === "new";
   const fresh: LogDraft =
     defaultPlace === null
@@ -301,7 +331,15 @@ export function LogDrinkSheet({
       ? keptEditKey(person ?? "", mode.entryId)
       : keptDraftKey(person ?? "", subject.itemId);
   const photoKey = photoKeyOf(owner);
-  const photo = useCheckInPhoto(photoKey);
+  const picked = useCheckInPhoto(photoKey);
+  /** The starting photo was taken off, this opening. */
+  const [startOff, setStartOff] = useState(false);
+  // Held apart from the picked one: it is nobody's writing until it is sent.
+  const photo: CheckInPhoto | null =
+    picked ??
+    (isNew && startPhoto !== null && !startOff && draft.photoFileId === null
+      ? { status: "added", ...startPhoto }
+      : null);
   const uploading = photo?.status === "uploading";
   /** The draft with the photo just added, as it is shown and sent. */
   const whole: LogDraft =
@@ -352,6 +390,7 @@ export function LogDrinkSheet({
   };
   const removePhoto = () => {
     dropPhoto(photoKey);
+    setStartOff(true);
     change({ ...draft, photoFileId: null });
   };
   /** Each Clear and each draft taken up draws a new form. */
@@ -360,6 +399,7 @@ export function LogDrinkSheet({
     feedback("press");
     forget();
     setDraft(initial);
+    setStartOff(false);
     setClears((times) => times + 1);
   };
   const putOlders = (entryId: string, next: readonly OlderEdit[]) => {
@@ -392,7 +432,7 @@ export function LogDrinkSheet({
     const photoToo = heldPhoto(itsPhoto) !== null;
     dropPhoto(asideKey(owner, REPLACED));
     setReplaced(
-      draftChanged(initial, draft) || (photoToo && photo !== null)
+      draftChanged(initial, draft) || (photoToo && picked !== null)
         ? { draft, older: edit, photoToo }
         : null,
     );
@@ -566,6 +606,7 @@ export function LogDrinkSheet({
       );
       setLogId(mode.kind === "edit" ? mode.entryId : mintId());
       setError(null);
+      setStartOff(false);
       setBase(null);
       setReplaced(null);
       reading.current += 1;
@@ -768,7 +809,7 @@ export function LogDrinkSheet({
 
   /** Something here is not saved, so it can be thrown away. */
   const written =
-    photo !== null ||
+    picked !== null ||
     (isNew ? !isEmptyDraft(draft) : draftChanged(initial, draft));
 
   return (
@@ -779,6 +820,7 @@ export function LogDrinkSheet({
       }}
       dismissible={!saving}
       title={isNew ? "Check in" : "Edit check-in"}
+      hideTitle={head !== undefined}
       description={subject.itemName}
       // DSA-90: from `md` the board's 560 dialog (Cellars-desktop
       // item-checkin), its buttons at the right, Cancel outlined (FR-1).
@@ -815,6 +857,13 @@ export function LogDrinkSheet({
         </div>
       }
     >
+      {open && head !== undefined && (
+        <CheckInHead
+          title={isNew ? "Check in" : "Edit check-in"}
+          name={subject.itemName}
+          head={head}
+        />
+      )}
       {open && mode.kind === "edit" && replaced !== null && (
         <div
           role="status"
@@ -882,9 +931,10 @@ export function LogDrinkSheet({
           isNew={isNew}
           onWhenProblem={setWhenProblem}
           photo={photo}
+          photoAtHead={head?.photoUrl !== undefined && picked === null}
           onPickPhoto={(file) =>
-            void addPhoto(photoKey, file, (picked, signal) =>
-              uploadFile(client, picked, "check-in-photo", {
+            void addPhoto(photoKey, file, (chosen, signal) =>
+              uploadFile(client, chosen, "check-in-photo", {
                 verify: true,
                 signal,
               }),
@@ -906,6 +956,44 @@ export function LogDrinkSheet({
   );
 }
 
+/** The drink over its form: its photo, "Check in", its name and one line. */
+function CheckInHead({
+  title,
+  name,
+  head,
+}: {
+  title: string;
+  name: string;
+  head: LogDrinkHead;
+}) {
+  return (
+    // The dialog has said the title and the name; Close sits at the right.
+    <div
+      aria-hidden
+      data-slot="check-in-head"
+      className="mb-4 flex items-center gap-4 md:pr-10"
+    >
+      {head.photoUrl !== undefined && (
+        // biome-ignore lint/performance/noImgElement: the photo just taken, a data URL.
+        <img
+          src={head.photoUrl}
+          alt=""
+          className="size-24 shrink-0 rounded-md bg-raised object-cover"
+        />
+      )}
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="t-screen text-ink">{title}</span>
+        <span className="t-body line-clamp-2 wrap-break-word text-ink">
+          {name}
+        </span>
+        {head.line !== undefined && (
+          <span className="t-cap truncate text-ink-2">{head.line}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type FormProps = {
   draft: LogDraft;
   onChange: (next: LogDraft) => void;
@@ -917,6 +1005,8 @@ type FormProps = {
   onWhenProblem?: (problem: string | null) => void;
   /** The photo picked and not sent yet: on its way, added or failed. */
   photo?: CheckInPhoto | null;
+  /** The sheet's head shows it: closed, the picker's own picture isn't drawn. */
+  photoAtHead?: boolean;
   onPickPhoto?: (file: File) => void;
   onRemovePhoto?: () => void;
   friends?: readonly DrinkLogFriend[];
@@ -937,6 +1027,7 @@ export function LogDrinkForm({
   isNew = true,
   onWhenProblem,
   photo = null,
+  photoAtHead = false,
   onPickPhoto,
   onRemovePhoto,
   friends,
@@ -1066,6 +1157,7 @@ export function LogDrinkForm({
       )}
       <PhotoPicker
         shown={shown === "photo"}
+        atHead={photoAtHead}
         photo={photo}
         savedUrl={draft.photoFileId === null ? null : initialPhotoUrl}
         onPick={onPickPhoto}
@@ -1618,12 +1710,15 @@ function NearPlaces({
 /** Drawn when its chip is open, or when it has something to show. */
 function PhotoPicker({
   shown: opened,
+  atHead,
   photo,
   savedUrl,
   onPick,
   onRemove,
 }: {
   shown: boolean;
+  /** Drawn over the form already. */
+  atHead: boolean;
   photo: CheckInPhoto | null;
   /** The picture of the photo the check-in already has. */
   savedUrl: string | null;
@@ -1643,7 +1738,7 @@ function PhotoPicker({
     }
   }, [status]);
 
-  if (!opened && photo === null && shown === null) return null;
+  if (!opened && (atHead || (photo === null && shown === null))) return null;
 
   return (
     <section ref={section} className="flex flex-col gap-2">

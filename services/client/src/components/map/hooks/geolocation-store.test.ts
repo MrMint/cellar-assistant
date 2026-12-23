@@ -50,9 +50,15 @@ function fakeBrowser(permission: string | null) {
     deps,
     calls,
     status,
-    fix: (latitude: number, longitude: number, accuracy?: number) =>
+    fix: (
+      latitude: number,
+      longitude: number,
+      accuracy?: number,
+      timestamp?: number,
+    ) =>
       success?.({
         coords: { latitude, longitude, accuracy },
+        timestamp,
       } as GeolocationPosition),
     /** Times out: the one position asked for, or the watch. */
     timeOut: (which: "ask" | "watch") =>
@@ -300,5 +306,25 @@ describe("geolocation store (D14)", () => {
     await flush();
     browser.fix(51.5, -0.12);
     assert.equal(store.getSnapshot().location?.accuracy, null);
+  });
+
+  test("C3: the fix carries when it was taken", async () => {
+    const browser = fakeBrowser("granted");
+    const store = createGeolocationStore(browser.deps);
+    store.subscribe(() => {});
+    await flush();
+    const at = 1_800_000_000_000;
+    browser.fix(51.5, -0.12, 9, at);
+    assert.equal(store.getSnapshot().location?.at, at);
+    const first = store.getSnapshot();
+    browser.fix(51.5, -0.12, 9, at + 1_000);
+    assert.equal(store.getSnapshot(), first, "a still phone redraws nothing");
+    browser.fix(51.5, -0.12, 9, at + 31_000);
+    assert.equal(store.getSnapshot().location?.at, at + 31_000);
+    assert.equal(
+      browser.calls.filter((call) => call === "cookie").length,
+      1,
+      "the position did not move",
+    );
   });
 });
