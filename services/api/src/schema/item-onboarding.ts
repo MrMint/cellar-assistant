@@ -1021,11 +1021,15 @@ const resolveCandidate = async (
     );
   }
   if (itemId === null) {
+    const { fields, vintageAnswer } = keptByNone(onboarding);
+    // R-605: a save that doesn't say so refuses nothing (LB54).
+    const refusing = { ...fields, noneOfThese: true };
     const saved = await context
       .actor(ItemOnboardingActorDescriptor, onboardingId)
       .saveDraft({
         cellarId: onboarding.cellarId,
-        ...keptByNone(onboarding),
+        fields: refusing,
+        vintageAnswer,
         confirmedFields: onboarding.confirmedFields,
       });
     return { onboarding: saved, item: null };

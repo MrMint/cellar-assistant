@@ -1475,6 +1475,20 @@ describe("an open draft that leaves the list", () => {
   });
 });
 
+test("R-606: on the phone a row with no kind opens on the kind, not a wine", async () => {
+  await show();
+  await click(
+    [...document.querySelectorAll('[data-slot="draft-row"]')][
+      rows().indexOf("Fern")
+    ],
+  );
+  const sheet = slot("kind-sheet");
+  assert.ok(sheet);
+  assert.ok(slot("finish-one") === null);
+  // Nobody took a photo of an imported row.
+  assert.doesNotMatch(sheet.textContent ?? "", /label/);
+});
+
 describe("the desktop", () => {
   beforeEach(() => {
     width = 1440;
@@ -1503,6 +1517,41 @@ describe("the desktop", () => {
     await act(async () => card.click());
     await flush(40);
     assert.ok(slot("ready-pane")?.contains(document.activeElement));
+  });
+
+  test("R-611: a pressed chip stays where it is", async () => {
+    await show();
+    const before = chips();
+    assert.equal(before.length, 2);
+    await click(chip("No kind"));
+    assert.equal(chip("No kind")?.getAttribute("aria-pressed"), "true");
+    assert.deepEqual(chips(), before);
+  });
+
+  test("R-606: a row with no kind is asked it first, none chosen", async () => {
+    const { name: _, ...nameless } = { name: "" };
+    await show({
+      drafts: [
+        ...ASKING,
+        {
+          ...drink("a5", "", "c-home", 1, "NO_KIND"),
+          displayName: null as never,
+          draftFields: nameless as never,
+        },
+      ],
+    });
+    const open = async (n: number) =>
+      click(document.querySelectorAll('[data-slot="draft-row"]')[n]);
+    const at = (id: string) => rows().indexOf(id);
+    await open(at("Fern"));
+    const pane = slot("desktop-pane");
+    const kinds = [...(pane?.querySelectorAll('[role="radio"]') ?? [])];
+    assert.equal(kinds.length, 6);
+    assert.ok(kinds.every((k) => k.getAttribute("aria-checked") === "false"));
+    assert.match(pane?.textContent ?? "", /Pick a kind first/);
+    assert.ok(!rows().includes("New wine"));
+    await open(at("New item"));
+    assert.match(slot("desktop-pane")?.textContent ?? "", /New item/);
   });
 
   test("a chooser row opens in the pane", async () => {

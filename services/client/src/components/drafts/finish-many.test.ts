@@ -86,6 +86,34 @@ describe("the panel", () => {
   });
 });
 
+describe("R-603: coffee and tea come in bags", () => {
+  const coffee = draft({ itemType: "COFFEE", quantity: 2 });
+  const tea = draft({ id: "tea", itemType: "TEA" });
+  const wine = draft({ id: "wine" });
+  const said = (ready: Draft[], readyDrinks = ready.length) =>
+    addWords(chosenCount(summary({ readyDrinks, readyBottles: 3 }), [], ready));
+
+  test("the button says bags when all it adds are", () => {
+    assert.equal(said([coffee, tea]), "Add 3 bags");
+  });
+  test("bottles when kinds are mixed, or not all are known here", () => {
+    assert.equal(said([coffee, wine]), "Add 3 bottles");
+    assert.equal(said([coffee, tea], 9), "Add 3 bottles");
+    assert.equal(said([], 0), "Add 3 bottles");
+  });
+  test("a cleared one doesn't count", () => {
+    const count = chosenCount(
+      summary({ readyDrinks: 2, readyBottles: 3 }),
+      [wine],
+      [coffee, wine],
+    );
+    assert.equal(addWords(count), "Add 2 bags");
+  });
+  test("so does its row", () => {
+    assert.match(readyFacts(coffee), /^2 bags/);
+  });
+});
+
 describe("the chooser", () => {
   test("groups by cellar in the panel's order, no cellar last", () => {
     const groups = groupReady(
