@@ -35,8 +35,13 @@ import {
   NotFoundError,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
-import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import {
+  brands,
+  cellarItems,
+  itemBrands,
+  itemOnboardings,
+} from "@cellar-assistant/db";
+import { and, asc, desc, eq, inArray, sql } from "@cellar-assistant/db/orm";
 import {
   type LookAlikeRow,
   lookAlikeRows,
@@ -179,9 +184,16 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
     name: row.name,
     itemType: row.item_type as ItemType,
     vintage: year === undefined || year === NON_VINTAGE ? null : Number(year),
+    ...(row.brand ? { maker: row.brand } : {}),
     score: Math.min(1, Math.max(0, Number(row.score))),
   };
 };
+
+/** LB20: both name one maker, or neither names any. */
+const sameMaker = (
+  ours: string | null | undefined,
+  theirs: string | null | undefined,
+): boolean => normalisedName(ours ?? "") === normalisedName(theirs ?? "");
 
 /**
  * One row's verdict from its look-alikes. The vintage rule applies only when
@@ -191,14 +203,19 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
  * look-alike has the row's name (case and spacing aside), and its vintage
  * agrees by capture's `sameVintage` — and it leads the candidates. A row
  * with no vintage is therefore never `MATCH` to a wine, nor to a dated beer,
- * spirit or sake (F-1). Any other look-alike is `CHECK`; none is `NEW`.
+ * spirit or sake (F-1). Given a `maker` (R-336), "" for a blank one, only a
+ * drink of the same maker is sure, or one with none where the row has none:
+ * the same name and year by somebody else is another drink. Any other look-alike is `CHECK`; none is `NEW`.
  */
 export const verdictOf = (
   rowIndex: number,
   name: string,
   vintage: number | typeof NON_VINTAGE | null,
   rows: readonly LookAlikeRow[],
+  maker?: string | null,
 ): ImportMatchDto => {
+  const byMaker = (row: LookAlikeRow): boolean =>
+    maker === undefined || sameMaker(maker, row.brand);
   const agrees = (row: LookAlikeRow): boolean => {
     const type = row.item_type as ItemType;
     const key = VINTAGE_READ_KEY[type];
@@ -221,12 +238,15 @@ export const verdictOf = (
     .sort(
       (a, b) =>
         Number(b.score) - Number(a.score) ||
+        Number(byMaker(b)) - Number(byMaker(a)) ||
         a.name.localeCompare(b.name) ||
         a.item_id.localeCompare(b.item_id),
     );
   if (kept.length === 0) return { rowIndex, status: "NEW", candidates: [] };
   const wanted = normalisedName(name);
-  const exact = kept.filter((row) => normalisedName(row.name) === wanted);
+  const exact = kept.filter(
+    (row) => normalisedName(row.name) === wanted && byMaker(row),
+  );
   const [only] = exact;
   if (exact.length === 1 && only !== undefined && agrees(only)) {
     const rest = kept.filter((row) => row !== only);
@@ -271,6 +291,10 @@ export const matchImportRows = async (
           ? ITEM_TYPES
           : [itemTypeOf(row.itemType, row.rowIndex)],
       vintage: year,
+      maker:
+        row.maker === undefined || row.maker === null
+          ? row.maker
+          : nameOf(row.maker, row.rowIndex, "maker"),
     };
   });
   const looked = new Map<string, readonly LookAlikeRow[]>();
@@ -291,7 +315,7 @@ export const matchImportRows = async (
             });
       looked.set(key, found);
     }
-    out.push(verdictOf(row.rowIndex, row.name, row.vintage, found));
+    out.push(verdictOf(row.rowIndex, row.name, row.vintage, found, row.maker));
   }
   return out;
 };
@@ -525,6 +549,46 @@ export const missingImportItems = async (
     }
   }
   return missing;
+};
+
+/**
+ * R-336: the rows whose item is another maker's than the one the row names,
+ * by `rowIndex`. A client matched them on name and year, and nobody looked.
+ */
+export const rowsOfOtherMakers = async (
+  tx: DbOrTx,
+  rows: readonly ParsedBatchRow[],
+): Promise<ReadonlySet<number>> => {
+  const BRANDED = ARCS.itemBrands;
+  const asked = rows.flatMap((row) =>
+    row.itemId === null || row.itemType === null || row.maker === null
+      ? []
+      : [{ ...row, item: { type: row.itemType, id: row.itemId } }],
+  );
+  const makers = new Map<string, string>();
+  for (const type of ITEM_TYPES) {
+    const ids = asked.flatMap(({ item }) =>
+      item.type === type ? [item.id] : [],
+    );
+    if (ids.length === 0) continue;
+    const column = BRANDED.columns[type];
+    const found = await tx
+      .select({ id: column, name: brands.name })
+      .from(itemBrands)
+      .innerJoin(brands, eq(brands.id, itemBrands.brandId))
+      .where(inArray(column, [...new Set(ids)]))
+      // The one a look-alike is shown by: the primary, else the first by name.
+      .orderBy(desc(itemBrands.isPrimary), asc(brands.name));
+    for (const { id, name } of found) {
+      const key = `${type}:${String(id).toLowerCase()}`;
+      if (!makers.has(key)) makers.set(key, name);
+    }
+  }
+  return new Set(
+    asked.flatMap(({ rowIndex, maker, item }) =>
+      sameMaker(maker, makers.get(`${item.type}:${item.id}`)) ? [] : [rowIndex],
+    ),
+  );
 };
 
 /** Every matched row's item exists, as the kind the row says. */

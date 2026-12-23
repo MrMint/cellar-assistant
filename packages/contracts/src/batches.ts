@@ -454,6 +454,8 @@ export type ClaimedDraft = {
   /** The ids `confirm` would give them, one per bottle. */
   readonly bottleIds: readonly string[];
   readonly bottle: BatchBottleFields;
+  /** The draft's label photo (a `files.id`), which its drink gets. */
+  readonly labelFileId: string | null;
   readonly afterStamp: WriteStamp;
 };
 
@@ -537,6 +539,8 @@ export type BottleBatchDto = JobDto & {
   readonly drinksDone: number;
   /** Drafts an import made. */
   readonly draftsMade: number;
+  /** Drafts an import made that its undo left, changed since (R-338). */
+  readonly draftsStayed: number;
   /** Moved bottles that had a spot and lost it (B14). */
   readonly locationsCleared: number;
   /**

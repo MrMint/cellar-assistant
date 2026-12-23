@@ -10,17 +10,14 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import { BatchPanel, FILLS_ROW } from "@/components/batch/BatchPanel";
+import { BatchPanel } from "@/components/batch/BatchPanel";
 import {
   batchState,
-  canResumeBatch,
   isBatchMoving,
   problemWords,
-  resumeWords,
   undoGaveUp,
 } from "@/components/batch/batch-words";
 import type { Batch } from "@/components/batch/useBatch";
-import { useViewerNow } from "@/components/batch/useViewerNow";
 import { formatCount } from "@/components/cellar/list/model";
 import { Button } from "@/components/ui/button";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
@@ -207,22 +204,18 @@ export function RunView({
       }}
     >
       {chip}
-      {batch.bottlesTotal > 0 ? (
-        <BatchPanel
-          batch={batch}
-          surface={false}
-          returned={returned}
-          busy={live.busy}
-          problem={live.problem}
-          onStop={() => void live.stop()}
-          onUndo={() => void live.undo()}
-          onResume={() => void live.resume()}
-          cellarHref={(id) => `/cellars/${encodeURIComponent(id)}/items`}
-          action={done}
-        />
-      ) : (
-        <DraftsPanel live={live} batch={batch} done={done} />
-      )}
+      <BatchPanel
+        batch={batch}
+        surface={false}
+        returned={returned}
+        busy={live.busy}
+        problem={live.problem}
+        onStop={() => void live.stop()}
+        onUndo={() => void live.undo()}
+        onResume={() => void live.resume()}
+        cellarHref={(id) => `/cellars/${encodeURIComponent(id)}/items`}
+        action={done}
+      />
       {over && batch.draftsMade > 0 && (
         <Link
           href="/to-finish"
@@ -280,81 +273,6 @@ export function RunView({
         </Button>
       )}
     </div>
-  );
-}
-
-/** An import none of whose rows was ready: no bottle goes in. */
-function DraftsPanel({
-  live,
-  batch,
-  done,
-}: {
-  live: Batch;
-  batch: BottleBatch;
-  done: ReactNode;
-}) {
-  const { at } = useViewerNow();
-  const state = batchState(batch);
-  const moving = isBatchMoving(batch.status);
-  const count = formatCount(batch.drinksTotal);
-  const undo =
-    !moving &&
-    batch.draftsMade > 0 &&
-    batch.undoableUntil !== null &&
-    !undoGaveUp(batch) &&
-    new Date(batch.undoableUntil) > at;
-  return (
-    <section aria-label="Last batch" className="flex flex-col gap-3">
-      <div role="status" aria-live={moving ? "off" : "polite"}>
-        <h2 className="t-screen tabular text-ink">
-          {state === "undoing"
-            ? "Taking them back out"
-            : moving
-              ? `Sending ${count} to To finish`
-              : undoGaveUp(batch)
-                ? "The undo stopped part way"
-                : `${formatCount(batch.draftsMade)} in To finish`}
-        </h2>
-        {moving && (
-          <p className="t-cap text-ink-2">You can leave. It keeps going.</p>
-        )}
-        {live.problem !== null && (
-          <p className="t-cap text-danger">{live.problem}</p>
-        )}
-      </div>
-      <div className="flex flex-wrap gap-2 empty:hidden">
-        {state === "running" && (
-          <Button
-            variant="outline"
-            className={FILLS_ROW}
-            disabled={live.busy !== null}
-            onClick={() => void live.stop()}
-          >
-            Stop
-          </Button>
-        )}
-        {undo && (
-          <Button
-            variant="outline"
-            className={FILLS_ROW}
-            disabled={live.busy !== null}
-            onClick={() => void live.undo()}
-          >
-            Undo
-          </Button>
-        )}
-        {canResumeBatch(batch) && (
-          <Button
-            className={FILLS_ROW}
-            disabled={live.busy !== null}
-            onClick={() => void live.resume()}
-          >
-            {resumeWords(batch)}
-          </Button>
-        )}
-        {state === "done" && done}
-      </div>
-    </section>
   );
 }
 

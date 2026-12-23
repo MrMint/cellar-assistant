@@ -50,6 +50,7 @@ export const BottleBatchFragment = graphql(`
     drinksTotal
     drinksDone
     draftsMade
+    draftsStayed
     locationsCleared
     checkInId
     cellars(first: 50) {

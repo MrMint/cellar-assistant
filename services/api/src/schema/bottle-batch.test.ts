@@ -52,6 +52,7 @@ const batch: BottleBatchDto = {
   drinksTotal: 0,
   drinksDone: 0,
   draftsMade: 0,
+  draftsStayed: 0,
   locationsCleared: 1,
   cellars: [{ cellarId: CELLAR, bottles: 1 }],
   checkInId: null,
@@ -394,7 +395,7 @@ describe("reading a batch", () => {
       `{ bottleBatch(id: "${BATCH}") {
            id action status createdAt finishedAt undoableUntil
            bottlesTotal bottlesDone bottlesFailed bottlesSkipped
-           bottlesUndone bottlesStayed drinksTotal drinksDone draftsMade
+           bottlesUndone bottlesStayed drinksTotal drinksDone draftsMade draftsStayed
            locationsCleared checkInId } }`,
       {
         // Every count its own number, so none can stand in for another.
@@ -409,6 +410,7 @@ describe("reading a batch", () => {
           drinksTotal: 17,
           drinksDone: 7,
           draftsMade: 8,
+          draftsStayed: 10,
           locationsCleared: 9,
           checkInId: LOG,
         }),
@@ -431,6 +433,7 @@ describe("reading a batch", () => {
       drinksTotal: 17,
       drinksDone: 7,
       draftsMade: 8,
+      draftsStayed: 10,
       locationsCleared: 9,
       checkInId: LOG,
     });

@@ -44,6 +44,7 @@ const wire = (batch: Served | null) =>
     drinksTotal: 0,
     drinksDone: 0,
     draftsMade: 0,
+    draftsStayed: 0,
     checkInId: null,
     ...batch,
     cellars: {

@@ -87,6 +87,7 @@ const batchOf = (over: Partial<Batch> = {}): Batch => ({
   drinksTotal: 3,
   drinksDone: 1,
   draftsMade: 0,
+  draftsStayed: 0,
   locationsCleared: 0,
   checkInId: null,
   cellars: { edges: [{ node: { bottles: 8, cellar: HOME } }] },

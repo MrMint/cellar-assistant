@@ -16,6 +16,8 @@ export type Candidate = {
   name: string;
   itemType: ApiItemType;
   vintage: number | null;
+  /** Whose drink it is, where the catalogue says (R-336). */
+  maker?: string | null;
   score: number;
 };
 
@@ -108,7 +110,7 @@ export const rowsWords = (numbers: readonly number[]): string => {
 };
 
 /** The API's bound: a longer cell is a note, not a maker. */
-const MAKER_MAX = 500;
+export const MAKER_MAX = 500;
 
 /** What a row that becomes a draft takes with it. */
 const draftExtras = (row: ImportRow, outcome: RowOutcome) => ({
