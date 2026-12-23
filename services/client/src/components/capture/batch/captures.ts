@@ -58,6 +58,8 @@ export type CaptureRow = {
   readonly reason?: string;
   /** CAPTURE-11: waiting, but its photo is already a draft in To finish. */
   readonly kept?: boolean;
+  /** Reading: its photo is with the server. */
+  readonly sent?: boolean;
   /** Undo or Add new is in flight. */
   readonly busy?: boolean;
   /**
@@ -114,6 +116,8 @@ export type CaptureDeps = {
       photo?: string;
       /** A session of this row's to discard once the photo is sent. */
       replaces?: string;
+      /** The photo is up; what is left is reading it. */
+      onSent?: () => void;
     },
   ) => Promise<CaptureOutcome>;
   /**
@@ -234,13 +238,19 @@ export function createCaptureQueue(
     const file = files.get(rowId);
     if (row?.status !== "waiting" || file === undefined || dropped) return;
     inFlight += 1;
-    patchRow(row.id, { status: "reading", reason: undefined, kept: undefined });
+    patchRow(row.id, {
+      status: "reading",
+      reason: undefined,
+      kept: undefined,
+      sent: undefined,
+    });
     let outcome: CaptureOutcome;
     let threw = false;
     try {
       outcome = await deps.capture(file, {
         cellarId,
         rowId: row.id,
+        onSent: () => patchRow(row.id, { sent: true }),
         ...(row.photo === undefined ? {} : { photo: row.photo }),
         ...(row.replaces === undefined ? {} : { replaces: row.replaces }),
       });
@@ -270,6 +280,7 @@ export function createCaptureQueue(
       const replaces = outcome.onboardingId ?? row.replaces;
       patchRow(row.id, {
         status: "waiting",
+        sent: undefined,
         reason: outcome.title,
         ...(replaces === undefined ? {} : { replaces }),
         ...(outcome.kept === true ? { kept: true } : {}),

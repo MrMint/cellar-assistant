@@ -284,6 +284,7 @@ export function IsThisSheet({
               save: (variables) => saveDraft(variables),
               cellarId: into,
               quantity: count ?? 1,
+              noneOfThese: true,
             });
       stop();
       refresh();

@@ -121,6 +121,7 @@ mock.module("./batch/useCaptures", () => ({
 const toasts: string[] = [];
 mock.module("@/components/app/notify", () => ({
   notify: (message: string) => toasts.push(message),
+  dismissNotification() {},
 }));
 mock.module("./batch/CaptureRun", () => ({ CaptureRun: stub("run") }));
 mock.module("./RecipeCapture", () => ({ RecipeCapture: stub("recipe") }));
@@ -368,6 +369,24 @@ describe("AddDialog", () => {
     assert.ok(run, "the run mounts in the dialog");
     assert.equal(run.props.cellarName, "Home Cellar");
     assert.doesNotMatch(text(), /Drop label photos/);
+  });
+
+  test("R-512: closed with a photo still going, it says so; shown again, not", async () => {
+    const { startCaptures, endCaptures } = await import("./batch/registry");
+    await render({});
+    startCaptures([new File(["x"], "a.jpg", { type: "image/jpeg" })], "home", {
+      capture: () => new Promise(() => {}),
+      undo: async () => {},
+    });
+    const before = toasts.length;
+    await render({ open: false });
+    assert.deepEqual(toasts.slice(before), ["Saving the photo"]);
+    await render({ open: true });
+    assert.equal(toasts.length, before + 1);
+    // Done says it itself.
+    endCaptures();
+    await render({ open: false });
+    assert.equal(toasts.length, before + 1);
   });
 
   test("a run for another cellar is not this dialog's", async () => {

@@ -230,12 +230,13 @@ export function captureDepsFor(
     return outcome;
   };
   return {
-    capture: async (file, { cellarId, rowId, photo, replaces }) => {
+    capture: async (file, { cellarId, rowId, photo, replaces, onSent }) => {
       const held = unanswered.get(rowId);
       if (held?.file === file) return settleRow(rowId, held, cellarId);
       if (!(await isPhoto(file)))
         return { kind: "failed", reason: "This file isn't a photo" };
       const fileId = await uploadFile(client, file, "label-front");
+      onSent?.();
       // F-178 (F-17, F-18): the session this photo replaces goes once it is
       // sent, as the phone's Retake does; a refused discard leaves it in To
       // finish, where it can still be thrown out.

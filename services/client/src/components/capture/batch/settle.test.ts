@@ -129,6 +129,22 @@ describe("settleRead", () => {
     expect(writes).toEqual([]);
   });
 
+  test("one the server is sure of, not filed here, asks: never New (R-510)", async () => {
+    const sure = {
+      candidateCount: 1,
+      duplicateChecked: true,
+      topCandidate: { name: "Corralejo Reposado", confidence: 0.97 },
+    };
+    for (const found of [null, match(false)]) {
+      const { deps, writes } = recorder(found);
+      expect(await settleRead(read(sure), AT, deps)).toMatchObject({
+        kind: "which",
+        onboardingId: OB_MINE,
+      });
+      expect(writes).toEqual([]);
+    }
+  });
+
   test("no kind named keeps a draft of its own kind in the batch's cellar", async () => {
     const { deps, writes, drafts } = recorder(match(true));
     const result = await settleRead(read({ unknownKind: true }), AT, deps);

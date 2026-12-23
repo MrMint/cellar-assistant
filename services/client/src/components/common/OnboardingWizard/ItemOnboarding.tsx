@@ -38,6 +38,7 @@ import {
 import { captureDrafts } from "@/components/capture/drafts";
 import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import { useTakeBack } from "@/components/capture/import/take-back";
+import { markPhotos } from "@/components/capture/lost-photo";
 import {
   CaptureFileUrlQuery,
   ClassifyCapturePhotoMutation,
@@ -77,6 +78,7 @@ import {
   keepCode,
   readUnsaved,
   sayUnsaved,
+  type TypedDetails,
 } from "@/components/capture/which-one/unsaved";
 import { useMakeIt } from "@/components/capture/which-one/use-make-it";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
@@ -103,6 +105,7 @@ import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useOnHide } from "@/hooks/useOnHide";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
+import { useSession } from "@/lib/api/auth-client";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
@@ -403,6 +406,8 @@ export type VisitEntry = StripEntry & {
   details?: HeldDrink["details"];
   /** The code in hand as it was checked in, "" for none. */
   code?: Barcode;
+  /** What the form was typed with, for a drink the catalog had (R-511). */
+  typed?: TypedDetails;
   /** `bottle` before the check-in on it, for the Undo of that. */
   bottleWas?: FiledBottle;
   /** After its check-in, from the strip: Undo leaves these as they are. */
@@ -517,6 +522,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
   const urqlClient = useClient();
+  const userId = useSession().session?.user?.id ?? null;
   const refresh = useBackgroundRefresh();
   const [, classify] = useMutation(ClassifyCapturePhotoMutation);
   const leftReads = useLeftReads();
@@ -629,6 +635,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })),
         },
         {
+          userId,
           leftReads,
           openToFinish: () => navigate.push(TO_FINISH_HREF),
           onKept: () => {
@@ -639,6 +646,15 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       );
     }
   });
+  // R-513: the strip's photos that no draft holds yet.
+  const unsent = entries.filter(
+    ({ photo, status, toRead }) =>
+      photo !== undefined && (status === "routing" || toRead === true),
+  ).length;
+  useEffect(
+    () => (unsent > 0 ? markPhotos(userId, unsent) : undefined),
+    [unsent, userId],
+  );
   // F-11 (CC-3): the move waits for the photos still in flight on the strip.
   const pendingMove = entries.find((entry) => entry.moveTo !== undefined);
   const inFlight =
@@ -1783,6 +1799,7 @@ const ItemOnboardingRun = ({
   onCheckIn?: (entry: VisitEntry) => void;
 }) => {
   const urqlClient = useClient();
+  const userId = useSession().session?.user?.id ?? null;
   const saveDraft = useDraftWrite(SaveDraftMutation);
   const leftReads = useLeftReads();
   const navigate = useNavigate();
@@ -1909,7 +1926,12 @@ const ItemOnboardingRun = ({
   };
   /** R-461: the same for the bottle of a drink the read was sure of. */
   const leaveLanding = (added: Promise<InsertCellarItemResult>) => {
-    const { itemOnboardingId: id, existingItemId, matchCode } = context;
+    const {
+      itemOnboardingId: id,
+      existingItemId,
+      matchCode,
+      matchTyped,
+    } = context;
     leaveAdding({
       onboardingId: id,
       itemType,
@@ -1927,6 +1949,7 @@ const ItemOnboardingRun = ({
               onboardingId: id,
               item: { id: existingItemId, type: itemType },
               ...(matchCode === undefined ? {} : { code: matchCode }),
+              ...(matchTyped === undefined ? {} : { typed: matchTyped }),
             });
           }
           void sendClose(urqlClient, id, context.reopenCount);
@@ -1958,6 +1981,11 @@ const ItemOnboardingRun = ({
   };
   const uploading = state.value === "upload";
   useEffect(() => (uploading ? holdPage() : undefined), [uploading]);
+  // R-513: hidden first, a phone closes it without asking.
+  useEffect(
+    () => (uploading ? markPhotos(userId) : undefined),
+    [uploading, userId],
+  );
   // LB36: a label read that is no draft yet, so nothing lists it.
   const { frontLabel, frontLabelFileId } = context;
   const unkept =
@@ -1998,6 +2026,7 @@ const ItemOnboardingRun = ({
         sending: sent,
       },
       {
+        userId,
         leftReads,
         openToFinish: () => navigate.push(TO_FINISH_HREF),
         onKept: refresh,
@@ -2058,12 +2087,19 @@ const ItemOnboardingRun = ({
   // ended somewhere else says so in its own screen, whichever button it was
   // (VN-2): with no cellar, nothing after this would ask.
   const [checking, setChecking] = useState(false);
-  /** The code in hand: typed on the form, or scanned. None: the draft's own. */
-  const codeInHand = (): { code?: Barcode } => {
+  /**
+   * The code in hand: typed on the form, or scanned (none: the draft's own),
+   * and what else the form was typed with.
+   */
+  const inHand = (): { code?: Barcode; typed?: TypedDetails } => {
     const typed = halfTyped.current?.code();
     const { barcode: scanned } = context;
     const code = typed === undefined ? scanned : { text: typed };
-    return code === undefined ? {} : { code };
+    const details = halfTyped.current?.details();
+    return {
+      ...(code === undefined ? {} : { code }),
+      ...(details === undefined ? {} : { typed: details }),
+    };
   };
   const addLookAlike = async (
     event:
@@ -2076,7 +2112,7 @@ const ItemOnboardingRun = ({
     // The form's own Add is on its way: one tap, one add.
     if (checking || halfTyped.current?.busy) return;
     // Before the form lets go of what was typed.
-    const code = codeInHand();
+    const held = inHand();
     setChecking(true);
     let found: Looked;
     try {
@@ -2119,7 +2155,7 @@ const ItemOnboardingRun = ({
       return;
     }
     noteChosen();
-    send({ ...event, ...code });
+    send({ ...event, ...held });
   };
   const alreadyAdded = useAlreadyAdded();
   const inForm = state.matches("form");
@@ -2885,6 +2921,8 @@ const ItemOnboardingRun = ({
       brandName: read.brandName,
       guessed: [],
       touched: new Set(),
+      // R-510: put off, To finish asks about the drink the strip names.
+      ...(waiting.item === undefined ? {} : { match: waiting.item }),
       ...(context.shot === undefined ? {} : { shot: context.shot }),
     });
     // Unsaved, it still waits on the strip, and its answer needs no draft.
@@ -3808,7 +3846,7 @@ const ItemOnboardingRun = ({
                         brandName,
                       },
                       details,
-                      ...codeInHand(),
+                      ...inHand(),
                       ...(brandName.trim() === ""
                         ? {}
                         : { maker: brandName.trim() }),
@@ -3845,7 +3883,7 @@ const ItemOnboardingRun = ({
                       itemType: match.type,
                       item: { id: match.item.itemId, type: match.type },
                       meta: matchMeta({ ...match, exact: true }),
-                      ...codeInHand(),
+                      ...inHand(),
                       ...(waitsHere ? { waited: true } : {}),
                     }),
                 })}

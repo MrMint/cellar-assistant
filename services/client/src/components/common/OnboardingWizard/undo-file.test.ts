@@ -209,12 +209,13 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
       {
         onboardingId: "draft-1",
         cellarId: "c",
-        fields: { name: "Demo Cava" },
+        // LB42: Undo answers no match.
+        fields: { name: "Demo Cava", noneOfThese: false },
         confirmedFields: ["name"],
         vintageAnswer: "NON_VINTAGE",
       },
     ]);
-    // Saving a `Which one?` would answer it: it keeps its own.
+    // A `Which one?` is asked again, as it was.
     await undo({ cellarId: null, toFinishReason: "WHICH_ONE" });
     assert.equal(saves.length, 1);
     // One it can't put it back in is said.
@@ -576,7 +577,7 @@ describe("undoFiled (H-77: several bottles from one add)", () => {
       {
         onboardingId: "draft",
         cellarId: "c",
-        fields: { name: "Case Lager" },
+        fields: { name: "Case Lager", noneOfThese: false },
         confirmedFields: ["name"],
         vintageAnswer: "UNANSWERED",
         quantity: 2,
@@ -598,7 +599,10 @@ describe("undoFiled (H-77: several bottles from one add)", () => {
     assert.equal(words, null);
     assert.equal(saves.length, 1);
     assert.equal(saves[0]?.quantity, 6);
-    assert.deepEqual(saves[0]?.fields, { name: "Case Lager" });
+    assert.deepEqual(saves[0]?.fields, {
+      name: "Case Lager",
+      noneOfThese: false,
+    });
   });
 
   test("R-345: that count refused: it says to check it", async () => {

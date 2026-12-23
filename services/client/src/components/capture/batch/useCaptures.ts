@@ -5,12 +5,10 @@ import { useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { useTakeBack } from "@/components/capture/import/take-back";
-import { UndoUnfinished } from "@/components/common/OnboardingWizard/undo-file";
 import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { defaultItemType, readCapturePrefs } from "@/lib/capture/capture-prefs";
-import { feedback } from "@/lib/feedback";
 import { captureDepsFor } from "./capture-deps";
 import type { CaptureQueue, CaptureSnapshot } from "./captures";
 import { landing } from "./landing";
@@ -20,6 +18,7 @@ import {
   startCaptures,
   subscribeCaptures,
 } from "./registry";
+import { takeOut } from "./take-out";
 
 const NO_SNAPSHOT = () => null;
 const noop = () => () => {};
@@ -110,35 +109,13 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       } else if (toast?.kind === "unsent") {
         notify(toast.message);
       } else if (toast?.kind === "added") {
-        const takeOut = () => {
-          void Promise.allSettled(toast.rowIds.map((id) => queue.undo(id)))
-            .then((all) => {
-              const stuck = all.find((one) => one.status === "rejected");
-              if (stuck !== undefined) throw stuck.reason;
-              refresh();
-              feedback("success");
-              notify("Taken back out");
-              navigate.replace(landing(queue.cellarId, []).href);
-            })
-            .catch((error: unknown) => {
-              feedback("refuse");
-              notify(
-                error instanceof Error
-                  ? error.message
-                  : "That bottle stayed in.",
-                {
-                  tone: "error",
-                  // The ones already out are left alone.
-                  ...(error instanceof UndoUnfinished
-                    ? { actionLabel: "Try again", undo: takeOut }
-                    : {}),
-                },
-              );
-            });
-        };
         notify(toast.message, {
           actionAriaLabel: toast.undoLabel,
-          undo: takeOut,
+          undo: () =>
+            takeOut(queue, toast.rowIds, {
+              refresh,
+              after: () => navigate.replace(landing(queue.cellarId, []).href),
+            }),
         });
       }
     },

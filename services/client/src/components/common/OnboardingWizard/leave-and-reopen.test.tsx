@@ -662,6 +662,37 @@ describe("Close over a typed bottle (START-1)", () => {
     assert.equal(count("DiscardNeedsDetailsDraft"), 1);
   });
 
+  test("X never has the router write /add again: it would undo the leaving (R-509)", async () => {
+    // Next's own entries carry `__NA`, and it draws any write that doesn't.
+    window.history.replaceState({ __NA: true }, "", "/add?mode=bottle");
+    const real = window.history.replaceState;
+    const drawn: unknown[] = [];
+    const addresses: string[] = [];
+    window.history.replaceState = (state, unused, url) => {
+      if (state?.__NA !== true) drawn.push(url);
+      addresses.push(String(url));
+      real.call(window.history, state, unused, url);
+    };
+    try {
+      await openForm();
+      await typeName("Half a name");
+      await click(button(/Close/), "Close");
+      assert.equal(closed, 1);
+      assert.deepEqual(drawn, []);
+      assert.deepEqual(addresses, [
+        "/add?mode=bottle&typing=1",
+        "/add?mode=bottle",
+      ]);
+      assert.deepEqual(
+        toasts.map((t) => t.title),
+        ["Kept in To finish"],
+      );
+    } finally {
+      window.history.replaceState = real;
+      real.call(window.history, null, "", "/add");
+    }
+  });
+
   test("it can't be kept: the form stays with what was typed; the next X leaves", async () => {
     await openForm();
     await typeName("Half a name");
@@ -883,6 +914,32 @@ describe("R-452: left before the label photo is up", () => {
     assert.equal(ops.at(-1), "SaveOnboardingDraft");
     assert.equal(asks(), false);
   });
+
+  for (const strip of [false, true]) {
+    test(`R-513: marked until it is up, ${strip ? "from the strip" : "from the camera"}`, async () => {
+      const marks = () =>
+        Object.keys(localStorage).filter((key) => key.startsWith("ca.photo."));
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: async (_: string, run: () => Promise<void>) => run(),
+        },
+      });
+      viewer = "ana";
+      try {
+        const { release, restore } = await leave(0, strip);
+        assert.equal(marks().length, 1);
+        assert.match(marks()[0] ?? "", /:ana:/);
+        release();
+        await settle(() => titles().includes("Kept in To finish"));
+        restore();
+        assert.deepEqual(marks(), []);
+      } finally {
+        viewer = null;
+        Reflect.deleteProperty(navigator, "locks");
+      }
+    });
+  }
 
   test("so is one still with the photo router, in the kind it says", async () => {
     answers.ClassifyCapturePhoto = () => ({
@@ -3486,7 +3543,7 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     const save = sent.find((s) => s.operationName === "SaveOnboardingDraft");
     const input = save?.variables.input as Record<string, unknown>;
     assert.equal(input.quantity, 2);
-    assert.deepEqual(input.fields, { name: "Case Red" });
+    assert.deepEqual(input.fields, { name: "Case Red", noneOfThese: false });
     assert.ok(toasts.some((t) => /Took back 2\. 1 was opened/.test(t.title)));
   });
 });

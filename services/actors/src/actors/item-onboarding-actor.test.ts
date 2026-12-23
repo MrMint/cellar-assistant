@@ -4487,7 +4487,7 @@ describe.skipIf(skip)(
       });
     });
 
-    it("saving the draft's own fields answers None of these, and a re-read keeps that answer", async () => {
+    it("LB18: 1.12.0's save of the fields answers None of these, and a re-read keeps that answer", async () => {
       await withOnboardingDb(async (db) => {
         const owner = await seedUser(db);
         const { word } = await seedCatalog(db);
@@ -4530,6 +4530,158 @@ describe.skipIf(skip)(
           [CATALOG_CANDIDATES_KEY]: [],
         });
         expect(reread.status).toBe("NEEDS_DETAILS");
+      });
+    });
+
+    describe("only the person answers a match (LB42, R-510)", () => {
+      const said = { confirmedFields: ["name"], vintageAnswer: "VINTAGE" };
+      /** A read the server is sure is one drink, left on To finish. */
+      const surely = async (db: DbOrTx) => {
+        const owner = await seedUser(db);
+        const maker = await seedUser(db);
+        const name = `Sure ${randomUUID().slice(0, 6)}`;
+        const drink = await seedItem(db, "BEER", name, maker, "2020-01-01");
+        const id = randomUUID();
+        const match = {
+          [CATALOG_CANDIDATES_KEY]: [
+            { type: "BEER", id: drink, confidence: 0.97 },
+          ],
+          [DUPLICATE_CHECKED_KEY]: true,
+        };
+        await db.execute(sql`
+          insert into public.item_onboardings
+            (id, user_id, item_type, status, defaults, front_label_image_id)
+          values (${id}::uuid, ${owner}::uuid, 'BEER', 'COMPLETED',
+                  ${JSON.stringify({ name, ...match })}::jsonb, null)`);
+        const actor = await activate(newOnboardingActor(id, db));
+        return { owner, name, drink, id, match, actor };
+      };
+      const stored = (dto: { defaults: string | null }) =>
+        onboardingCandidatesOf(dto.defaults).map(({ item }) => item.id);
+
+      it("a page's save keeps it, and To finish asks", async () => {
+        await withOnboardingDb(async (db) => {
+          const { owner, name, drink, actor } = await surely(db);
+          const fields = { name, noneOfThese: false };
+          for (const itemType of [undefined, "BEER"] as const) {
+            const saved = await actor.saveDraft(userCtx(owner, "w"), {
+              ...said,
+              fields,
+              ...(itemType === undefined ? {} : { itemType }),
+            } as never);
+            expect(stored(saved)).toEqual([drink]);
+            expect(toFinishReasonOf(saved, false)).toBe("WHICH_ONE");
+            expect(JSON.stringify(saved.draftFields)).not.toContain(
+              "noneOfThese",
+            );
+          }
+        });
+      });
+
+      it("several look-alikes are kept the same way", async () => {
+        await withOnboardingDb(async (db) => {
+          const owner = await seedUser(db);
+          const { word } = await seedCatalog(db);
+          const actor = await activate(
+            newOnboardingActor(
+              randomUUID(),
+              db,
+              provider(readOf(word, "BEER")),
+            ),
+          );
+          await actor.start(userCtx(owner, "r"), { itemType: "BEER" });
+          const saved = await actor.saveDraft(userCtx(owner, "w"), {
+            ...said,
+            fields: { name: word, noneOfThese: false },
+          } as never);
+          expect(stored(saved)).toHaveLength(3);
+        });
+      });
+
+      it("it is there still after an add or a check-in is undone, and after what Undo saves", async () => {
+        await withOnboardingDb(async (db) => {
+          const { owner, name, drink, actor } = await surely(db);
+          const ctx = userCtx(owner, "w");
+          await actor.saveDraft(ctx, {
+            ...said,
+            fields: { name, noneOfThese: false },
+          } as never);
+          await actor.closeAsMatched(ctx);
+          const back = await actor.reopenDraft(ctx);
+          expect(stored(back)).toEqual([drink]);
+          const saved = await actor.saveDraft(ctx, {
+            ...said,
+            fields: { name, noneOfThese: false },
+            quantity: 2,
+          } as never);
+          expect(stored(saved)).toEqual([drink]);
+          expect(toFinishReasonOf(saved, false)).toBe("WHICH_ONE");
+        });
+      });
+
+      it("a batch and a check-in leave it to be answered", async () => {
+        await withOnboardingDb(async (db) => {
+          const { owner, name, drink, actor } = await surely(db);
+          await actor.saveDraft(userCtx(owner, "w"), {
+            ...said,
+            fields: { name, noneOfThese: false },
+            noCellar: true,
+          } as never);
+          const claimed = { batchId: randomUUID(), actorUserId: owner };
+          const checkIn = {
+            itemType: null,
+            ...said,
+            fields: { name, noneOfThese: false },
+          };
+          for (const input of [claimed, { ...claimed, checkIn }]) {
+            expect(
+              await actor.claimForBatch(systemCtx("outbox"), input as never),
+            ).toMatchObject({ code: "NOT_READY" });
+          }
+          expect(stored(await actor.get(userCtx(owner, "r")))).toEqual([drink]);
+        });
+      });
+
+      it("the drink the page named is what it asks about", async () => {
+        await withOnboardingDb(async (db) => {
+          const { owner, name, drink, actor } = await surely(db);
+          const ctx = userCtx(owner, "w");
+          await actor.saveDraft(ctx, {
+            ...said,
+            fields: { name, noneOfThese: true },
+          } as never);
+          const named = await actor.saveDraft(ctx, {
+            ...said,
+            fields: {
+              name,
+              noneOfThese: false,
+              match: { type: "BEER", id: drink },
+            },
+          } as never);
+          expect(stored(named)).toEqual([drink]);
+          expect(toFinishReasonOf(named, false)).toBe("WHICH_ONE");
+          expect(JSON.stringify(named.draftFields)).not.toContain(drink);
+          // One that names no drink changes nothing.
+          const odd = await actor.saveDraft(ctx, {
+            ...said,
+            fields: { name, noneOfThese: false, match: { type: "BEER" } },
+          } as never);
+          expect(stored(odd)).toEqual([drink]);
+        });
+      });
+
+      it("Not this clears it (R-468)", async () => {
+        await withOnboardingDb(async (db) => {
+          const { owner, name, actor } = await surely(db);
+          const saved = await actor.saveDraft(userCtx(owner, "w"), {
+            ...said,
+            fields: { name, noneOfThese: true },
+          } as never);
+          expect(JSON.parse(saved.defaults ?? "{}")).toMatchObject({
+            [CATALOG_CANDIDATES_KEY]: [],
+          });
+          expect(toFinishReasonOf(saved, false)).not.toBe("WHICH_ONE");
+        });
       });
     });
 

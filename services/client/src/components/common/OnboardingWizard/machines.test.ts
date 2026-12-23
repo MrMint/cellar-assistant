@@ -325,6 +325,38 @@ describe("same name, other vintage (F-8, FR-1, N46 3)", () => {
   });
 });
 
+describe("a match the server is sure of, and the lookup here didn't file (R-510)", () => {
+  const sure = {
+    candidateCount: 1,
+    topCandidate: { name: "Château Margaux", confidence: 0.98, year: "2015" },
+    duplicateChecked: true,
+  };
+  const outcome = async (options: Parameters<typeof run>[0]) => {
+    const { actor } = run(options);
+    const state = await waitFor(
+      actor,
+      (s) =>
+        ["nearMatch", "asked", "quickReview"].includes(String(s.value)) ||
+        s.matches("form"),
+    );
+    return String(state.value);
+  };
+
+  test("a photo's asks on the strip: never New", async () => {
+    assert.equal(await outcome(sure), "nearMatch");
+  });
+
+  test("a reopened draft's asks over the page: never the bare form", async () => {
+    assert.equal(await outcome({ ...sure, resumeId: "draft-1" }), "asked");
+  });
+
+  test("one it isn't sure of still opens the form", async () => {
+    const topCandidate = { ...sure.topCandidate, confidence: 0.6 };
+    const { actor } = run({ ...sure, topCandidate, resumeId: "draft-1" });
+    assert.ok((await waitFor(actor, (s) => s.matches("form"))) !== undefined);
+  });
+});
+
 describe("Is this it? only on the check's word (F-9, FR-2)", () => {
   const lookAlike = { name: "Château Palmer", confidence: 0.95 };
   const outcome = async (duplicateChecked?: boolean) => {

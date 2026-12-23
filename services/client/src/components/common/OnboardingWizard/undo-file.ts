@@ -351,8 +351,8 @@ export const undoFinish = async (
   let draft: ReopenedDraft | undefined;
   let noDraft = false;
   // R-97: the draft comes back in the cellar it was filed in, which the form
-  // files itself (the finish names none). Not a `Which one?`: saving that
-  // answers it, so only what was typed on its form does (VH-1).
+  // files itself (the finish names none). A `Which one?` takes back only what
+  // was typed on its form (VH-1), and goes on asking (LB42).
   const typed = (back: ReopenedDraft) => toPutBack(back, chosen);
   const keep = async (quantity?: number): Promise<boolean> => {
     if (noDraft) return true;
@@ -367,7 +367,7 @@ export const undoFinish = async (
                 draft.toFinishReason === "WHICH_ONE"
                   ? draft.cellarId
                   : cellarId,
-              fields: fieldsOf(draft.draftFields),
+              fields: { ...fieldsOf(draft.draftFields), noneOfThese: false },
               confirmedFields: draft.confirmedFields,
               vintageAnswer: draft.vintageAnswer,
               ...(quantity === undefined ? {} : { quantity }),

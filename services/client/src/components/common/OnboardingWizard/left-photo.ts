@@ -1,6 +1,7 @@
 import type { Client } from "urql";
 import { type NotifyOptions, notify } from "@/components/app/notify";
 import { captureDrafts } from "@/components/capture/drafts";
+import { markPhotos } from "@/components/capture/lost-photo";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -109,7 +110,14 @@ export const keepLeftPhoto = async (
     leftReads,
     openToFinish,
     onKept,
-  }: { leftReads: LeftReads; openToFinish: () => void; onKept: () => void },
+    userId,
+  }: {
+    leftReads: LeftReads;
+    openToFinish: () => void;
+    onKept: () => void;
+    /** Whose photo it is: the next visit's, if the page goes first (LB43). */
+    userId: string | null;
+  },
 ): Promise<void> => {
   const say = (words: string, options: NotifyOptions = {}) =>
     void notify(words, {
@@ -120,7 +128,11 @@ export const keepLeftPhoto = async (
   let sent: SentPhoto = left.sending instanceof Promise ? {} : left.sending;
   try {
     if (sent.fileId === undefined) {
-      release = holdPage();
+      const [letGo, land] = [holdPage(), markPhotos(userId)];
+      release = () => {
+        letGo();
+        land();
+      };
       say("Saving the photo", { tone: "loading" });
       sent = await left.sending;
     }
@@ -160,7 +172,7 @@ export const keepLeftPhoto = async (
         void keepLeftPhoto(
           client,
           { ...left, sending: sent },
-          { leftReads, openToFinish, onKept },
+          { leftReads, openToFinish, onKept, userId },
         ),
       durationMs: 60_000,
     });

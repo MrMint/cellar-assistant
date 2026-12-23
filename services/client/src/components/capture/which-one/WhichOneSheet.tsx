@@ -16,7 +16,7 @@ export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
   onOpenChange: (open: boolean) => void;
   /** HOME-21: a saved draft can be thrown out from here (To finish). */
   onDelete?: () => void;
-  /** Check in on `In Home Cellar already`: its sheet, and no bottle added. */
+  /** Check in on the one drink it may be: its sheet, and no bottle added. */
   onCheckIn?: (item: WhichOneRow) => void;
   /**
    * Where drinks wait (a bar): a look-alike's row only says which it is, and
@@ -36,8 +36,9 @@ export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
  * decides what shows, so the list may be one row (`quick-add`, titled
  * `In Home Cellar already` when it is there) or four.
  *
- * One that is in the cellar already is Capture-Quantity's `known`: the drink
- * with `Not this` beside it, the row, and the one button that adds.
+ * One that is in the cellar already, or can be checked in (LB31), is
+ * Capture-Quantity's `known`: the drink with `Not this` beside it, the row,
+ * and the one button that adds.
  *
  * R-1: with `cellars`, `Add` on a draft with no cellar asks where first.
  */
@@ -54,7 +55,12 @@ export function WhichOneSheet({
     active: open,
     close: () => onOpenChange(false),
   });
-  const { held, quantity, busy } = state;
+  const { quantity, busy } = state;
+  const held =
+    state.held ??
+    (onCheckIn !== undefined && state.rows.length === 1
+      ? state.rows[0]
+      : undefined);
   const last = onDelete !== undefined && (
     <Button
       variant="outline"

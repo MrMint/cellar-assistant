@@ -311,12 +311,15 @@ export const addNewBottles = async ({
   defaults,
   cellarId,
   quantity,
+  noneOfThese = false,
 }: Omit<Parameters<typeof addNew>[0], "cellarId" | "defaults"> & {
   client: Client;
   save: SaveDraft;
   defaults: OnboardingDefaults;
   cellarId: string;
   quantity: number;
+  /** The look-alike it was asked about is not it. */
+  noneOfThese?: boolean;
 }): Promise<AddedNewBottles> => {
   const draft: FinishedDraft = {
     type: itemType,
@@ -327,6 +330,7 @@ export const addNewBottles = async ({
     guessed: [],
     touched: new Set(["name"]),
     quantity,
+    noneOfThese,
   };
   const added = await finishDraft({ client, save, confirm, draft });
   return withYearAnswered(itemType, defaults.values) === defaults.values

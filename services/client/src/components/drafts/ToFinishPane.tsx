@@ -25,6 +25,7 @@ import {
   useWhichOne,
   WhichOneBody,
 } from "@/components/capture/which-one/useWhichOne";
+import type { WhichOneRow } from "@/components/capture/which-one/which-one-rows";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -131,6 +132,7 @@ export function ToFinishPane({
   onNameDone,
   onFinished,
   onCheckIn,
+  onCheckInKnown,
   onCellarRefused,
 }: {
   row: PaneRow;
@@ -142,6 +144,8 @@ export function ToFinishPane({
   onAdd: (row: PaneRow, edits: Edits) => void;
   /** LB31: check it in instead, for one left waiting at a bar. */
   onCheckIn?: (row: PaneRow, edits: Edits) => void;
+  /** LB31: the same, as the drink "Is this it?" names. */
+  onCheckInKnown?: (row: PaneRow, drink: WhichOneRow) => void;
   /** A kind picked: written at once, with any name typed. */
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   /** Replace photo (A89): the camera, replacing this draft. */
@@ -204,6 +208,7 @@ export function ToFinishPane({
             cellars={cellars}
             onAdded={onAdded}
             onFinished={onFinished}
+            onCheckIn={onCheckInKnown}
             onCellarRefused={onCellarRefused}
             onNoneOfThese={onNoneOfThese}
           />
@@ -386,6 +391,7 @@ function WhichPane({
   cellars = [],
   onAdded,
   onFinished,
+  onCheckIn,
   onCellarRefused,
   onNoneOfThese,
 }: {
@@ -397,6 +403,7 @@ function WhichPane({
     cellarId: string | null,
   ) => void;
   onFinished: (row: PaneRow) => void;
+  onCheckIn?: (row: PaneRow, drink: WhichOneRow) => void;
   onCellarRefused: (cellarId: string) => void;
   onNoneOfThese: (row: PaneRow) => void | Promise<void>;
 }) {
@@ -424,16 +431,30 @@ function WhichPane({
       if (best !== undefined) void state.choose(best.item);
     },
   });
+  const only = state.rows.length === 1 ? state.rows[0] : undefined;
   return (
     <PaneBody
       footer={
-        <Button
-          variant="outline"
-          aria-busy={state.busy === "none" || undefined}
-          onClick={() => void state.none()}
-        >
-          None of these
-        </Button>
+        <>
+          <Button
+            variant="outline"
+            aria-busy={state.busy === "none" || undefined}
+            onClick={() => void state.none()}
+          >
+            None of these
+          </Button>
+          {onCheckIn !== undefined &&
+            only !== undefined &&
+            row.draft.place?.waits === true && (
+              <Button
+                variant="outline"
+                disabled={state.busy !== null}
+                onClick={() => onCheckIn(row, only)}
+              >
+                Check in
+              </Button>
+            )}
+        </>
       }
     >
       <WhichOneBody state={state} primaryFirst />

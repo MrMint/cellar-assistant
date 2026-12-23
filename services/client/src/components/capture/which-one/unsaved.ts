@@ -5,6 +5,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
 import { linkCode } from "@/components/common/OnboardingWizard/actors/createItem";
 import {
+  type DraftNow,
   readDraftNow,
   readFiledItem,
 } from "@/components/common/OnboardingWizard/draft-bottles";
@@ -30,6 +31,37 @@ const isSame = (typed: string, held: string | undefined): boolean => {
 const isMatchedBy = (path: string): boolean =>
   path === "name" || path === "brandName" || /vintage/i.test(path);
 
+/** What was typed, by form path. */
+export type TypedDetails = Readonly<Record<string, string>>;
+
+/** The part of a saved draft the person typed or confirmed. */
+const confirmedOf = (draft: DraftNow | null): TypedDetails => {
+  const confirmed = new Set(draft?.confirmedFields ?? []);
+  const { attributes, ...rest } = (draft?.draftFields ?? {}) as Record<
+    string,
+    unknown
+  >;
+  return Object.fromEntries(
+    [
+      ...Object.entries(rest).map(([key, value]) => [key, key, value] as const),
+      ...Object.entries(attributes ?? {}).map(
+        ([key, value]) => [key, `attributes.${key}`, value] as const,
+      ),
+    ].flatMap(([key, path, value]) =>
+      confirmed.has(key) &&
+      (typeof value === "string" || typeof value === "number")
+        ? [[path, String(value)]]
+        : [],
+    ),
+  );
+};
+
+/** What the matching didn't go by: that much can be lost. */
+const canBeLost = (typed: TypedDetails): [string, string][] =>
+  Object.entries(typed).filter(
+    ([path, value]) => value.trim() !== "" && !isMatchedBy(path),
+  );
+
 const readItem = async (
   reads: Client,
   item: { id: string; type: ApiItemType },
@@ -44,10 +76,36 @@ const readItem = async (
   return unwrapResult(response.data?.item, "QueryItemSuccess");
 };
 
+type FoundItem = Extract<Awaited<ReturnType<typeof readItem>>, { ok: true }>;
+
+/** What the drink says, by form path. */
+const heldBy = (found: FoundItem, type: ApiItemType): TypedDetails => {
+  const core = readFragment(ItemCoreFragment, found.data.data);
+  return {
+    description: core.description ?? "",
+    country: core.country ?? "",
+    ...Object.fromEntries(
+      Object.entries(
+        attributesFrom(
+          readFragment(
+            ItemAttributesFragment,
+            found.data.data,
+          ) as unknown as Record<string, unknown>,
+          type,
+        ),
+      ).map(([key, value]) => [`attributes.${key}`, value]),
+    ),
+  };
+};
+
+const isLost = (typed: TypedDetails, held: TypedDetails): boolean =>
+  canBeLost(typed).some(([path, value]) => !isSame(value, held[path]));
+
 /**
  * R-469: a drink the catalog had was added or checked in with a code in hand.
  * The drink takes it if it is the person's own and has none; if not, that is
- * said, once (LB28). Never throws: what it was for is done.
+ * said, and so is anything typed that isn't on it (R-511): once, in one line
+ * (LB28). Never throws: what it was for is done.
  */
 export const keepCode = async (
   client: Client,
@@ -55,6 +113,7 @@ export const keepCode = async (
     onboardingId,
     item: known,
     code: inHand,
+    typed: onForm = {},
   }: {
     /** The draft it was, if one was started. */
     onboardingId?: string;
@@ -62,21 +121,31 @@ export const keepCode = async (
     item?: { id: string; type: ApiItemType };
     /** Off the form or the scanner, "" for none; left out, the draft's. */
     code?: { readonly text: string; readonly type?: string | null };
+    /** Off the form, on top of what its draft was saved with. */
+    typed?: TypedDetails;
   },
 ): Promise<void> => {
   const reads = readsSoon(client);
   let item = known;
   let isNew = false;
+  let unsaved: Unsaved = { code: false, details: false };
   try {
-    let barcode = inHand;
-    if (barcode === undefined && onboardingId !== undefined) {
-      const draft = await readDraftNow(reads, onboardingId);
-      barcode = {
-        text: draft?.barcode ?? "",
-        type: draft?.barcodeType ?? null,
-      };
-    }
-    if (barcode === undefined || barcode.text.trim() === "") return;
+    const draft =
+      onboardingId === undefined
+        ? null
+        : await readDraftNow(reads, onboardingId).catch((error: unknown) => {
+            // Only its code can't be known without it.
+            if (inHand === undefined) throw error;
+            return null;
+          });
+    const { text, type = null } = inHand ?? {
+      text: draft?.barcode ?? "",
+      type: draft?.barcodeType,
+    };
+    const code = text.trim() === "" ? null : barcodeActorId(text.trim(), type);
+    const typed = { ...confirmedOf(draft), ...onForm };
+    unsaved = { code: code !== null, details: canBeLost(typed).length > 0 };
+    if (!unsaved.code && !unsaved.details) return;
     if (item === undefined && onboardingId !== undefined) {
       const filed = await readFiledItem(reads, onboardingId);
       if (filed !== null) {
@@ -85,20 +154,28 @@ export const keepCode = async (
       }
     }
     if (item === undefined) return;
-    const code = barcodeActorId(barcode.text.trim(), barcode.type ?? null);
     const found = await readItem(reads, item);
     if (found.ok) {
+      unsaved = {
+        ...unsaved,
+        details: isLost(typed, heldBy(found, item.type)),
+      };
       const held = readFragment(ItemCoreFragment, found.data.data).barcode;
-      if (held === code) return;
       // Linking would take the place of the one it has.
-      if (held == null && (await linkCode(client, code, item))) return;
+      if (
+        code !== null &&
+        (held === code ||
+          (held == null && (await linkCode(client, code, item))))
+      ) {
+        unsaved = { ...unsaved, code: false };
+      }
     }
   } catch {
     // Said below.
   }
   if (item === undefined) return;
-  if (isNew) notify("Your barcode wasn’t saved.");
-  else sayUnsaved(item.type, { code: true, details: false });
+  if (!isNew) sayUnsaved(item.type, unsaved);
+  else if (unsaved.code) notify("Your barcode wasn’t saved.");
 };
 
 /**
@@ -119,7 +196,7 @@ export const readUnsaved = async (
   }: {
     onboardingId: string;
     item: { id: string | undefined; type: ApiItemType };
-    typed?: Readonly<Record<string, string>>;
+    typed?: TypedDetails;
     typedCode?: string;
   },
 ): Promise<Unsaved | null> => {
@@ -130,24 +207,7 @@ export const readUnsaved = async (
   const core = found.ok
     ? readFragment(ItemCoreFragment, found.data.data)
     : null;
-  const held: Record<string, string> =
-    found.ok && core !== null
-      ? {
-          description: core.description ?? "",
-          country: core.country ?? "",
-          ...Object.fromEntries(
-            Object.entries(
-              attributesFrom(
-                readFragment(
-                  ItemAttributesFragment,
-                  found.data.data,
-                ) as unknown as Record<string, unknown>,
-                item.type,
-              ),
-            ).map(([key, value]) => [`attributes.${key}`, value]),
-          ),
-        }
-      : {};
+  const held = found.ok ? heldBy(found, item.type) : {};
 
   const scanned = draft.barcode ?? null;
   const code =
@@ -170,10 +230,7 @@ export const readUnsaved = async (
       )));
   return {
     code: !(await isCodeThere()),
-    details: Object.entries(typed).some(
-      ([path, value]) =>
-        value.trim() !== "" && !isMatchedBy(path) && !isSame(value, held[path]),
-    ),
+    details: isLost(typed, held),
   };
 };
 
