@@ -177,6 +177,15 @@ export function manyDrafts(): {
   const houseRed = take.key("x_w048");
   const barefoot = take.key("x_w034");
   const nevel = take.key("x_b009");
+  // Six coffees with a label photo: with none, a name was typed and needs no check.
+  const misread = [
+    "x_c001",
+    "x_c003",
+    "x_c007",
+    "x_c009",
+    "x_c011",
+    "x_c013",
+  ].map(take.key);
 
   // Several matches: the read named the maker's drink, and the catalog has more than one like it.
   const several = [
@@ -213,11 +222,7 @@ export function manyDrafts(): {
   // Check the name: read off a photo, not sure, and nobody has confirmed it (LB10).
   draft("CHECK_NAME", square, 1, { name: "California Square" });
   draft("CHECK_NAME", houseRed, 8);
-  take
-    .next(6, (i) => i.type === "COFFEE" || i.type === "TEA")
-    .forEach((i, n) => {
-      draft("CHECK_NAME", i, 9 + n);
-    });
+  for (const [n, i] of misread.entries()) draft("CHECK_NAME", i, 9 + n);
 
   draft("NO_KIND", nevel, 9, { attrs: {} });
   take
