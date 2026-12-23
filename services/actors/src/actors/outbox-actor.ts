@@ -100,6 +100,18 @@
  * order on the way out; without that the ordered claim would still be delivered
  * arbitrarily.
  *
+ * **One exception, for what a person is waiting for (R-340).** The drain is
+ * serial, so a hundred model follow-ups of a bulk add stood in front of the
+ * next by-hand add for minutes, while its page waits thirty seconds for the
+ * drink. So a claim takes up to {@link WAITED_FOR_PER_CLAIM} due rows of
+ * {@link WAITED_FOR} first, and then the oldest due rows whatever they are, both
+ * parts by `(run_after, seq)`. The order is therefore total within the waited
+ * for rows and within the rest, not across the two. That is safe because no
+ * other pair due at the same target has to come before one of them; the list
+ * is in `outbox-actor.test.ts`, which fails when a pair joins it. The rest keeps
+ * at least the other three quarters of every claim, so adding many by hand
+ * can't hold it up for good.
+ *
  * This is still not a *guarantee* of sequential execution: delivery is at least
  * once, a failure reschedules a row behind its successors, and §8.4 idempotency
  * remains every target method's job. What it guarantees is that the first
@@ -150,6 +162,16 @@ export const DRAIN_PERIOD = "2s";
 
 /** §2.7: batch 100. */
 export const DRAIN_BATCH_SIZE = 100;
+
+/** What confirming an add leaves to the outbox, and its page waits for. */
+export const WAITED_FOR = [
+  ["ItemActor", "create"],
+  ["ItemActor", "linkBrand"],
+  ["CellarActor", "addItem"],
+] as const;
+
+/** How many of {@link WAITED_FOR} one claim lets go first. See "Ordering". */
+export const WAITED_FOR_PER_CLAIM = 25;
 
 /** §2.7: dead-letter at 10. */
 export const MAX_ATTEMPTS = 10;
@@ -946,11 +968,11 @@ export class OutboxActor extends ActorBase implements OutboxActorInterface {
    * committed statement. `SKIP LOCKED` means a concurrent drainer takes a
    * different set rather than blocking on this one.
    *
-   * Ordered twice, deliberately (A7b). `due` picks *which* rows — that is the
-   * `(run_after, seq)` index scan. The trailing `select … order by` picks the
-   * order they are *delivered* in: `RETURNING` follows the update's execution
-   * order, not the subquery's, so an ordered claim without this returns
-   * shuffled rows.
+   * Ordered twice, deliberately (A7b). `waited_for` and `oldest` pick *which*
+   * rows, each by `(run_after, seq)`. The trailing `select … order by` picks
+   * the order they are *delivered* in, which is the same: the waited-for part,
+   * then the oldest. `RETURNING` follows the update's execution order, not the
+   * subquery's, so an ordered claim without this returns shuffled rows.
    *
    * The claim also stamps `claim_token`, handed back as
    * {@link ClaimedRow.claimToken} — the token every outcome write carries. See
@@ -970,24 +992,38 @@ export class OutboxActor extends ActorBase implements OutboxActorInterface {
         payload: unknown;
         attempts: number;
       }>(sql`
-        with due as (
+        with waited_for as (
           select id from outbox
           where status = 'pending' and run_after <= now()
+            and (target_actor, method) in (${sql.join(
+              WAITED_FOR.map(([actor, method]) => sql`(${actor}, ${method})`),
+              sql`, `,
+            )})
           order by run_after asc, seq asc
-          limit ${DRAIN_BATCH_SIZE}
+          limit ${WAITED_FOR_PER_CLAIM}
+          for update skip locked
+        ), oldest as (
+          select id from outbox
+          where status = 'pending' and run_after <= now()
+            and id not in (select id from waited_for)
+          order by run_after asc, seq asc
+          limit ${DRAIN_BATCH_SIZE} - (select count(*) from waited_for)
           for update skip locked
         ), claimed as (
           update outbox set
             status = 'delivering',
             claim_token = ${token}::uuid,
             updated_at = now()
-          where id in (select id from due)
+          where id in (
+            select id from waited_for union all select id from oldest
+          )
           returning id, target_actor, target_id, method, payload, attempts,
                     run_after, seq
         )
         select id, target_actor, target_id, method, payload, attempts
         from claimed
-        order by run_after asc, seq asc
+        order by id in (select id from waited_for) desc,
+                 run_after asc, seq asc
       `);
       return result.rows.map((row) => ({
         id: row.id,
