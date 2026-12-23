@@ -94,6 +94,10 @@ export function useTonight(first: TonightAnswer) {
   /** Put away here: a read sent before the write must not bring one back. */
   const gone = useRef(new Set<string>());
   const reads = useRef(0);
+  /** The read a skip started, and that skip's drink. */
+  const widened = useRef<{ readonly read: number; readonly itemId: string }>(
+    null,
+  );
   const wrote = useRef(false);
   /** One write at a time, in the order tapped: Undo never passes its skip. */
   const writes = useRef<Promise<unknown>>(Promise.resolve());
@@ -196,6 +200,25 @@ export function useTonight(first: TonightAnswer) {
   close.current = setOpen;
   useEffect(() => () => close.current(false), []);
 
+  /** The last at the picked cellar is put away: there may be some elsewhere. */
+  const widen = (from: string, itemId: string) => {
+    setWidening(true);
+    const answered = read(from);
+    const mine = { read: reads.current, itemId };
+    widened.current = mine;
+    void answered.finally(() => {
+      if (widened.current === mine) setWidening(false);
+    });
+  };
+
+  /** That drink is back up, so what its skip asked for never lands (R-371). */
+  const unwiden = (itemId: string) => {
+    if (widened.current?.itemId !== itemId) return;
+    if (widened.current.read === reads.current) reads.current += 1;
+    widened.current = null;
+    setWidening(false);
+  };
+
   const itemOf = ({ itemId, type }: TonightBottle) => ({ id: itemId, type });
 
   const skip = (bottle: TonightBottle) => {
@@ -210,16 +233,13 @@ export function useTonight(first: TonightAnswer) {
       skipped: tonight.skipped + 1,
       was: { bottle, picks: before, pool, cellarId: from },
     });
-    // That was the last at the picked cellar; there may be some elsewhere.
-    if (picks.length === 0 && from !== null) {
-      setWidening(true);
-      void read(from).finally(() => setWidening(false));
-    }
+    if (picks.length === 0 && from !== null) widen(from, bottle.itemId);
     void write(() =>
       skipTonight(client, itemOf(bottle), browserTimeZone() ?? "UTC"),
     ).then((ok) => {
       if (ok) return;
       gone.current.delete(bottle.itemId);
+      unwiden(bottle.itemId);
       setTonight((held) => ({
         ...(held.was?.bottle.itemId === bottle.itemId
           ? { ...back(held, held.was), was: null }
@@ -235,6 +255,7 @@ export function useTonight(first: TonightAnswer) {
     if (was === null) return;
     const { bottle } = was;
     gone.current.delete(bottle.itemId);
+    unwiden(bottle.itemId);
     setTonight({
       ...back(tonight, was),
       skipped: Math.max(0, tonight.skipped - 1),
@@ -248,6 +269,9 @@ export function useTonight(first: TonightAnswer) {
         skipped: held.skipped + 1,
         was: held.was ?? was,
       }));
+      if (tonight.picks.length === 0 && tonight.cellarId !== null) {
+        widen(tonight.cellarId, bottle.itemId);
+      }
       notify(`Couldn't bring back ${bottle.name}. Try again.`, {
         tone: "error",
       });
