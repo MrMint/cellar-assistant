@@ -8,6 +8,7 @@ import { Link } from "@/components/app/Link";
 import { GlassDisc } from "@/components/app/overlays/GlassDisc";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { RatePourProvider } from "@/components/pour/rate-pour";
 import { Button } from "@/components/ui/button";
 import { useReread } from "@/hooks/useReread";
 import {
@@ -15,6 +16,7 @@ import {
   SIGNED_OUT_MESSAGE,
   signInAgainHref,
 } from "@/lib/api/result";
+import { cn } from "@/lib/utils";
 import { itemPageHref } from "./adapter";
 import { ItemPageQuery } from "./fragments";
 import { ItemPageView } from "./ItemPageView";
@@ -22,6 +24,7 @@ import { heldCount, menuNextUp } from "./item-page-model";
 import { ItemMenu } from "./parts/ItemMenu";
 import { type ItemPageData, loadItemPageData } from "./parts/load-item-page";
 import { PaneRefreshProvider, paneQuery } from "./parts/pane-refresh";
+import { useServerAnswer } from "./parts/server-answer";
 
 export type ItemPaneProps = {
   itemId: string;
@@ -48,6 +51,8 @@ export type ItemPaneSource = {
   refresh: () => void;
   /** H-169: an answer kept from before is on screen: nothing acts on it. */
   waiting?: boolean;
+  /** H-173: it has waited long enough to say so. */
+  slow?: boolean;
 };
 
 type State =
@@ -56,6 +61,28 @@ type State =
   | { phase: "ready"; data: ItemPageData };
 
 const LOADING: State = { phase: "loading" };
+
+/** H-173: a wait longer than this is drawn; a quicker answer never shows it. */
+const WAIT_SHOWN_AFTER_MS = 500;
+
+/**
+ * The body's controls drawn off, as the kit's own disabled ones are (40%).
+ * Opacity only, so nothing moves; one inside another is dimmed once.
+ */
+const CONTROLS_OFF =
+  "[&_:is(button,a,input,textarea,[role=slider]):not(:is(button,a,[role=slider])_*)]:opacity-40";
+
+/** True once `waiting` has lasted; false again at once when it ends. */
+function useSlow(waiting: boolean): boolean {
+  const [slow, setSlow] = useState(false);
+  if (!waiting && slow) setSlow(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => setSlow(true), WAIT_SHOWN_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [waiting]);
+  return waiting && slow;
+}
 
 /**
  * The item's read for the pane, lifted so a menu beside the pane can use it
@@ -93,27 +120,13 @@ export function useItemPaneSource(
     asked === undefined || (asked.itemId === itemId && asked.type === itemType);
   const data = own ? result.data : undefined;
   const error = own ? result.error : undefined;
-  // Once per showing: has the server answered, or is this the cache's? Heard
-  // from the read itself, not from `result.stale`: another read's answer can
-  // turn this one stale again before React draws it, and graphcache may then
-  // send nothing more, which left the pane off for good. It shares the hook's
-  // request, so nothing is asked twice.
-  const [server, setServer] = useState<string | null>(null);
-  if (server !== null && server !== key) setServer(null);
-  useEffect(() => {
-    if (pause) return;
-    const heard = client
-      .query(
-        ItemPageQuery,
-        { itemId, type: itemType },
-        { requestPolicy: "cache-and-network" },
-      )
-      .subscribe((answer) => {
-        if (!answer.stale) setServer(key);
-      });
-    return () => heard.unsubscribe();
-  }, [client, itemId, itemType, key, pause]);
-  const fresh = server === key;
+  // Once per showing: has the server answered, or is this the cache's?
+  const fresh =
+    useServerAnswer(ItemPageQuery, variables, {
+      showing: key,
+      pause,
+      requestPolicy: "cache-and-network",
+    }) !== null;
 
   useEffect(() => {
     const setState = (state: State) => setHeld({ key, state, answered: fresh });
@@ -156,7 +169,9 @@ export function useItemPaneSource(
     };
   }, [client, data, error, fresh, itemId, itemType, key]);
 
-  return { state, refresh, waiting: !answered };
+  const waiting = !answered;
+  const slow = useSlow(waiting && !pause);
+  return { state, refresh, waiting, slow };
 }
 
 /**
@@ -166,7 +181,16 @@ export function useItemPaneSource(
  * the page's own loader (`loadItemPageData`), so the pane and the page never
  * disagree. C1 mounts it in F2a's `DesktopPane`.
  */
-export function ItemPane({
+export function ItemPane(props: ItemPaneProps) {
+  // H-174: the pane stays through Next, so a pour's "Rate it" opens here.
+  return (
+    <RatePourProvider>
+      <PaneContent {...props} />
+    </RatePourProvider>
+  );
+}
+
+function PaneContent({
   itemId,
   itemType,
   cellarId,
@@ -174,7 +198,7 @@ export function ItemPane({
   pageHref,
 }: ItemPaneProps) {
   const own = useItemPaneSource(itemId, itemType, source !== undefined);
-  const { state, refresh, waiting = false } = source ?? own;
+  const { state, refresh, waiting = false, slow = false } = source ?? own;
   if (state.phase === "ready") {
     return (
       <PaneRefreshProvider value={refresh}>
@@ -186,7 +210,11 @@ export function ItemPane({
             </div>
           )}
           {/* H-169: an answer kept from before can be read, not acted on. */}
-          <div inert={waiting} aria-busy={waiting || undefined}>
+          <div
+            inert={waiting}
+            aria-busy={waiting || undefined}
+            className={cn(slow && CONTROLS_OFF)}
+          >
             <ItemPageView
               {...state.data}
               selected={null}
@@ -280,7 +308,7 @@ export function ItemPaneMenu({
   plain?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const { state, refresh, waiting = false } = source;
+  const { state, refresh, waiting = false, slow = false } = source;
   const data = state.phase === "ready" ? state.data : null;
   // H-169: one item's menu never comes up again on the next.
   if (data === null && open) setOpen(false);
@@ -291,6 +319,8 @@ export function ItemPaneMenu({
         aria-label="More actions"
         aria-haspopup="dialog"
         disabled={data === null || waiting}
+        // H-173: off at once, and drawn so only when the wait is long.
+        className={cn(waiting && !slow && "disabled:opacity-100")}
         onClick={() => setOpen(true)}
       >
         <More aria-hidden />

@@ -4659,7 +4659,7 @@
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
-      "setup": ["fill Search and filters = guinness"],
+      "setup": ["fill Search all bottles = guinness"],
       "owner": "across"
     },
     {
@@ -4674,21 +4674,19 @@
     {
       "board": "All-bottles",
       "step": "loading",
-      "route": "/cellars/all",
+      "route": null,
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
-      "setup": ["api hold"],
       "owner": "across"
     },
     {
       "board": "All-bottles",
       "step": "error",
-      "route": "/cellars/all",
+      "route": null,
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
-      "setup": ["api fail"],
       "owner": "across"
     },
     {

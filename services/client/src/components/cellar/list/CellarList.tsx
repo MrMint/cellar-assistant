@@ -1,6 +1,6 @@
 "use client";
 
-import { Factory } from "lucide-react";
+import { Factory, SquareCheck } from "lucide-react";
 import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import {
   useCallback,
@@ -11,10 +11,20 @@ import {
   useState,
   useTransition,
 } from "react";
-import { Arrange, ChevronRight, Edit, ShareOut } from "@/components/app/icons";
+import { IconButton } from "@/components/app/IconButton";
+import {
+  Arrange,
+  ChevronRight,
+  Edit,
+  More,
+  ShareOut,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
+import { AnchoredSheet } from "@/components/app/overlays/AnchoredSheet";
+import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { useListSelection } from "@/components/app/overlays/list-selection";
+import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import {
   QuickLook,
   type QuickLookItem,
@@ -22,6 +32,7 @@ import {
 import { Stars } from "@/components/app/parts/Stars";
 import { SCROLLER_SELECTOR } from "@/components/app/TabBar";
 import { useNavigate } from "@/components/app/useNavigate";
+import { batchState, canResumeBatch } from "@/components/batch/batch-words";
 import { LANDED_PARAM, parseLanded } from "@/components/capture/batch/landing";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ToFinishRow } from "@/components/drafts/ToFinishRow";
@@ -32,7 +43,7 @@ import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { type ShareCapabilities, shareLink } from "@/lib/share/share-link";
 import { cn } from "@/lib/utils";
-import { EditCellarSheet } from "../CellarForm";
+import { EditCellarSheet, openAfterClose } from "../CellarForm";
 import { CELLAR_STATUSES, type CellarStatus } from "../cellarItemsQuery";
 import { ArrangeSheet } from "./ArrangeSheet";
 import { BottlePane, BottlePhoto } from "./BottlePane";
@@ -72,6 +83,7 @@ import {
   makerHitOf,
   NO_FILTER,
   OTHERS_KEY,
+  onlyThese,
   openTotal,
   parseArrangement,
   parseListFilter,
@@ -83,8 +95,18 @@ import {
   wineStyleCounts,
   withOwnerNotes,
 } from "./model";
+import { DiaryPicksContext, type DiaryTiles } from "./pick-context";
+import { bottlesIn, type Pick, type PickTile, pickTileOf } from "./picks";
 import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
+import { SelectActions } from "./SelectActions";
 import { SelectBar } from "./SelectBar";
+import {
+  AllButton,
+  SelectDock,
+  SelectHead,
+  SelectWorking,
+} from "./SelectPhone";
+import { EarlierBatch, hasOwnLine, SelectResult } from "./SelectResult";
 import {
   ALL_SHELF_KEYS,
   FRIEND_SHELF_KEYS,
@@ -98,7 +120,12 @@ import {
   type TableSort,
   tableSortOf,
 } from "./ShelfTable";
+import { movingWords, selectedWords } from "./select-words";
+import { useKeepQuery } from "./useKeepQuery";
+import { useListAdd } from "./useListAdd";
 import { usePicks } from "./usePicks";
+import { MOST_BOTTLES, useSelectActs } from "./useSelectActs";
+import { STAYED_PARAM, stayedHref, useStayed } from "./useStayed";
 
 /** What the list is of: one cellar, or every cellar of yours. */
 export type ListSource =
@@ -164,8 +191,8 @@ const keepView = (view: View) => {
   }
 };
 
-/** The longest name two lines hold beside a phone's Edit, in letters. */
-const NAME_BESIDE_EDIT = 30;
+/** The longest name two lines hold beside a phone's Select and ⋯ (A391). */
+const NAME_BESIDE_SELECT = 26;
 
 /** V3-13: the arrangement last chosen in the sheet, kept as the view is. */
 const SORT_KEY = "ca.cellar.sort";
@@ -396,9 +423,29 @@ export function CellarList({
     void setViewParam(next === "rows" ? "rows" : null);
   };
 
+  // Select: the ticked bottles, and what a stopped act left of them. Under
+  // "See them", the bottles an Undo left where they are.
+  const [picking, setPicking] = useState<ReadonlyMap<string, Pick> | null>(
+    null,
+  );
+  const [only, setOnly] = useState<ReadonlySet<string> | null>(null);
+  const [stayedParam, setStayedParam] = useQueryState(
+    STAYED_PARAM,
+    parseAsString,
+  );
+  const stayed = useStayed(all ? stayedParam : null);
+  const narrow = only ?? stayed.ids;
+
   const shown = useMemo(
-    () => filterBottles(bottles, filter),
-    [bottles, filter],
+    () =>
+      narrow === null
+        ? filterBottles(bottles, filter)
+        : bottles
+            .filter((b) =>
+              (b.bottleIds ?? [b.key]).some((id) => narrow.has(id)),
+            )
+            .map((b) => onlyThese(b, narrow)),
+    [bottles, filter, narrow],
   );
   const counts = useMemo(
     () => stripCounts(bottles, { type: filter.type, open: filter.open }, kinds),
@@ -414,6 +461,8 @@ export function CellarList({
   useEffect(() => setNow(clockNow()), []);
   const addedToday = useMemo(() => {
     if (searching || filtered || arrangement !== "a-z") return [];
+    // Select-phone: each bottle is on show once, with one box.
+    if (picking !== null || narrow !== null) return [];
     // START-15: when that is every bottle, the shelf alone says it.
     const some = (list: ListBottle[]) =>
       list.length === bottles.length ? [] : list;
@@ -425,7 +474,7 @@ export function CellarList({
       if (hit.length > 0) return some(hit);
     }
     return now === null ? [] : some(addedTodayOf(bottles, now));
-  }, [now, searching, filtered, arrangement, bottles, landed]);
+  }, [now, searching, filtered, arrangement, bottles, landed, picking, narrow]);
   const cellars = all ? source.cellars : undefined;
   const sections = useMemo(
     () =>
@@ -466,10 +515,14 @@ export function CellarList({
   );
   const shelves = useMemo(
     () =>
-      arrangement === "shelves" && !searching && !tableOn
+      arrangement === "shelves" &&
+      !searching &&
+      !tableOn &&
+      picking === null &&
+      narrow === null
         ? shelvesOf(shown, filter.open)
         : null,
-    [shown, filter.open, arrangement, searching, tableOn],
+    [shown, filter.open, arrangement, searching, tableOn, picking, narrow],
   );
 
   /** Tiles in screen order: what peek swipes through and the keys walk. */
@@ -525,9 +578,69 @@ export function CellarList({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [sel.paneOpen]);
 
-  // All bottles gets Select once its writes can name several cellars.
-  const canPick = desktop && canEdit && !all && !cellarEmpty;
-  const picks = usePicks({ order, canPick, onPick: sel.closePane });
+  const finishedView = status === "finished";
+  const canPick = canEdit && !cellarEmpty;
+  const { closePane } = sel;
+  // The Finished diary draws its own rows and says what they are.
+  const [diary, setDiary] = useState<DiaryTiles | null>(null);
+  const pickTiles = useMemo<readonly PickTile[]>(
+    () =>
+      finishedView
+        ? (diary?.tiles ?? [])
+        : order.map((b) => pickTileOf(b, cellarId)),
+    [finishedView, diary, order, cellarId],
+  );
+  const known = useMemo(() => {
+    const tiles = finishedView
+      ? pickTiles
+      : bottles.map((b) => pickTileOf(b, cellarId));
+    return new Map(bottlesIn(tiles).map((b) => [b.id, b]));
+  }, [finishedView, pickTiles, bottles, cellarId]);
+  // The whole list was read, and it isn't in it: moved or poured elsewhere.
+  const gone = useCallback(
+    (pick: Pick) =>
+      !searching && !finishedView && (status === "all" || !pick.finished),
+    [searching, finishedView, status],
+  );
+  const picks = usePicks({
+    picking,
+    setPicking,
+    order: pickTiles,
+    known,
+    gone,
+    canPick,
+    onPick: closePane,
+  });
+  const acts = useSelectActs({ cellarId, picks, setOnly });
+  const listAdd = useListAdd({
+    onAdded: (kind) =>
+      picks.untick(
+        picks.picked
+          .filter((p) => p.type.toLowerCase() === kind.kind)
+          .map((p) => p.id),
+      ),
+  });
+  const online = useOnline();
+  // The phone's Back ends selecting; at a desk Esc does.
+  const stopSelecting = picks.stop;
+  const holdQuery = useKeepQuery(picks.selecting && !desktop);
+  useOverlayLayer(picks.selecting && !desktop, () => {
+    holdQuery();
+    stopSelecting();
+  });
+  const { marks, pick: pickTile } = picks;
+  const putBack = acts.putBack;
+  const diaryPicks = useMemo(
+    () => ({
+      markOf: (key: string) =>
+        marks === null ? undefined : (marks.get(key) ?? false),
+      onPick: pickTile,
+      shows: (key: string) =>
+        !(putBack?.has(key) ?? false) && (only === null || only.has(key)),
+      register: setDiary,
+    }),
+    [marks, pickTile, putBack, only],
+  );
   const [arrangeOpen, setArrangeOpen] = useState(false);
 
   const onPeek = useCallback(
@@ -537,7 +650,11 @@ export function CellarList({
     },
     [byKey],
   );
-  const onOpen = (key: string) => sel.openPane(key);
+  const { openPane } = sel;
+  const paneOn = useRef(openPane);
+  paneOn.current = openPane;
+  // One function for good, so a tick draws only its own tile again.
+  const onOpen = useCallback((key: string) => paneOn.current(key), []);
 
   // Jump to a letter: names under A–Z, makers or styles when grouped.
   const [jumpOpen, setJumpOpen] = useState(false);
@@ -635,7 +752,6 @@ export function CellarList({
   );
 
   const empty = order.length === 0;
-  const finishedView = status === "finished";
   const statusLabel =
     CELLAR_STATUSES.find((entry) => entry.value === status)?.label ?? "";
   // F-158: "· N match" while a search or a filter narrows the shelf, in
@@ -684,7 +800,8 @@ export function CellarList({
   const access = accessLine({ privacy, place });
   // V3-25: more than two lines beside Edit hold, so Edit goes below the name.
   const manage = !all && canEdit;
-  const longName = manage && title.length > NAME_BESIDE_EDIT;
+  const selectable = canPick && !picks.selecting;
+  const longName = manage && title.length > NAME_BESIDE_SELECT;
   const phoneMeta = (
     <>
       {countLine !== null && (
@@ -704,19 +821,22 @@ export function CellarList({
       ? makerHitOf(bottles, search)
       : null;
   const [editOpen, setEditOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   // The compact bar (Add-bottle cellar-scrolled): once the title row has
   // scrolled away, a one-line bar holds the name and the count.
   const titleRef = useRef<HTMLDivElement | null>(null);
   const [compact, setCompact] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the title leaves and comes back with selecting
   useEffect(() => {
     const title = titleRef.current;
+    if (title === null) setCompact(false);
     if (title === null || typeof IntersectionObserver === "undefined") return;
     const observer = new IntersectionObserver(([entry]) =>
       setCompact(entry !== undefined && !entry.isIntersecting),
     );
     observer.observe(title);
     return () => observer.disconnect();
-  }, []);
+  }, [picks.selecting]);
   // The shelf's one field: the header's on a desk (F-211), the toolbar's on
   // a phone.
   const focusSearch = (options?: FocusOptions) =>
@@ -766,6 +886,124 @@ export function CellarList({
     [all, title, setSearch],
   );
 
+  // Select's words, buttons and result: the phone's head and dock, the desk's
+  // bar. Finished bottles are counted whole: the diary draws them a page at a
+  // time.
+  const { selecting, picked } = picks;
+  const finishedPicks = finishedView
+    ? picked.filter((p) => p.finished).length
+    : 0;
+  const onShow = finishedView
+    ? Math.max(0, (diary?.total ?? 0) - (putBack?.size ?? 0))
+    : bottlesIn(pickTiles).length;
+  const allPicked = finishedView
+    ? onShow > 0 && finishedPicks >= onShow
+    : picks.all;
+  const { act } = acts;
+  const words =
+    acts.slow && act !== null
+      ? movingWords(act, acts.own)
+      : selectedWords({
+          count: picked.length,
+          here: finishedView && !searching ? finishedPicks : picks.here,
+          where: finishedView ? "Finished" : title,
+          left: only === null || act === null ? null : act.action,
+        });
+  const [readingAll, setReadingAll] = useState(false);
+  const pickAll = () => {
+    if (acts.moving || readingAll) return;
+    const readAll = finishedView ? diary?.readAll : undefined;
+    if (readAll === undefined || (diary?.tiles.length ?? 0) >= onShow) {
+      picks.pickAll();
+      return;
+    }
+    setReadingAll(true);
+    readAll()
+      .then(
+        (tiles) => picks.pickAll(bottlesIn(tiles)),
+        () => notify("Couldn't select them all", { tone: "error" }),
+      )
+      .finally(() => setReadingAll(false));
+  };
+  const stop = () => {
+    feedback("tick");
+    picks.stop();
+  };
+  const clearPicks = () => {
+    setOnly(null);
+    picks.drop();
+  };
+  const seeStayed = (batchId: string) => {
+    feedback("press");
+    if (all && status === "all") void setStayedParam(batchId);
+    else navigate.push(stayedHref(batchId));
+  };
+  // The act under way, or what failed of it while its rest is still ticked.
+  const working =
+    acts.slow ||
+    (acts.own !== null &&
+      only !== null &&
+      batchState(acts.own) === "failed" &&
+      canResumeBatch(acts.own));
+  const allButton = (className?: string) => (
+    <AllButton
+      all={allPicked}
+      total={onShow}
+      count={picked.length}
+      disabled={acts.moving || listAdd.busy}
+      busy={readingAll}
+      onAll={pickAll}
+      onClear={clearPicks}
+      className={className}
+    />
+  );
+  const actions = (
+    <SelectActions
+      picked={picked}
+      finishedView={finishedView}
+      disabled={!online || acts.moving || listAdd.busy}
+      tooMany={picked.length > MOST_BOTTLES}
+      phone={!desktop}
+      onRun={(action, chosen, to) => {
+        listAdd.dismiss();
+        acts.run(action, chosen, to);
+      }}
+      onAdd={(list, kind) => {
+        if (acts.own !== null) acts.last.dismiss();
+        listAdd.add(list, kind);
+      }}
+    />
+  );
+  const result = (
+    <SelectResult
+      acts={acts}
+      list={listAdd.line}
+      listBusy={listAdd.busy}
+      onListDismiss={listAdd.dismiss}
+      selecting={selecting}
+      cellarId={cellarId}
+      onSee={seeStayed}
+    />
+  );
+  const ownLine = hasOwnLine(acts, listAdd.line);
+  const docked = selecting || ownLine;
+  const selectButton = (
+    <Button
+      ref={picks.selectRef}
+      variant="outline"
+      data-slot="cellar-select"
+      onClick={() => {
+        feedback("press");
+        picks.start();
+      }}
+    >
+      Select
+    </Button>
+  );
+  const peeked = peek === null ? undefined : order[peek];
+  const peekedOn =
+    peeked !== undefined && (marks?.get(peeked.key) ?? false) === true;
+
   return (
     <ListOverlayContext.Provider value={overlayWrites}>
       <ShelfHrefContext.Provider value={linkOf}>
@@ -777,10 +1015,20 @@ export function CellarList({
             // must clear (their scroll-mt): the compact bar on a phone, the
             // bulk bar while ticking, nothing at a desk otherwise. More than
             // that took the list to its top as a pane opened (H-81).
-            data-picking={picks.picking === null ? undefined : ""}
+            data-picking={selecting ? "" : undefined}
           >
             {/* V3-21: from `md` 32 at each side, as the header's search. */}
-            <div className="flex min-w-0 flex-1 flex-col gap-4 md:px-4">
+            <div
+              className={cn(
+                "flex min-w-0 flex-1 flex-col gap-4 md:px-4",
+                // The dock stands at the foot of the screen, however short
+                // the list is. The scroller pads 16 at each end.
+                docked &&
+                  (selecting
+                    ? "max-md:min-h-[calc(100dvh-2rem-env(safe-area-inset-top))]"
+                    : "max-md:min-h-[calc(100dvh-2rem-var(--ca-tabbar-h)-env(safe-area-inset-top)-env(safe-area-inset-bottom))]"),
+              )}
+            >
               {/* Cellars-desktop `shelf` (DSA-72): back, name and count in
                   the shell's header, Edit outlined beside its search. */}
               {desktop && (
@@ -823,7 +1071,7 @@ export function CellarList({
               )}
               {!desktop && (
                 <CompactBar
-                  show={compact}
+                  show={compact && !selecting}
                   cellarName={title}
                   countLine={compactLine}
                   arrange={
@@ -852,50 +1100,148 @@ export function CellarList({
                   }
                 />
               )}
-              <header
-                data-slot="cellar-list-top"
+              {selecting && !desktop && (
+                <SelectHead words={words} onStop={acts.slow ? null : stop}>
+                  {!acts.slow &&
+                    (picked.length > 0 || allPicked) &&
+                    allButton("shrink-0")}
+                </SelectHead>
+              )}
+              {desktop && docked && (
+                // V1-23: in reach down a long list. The scroller pads 16, and
+                // sticky counts from inside it.
+                <div className="sticky -top-4 z-20 -mx-4 -mb-4 flex flex-col gap-2 bg-background px-4 py-3">
+                  {selecting && (
+                    <SelectBar
+                      words={words}
+                      onStop={acts.slow ? null : stop}
+                      end={acts.slow ? undefined : allButton()}
+                    >
+                      {working ? (
+                        <div className="min-w-60 flex-1">
+                          <SelectWorking acts={acts} />
+                        </div>
+                      ) : (
+                        actions
+                      )}
+                    </SelectBar>
+                  )}
+                  {ownLine && (
+                    <div className="overflow-hidden rounded-md [&>section]:border-t-0">
+                      {result}
+                    </div>
+                  )}
+                </div>
+              )}
+              <div
+                data-slot="cellar-list-page"
+                // Nothing else can be tapped while the bottles move.
+                inert={selecting && acts.moving}
                 className={cn(
-                  "-mx-4 flex flex-col gap-3 bg-background px-4 pt-3 pb-1 md:pt-1",
-                  // V1-23: the bulk bar stays in reach down a long shelf. The
-                  // scroller pads 16, and sticky counts from inside it.
-                  picks.picking !== null && "sticky -top-4 z-20 md:py-3",
+                  "flex min-w-0 flex-col gap-4 transition-opacity duration-(--ca-dur-short) ease-standard",
+                  selecting && acts.slow && "opacity-38",
                 )}
               >
-                <ListTitle
-                  titleRef={titleRef}
-                  back={all}
-                  title={title}
-                  long={longName}
-                  meta={phoneMeta}
-                  action={
-                    manage &&
-                    !desktop && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          feedback("press");
-                          setEditOpen(true);
-                        }}
-                        // FR-1 / W2-6: a worded control keeps a 3:1 outline.
-                        data-slot="cellar-edit"
-                        className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                <header
+                  data-slot="cellar-list-top"
+                  className={cn(
+                    "-mx-4 flex flex-col gap-3 bg-background px-4 pt-3 pb-1 md:pt-1",
+                    selecting && "max-md:pt-0",
+                  )}
+                >
+                  {!selecting && (
+                    <ListTitle
+                      titleRef={titleRef}
+                      back={all}
+                      title={title}
+                      long={longName}
+                      meta={phoneMeta}
+                      action={
+                        desktop ? undefined : (
+                          <>
+                            {selectable && selectButton}
+                            {manage && cellarEmpty && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  feedback("press");
+                                  setEditOpen(true);
+                                }}
+                                // FR-1 / W2-6: a worded control keeps a 3:1 outline.
+                                data-slot="cellar-edit"
+                                className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                              >
+                                Edit
+                              </button>
+                            )}
+                            {manage && !cellarEmpty && (
+                              <AnchoredSheet
+                                open={moreOpen}
+                                onOpenChange={setMoreOpen}
+                                title={title}
+                                align="end"
+                                trigger={
+                                  <IconButton
+                                    variant="outline"
+                                    aria-label={`More for ${title}`}
+                                    data-slot="cellar-more"
+                                    className="shrink-0 rounded-md"
+                                  >
+                                    <More aria-hidden />
+                                  </IconButton>
+                                }
+                              >
+                                <div className="pb-2">
+                                  <button
+                                    type="button"
+                                    data-slot="cellar-more-edit"
+                                    onClick={() => {
+                                      feedback("press");
+                                      openAfterClose(
+                                        () => setMoreOpen(false),
+                                        () => setEditOpen(true),
+                                      );
+                                    }}
+                                    className="t-body flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
+                                  >
+                                    <Edit aria-hidden className="size-5" />
+                                    Edit cellar
+                                  </button>
+                                </div>
+                              </AnchoredSheet>
+                            )}
+                          </>
+                        )
+                      }
+                    />
+                  )}
+                  {stayedParam !== null && all && (
+                    <div
+                      data-slot="cellar-stayed"
+                      className="flex min-h-11 items-center gap-3 rounded-md bg-card py-1.5 pr-2 pl-4"
+                    >
+                      <p
+                        role="status"
+                        className="t-body m-0 min-w-0 flex-1 text-ink"
                       >
-                        Edit
-                      </button>
-                    )
-                  }
-                />
-                {!cellarEmpty && cellarId !== null && picks.picking !== null ? (
-                  <SelectBar
-                    cellarId={cellarId}
-                    canEdit={canEdit}
-                    picked={picks.picked}
-                    all={order}
-                    onSelectAll={picks.pickAll}
-                    onClear={picks.clear}
-                  />
-                ) : (
-                  !cellarEmpty && (
+                        {stayed.failed
+                          ? "Couldn’t find the ones that stayed"
+                          : stayed.ids === null
+                            ? "Finding the ones that stayed…"
+                            : `${formatCount(stayed.ids.size)} stayed, poured or moved since`}
+                      </p>
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          feedback("tick");
+                          void setStayedParam(null);
+                        }}
+                      >
+                        Show all
+                      </Button>
+                    </div>
+                  )}
+                  {!cellarEmpty && narrow === null && (
                     <ListToolbar
                       desktop={desktop}
                       search={search}
@@ -904,22 +1250,7 @@ export function CellarList({
                       }
                       pending={pending}
                       onSearch={(next) => void setSearch(next)}
-                      select={
-                        canPick &&
-                        !finishedView && (
-                          <Button
-                            ref={picks.selectRef}
-                            variant="outline"
-                            data-slot="cellar-select"
-                            onClick={() => {
-                              feedback("press");
-                              picks.start();
-                            }}
-                          >
-                            Select
-                          </Button>
-                        )
-                      }
+                      select={desktop && selectable && selectButton}
                       arrange={
                         <ArrangeSheet
                           arrangement={arrangement}
@@ -972,95 +1303,131 @@ export function CellarList({
                         )
                       }
                     />
-                  )
-                )}
-              </header>
+                  )}
+                </header>
 
-              {/* FI2-23 (Add-bottle `fin.has`: not while filtering): the
+                {!selecting && canEdit && listAdd.line === null && (
+                  <EarlierBatch
+                    acts={acts}
+                    cellarId={cellarId}
+                    onSee={seeStayed}
+                  />
+                )}
+
+                {/* FI2-23 (Add-bottle `fin.has`: not while filtering): the
                   row is the shelf's, not a search's or the diary's. */}
-              {!searching &&
-                !finishedView &&
-                !filtered &&
-                cellarId !== null &&
-                needsDetails > 0 && (
-                  <ToFinishRow
-                    count={needsDetails}
-                    href={`/to-finish?cellar=${cellarId}`}
+                {!searching &&
+                  !selecting &&
+                  !finishedView &&
+                  !filtered &&
+                  cellarId !== null &&
+                  needsDetails > 0 && (
+                    <ToFinishRow
+                      count={needsDetails}
+                      href={`/to-finish?cellar=${cellarId}`}
+                    />
+                  )}
+
+                {makerHit !== null && !selecting && (
+                  <Link
+                    href={makerHit.href}
+                    data-slot="cellar-search-maker"
+                    className="flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                  >
+                    <Factory
+                      aria-hidden
+                      className="size-5 shrink-0 text-ink-2"
+                    />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="t-head line-clamp-1">
+                        {makerHit.name}
+                      </span>
+                      <span className="t-cap tabular text-ink-2">
+                        {makerHit.line}
+                      </span>
+                    </span>
+                    <ChevronRight
+                      aria-hidden
+                      className="size-4 shrink-0 text-ink-3"
+                    />
+                  </Link>
+                )}
+
+                {body !== undefined ? (
+                  <DiaryPicksContext.Provider
+                    value={canPick ? diaryPicks : null}
+                  >
+                    {body}
+                  </DiaryPicksContext.Provider>
+                ) : empty ? (
+                  <ListNothing
+                    cellar={source.kind === "cellar" ? source : null}
+                    canEdit={canEdit}
+                    search={search}
+                    kinds={kinds}
+                    filter={filter}
+                    filtered={filtered}
+                    finished={statusCounts.finished}
+                    elsewhere={elsewhere}
+                    onClearSearch={clearSearch}
+                    onClearFilter={() => setFilter(NO_FILTER)}
+                    onShowFinished={() => {
+                      feedback("tick");
+                      void setStatus("finished");
+                    }}
+                  />
+                ) : (
+                  <ListShown
+                    desktop={desktop}
+                    view={view}
+                    table={
+                      tableOn ? { sort: tableSort, onSort: setTableSort } : null
+                    }
+                    sections={shownSections}
+                    shelves={shelves}
+                    addedToday={addedToday}
+                    onSeeAll={(shelf) => {
+                      feedback("tick");
+                      setArrangement(shelf.seeAll.arrangement);
+                      setFilter(shelf.seeAll.filter);
+                    }}
+                    onSeeNewest={() => {
+                      feedback("tick");
+                      setArrangement("newest");
+                    }}
+                    onPeek={onPeek}
+                    onOpen={onOpen}
+                    selectedKey={selected}
+                    picked={marks}
+                    onPick={canPick ? picks.pick : undefined}
+                    onPickAll={
+                      canPick
+                        ? (on) => (on ? pickAll() : clearPicks())
+                        : undefined
+                    }
+                    // A cellar's head is its door alone; Arrange has the jump.
+                    onJump={arrangement === "cellar" ? undefined : openJump}
+                    canEdit={canEdit}
+                    overlay={overlay}
                   />
                 )}
 
-              {makerHit !== null && (
-                <Link
-                  href={makerHit.href}
-                  data-slot="cellar-search-maker"
-                  className="flex min-h-14 items-center gap-3 rounded-md border border-edge bg-card px-3 py-2 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                >
-                  <Factory aria-hidden className="size-5 shrink-0 text-ink-2" />
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="t-head line-clamp-1">{makerHit.name}</span>
-                    <span className="t-cap tabular text-ink-2">
-                      {makerHit.line}
-                    </span>
-                  </span>
-                  <ChevronRight
-                    aria-hidden
-                    className="size-4 shrink-0 text-ink-3"
-                  />
-                </Link>
-              )}
-
-              {body !== undefined ? (
-                body
-              ) : empty ? (
-                <ListNothing
-                  cellar={source.kind === "cellar" ? source : null}
-                  canEdit={canEdit}
-                  search={search}
-                  kinds={kinds}
-                  filter={filter}
-                  filtered={filtered}
-                  finished={statusCounts.finished}
-                  elsewhere={elsewhere}
-                  onClearSearch={clearSearch}
-                  onClearFilter={() => setFilter(NO_FILTER)}
-                  onShowFinished={() => {
-                    feedback("tick");
-                    void setStatus("finished");
-                  }}
-                />
-              ) : (
-                <ListShown
-                  desktop={desktop}
-                  view={view}
-                  table={
-                    tableOn ? { sort: tableSort, onSort: setTableSort } : null
+                {!(empty && searching) && !selecting && elsewhere}
+              </div>
+              {!desktop && docked && (
+                <SelectDock
+                  result={ownLine ? result : null}
+                  bar={
+                    !selecting ? null : working ? (
+                      <SelectWorking acts={acts} />
+                    ) : picked.length === 0 ? (
+                      allButton("flex-1")
+                    ) : (
+                      actions
+                    )
                   }
-                  sections={shownSections}
-                  shelves={shelves}
-                  addedToday={addedToday}
-                  onSeeAll={(shelf) => {
-                    feedback("tick");
-                    setArrangement(shelf.seeAll.arrangement);
-                    setFilter(shelf.seeAll.filter);
-                  }}
-                  onPeek={onPeek}
-                  onOpen={onOpen}
-                  selectedKey={selected}
-                  picked={picks.picking}
-                  onPick={canPick ? picks.pick : undefined}
-                  onPickAll={
-                    canPick
-                      ? (all) => (all ? picks.pickAll() : picks.clear())
-                      : undefined
-                  }
-                  // A cellar's head is its door alone; Arrange has the jump.
-                  onJump={arrangement === "cellar" ? undefined : openJump}
-                  canEdit={canEdit}
-                  overlay={overlay}
                 />
               )}
-
-              {!(empty && searching) && elsewhere}
             </div>
 
             {desktop && paneBottle !== undefined && (
@@ -1114,7 +1481,7 @@ export function CellarList({
                       }
                     : undefined
                 }
-                onPickAll={canPick ? picks.pickAll : undefined}
+                onPickAll={canPick ? pickAll : undefined}
                 onToggleView={() => {
                   feedback("tick");
                   setView(view === "tiles" ? "rows" : "tiles");
@@ -1134,7 +1501,9 @@ export function CellarList({
                 }
               />
             )}
-            {picks.picking !== null && <PickEscape onEscape={picks.clear} />}
+            {selecting && desktop && !acts.moving && (
+              <PickEscape onEscape={picks.stop} />
+            )}
 
             <QuickLook
               open={peek !== null}
@@ -1145,6 +1514,22 @@ export function CellarList({
               index={peek ?? 0}
               // It counted tiles, and every number here is bottles.
               counter={false}
+              action={
+                canPick && peeked !== undefined ? (
+                  <Button
+                    variant="outline"
+                    data-slot="cellar-peek-select"
+                    onClick={() => {
+                      feedback("toggle");
+                      picks.pick(peeked.key, false);
+                      setPeek(null);
+                    }}
+                  >
+                    <SquareCheck aria-hidden />
+                    {peekedOn ? "Unselect" : "Select"}
+                  </Button>
+                ) : undefined
+              }
               onIndexChange={setPeek}
             />
             {cellarId !== null && canEdit && (

@@ -122,14 +122,16 @@ const props = (over: Partial<Props> = {}): Props => ({
 });
 
 describe("the cellar list", () => {
-  test("the top: name, bottles, Edit, the view and the count strip", () => {
+  test("the top: name, bottles, Select, the view and the count strip", () => {
     const html = render(<CellarList {...props()} />);
     const text = textOf(html);
     assert.match(html, /<h1[^>]*>Home<\/h1>/);
     // D18: the count line names the open bottles.
     assert.match(text, /3 bottles · 1 open/);
-    // H5-62: Edit opens the sheet in place, not the edit route.
-    assert.match(html, /<button[^>]*>Edit<\/button>/);
+    // Select-phone S10: Select beside the name, Edit cellar behind ⋯. H5-62:
+    // never the edit route.
+    assert.match(html, /<button[^>]*>Select<\/button>/);
+    assert.match(html, /aria-label="More for Home"/);
     assert.doesNotMatch(html, /href="\/cellars\/c1\/edit"/);
     assert.match(html, /aria-label="View"/);
     assert.match(html, /aria-label="Search this cellar"/);

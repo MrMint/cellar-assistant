@@ -315,6 +315,49 @@ test("identical bottles are one tile with ×2; Arrange sorts least left first", 
   await expect(tiles(page).first()).toContainText(names.lapsang);
 });
 
+test("Select: every bottle to the other cellar in one write, and Undo brings them back", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const op = /mutation (\w+)/.exec(request.postData() ?? "")?.[1];
+    if (op !== undefined) writes.push(op);
+  });
+  await page.goto(`/cellars/${homeId}/items`);
+  await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
+  await settleNetwork(page);
+
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  await select.click();
+  await expect(
+    page.getByRole("heading", { name: "Select bottles" }),
+  ).toBeVisible();
+  // ×2 is two bottles.
+  await page.getByRole("button", { name: "Select all 3" }).click();
+  await expect(page.getByRole("heading", { name: "3 selected" })).toBeVisible();
+
+  // Back ends selecting and stays on the list.
+  await page.goBack();
+  await expect(select).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/cellars/${homeId}/items`));
+
+  await select.click();
+  await page.getByRole("button", { name: "Select all 3" }).click();
+  await page.getByRole("button", { name: "Move 3" }).click();
+  await page
+    .getByRole("dialog", { name: "Move to" })
+    .getByRole("button", { name: cartName })
+    .click();
+  const dock = page.locator('[data-slot="cellar-select-dock"]');
+  await expect(dock).toContainText("Moved 3", { timeout: 20_000 });
+  await expect(tiles(page)).toHaveCount(0, { timeout: 20_000 });
+  expect(writes.filter((op) => op === "MoveBottles")).toHaveLength(1);
+  expect(writes).not.toContain("UpdateCellarItem");
+
+  await dock.getByRole("button", { name: /^Undo/ }).click();
+  await expect(tiles(page)).toHaveCount(2, { timeout: 20_000 });
+});
+
 test("Finished is a diary: the date, how long, your log and your note", async ({
   page,
 }) => {

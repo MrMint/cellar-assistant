@@ -31,6 +31,7 @@ import {
   noMatchTitle,
   OTHER_MAKERS,
   OTHERS,
+  onlyThese,
   openBadge,
   parseArrangement,
   parseListFilter,
@@ -46,6 +47,7 @@ import {
   withOwnerNotes,
   withoutMaker,
 } from "./model";
+import { pickTileOf } from "./picks";
 
 const held = (over: Partial<HeldBottle>): HeldBottle => ({
   id: "h",
@@ -865,4 +867,76 @@ describe("Open and the kinds", () => {
     assert.equal(tile?.href, "/cellars/c1/wines/two");
     assert.deepEqual(tile?.bottleIds, ["two"]);
   });
+});
+
+describe("Select and See them: a tile of only some of its bottles", () => {
+  test("counts, names and leads to those alone", () => {
+    const tile = bottle({
+      key: "a",
+      href: "/cellars/c1/beers/a",
+      count: 3,
+      bottleIds: ["a", "b", "c"],
+      bottles: ["a", "b", "c"].map((id) => held({ id })),
+    });
+    const one = onlyThese(tile, new Set(["c"]));
+    assert.deepEqual(
+      [one.count, one.bottleIds, one.href],
+      [1, ["c"], "/cellars/c1/beers/c"],
+    );
+    assert.equal(onlyThese(tile, new Set(["a", "b", "c"])), tile);
+  });
+});
+
+describe("R-339: under Open, a split tile leads to its own bottle", () => {
+  // A is sealed and leads; B and C are open, in two racks and by two dates.
+  const three = (over: Partial<ListBottle>) =>
+    bottle({
+      key: "A",
+      count: 3,
+      openCount: 2,
+      bottleIds: ["A", "B", "C"],
+      bottles: [
+        held({ id: "A", location: "Rack 1", drinkBy: "2027-01-01" }),
+        held({
+          id: "B",
+          location: "Rack 1",
+          drinkBy: "2027-01-01",
+          open: true,
+        }),
+        held({
+          id: "C",
+          location: "Rack 2",
+          drinkBy: "2028-01-01",
+          open: true,
+        }),
+      ],
+      ...over,
+    });
+  const lists = {
+    "one cellar": three({ href: "/cellars/A-home/beers/A" }),
+    "All bottles": three({
+      href: "/cellars/A-home/beers/A",
+      cellar: { id: "A-home", name: "Home" },
+    }),
+  };
+  for (const [name, tile] of Object.entries(lists)) {
+    for (const by of ["location", "drink-by"] as const) {
+      test(`${name}, ${by}`, () => {
+        const open = filterBottles([tile], { ...NO_FILTER, open: true });
+        const tiles = arrange(open, by).flatMap((s) => s.bottles);
+        assert.deepEqual(
+          tiles.map((b) => [b.key, b.href, b.bottleIds]),
+          [
+            ["B", "/cellars/A-home/beers/B", ["B"]],
+            ["C", "/cellars/A-home/beers/C", ["C"]],
+          ],
+        );
+        // Select ticks, and its batch takes, the tile's own bottles.
+        assert.deepEqual(
+          tiles.map((b) => pickTileOf(b, "A-home").bottles.map((p) => p.id)),
+          [["B"], ["C"]],
+        );
+      });
+    }
+  }
 });
