@@ -584,6 +584,35 @@ describe("undoFiled (H-77: several bottles from one add)", () => {
     ]);
   });
 
+  test("R-345: made six since, all out: the draft comes back with six", async () => {
+    const saves: Record<string, unknown>[] = [];
+    const save: SaveDraft = async ({ input }) => {
+      saves.push(input as Record<string, unknown>);
+      return { data: { saveDraft: { __typename: "ItemOnboarding" } } as never };
+    };
+    const takeBack = back({ removed: 6, kept: 0 });
+    const words = await undoFinish(
+      { ...no, takeBack, reopen: reopened, save },
+      { ...filed, madeIt: 6 },
+    );
+    assert.equal(words, null);
+    assert.equal(saves.length, 1);
+    assert.equal(saves[0]?.quantity, 6);
+    assert.deepEqual(saves[0]?.fields, { name: "Case Lager" });
+  });
+
+  test("R-345: that count refused: it says to check it", async () => {
+    const save: SaveDraft = async () => ({ data: null });
+    const takeBack = back({ removed: 6, kept: 0 });
+    assert.match(
+      (await undoFinish(
+        { ...no, takeBack, reopen: reopened, save },
+        { ...filed, madeIt: 6 },
+      )) ?? "",
+      /count may be wrong/,
+    );
+  });
+
   test("the count refused: the draft is back, and it says to check it", async () => {
     const save: SaveDraft = async () => ({ data: null });
     const takeBack = back({ removed: 2, kept: 1 });

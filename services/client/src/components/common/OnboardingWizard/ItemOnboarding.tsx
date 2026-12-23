@@ -51,6 +51,7 @@ import {
 } from "@/components/capture/which-one/add-batch";
 import {
   type AddedNew,
+  type AddedNewBottles,
   addNew,
   addNewBottles,
 } from "@/components/capture/which-one/add-new";
@@ -134,7 +135,6 @@ import {
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
-import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
   closedDraft,
@@ -399,6 +399,40 @@ const draftOf = (entry: VisitEntry) => ({
   resumed: true,
   itemOnboardingId: entry.id,
 });
+
+/** What an Undo of a drink made from the label takes back. */
+const filedNewOf = (
+  entry: VisitEntry,
+  added: AddedNew | AddedNewBottles,
+  cellarId: string | null | undefined,
+): FiledBottle | undefined =>
+  filedBottleOf(
+    { ...added, cellarId, ...draftOf(entry) },
+    "chosen" in added ? added.chosen : undefined,
+  );
+
+/** That drink on the strip, and its page: the draft's own when it wasn't read. */
+const madeOf = (
+  draftId: string,
+  added: AddedNew | AddedNewBottles,
+  cellarId: string | null | undefined,
+): Pick<VisitEntry, "item" | "href" | "batchId" | "count"> => {
+  const { itemId, itemType, cellarItemId } = added;
+  return {
+    ...("count" in added ? countOf(added) : {}),
+    ...(itemId === undefined
+      ? { href: `/add?draft=${draftId}` }
+      : {
+          item: { id: itemId, type: itemType },
+          href: finishedHref({
+            type: itemType,
+            itemId,
+            cellarId: cellarId ?? undefined,
+            cellarItemId,
+          }),
+        }),
+  };
+};
 
 /** The same Undo again, where the first one stopped halfway. */
 const tryAgain = (error: unknown, undo: () => void) =>
@@ -776,7 +810,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           itemType,
           defaults,
         };
-        const added: AddedNew & Partial<AddedToCellar> =
+        const added: AddedNew | AddedNewBottles =
           entry.cellarId === undefined
             ? await addNew({ ...add, cellarId: null })
             : await addNewBottles({
@@ -787,28 +821,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               });
         refresh();
         feedback("success");
-        wantFiled(entry, { ...added, name: defaults.values.name.trim() });
+        if (added.itemId !== undefined) {
+          const { itemId, itemType } = added;
+          const name = defaults.values.name.trim();
+          wantFiled(entry, { itemId, itemType, name });
+        }
         replaceEntry(entry.id, (now) => ({
           ...now,
           status: "added",
           busy: false,
           itemType: added.itemType,
-          item: { id: added.itemId, type: added.itemType },
-          ...countOf(added),
-          href: finishedHref({
-            type: added.itemType,
-            itemId: added.itemId,
-            cellarId: now.cellarId,
-            cellarItemId: added.cellarItemId,
-          }),
+          ...madeOf(entry.id, added, now.cellarId),
           ...(() => {
-            const bottle = filedBottleOf({
-              cellarId: now.cellarId,
-              cellarItemId: added.cellarItemId,
-              cellarItemIds: added.cellarItemIds,
-              batchId: added.batchId,
-              ...draftOf(entry),
-            });
+            const bottle = filedNewOf(entry, added, now.cellarId);
             return bottle === undefined ? {} : { bottle };
           })(),
         }));
@@ -1145,7 +1170,13 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     const made = await makeItCount(urqlClient, entry.batchId, count);
     if (!made.ok) return makeItProblem(made.error.reason);
     const { bottlesDone } = made.data;
-    replaceEntry(entry.id, (now) => ({ ...now, count: bottlesDone }));
+    replaceEntry(entry.id, (now) => ({
+      ...now,
+      count: bottlesDone,
+      ...(now.bottle === undefined || now.bottle.cellarId === null
+        ? {}
+        : { bottle: { ...now.bottle, madeIt: bottlesDone } }),
+    }));
     refresh();
     return null;
   };
@@ -1354,28 +1385,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           itemType={asking.itemType ?? props.type}
           defaults={asking.defaults}
           onAddedRead={(added, into) => {
-            wantFiled(asking, added);
+            if (added.itemId !== undefined) {
+              const { itemId, itemType, name } = added;
+              wantFiled(asking, { itemId, itemType, name });
+            }
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "added",
               name: added.name,
               itemType: added.itemType,
-              item: { id: added.itemId, type: added.itemType },
-              ...countOf(added),
               ...wentTo(into),
-              href: finishedHref({
-                type: added.itemType,
-                itemId: added.itemId,
-                cellarId: into ?? undefined,
-                cellarItemId: added.cellarItemId,
-              }),
+              ...madeOf(entry.id, added, into),
               ...(() => {
-                const bottle = filedBottleOf({
-                  cellarId: into,
-                  cellarItemId: added.cellarItemId,
-                  batchId: added.batchId,
-                  ...draftOf(entry),
-                });
+                const bottle = filedNewOf(entry, added, into);
                 return bottle === undefined ? {} : { bottle };
               })(),
             }));
@@ -3470,7 +3492,11 @@ const ItemOnboardingRun = ({
           onUndoFiled !== undefined && filedBottleOf(context) !== undefined
             ? () => {
                 // One add, one bottle: a second tap goes on from the first.
-                filedHere.current ??= filedBottleOf(context, chosen.current);
+                const filed = filedBottleOf(context, chosen.current);
+                filedHere.current ??=
+                  madeIt === null || filed == null || filed.cellarId === null
+                    ? filed
+                    : { ...filed, madeIt };
                 const bottle = filedHere.current;
                 // F-212: only a fresh capture goes back to the camera; a
                 // resumed draft stays on this sheet until Undo lands it on

@@ -4,7 +4,8 @@
  * nothing; a refused cellar keeps no batch; an undone one is over.
  *
  * The test holds the cellars: `put` files a bottle, `take` takes some out and
- * answers which came (the rest stay).
+ * answers which came (the rest stay). With `drafts` it finishes one draft too,
+ * as CONFIRM_DRAFTS does.
  */
 type Item = { id: string; type: string };
 type Entry = { id: string; status: "DONE" | "FAILED" | "UNDONE" | "STAYED" };
@@ -14,6 +15,16 @@ type Batch = {
   cellarId: string;
   item: Item;
   entries: Entry[];
+  /** CONFIRM_DRAFTS: the draft it finished. */
+  draftId?: string;
+};
+/** The test's drafts, as a batch finishes them. */
+type Drafts = {
+  /** Closes it: what goes in, and where. Null: it isn't ready. */
+  claim: (
+    draftId: string,
+  ) => { cellarId: string; item: Item; bottleIds: readonly string[] } | null;
+  reopen: (draftId: string) => void;
 };
 type Variables = Record<string, unknown>;
 
@@ -65,11 +76,13 @@ export const batchServer = ({
   take,
   refuses = () => false,
   nameOf = (cellarId) => cellarId,
+  drafts,
 }: {
   put: (bottleId: string, item: Item, cellarId: string) => void;
   take: (bottleIds: readonly string[], cellarId: string) => readonly string[];
   refuses?: (cellarId: string) => boolean;
   nameOf?: (cellarId: string) => string;
+  drafts?: Drafts;
 }) => {
   const batches = new Map<string, Batch>();
   /** So many of an add's bottles fail, and again on each resume. */
@@ -82,7 +95,7 @@ export const batchServer = ({
     return {
       __typename: "BottleBatch",
       id: batch.id,
-      action: "ADD",
+      action: batch.draftId === undefined ? "ADD" : "CONFIRM_DRAFTS",
       status: batch.status,
       createdAt: "2030-01-01T00:00:00Z",
       finishedAt: "2030-01-01T00:00:00Z",
@@ -170,6 +183,32 @@ export const batchServer = ({
         file(batch);
         return { answer: dto(batch) };
       },
+      ConfirmDrafts: (v: Variables) => {
+        const { batchId, only, expectedBottles } = v.input as {
+          batchId: string;
+          only: [string];
+          expectedBottles: number;
+        };
+        const there = batches.get(batchId);
+        if (there !== undefined) return { answer: dto(there) };
+        const [draftId] = only;
+        const claimed = drafts?.claim(draftId) ?? null;
+        if (claimed?.bottleIds.length !== expectedBottles) {
+          return { answer: refusal("CONFLICT", "READY_CHANGED") };
+        }
+        const { cellarId, item, bottleIds } = claimed;
+        const batch: Batch = {
+          id: batchId,
+          status: "COMPLETED",
+          cellarId,
+          item,
+          draftId,
+          entries: bottleIds.map((id) => ({ id, status: "FAILED" })),
+        };
+        batches.set(batchId, batch);
+        file(batch);
+        return { answer: dto(batch) };
+      },
       ResumeBatch: (v: Variables) => ({
         answer: held(v.id, (batch) => {
           file(batch);
@@ -203,6 +242,7 @@ export const batchServer = ({
             }
           }
           batch.status = "UNDONE";
+          if (batch.draftId !== undefined) drafts?.reopen(batch.draftId);
           return dto(batch);
         }),
       }),

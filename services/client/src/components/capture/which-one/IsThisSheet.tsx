@@ -31,7 +31,12 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
 import { AskHead } from "./AskHead";
-import { type AddedNew, addNew, addNewBottles } from "./add-new";
+import {
+  type AddedNew,
+  type AddedNewBottles,
+  addNew,
+  addNewBottles,
+} from "./add-new";
 import {
   answerNone,
   type FiledCandidate,
@@ -71,7 +76,7 @@ export type IsThisSheetProps = {
    * went: null for no cellar.
    */
   onAddedRead: (
-    added: AddedNew & { name: string; batchId?: string; count?: number },
+    added: (AddedNew | AddedNewBottles) & { name: string },
     into: string | null,
   ) => void;
   /** A bottle of the look-alike was added. */
@@ -241,8 +246,9 @@ export function IsThisSheet({
       }
       filing.current = undefined;
       if (defaults === undefined) throw new Error("The read isn't here.");
-      // The look-alike is not it: say so, then add the label as it reads.
-      await answerNone({ resolve, onboardingId });
+      // The look-alike is not it: say so, then add the label as it reads. An
+      // add into a cellar says so itself, with the fields it saves.
+      if (into === null) await answerNone({ resolve, onboardingId });
       const asRead = {
         confirm: (variables: Parameters<typeof confirmOnboarding>[0]) =>
           confirmOnboarding(variables),

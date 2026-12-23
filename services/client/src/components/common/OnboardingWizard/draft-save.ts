@@ -158,7 +158,7 @@ export const saveOnboardingDraft = async ({
   save,
   onConflict,
   ...draft
-}: SaveDraftArgs): Promise<{ status: string }> => {
+}: SaveDraftArgs): Promise<{ status: string; reopenCount: number }> => {
   const result = unwrapResult(
     (await save({ input: draftInputFrom(draft) })).data?.saveDraft,
     "ItemOnboarding",
@@ -187,7 +187,8 @@ export const saveOnboardingDraft = async ({
             : "The draft wasn't saved. Try again in a moment.",
     );
   }
-  return { status: result.data.status };
+  const { status, reopenCount } = result.data;
+  return { status, reopenCount };
 };
 
 /** The floor (DECISIONS 34 (1)): the name and every starred field. */

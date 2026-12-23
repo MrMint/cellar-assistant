@@ -55,6 +55,8 @@ export type ShelvedBottle = {
   readonly draftId?: string;
   /** VH-1, VH-5: what the form held when it was added. */
   readonly chosen?: ChosenDraft;
+  /** R-345: "Make it 6" was tapped since, so the draft comes back with 6. */
+  readonly madeIt?: number;
 };
 
 /** VN-3: a draft finished with no bottle: Undo only puts the draft back. */
@@ -161,6 +163,9 @@ export type UndoProgress = {
 /** Undo stopped halfway: the same Undo again finishes it. */
 export class UndoUnfinished extends Error {}
 
+const CHECK_COUNT =
+  "The draft’s count may be wrong. Check it before you add it.";
+
 const NOT_SURE = "Not sure it came back out. Try again.";
 
 const outWords = (out: TakenBack, batchId: string | undefined): string =>
@@ -232,9 +237,7 @@ export const bringDraftBack = async ({
   if (out.kept + out.missing === 0) return null;
   if (progress !== undefined) progress.stayed = true;
   const words = outWords(out, batchId);
-  return (await keepCount(out.removed))
-    ? words
-    : `${words} The draft’s count may be wrong. Check it before you add it.`;
+  return (await keepCount(out.removed)) ? words : `${words} ${CHECK_COUNT}`;
 };
 
 /**
@@ -340,7 +343,7 @@ export const undoFinish = async (
   if (filed.cellarId === null) {
     return undoFinishedOnly({ reopen, save, closeSettled }, filed, progress);
   }
-  const { draftId, cellarId, cellarItemIds, chosen } = filed;
+  const { draftId, cellarId, cellarItemIds, chosen, madeIt } = filed;
   if (draftId === undefined) {
     await undoFiled(remove, takeBack, filed, progress, undoAdd);
     return null;
@@ -406,6 +409,18 @@ export const undoFinish = async (
     return words ?? "Taken back out";
   }
   const back = draft;
+  if (words === null && back !== undefined && madeIt !== undefined) {
+    // A count alone leaves a `Which one?` asking.
+    const kept =
+      typed(back) === undefined && back.toFinishReason === "WHICH_ONE"
+        ? unwrapResult(
+            (await save({ input: { onboardingId: draftId, quantity: madeIt } }))
+              .data?.saveDraft,
+            "ItemOnboarding",
+          ).ok
+        : await keep(madeIt);
+    return kept ? null : `Taken back out · back on To finish. ${CHECK_COUNT}`;
+  }
   if (
     words !== null ||
     back === undefined ||
