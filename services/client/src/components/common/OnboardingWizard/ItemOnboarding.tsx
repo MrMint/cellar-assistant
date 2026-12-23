@@ -616,6 +616,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })),
         },
         {
+          save: (variables) => saveCount(variables),
           openToFinish: () => navigate.push(TO_FINISH_HREF),
           onKept: () => {
             if (entry.replaces !== undefined) onShotSent(entry.replaces);
@@ -1917,7 +1918,11 @@ const ItemOnboardingRun = ({
           fileId: frontLabelFileId,
         })),
       },
-      { openToFinish: () => navigate.push(TO_FINISH_HREF), onKept: refresh },
+      {
+        save: (variables) => saveDraft(variables),
+        openToFinish: () => navigate.push(TO_FINISH_HREF),
+        onKept: refresh,
+      },
     );
   };
   useOnHide(() => {

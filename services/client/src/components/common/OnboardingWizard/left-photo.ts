@@ -10,8 +10,11 @@ import { dataUrlToFile } from "@/lib/items/data-url";
 import { readDefaults } from "./actors/fetchDefaults";
 import type { FetchDefaultsInput } from "./actors/types";
 import { readDraftNow } from "./draft-bottles";
-import { finishLaterToast, saveOnboardingDraft } from "./draft-save";
-import { SaveDraftMutation } from "./queries";
+import {
+  finishLaterToast,
+  type SaveDraft,
+  saveOnboardingDraft,
+} from "./draft-save";
 
 /** What a photo still going up is read with, once it is. */
 export type LeftPhoto = {
@@ -42,6 +45,7 @@ export const holdPage = (): (() => void) => {
 /** Reads the photo `fileId` holds and puts it on To finish. */
 const keepPhoto = async (
   client: Client,
+  save: SaveDraft,
   { photo, read, resumeHref }: LeftPhoto,
   fileId: string,
 ): Promise<void> => {
@@ -58,8 +62,7 @@ const keepPhoto = async (
   const now = await readDraftNow(client, onboardingId);
   if (now?.status !== "FAILED") {
     await saveOnboardingDraft({
-      save: (variables) =>
-        client.mutation(SaveDraftMutation, variables).toPromise(),
+      save,
       type: result.itemType ?? itemType,
       onboardingId,
       cellarId: result.cellarRefused === true ? null : (read.cellarId ?? null),
@@ -83,7 +86,11 @@ const keepPhoto = async (
 export const keepLeftPhoto = async (
   client: Client,
   left: LeftPhoto,
-  { openToFinish, onKept }: { openToFinish: () => void; onKept: () => void },
+  {
+    save,
+    openToFinish,
+    onKept,
+  }: { save: SaveDraft; openToFinish: () => void; onKept: () => void },
 ): Promise<void> => {
   const say = (words: string, options: NotifyOptions = {}) =>
     void notify(words, {
@@ -106,6 +113,7 @@ export const keepLeftPhoto = async (
     const { itemType = left.read.itemType, routedItemType } = sent;
     await keepPhoto(
       client,
+      save,
       {
         ...left,
         read: {
@@ -128,7 +136,7 @@ export const keepLeftPhoto = async (
         void keepLeftPhoto(
           client,
           { ...left, sending: Promise.resolve(sent) },
-          { openToFinish, onKept },
+          { save, openToFinish, onKept },
         ),
       durationMs: 60_000,
     });
