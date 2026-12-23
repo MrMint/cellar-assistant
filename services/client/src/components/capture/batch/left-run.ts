@@ -26,22 +26,18 @@ import { takeOut } from "./take-out";
 /**
  * R-512 (LB36): Add was left while its run still had photos to send or read.
  * They go on without it, and one toast says how far they are, as it does on a
- * phone: kept only once they are. Returns the end of it, for when the run is
- * shown again.
+ * phone: kept only once they are. It counts every photo of the run, so its
+ * numbers add up to what was chosen (R-600). Returns the end of it, for when
+ * the run is shown again.
  */
 export const watchLeftRun = (
   queue: CaptureQueue,
   { openToFinish, refresh }: { openToFinish: () => void; refresh: () => void },
 ): (() => void) => {
   const id = `left-run-${queue.id}`;
-  const left = new Set(
-    queue
-      .snapshot()
-      .rows.filter(isGoing)
-      .map((row) => row.id),
-  );
-  if (left.size === 0) return () => {};
-  const many = left.size > 1;
+  const left = queue.snapshot().rows.filter(isGoing).length;
+  if (left === 0) return () => {};
+  const many = left > 1;
   let said = "";
   const say = (words: string, options: NotifyOptions) => {
     if (words === said) return;
@@ -50,13 +46,12 @@ export const watchLeftRun = (
   };
   let unsubscribe = () => {};
   const look = () => {
-    const { rows: all, stopped, over } = queue.snapshot();
+    const { rows, stopped, over } = queue.snapshot();
     if (over === true) {
       unsubscribe();
       dismissNotification(id);
       return;
     }
-    const rows = all.filter((row) => left.has(row.id));
     const isReading = rows.some((row) => row.status === "reading");
     const isSending = rows.some(isUnsent);
     if (stopped === null || isReading ? rows.some(isGoing) : false) {
@@ -74,21 +69,21 @@ export const watchLeftRun = (
       const { toast: rest } = landing(
         queue.cellarId,
         rows.filter((row) => !isUnsent(row)),
-        { stopped: true },
+        { stopped: true, late: true },
       );
       const words = [
         unread > 0
           ? `${unread} ${unread === 1 ? "photo wasn’t" : "photos weren’t"} read`
           : null,
-        rest !== null && rest.kind !== "added" ? rest.message : null,
+        rest?.message ?? null,
       ].filter((part) => part !== null);
-      say(words.join(" · ") || stopped.title, {
+      say(words.join(" · "), {
         tone: "error",
-        // Neither way is in reach of a toast; Add has both.
-        description: stopped.detail.replace(
+        // Why, as Add says it. Neither way on is in reach of a toast.
+        description: `${stopped.title}. ${stopped.detail.replace(
           RUN_INSTEAD,
           "open Add and press Done to keep the photos in To finish",
-        ),
+        )}`,
         actionLabel: "Try again",
         undo: queue.resume,
         // Its next words come under this id (R-590).
@@ -98,7 +93,7 @@ export const watchLeftRun = (
       return;
     }
     unsubscribe();
-    const { toast } = landing(queue.cellarId, rows);
+    const { toast } = landing(queue.cellarId, rows, { late: true });
     if (toast === null) dismissNotification(id);
     else if (toast.kind === "added") {
       say(toast.message, {
@@ -109,7 +104,10 @@ export const watchLeftRun = (
       say(toast.message, { tone: "error" });
     } else {
       const { message, actionLabel } = finishLaterToast({});
-      say(many ? toast.message : message, { actionLabel, undo: openToFinish });
+      say(rows.length > 1 ? toast.message : message, {
+        actionLabel,
+        undo: openToFinish,
+      });
     }
   };
   unsubscribe = queue.subscribe(look);
@@ -117,10 +115,7 @@ export const watchLeftRun = (
   return () => {
     unsubscribe();
     // One that ended has its say.
-    const going = queue
-      .snapshot()
-      .rows.some((row) => left.has(row.id) && isGoing(row));
-    if (going) dismissNotification(id);
+    if (queue.snapshot().rows.some(isGoing)) dismissNotification(id);
   };
 };
 

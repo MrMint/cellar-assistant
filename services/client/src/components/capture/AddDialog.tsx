@@ -295,7 +295,17 @@ export function AddDialog({
       // The last chosen are the run shown.
       const last = runs.get(into) ?? [];
       runs.delete(into);
-      for (const [target, files] of runs) startCaptures(files, target);
+      for (const [target, files] of runs) {
+        startCaptures(files, target);
+        // R-601: they leave the count shown here. Closed, `useLeftRun` says it.
+        if (open) {
+          const name = cellars?.find(({ id }) => id === target)?.name;
+          const n = files.length;
+          notify(
+            `${n} ${n === 1 ? "photo is" : "photos are"} going to ${name ?? "another cellar"}`,
+          );
+        }
+      }
       startCaptures(last, into);
       if (open) setPicked(into);
     } else if (open && tab === "label" && view === "drop") {
