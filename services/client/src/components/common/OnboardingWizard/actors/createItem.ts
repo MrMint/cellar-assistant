@@ -198,7 +198,6 @@ export const addTypedBottles = async ({
     item,
     ...(typedDetails === undefined ? {} : { typed: typedDetails }),
     typedCode: typed === normalizeBarcode(sessionBarcode ?? "") ? "" : typed,
-    link,
   }).catch(() => null);
   if (unsaved === null) {
     await link().catch((cause: Error) => {

@@ -476,11 +476,13 @@ describe("typed, and the catalog has it already (R-426 to R-428, LB28)", () => {
     expect(names()).not.toContain("LinkBarcodeItem");
   });
 
-  test("a scanned code is the server's to give: said only where it isn't there", async () => {
-    for (const [barcode, lost] of [
-      [CODE, false],
-      [null, true],
+  test("a scanned code still on its way isn't said to be lost; one refused is", async () => {
+    for (const [barcode, others, lost] of [
+      [CODE, false, false],
+      [null, false, false],
+      [null, true, true],
     ] as const) {
+      othersDrink = others;
       shelf.clear();
       batches.reset();
       draft = {
@@ -493,7 +495,6 @@ describe("typed, and the catalog has it already (R-426 to R-428, LB28)", () => {
       const scanned = "036000291452";
       expect((await addTyped({ barcode: scanned, scanned }))?.code).toBe(lost);
     }
-    expect(names()).not.toContain("LinkBarcodeItem");
   });
 
   test("details it doesn't have are said, those it has are not", async () => {

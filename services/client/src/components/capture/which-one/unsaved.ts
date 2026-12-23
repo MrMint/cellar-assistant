@@ -133,9 +133,8 @@ export const keepCode = async (
 
 /**
  * LB28: a new drink was filed onto one the catalog had. The server gave that
- * one the draft's scanned code where it could; `link` is asked for a code typed
- * on the form, which only the drink's creator can add to it. What neither took
- * is the answer, with whether anything of `typed` isn't on the drink.
+ * one the draft's scanned code where it could; one typed on the form is linked
+ * here, if the drink is the person's own. What it didn't take is the answer, with whether anything of `typed` isn't on the drink.
  *
  * `null`: it made a drink of its own, or nothing says it didn't.
  */
@@ -146,13 +145,11 @@ export const readUnsaved = async (
     item,
     typed = {},
     typedCode = "",
-    link,
   }: {
     onboardingId: string;
     item: { id: string | undefined; type: ApiItemType };
     typed?: Readonly<Record<string, string>>;
     typedCode?: string;
-    link?: () => Promise<unknown>;
   },
 ): Promise<Unsaved | null> => {
   const reads = readsSoon(client);
@@ -188,17 +185,18 @@ export const readUnsaved = async (
       : scanned === null
         ? null
         : barcodeActorId(scanned, draft.barcodeType ?? null);
-  const isCodeThere = async (): Promise<boolean> => {
-    if (code === null || core?.barcode === code) return true;
-    if (core === null || core.barcode !== null || typedCode === "")
-      return false;
-    return (
-      (await link?.().then(
-        () => true,
+  const id = item.id;
+  // One with no code yet may be about to get the scanned one: the link is the
+  // outbox's to bring. Asked for again it is no second link, and it is refused
+  // on a drink that isn't the person's own.
+  const isCodeThere = async (): Promise<boolean> =>
+    code === null ||
+    core?.barcode === code ||
+    (core !== null &&
+      core.barcode === null &&
+      (await linkCode(client, code, { id, type: item.type }).catch(
         () => false,
-      )) ?? false
-    );
-  };
+      )));
   return {
     code: !(await isCodeThere()),
     details: Object.entries(typed).some(

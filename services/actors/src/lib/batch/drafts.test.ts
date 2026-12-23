@@ -42,6 +42,7 @@ import {
 import { and, eq, type SQL, sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
+import { BarcodeActor } from "../../actors/barcode-actor.ts";
 import { BottleBatchJobActor } from "../../actors/bottle-batch-job-actor.ts";
 import { CellarActor } from "../../actors/cellar-actor.ts";
 import { CheckInActor } from "../../actors/check-in-actor.ts";
@@ -121,6 +122,9 @@ const depsOf = (db: DbOrTx, death: Death | null = null) => {
           () => Promise.resolve(),
         ),
       );
+    }
+    if (type === "BarcodeActor") {
+      return activate(createActor(BarcodeActor, id, db));
     }
     if (type === "CheckInActor") {
       return activate(createActor(CheckInActor, id, db));
@@ -1063,6 +1067,13 @@ describe("CONFIRM_DRAFTS, run", () => {
 
   describe("the code of a draft whose drink the catalog has (R-426, LB28)", () => {
     const code = "00036000291452";
+    /** The page again, as its outbox row runs it. */
+    const asSystem = (
+      run: BatchRun<DraftsPayload>,
+    ): BatchRun<DraftsPayload> => ({
+      ...run,
+      ctx: systemCtx("outbox"),
+    });
     /** The drink, made by `maker`, then a draft of it with a scanned code. */
     const scannedAgain = async (
       db: DbOrTx,
@@ -1091,8 +1102,24 @@ describe("CONFIRM_DRAFTS, run", () => {
         barcode: "036000291452",
         barcodeType: "UPC_A",
       });
-      const codeNow = async () =>
-        (await winesOf(db, maker)).map(({ barcodeCode }) => barcodeCode);
+      /** Once the outbox has brought the links. */
+      const codeNow = async () => {
+        const { deps } = depsOf(db);
+        const isLink = and(
+          eq(outbox.method, "setBarcode"),
+          eq(outbox.status, "pending"),
+        );
+        for (const { targetId, payload } of await db
+          .select()
+          .from(outbox)
+          .where(isLink)) {
+          await deps
+            .actors(systemCtx("outbox"))(ItemActorDescriptor, targetId as never)
+            .setBarcode(payload as never);
+        }
+        await db.update(outbox).set({ status: "delivered" }).where(isLink);
+        return (await winesOf(db, maker)).map(({ barcodeCode }) => barcodeCode);
+      };
       return { me, draftId, codeNow };
     };
 
@@ -1103,9 +1130,12 @@ describe("CONFIRM_DRAFTS, run", () => {
         const { deps, run, entries, results } = await batchOf(db, me, 1, 0);
         expect(results[0]).toMatchObject({ status: "DONE", created: null });
         expect(await codeNow()).toEqual([code]);
-        expect(await undoDraftPage(deps, run, entries)).toMatchObject([
-          { status: "UNDONE" },
-        ]);
+        await expect(undoDraftPage(deps, run, entries)).rejects.toThrow(
+          "the outbox",
+        );
+        expect(await undoDraftPage(deps, asSystem(run), entries)).toMatchObject(
+          [{ status: "UNDONE" }],
+        );
         expect(await codeNow()).toEqual([null]);
         expect(await asItWas(db, draftId)).toEqual(was);
         expect((await draftRow(db, draftId)).defaults ?? {}).toEqual({});
@@ -1114,7 +1144,7 @@ describe("CONFIRM_DRAFTS, run", () => {
 
     it.each([
       { at: "after", method: "claimForBatch" },
-      { at: "after", method: "setBarcode" },
+      { at: "after", method: "linkItem" },
     ] satisfies Death[])(
       "is there once a page that died $at $method ran again",
       async (death) => {
@@ -1128,11 +1158,29 @@ describe("CONFIRM_DRAFTS, run", () => {
           );
           const results = await runDraftPage(deps, run, entries);
           expect(await codeNow()).toEqual([code]);
-          await undoDraftPage(deps, run, stored(entries, results));
+          await undoDraftPage(deps, asSystem(run), stored(entries, results));
           expect(await codeNow()).toEqual([null]);
         });
       },
     );
+
+    it("goes on and off through the job itself, started by the person", async () => {
+      await withDb(async (db) => {
+        const { me, codeNow } = await scannedAgain(db, { mine: true });
+        const w = jobWorld(db);
+        const [ctx, batchId] = [userCtx(me, "r"), randomUUID()];
+        const made = await through(w, ctx, batchId, {
+          payload: confirmAll(1, 0),
+          call: { page: 0 },
+        });
+        expect(made).toMatchObject({ status: "COMPLETED", drinksDone: 1 });
+        expect(await codeNow()).toEqual([code]);
+        expect(await through(w, ctx, batchId)).toMatchObject({
+          status: "UNDONE",
+        });
+        expect(await codeNow()).toEqual([null]);
+      });
+    });
 
     it("whose code can't be written goes in all the same", async () => {
       await withDb(async (db) => {
@@ -1145,10 +1193,10 @@ describe("CONFIRM_DRAFTS, run", () => {
               const actor = (
                 deps.actors(ctx) as never as (...a: unknown[]) => object
               )(...of);
-              return of[0].actorType === "ItemActor"
+              return of[0].actorType === "BarcodeActor"
                 ? new Proxy(actor, {
                     get: (target, key) =>
-                      key === "setBarcode"
+                      key === "linkItem"
                         ? () => Promise.reject(new ConflictError("no such row"))
                         : Reflect.get(target, key),
                   })
@@ -1160,7 +1208,11 @@ describe("CONFIRM_DRAFTS, run", () => {
         const results = await runDraftPage(refusing, run, entries);
         expect(results[0]).toMatchObject({ status: "DONE", created: null });
         expect(await codeNow()).toEqual([null]);
-        const undone = await undoDraftPage(deps, run, stored(entries, results));
+        const undone = await undoDraftPage(
+          deps,
+          asSystem(run),
+          stored(entries, results),
+        );
         expect(undone).toMatchObject([{ status: "UNDONE" }]);
       });
     });
