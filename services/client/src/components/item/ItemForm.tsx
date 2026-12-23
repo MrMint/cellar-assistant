@@ -914,56 +914,64 @@ export function ItemEditSheet({
   itemId: string;
   type: ApiItemType;
 }) {
-  const variables = { itemId, type };
-  const [summary] = useQuery({
-    query: ItemSummaryQuery,
-    variables,
-    pause: !open,
-    requestPolicy: "cache-and-network",
-  });
-  const [extras] = useQuery({
-    query: ItemCorrectionQuery,
-    variables,
-    pause: !open,
-  });
-  const [unchecked] = useQuery({
-    query: ItemUncheckedFieldsQuery,
-    variables,
-    pause: !open,
-    requestPolicy: "cache-and-network",
-  });
-  // Each form mount starts from what the item holds when the sheet opens.
-  const [opened, setOpened] = useState(0);
-  useEffect(() => {
-    if (open) setOpened((n) => n + 1);
-  }, [open]);
+  // R-314: each opening, and each item, reads for itself. `useQuery` keeps
+  // its last answer through a pause and through a change of item.
+  const [opening, setOpening] = useState({ open, count: 0 });
+  if (opening.open !== open) {
+    setOpening({ open, count: opening.count + (open ? 1 : 0) });
+  }
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Edit item">
+      <div data-slot="item-edit-sheet">
+        <ItemEditRead
+          key={`${type}:${itemId}:${opening.count}`}
+          open={open}
+          itemId={itemId}
+          type={type}
+          onSaved={() => onOpenChange(false)}
+        />
+      </div>
+    </ResponsiveDialog>
+  );
+}
 
+/**
+ * One opening's read. The form mounts once, on the server's answers to this
+ * opening, and stays: a read after that is not what it opened on.
+ */
+function ItemEditRead({
+  open,
+  itemId,
+  type,
+  onSaved,
+}: {
+  open: boolean;
+  itemId: string;
+  type: ApiItemType;
+  onSaved: () => void;
+}) {
+  const asked = {
+    variables: { itemId, type },
+    pause: !open,
+    requestPolicy: "network-only",
+  } as const;
+  const [summary] = useQuery({ query: ItemSummaryQuery, ...asked });
+  const [extras] = useQuery({ query: ItemCorrectionQuery, ...asked });
+  const [unchecked] = useQuery({ query: ItemUncheckedFieldsQuery, ...asked });
+  const [form, setForm] = useState<Omit<
+    ItemFormProps,
+    "id" | "type" | "onSaved"
+  > | null>(null);
+
+  // `stale`: an older answer, shown while the server's is on its way.
+  const waiting = [summary, extras, unchecked].some(
+    (read) =>
+      read.fetching ||
+      read.stale ||
+      (read.data === undefined && read.error === undefined),
+  );
   const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
-  const waiting =
-    summary.data === undefined ||
-    (extras.fetching && extras.data === undefined) ||
-    (unchecked.fetching && unchecked.data === undefined);
-
-  let body: ReactNode;
-  if (summary.error !== undefined && summary.data === undefined) {
-    body = (
-      <p role="alert" className="t-body pb-4 text-danger">
-        Couldn’t read this item: {summary.error.message}
-      </p>
-    );
-  } else if (waiting) {
-    body = (
-      <p className="t-body inline-flex items-center gap-2 pb-4 text-ink-2">
-        <Spinner aria-hidden /> Reading the details…
-      </p>
-    );
-  } else if (!read.ok) {
-    body = (
-      <p role="alert" className="t-body pb-4 text-danger">
-        {read.error.message}
-      </p>
-    );
-  } else {
+  if (form === null && !waiting && read.ok) {
     const core = readFragment(ItemCoreFragment, read.data.data);
     const attributes = readFragment(
       ItemAttributesFragment,
@@ -974,42 +982,53 @@ export function ItemEditSheet({
     const correction = unwrapResult(extras.data?.item, "QueryItemSuccess");
     const checks = unwrapResult(unchecked.data?.item, "QueryItemSuccess");
     const tools = correction.ok ? correction.data.data.correction : null;
-    body = (
+    setForm({
+      defaultValues: {
+        name: core.name,
+        description: core.description ?? "",
+        country: core.country ?? "",
+        attributes: attributesFrom(attributes, type),
+      },
+      brand: correction.ok
+        ? shownBrandOf(
+            correction.data.data.brands.edges.map((edge) => edge.node),
+          )
+        : undefined,
+      unconfirmed: checks.ok ? checks.data.data.unconfirmedFields : [],
+      correction:
+        tools === null
+          ? null
+          : {
+              canRereadLabel: tools.canRereadLabel,
+              canSuggestDetails: tools.canSuggestDetails,
+            },
+    });
+  }
+
+  if (form !== null) {
+    return (
       <ItemForm
-        key={opened}
-        id={core.id}
+        id={itemId}
         type={type}
         surface="sheet"
-        defaultValues={{
-          name: core.name,
-          description: core.description ?? "",
-          country: core.country ?? "",
-          attributes: attributesFrom(attributes, type),
-        }}
-        onSaved={() => onOpenChange(false)}
-        brand={
-          correction.ok
-            ? shownBrandOf(
-                correction.data.data.brands.edges.map((edge) => edge.node),
-              )
-            : undefined
-        }
-        unconfirmed={checks.ok ? checks.data.data.unconfirmedFields : []}
-        correction={
-          tools === null
-            ? null
-            : {
-                canRereadLabel: tools.canRereadLabel,
-                canSuggestDetails: tools.canSuggestDetails,
-              }
-        }
+        onSaved={onSaved}
+        {...form}
       />
     );
   }
-
+  if (waiting) {
+    return (
+      <p className="t-body inline-flex items-center gap-2 pb-4 text-ink-2">
+        <Spinner aria-hidden /> Reading the details…
+      </p>
+    );
+  }
+  if (read.ok) return null;
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Edit item">
-      <div data-slot="item-edit-sheet">{body}</div>
-    </ResponsiveDialog>
+    <p role="alert" className="t-body pb-4 text-danger">
+      {summary.error === undefined
+        ? read.error.message
+        : `Couldn’t read this item: ${summary.error.message}`}
+    </p>
   );
 }
