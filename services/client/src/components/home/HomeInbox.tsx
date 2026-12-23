@@ -2,7 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
-import { batchState } from "@/components/batch/batch-words";
+import { batchState, progressWords } from "@/components/batch/batch-words";
 import { useLastBatch } from "@/components/batch/useLastBatch";
 import { FINISH_BATCHES } from "@/components/drafts/finish-many";
 import {
@@ -74,8 +74,8 @@ const noJobs = () => null;
  * refreshes Home so the count follows. The row reads the store back, so
  * "Reading n" follows the watcher's polls between those refreshes.
  *
- * While drinks go in together it says "Adding 311 of 402" (Finish-many
- * `back`). The batch is asked for once the row is up, so Home never waits for
+ * While drinks go in together it says "Adding 311 of 402 bottles", as the page
+ * they are added from does (Finish-many `back`, R-396). The batch is asked for once the row is up, so Home never waits for
  * it, and again only while it runs; Home is refreshed when it ends.
  *
  * `id="waiting"`: where `/discoveries` and `/map/scans` still land (D1).
@@ -117,11 +117,7 @@ export function HomeInbox({
           menuMatches,
           online,
         })}
-        batch={
-          adding
-            ? { done: batch.drinksDone, total: batch.drinksTotal }
-            : undefined
-        }
+        batch={adding ? progressWords(batch) : undefined}
       />
     </div>
   );

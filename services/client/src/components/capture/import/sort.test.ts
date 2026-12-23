@@ -19,9 +19,9 @@ import {
 import { type StyleLists, styleIn } from "./style";
 
 const LISTS: StyleLists = {
-  WINE: ["RED", "WHITE", "ROSE", "SPARKLING", "FORTIFIED", "DESSERT"],
+  WINE: ["RED", "WHITE", "ROSE", "SPARKLING", "DESSERT"],
   BEER: ["IPA", "DOUBLE_IPA", "STOUT"],
-  SPIRIT: ["WHISKEY", "GIN", "RUM", "AMARO_APERITIF_VERMOUTH"],
+  SPIRIT: ["SCOTCH", "WHISKEY", "GIN", "RUM", "AMARO_APERITIF_VERMOUTH"],
   COFFEE: ["LIGHT", "MEDIUM_DARK"],
   SAKE: ["junmai", "junmai_ginjo"],
   TEA: ["green", "oolong"],
@@ -155,10 +155,10 @@ describe("a row's place", () => {
     );
     expect(file.ready).toEqual([]);
     expect(file.notReady.map(({ need }) => need)).toEqual([
-      "SEVERAL_MATCHES",
+      "ONE_MATCH",
       "NO_NAME",
       "NO_KIND",
-      "NO_KIND",
+      "NO_STYLE",
       "NO_YEAR",
       "LONG_NAME",
     ]);
@@ -176,6 +176,7 @@ describe("a row's place", () => {
 
   test("a picked kind and year make it ready; a kind the file has is kept", () => {
     const picks: Picks = {
+      ...NO_PICKS,
       kinds: new Map([
         [0, { type: "WINE", style: "RED" }],
         [1, { type: "WINE", style: "RED" }],
@@ -184,7 +185,7 @@ describe("a row's place", () => {
     };
     const file = sorted("Name,Type\nA,\nB,Spirit\n", undefined, picks);
     expect(file.ready.map(({ row }) => row.name)).toEqual(["A"]);
-    expect(rowsNeeding(file, "NO_KIND").map((row) => row.itemType)).toEqual([
+    expect(rowsNeeding(file, "NO_STYLE").map((row) => row.itemType)).toEqual([
       "SPIRIT",
     ]);
     expect(sendingOf(file, false).rows[0]).toEqual({
@@ -198,12 +199,65 @@ describe("a row's place", () => {
   });
 });
 
+describe("rows nobody means to add (R-393)", () => {
+  const text =
+    "Name,Kind,Qty\nNone,Beer,0\nOwed,Beer,-3\nLots,Beer,lots\nFine,Beer,2\n";
+  const having = (rows: [number, "in" | "out"][]) =>
+    sorted(text, undefined, { ...NO_PICKS, rows: new Map(rows) });
+
+  test("0 or fewer bottles goes nowhere, and not to To finish", () => {
+    const file = having([]);
+    expect(file.notReady.map(({ need }) => need)).toEqual([
+      "NO_BOTTLES",
+      "NO_BOTTLES",
+    ]);
+    const { rows, bottles, toFinish } = sendingOf(file, true);
+    expect(rows.map(({ rowIndex }) => rowIndex)).toEqual([2, 3]);
+    expect([bottles, toFinish]).toEqual([3, 0]);
+  });
+
+  test("each can be put in, and any other left out", () => {
+    const file = having([
+      [0, "in"],
+      [2, "out"],
+    ]);
+    expect(file.ready.map(({ row }) => row.name)).toEqual(["None", "Fine"]);
+    expect(rowsNeeding(file, "LEFT_OUT").map(({ row }) => row.name)).toEqual([
+      "Lots",
+    ]);
+    expect(sendingOf(file, true).bottles).toBe(3);
+  });
+
+  test("one you have already stays out with it", () => {
+    const file = sorted("Name,Kind,Qty\nNone,Beer,0\n", (_, i) =>
+      matchOf(i, "MATCH", { inCellar: 6 }),
+    );
+    expect(file.have).toEqual([]);
+    expect(sendingOf(file, true).rows).toEqual([]);
+  });
+});
+
+test("one possible match isn't several, and still asks which one (R-395)", () => {
+  const file = sorted("Name,Type,Year\nA,Red,2016\nB,Red,2016\n", (_, i) => {
+    const one = matchOf(i, "CHECK");
+    return i === 0
+      ? one
+      : { ...one, candidates: [...one.candidates, ...one.candidates] };
+  });
+  expect(file.notReady.map(({ need, like }) => [need, like])).toEqual([
+    ["ONE_MATCH", "It"],
+    ["SEVERAL_MATCHES", "It"],
+  ]);
+  for (const row of sendingOf(file, false).rows)
+    expect(row.askWhichOne).toBe(true);
+});
+
 describe("a style", () => {
   test("is the kind's own value for the file's words", () => {
     expect(styleIn("WINE", "Rosé", LISTS.WINE)).toBe("ROSE");
     expect(styleIn("WINE", "Dry red wine", LISTS.WINE)).toBe("RED");
     expect(styleIn("WINE", "Champagne", LISTS.WINE)).toBe("SPARKLING");
-    expect(styleIn("SPIRIT", "Islay Scotch", LISTS.SPIRIT)).toBe("WHISKEY");
+    expect(styleIn("SPIRIT", "Islay Scotch", LISTS.SPIRIT)).toBe("SCOTCH");
     expect(styleIn("SPIRIT", "Vermouth", LISTS.SPIRIT)).toBe(
       "AMARO_APERITIF_VERMOUTH",
     );
@@ -218,7 +272,10 @@ describe("a style", () => {
       "Name,Kind,Style\nA,Beer,Smoked thing\nB,Spirit,Smoked thing\n",
     );
     expect(file.ready[0]?.lostStyle).toBe("Smoked thing");
-    expect(file.notReady[0]?.need).toBe("NO_KIND");
+    expect(file.notReady[0]).toMatchObject({
+      need: "NO_STYLE",
+      unread: "Smoked thing",
+    });
     for (const row of sendingOf(file, false).rows)
       expect(row.style).toBeUndefined();
   });

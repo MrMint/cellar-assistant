@@ -96,7 +96,9 @@ function useFileChooser(onFile: (file: LoadedFile) => void) {
           ? `${file.name} has no rows under its header.`
           : outcome.reason === "kind"
             ? `${file.name} is ${outcome.is}. ${outcome.fix}`
-            : `${file.name} isn’t a CSV or TSV file this can read.`,
+            : outcome.reason === "table"
+              ? `${file.name} isn’t a table. Its first row should name the columns, with one drink on each row below.`
+              : `${file.name} isn’t a CSV or TSV file this can read.`,
       );
       return;
     }
@@ -135,6 +137,8 @@ export function ChooseSheet({
   onFile,
 }: ChooseProps) {
   const { take, picker, problem, choose } = useFileChooser(onFile);
+  // Nothing is dropped where a finger is the only pointer (R-396).
+  const drops = useMediaQuery("(hover: hover)");
   return (
     <div className={cn("flex flex-col gap-3 pt-4 pb-6", GUTTER)}>
       {picker}
@@ -142,10 +146,12 @@ export function ChooseSheet({
         accept={SHEET_OFFERED}
         onFiles={(files) => void take(files)}
         label="Drop the spreadsheet"
-        name="Drop a spreadsheet here"
+        name={drops ? "Drop a spreadsheet here" : "Choose a spreadsheet"}
       >
         <ListView aria-hidden className="size-12 text-ink-2" />
-        <p className="t-quote text-ink">Drop a spreadsheet</p>
+        <p className="t-quote text-ink">
+          {drops ? "Drop a spreadsheet" : "Choose a spreadsheet"}
+        </p>
         <p className="t-cap text-ink-2">
           CSV or TSV, up to {MAX_IMPORT_ROWS} rows. The first row names the
           columns.
@@ -201,15 +207,26 @@ export function FileChip({
   );
 }
 
+/** The needs the pick sheet answers. */
+const PICKS: Partial<Record<RowNeed, { what: Asking["what"]; word: string }>> =
+  {
+    NO_KIND: { what: "kind", word: "Kind" },
+    NO_STYLE: { what: "style", word: "Style" },
+    NO_YEAR: { what: "year", word: "Year" },
+  };
+
 type Tab = "all" | "ready" | "have" | "not-ready";
 
 /** What a doubtful cell comes to, so it never passes as read (CAPTURE-14). */
 const doubtsOf = (
-  { row, need, vintage, like, lostStyle }: SortedRow,
+  { row, need, place, vintage, like, lostStyle }: SortedRow,
   file: LoadedFile,
 ): string[] => {
+  // What you have is only read once it goes in too (R-396).
+  if (place === "have" && !file.addHave) return [];
   const cell = (field: Field) =>
     (file.sheet.rows[row.rowIndex]?.[file.map.indexOf(field)] ?? "").trim();
+  if (need === "NO_BOTTLES") return [`The file says “${cell("bottles")}”`];
   return [
     ...(row.checkBottles
       ? [`“${cell("bottles")}” reads as ${row.quantity}`]
@@ -223,7 +240,7 @@ const doubtsOf = (
       ? [`No drink is from ${vintage}`]
       : []),
     ...(like === null ? [] : [`Looks like ${like}`]),
-    ...(lostStyle === null ? [] : [`“${lostStyle}” left out`]),
+    ...(lostStyle === null ? [] : [`Style “${lostStyle}” left out`]),
   ];
 };
 
@@ -280,10 +297,10 @@ export function SheetImport({
   const { sheet, map, picks } = file;
 
   const named = useMemo(() => rowsOf(sheet, map), [sheet, map]);
-  // One the catalogue can't look up: no name, or one too long for it, which
-  // would refuse its whole page (R-244).
+  // One the catalogue can't look up: a name too long for it would refuse its
+  // whole page (R-244). One with no name may still wait in To finish (R-394).
   const lookedUp = useMemo(
-    () => named.filter(({ name }) => name !== "" && !nameTooLong(name)),
+    () => named.filter(({ name }) => !nameTooLong(name)),
     [named],
   );
   const asked = useImportMatches(cellarId, lookedUp, map.includes("maker"));
@@ -302,7 +319,7 @@ export function SheetImport({
     () =>
       asked.state === "done"
         ? asked.matches
-        : // Not one row has a name to look up.
+        : // Not one row can be looked up.
           lookedUp.length === 0 && hasName && cellarId !== null
           ? new Map<number, RowMatch>()
           : null,
@@ -360,6 +377,31 @@ export function SheetImport({
   };
   const latest = useRef(setPicks);
   latest.current = setPicks;
+  /** Puts a row in, or leaves it out; what the file says of it needs no pick. */
+  const setRow = (row: SortedRow, going: boolean) => {
+    const rows = new Map(picks.rows);
+    if (going === (row.row.noBottles !== true)) rows.delete(row.row.rowIndex);
+    else rows.set(row.row.rowIndex, going ? "in" : "out");
+    setPicks({ ...picks, rows });
+    notify(`${nameOf(row)} ${going ? "will be added" : "left out"}`, {
+      undo: () => latest.current(picks),
+    });
+  };
+  /** The way out of a count nobody can read, and back in (R-393). */
+  const rowButton = (row: SortedRow) => {
+    const out = row.need === "NO_BOTTLES" || row.need === "LEFT_OUT";
+    if (!out && !row.row.checkBottles) return null;
+    if (row.place === "have") return null;
+    return (
+      <Button
+        variant="outline"
+        aria-label={`${out ? "Add" : "Leave out"} ${nameOf(row)}`}
+        onClick={() => setRow(row, out)}
+      >
+        {out ? "Add it" : "Leave out"}
+      </Button>
+    );
+  };
 
   const columnMenu = (field: Field, column: number) => (
     <ColumnMenu
@@ -372,11 +414,10 @@ export function SheetImport({
   );
 
   const pickButton = (rows: readonly SortedRow[], need: RowNeed) => {
-    const what =
-      need === "NO_KIND" ? "kind" : need === "NO_YEAR" ? "year" : null;
+    const pick = PICKS[need];
     const [only] = rows;
-    if (what === null || only === undefined) return null;
-    const word = what === "kind" ? "Kind" : "Year";
+    if (pick === undefined || only === undefined) return null;
+    const { what, word } = pick;
     return (
       <Button
         variant="outline"
@@ -390,17 +431,17 @@ export function SheetImport({
     );
   };
   const forAll = (need: RowNeed) => {
-    if (sorted === null || (need !== "NO_KIND" && need !== "NO_YEAR"))
-      return null;
+    const pick = PICKS[need];
+    if (sorted === null || pick === undefined) return null;
     const rows = rowsNeeding(sorted, need);
-    const what = need === "NO_KIND" ? ("kind" as const) : ("year" as const);
+    const { what, word } = pick;
     return (
       <Button
         variant="outline"
         aria-haspopup="dialog"
         onClick={() => setAsking({ what, rows })}
       >
-        {what === "kind" ? "Kind for all" : "Year for all"}
+        {word} for all
         <ChevronDown aria-hidden />
       </Button>
     );
@@ -425,6 +466,21 @@ export function SheetImport({
               : "Every row is ready."}
         </p>
       );
+    const sideOf = (row: SortedRow): ReactNode => {
+      const pick =
+        place === "not-ready" && row.need !== null
+          ? pickButton([row], row.need)
+          : null;
+      const out = rowButton(row);
+      if (pick === null && out === null)
+        return place === "ready" && row.itemId === null ? "New" : undefined;
+      return (
+        <span className="flex flex-col gap-2">
+          {pick}
+          {out}
+        </span>
+      );
+    };
     const line = (row: SortedRow) => (
       <li key={row.row.rowIndex} className="border-hair border-b last:border-0">
         <RowLine
@@ -442,16 +498,11 @@ export function SheetImport({
             // A style this app has no word for is still said as written.
             style: row.style,
             maker: row.row.maker,
-          }).concat(
-            row.need === "NO_KIND" && row.row.styleWords !== undefined
-              ? [`“${row.row.styleWords[0]}”`]
-              : [],
-          )}
-          {...(place === "ready" && row.itemId === null
-            ? { side: "New" }
-            : place === "not-ready" && row.need !== null
-              ? { side: pickButton([row], row.need) }
-              : {})}
+          })
+            // None in the file: "1 bottle" beside "0" would say both.
+            .slice(row.need === "NO_BOTTLES" ? 1 : 0)
+            .concat(row.unread === null ? [] : [`“${row.unread}”`])}
+          side={sideOf(row)}
         />
       </li>
     );
@@ -472,6 +523,7 @@ export function SheetImport({
         );
       });
     }
+    if (place === "have") return <ul>{tabRows.map(line)}</ul>;
     // CAPTURE-17: the ones to look at first.
     const doubtful = tabRows.filter((row) => doubtsOf(row, file).length > 0);
     const sure = tabRows.filter((row) => !doubtful.includes(row));
@@ -485,7 +537,16 @@ export function SheetImport({
             <ul>{doubtful.map(line)}</ul>
           </section>
         )}
-        {sure.length > 0 && <ul>{sure.map(line)}</ul>}
+        {sure.length > 0 && doubtful.length > 0 ? (
+          <section aria-label="Nothing to check">
+            <h3 className="t-head tabular pt-4 text-ink">
+              Nothing to check · {sure.length}
+            </h3>
+            <ul>{sure.map(line)}</ul>
+          </section>
+        ) : (
+          sure.length > 0 && <ul>{sure.map(line)}</ul>
+        )}
       </>
     );
   };
@@ -594,7 +655,7 @@ export function SheetImport({
           <>
             {shownTab === "not-ready" && sorted !== null && (
               <div className="flex flex-wrap gap-x-6 gap-y-2 empty:hidden">
-                {(["NO_KIND", "NO_YEAR"] as const).map((need) => {
+                {(["NO_KIND", "NO_STYLE", "NO_YEAR"] as const).map((need) => {
                   const rows = rowsNeeding(sorted, need).length;
                   return rows === 0 ? null : (
                     <span key={need} className="flex items-center gap-3">
@@ -619,7 +680,7 @@ export function SheetImport({
                 ],
                 plain:
                   row.itemId === null
-                    ? row.need === null
+                    ? row.need === null && row.place === "ready"
                       ? "New"
                       : null
                     : "In the catalog",
@@ -629,6 +690,7 @@ export function SheetImport({
                   ? null
                   : pickButton([row], row.need)
               }
+              actFor={rowButton}
             />
           </>
         ) : (
@@ -672,7 +734,11 @@ export function SheetImport({
                 ),
               ]),
             });
-            tellPick("Kind", rows.length, picks);
+            tellPick(
+              asking?.what === "style" ? "Style" : "Kind",
+              rows.length,
+              picks,
+            );
           }}
           onYear={(vintage) => {
             const rows = asking?.rows ?? [];
@@ -901,6 +967,7 @@ function SheetTable({
   rows,
   statusOf,
   pickFor,
+  actFor,
 }: {
   file: LoadedFile;
   menu: (field: Field, column: number) => ReactNode;
@@ -911,15 +978,21 @@ function SheetTable({
     plain: string | null;
   };
   pickFor: (row: SortedRow) => ReactNode;
+  /** Leaves the row out, or puts it back; it stands with the status. */
+  actFor: (row: SortedRow) => ReactNode;
 }) {
   const shown =
     rows ??
     sheet.rows.map((_, rowIndex) => ({ row: { rowIndex } }) as SortedRow);
   /** The cell a pick belongs in; none, and it stands with the status. */
-  const pickColumn = (row: SortedRow) =>
-    map.indexOf(
-      row.need === "NO_YEAR" ? "year" : map.includes("kind") ? "kind" : "style",
-    );
+  const pickColumn = ({ need }: SortedRow) => {
+    if (need === "NO_YEAR") return map.indexOf("year");
+    const [own, other] =
+      need === "NO_STYLE"
+        ? (["style", "kind"] as const)
+        : (["kind", "style"] as const);
+    return map.indexOf(map.includes(own) ? own : other);
+  };
   return (
     <div className="min-h-0 overflow-auto">
       <table
@@ -1010,6 +1083,7 @@ function SheetTable({
                     </span>
                   )}
                   {at < 0 && pick}
+                  {rows !== null && actFor(sorted)}
                 </td>
               </tr>
             );
@@ -1020,11 +1094,13 @@ function SheetTable({
   );
 }
 
-/** A picked kind or year, in the cell the file left without one. */
+/** A picked kind, style or year, in the cell the file left without one. */
 const pickedWords = (
-  { row, itemId, itemType, style, vintage, yearKnown }: SortedRow,
+  { row, itemId, itemType, style, stylePicked, vintage, yearKnown }: SortedRow,
   field: Field,
 ): string | null => {
+  if (field === "style" && row.itemType !== null && itemType !== null)
+    return stylePicked && style !== null ? styleWord(itemType, style) : null;
   if (
     (field === "kind" || (field === "style" && row.styleWords === undefined)) &&
     row.itemType === null &&

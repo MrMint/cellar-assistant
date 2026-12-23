@@ -8,8 +8,9 @@ import {
 } from "@/components/app/overlays/layers";
 import { expectPop } from "@/components/app/traverse-transition";
 import { useNavigate } from "@/components/app/useNavigate";
-import { reopenAddOnReturn } from "../add/cold-add";
+import { importHref, reopenAddOnReturn } from "../add/cold-add";
 import { landedHref } from "../batch/landing";
+import type { ImportFrom } from "./mode";
 
 /**
  * How imports' screen goes: back to the page it was over, or on to a cellar.
@@ -19,10 +20,13 @@ import { landedHref } from "../batch/landing";
 export function useLeaving({
   onLeave,
   onEnd,
+  from,
 }: {
   /** From `md` up it is a dialog the shell holds (F-205), closed there. */
   onLeave: ((toAdd: boolean) => void) | undefined;
   onEnd: (() => void) | undefined;
+  /** What Back goes to, when that isn't Add (R-388). */
+  from?: ImportFrom | undefined;
 }) {
   const navigate = useNavigate();
   const left = useRef(false);
@@ -44,7 +48,13 @@ export function useLeaving({
     }
     // Back passed this page by: it is left already.
     if (window.location.pathname !== page.current) return;
-    if (toAdd) reopenAddOnReturn(cellarId);
+    // This took Type it's place, so Back puts it there again.
+    if (from === "type") {
+      const type = importHref("type", cellarId ?? null);
+      land(type, type);
+      return;
+    }
+    if (toAdd && from === undefined) reopenAddOnReturn(cellarId);
     if (!canGoBack()) {
       navigate.replace(cellarId === undefined ? "/" : landedHref(cellarId, []));
     } else if (onOverlayEntry()) {

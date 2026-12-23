@@ -1199,6 +1199,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "draftsToFinish",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
             name: "drinksDone",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
@@ -1227,6 +1231,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "ENUM", name: "BatchStatus" },
+            },
+          },
+          {
+            name: "stayedDraftCellars",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchCellarConnection" },
             },
           },
           { name: "undoableUntil", type: { kind: "SCALAR", name: "DateTime" } },

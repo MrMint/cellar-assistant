@@ -60,6 +60,27 @@ describe("parseSheet", () => {
     expect(outcome.ok && outcome.sheet.over).toBe(3);
   });
 
+  it("R-396: a letter saved as text is no table, a plain list of names is", () => {
+    const table = (text: string, name = "a.txt") => {
+      const outcome = parseSheet(text, name);
+      return outcome.ok || outcome.reason;
+    };
+    for (const letter of [
+      "Dear Anna,\n\nThank you for the wine on Saturday\nWe loved it\n",
+      "Hello\nThank you for the wine.\nWe loved it, truly.\nJo\n",
+      "Dear Anna, thank you for dinner.\nThe wine was good.\nJo\n",
+    ])
+      expect(table(letter)).toBe("table");
+    for (const list of [
+      "Name\nBarolo\nSt. Emilion Grand Cru\nQ.S.\n",
+      "Barolo\nChianti\n",
+      "Name,\nA,\nB,\n",
+      "Name,Notes\nA,Lovely.\nB,Too warm.\n",
+      "Wine\tQty\nA\t2\nB\n",
+    ])
+      expect([list, table(list)]).toEqual([list, true]);
+  });
+
   it("calls a header with no rows empty", () => {
     expect(parseSheet("Name,Year\n", "a.csv")).toEqual({
       ok: false,
@@ -177,11 +198,11 @@ describe("cells", () => {
   it("CAPTURE-14: a bottle count it can't take as written is not sure", () => {
     for (const [cell, quantity] of [
       ["lots", 1],
-      ["-3", 1],
       ["1.5", 1],
       ["1,000", 1],
       ["3-4", 3],
-      ["0", 1],
+      ["1-2", 1],
+      ["0.5", 1],
       ["240", 99],
       ["5000", 99],
     ] as const) {
@@ -190,6 +211,16 @@ describe("cells", () => {
         { quantity, sure: false },
       ]);
     }
+  });
+
+  it("R-393: 0 or fewer is none, one added anyway", () => {
+    for (const cell of ["0", "-3", "−3", "0.0", "0 bottles", "x0", "- 2"])
+      expect([cell, bottlesOf(cell)]).toEqual([
+        cell,
+        { quantity: 1, sure: false, none: true },
+      ]);
+    for (const cell of ["", "10", "x20", "case-6"])
+      expect(bottlesOf(cell).none).toBeUndefined();
   });
 
   it("keeps every row, one with no name too, and its place in the file", () => {

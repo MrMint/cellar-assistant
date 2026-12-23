@@ -39,13 +39,20 @@ const cues: string[] = [];
 /** Each operation's answer; a pending promise holds the request open. */
 const answers: Record<string, () => Promise<unknown>> = {};
 
-type Line = { status: string; drinksDone: number; drinksTotal: number };
+type Line = { status: string; bottlesDone: number; bottlesTotal: number };
 let line: Line | null = null;
 const asked: unknown[] = [];
 mock.module("@/components/batch/useLastBatch", () => ({
   useLastBatch: (options: unknown) => {
     asked.push(options);
-    return { batch: line && { bottlesFailed: 0, ...line } };
+    return {
+      batch: line && {
+        action: "IMPORT",
+        bottlesFailed: 0,
+        bottlesSkipped: 0,
+        ...line,
+      },
+    };
   },
 }));
 mock.module("urql", () => ({
@@ -198,25 +205,25 @@ describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
   });
 
   test("Finish-many `back`: drinks going in together say how far", async () => {
-    line = { status: "RUNNING", drinksDone: 311, drinksTotal: 402 };
+    line = { status: "RUNNING", bottlesDone: 311, bottlesTotal: 402 };
     await render(<HomeInbox initialJobs={[]} toFinish={200} menuMatches={2} />);
-    assert.equal(sub(), "Adding 311 of 402");
+    assert.equal(sub(), "Adding 311 of 402 bottles");
     assert.equal(
       row()?.getAttribute("aria-label"),
-      "200 to finish Adding 311 of 402",
+      "200 to finish Adding 311 of 402 bottles",
     );
     assert.deepEqual(asked[0], { actions: ["CONFIRM_DRAFTS", "IMPORT"] });
   });
 
   test("the last of them going in still has a row", async () => {
-    line = { status: "RUNNING", drinksDone: 311, drinksTotal: 402 };
+    line = { status: "RUNNING", bottlesDone: 311, bottlesTotal: 402 };
     await render(<HomeInbox initialJobs={[]} toFinish={0} />);
-    assert.equal(row()?.textContent, "Adding 311 of 402");
+    assert.equal(row()?.textContent, "Adding 311 of 402 bottles");
   });
 
   test("a batch that is over, stopped or being undone isn't adding", async () => {
     for (const status of ["COMPLETED", "STOPPED", "FAILED", "UNDOING"]) {
-      line = { status, drinksDone: 311, drinksTotal: 402 };
+      line = { status, bottlesDone: 311, bottlesTotal: 402 };
       await render(<HomeInbox initialJobs={[]} toFinish={4} key={status} />);
       assert.equal(row()?.textContent, "4 to finish", status);
     }
