@@ -297,6 +297,7 @@ const SHELF_STYLE = {
   SPIRIT: "type",
   SAKE: "category",
 } as const satisfies Partial<Record<ItemType, string>>;
+/** Coffee and tea never are a drink for tonight. */
 const TONIGHT_TYPES = ["WINE", "BEER", "SPIRIT", "SAKE"] as const;
 
 type TonightRow = {
@@ -1196,8 +1197,7 @@ export class CellarsCollectionActor
           sql` `,
         )}
         where ci.empty_at is null
-          -- Coffee and tea never are a drink for tonight.
-          and ci.coffee_id is null and ci.tea_id is null
+          and ${typesWhere(TONIGHT_TYPES)}
           and (${cellarId}::uuid is null
                or mine.id = (select id from asked)
                or mine.place_id = (select place_id from asked))
