@@ -21,6 +21,7 @@ import {
   needsOf,
 } from "@cellar-assistant/contracts/draft-needs";
 import { itemAttributeSpec } from "@cellar-assistant/contracts/item-types";
+import { formatCount } from "@/components/cellar/list/model";
 import {
   type ApiItemType as ItemType,
   itemTypeLabel,
@@ -44,6 +45,27 @@ export { type DraftFields, fieldsOf, type Need, needsOf };
 /** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
 export type ToFinishReason =
   "FAILED_PHOTO" | "UNKNOWN_KIND" | "WHICH_ONE" | "UNFINISHED";
+
+/** What the server says a draft still needs (`ItemOnboarding.need`). */
+export type DraftNeed =
+  | "PHOTO"
+  | "SEVERAL_MATCHES"
+  | "NO_NAME"
+  | "CHECK_NAME"
+  | "NO_KIND"
+  | "NO_YEAR"
+  | "NO_CELLAR";
+
+/** Finish-many's words for each. A failed photo counts as No name (LB15). */
+export const NEED_WORDS: Readonly<Record<DraftNeed, string>> = {
+  PHOTO: "No name",
+  SEVERAL_MATCHES: "Several matches",
+  NO_NAME: "No name",
+  CHECK_NAME: "Check the name",
+  NO_KIND: "No kind",
+  NO_YEAR: "No year",
+  NO_CELLAR: "No cellar",
+};
 
 /** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
 export type ReadFailure = "PHOTO" | "READER";
@@ -89,6 +111,8 @@ export type Draft = {
   readonly imageId: string | null;
   /** MC-tofinish: why the row blocks landing (H-14). */
   readonly reason?: ToFinishReason | null;
+  /** Null: it is ready. Undefined: the server hasn't said. */
+  readonly need?: DraftNeed | null;
   /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
   readonly readFailure?: ReadFailure | null;
   /** When the draft last changed (ISO): the status line's "when". */
@@ -136,6 +160,7 @@ export const draftOf = (
   imageId: photoOf(node),
   imageUrl: node.imageUrl ?? null,
   reason: node.toFinishReason ?? null,
+  need: node.need,
   readFailure: node.readFailure ?? null,
   updatedAt: node.updatedAt,
   quantity: node.quantity,
@@ -429,6 +454,15 @@ export const menuMatchAria = (match: MenuMatch, when: string): string =>
 export const menuMatchHref = (match: MenuMatch): string =>
   `/map/scans/${encodeURIComponent(match.menuScanId)}`;
 
+/** `240 drinks`, over every cellar; `· 1 reading` as in {@link countLine}. */
+export const drinksLine = (count: number, reading: number): string =>
+  [
+    ...(count > 0
+      ? [`${formatCount(count)} ${count === 1 ? "drink" : "drinks"}`]
+      : []),
+    ...(reading > 0 ? [`${reading} reading`] : []),
+  ].join(" · ");
+
 /** `5 to finish`, and `· 1 reading` while a label is still being read. */
 export const countLine = (count: number, reading: number): string =>
   reading > 0
@@ -476,7 +510,13 @@ export const rowOf = (draft: Draft): DraftRow => {
         ? "Photo not read yet"
         : failedTitle(draft.readFailure)
       : (name ?? maker ?? newTitle(draft.itemType));
-  const kindKnown = kind !== "failed" && draft.reason !== "UNKNOWN_KIND";
+  // An imported row with no kind is stored as a wine, as is a wine with no
+  // style: neither says "Wine", since nobody may have.
+  const kindKnown =
+    kind !== "failed" &&
+    draft.reason !== "UNKNOWN_KIND" &&
+    !(draft.need === "NO_KIND" && draft.itemType === "WINE");
+  const asked = draft.need ?? null;
   return {
     draft,
     fields,
@@ -486,7 +526,9 @@ export const rowOf = (draft: Draft): DraftRow => {
     kindKnown,
     detail:
       kind === "failed"
-        ? ""
+        ? asked === null
+          ? ""
+          : "Photo"
         : [
             kindKnown ? itemTypeLabel(draft.itemType) : null,
             typeof style === "string" ? spec.style.words(style) : null,
@@ -499,8 +541,15 @@ export const rowOf = (draft: Draft): DraftRow => {
               (part): part is string => part !== null && part !== undefined,
             )
             .join(" · "),
-    status: waits ? "Waiting" : STATUS[kind],
-    verb: waits ? "Try again" : verbOf(kind, needs, draft.imageId !== null),
+    status: waits
+      ? "Waiting"
+      : asked === null
+        ? STATUS[kind]
+        : NEED_WORDS[asked],
+    // What the server says it needs is never added as it is.
+    verb: waits
+      ? "Try again"
+      : verbOf(kind, needs, draft.imageId !== null && asked === null),
     nameInQuestion:
       name === undefined || !draft.confirmedFields.includes("name"),
   };

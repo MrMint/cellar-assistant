@@ -1,0 +1,545 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { type Client, useClient } from "urql";
+import { notify } from "@/components/app/notify";
+import {
+  type BatchState,
+  batchState,
+  isBatchMoving,
+} from "@/components/batch/batch-words";
+import { type Batch, useBatch } from "@/components/batch/useBatch";
+import { BATCH_POLL_MS } from "@/components/batch/useBatchPolling";
+import {
+  BatchEntriesQuery,
+  type BatchResult,
+  type BottleBatch,
+  BottleBatchQuery,
+  confirmDrafts,
+  IDS_PER_CALL,
+  LastBatchQuery,
+  setDrafts,
+  toBatch,
+  undoBatch,
+} from "@/lib/api/batch";
+import {
+  SIGNED_OUT_MESSAGE,
+  signInAgain,
+  unwrapResult,
+} from "@/lib/api/result";
+import {
+  ToFinishDraftsQuery,
+  type ToFinishSummary,
+  ToFinishSummaryQuery,
+  toSummary,
+} from "@/lib/api/to-finish";
+import {
+  chosenCount,
+  drinks,
+  FINISH_BATCHES,
+  groupReady,
+  type NeedChip,
+  type ReadyCount,
+  type ReadyGroup,
+  setWords,
+  takesKind,
+} from "./finish-many";
+import type { FinishManyLoad, LoadedDraft } from "./load";
+import { draftOf } from "./needs";
+import type { Answer } from "./PickSheets";
+import type { AddNote } from "./ReadyPanel";
+
+const FRESH = { requestPolicy: "network-only" } as const;
+const PAGE = 100;
+/** Two minutes: after that the page's next read says how it went. */
+const POLLS = 60;
+const NOTHING_ADDED = "Nothing was added.";
+
+/** Every draft the filter lists, page by page; null when a page failed. */
+const readAll = async (
+  client: Client,
+  filter: { ready?: boolean; needs?: NeedChip["needs"] },
+): Promise<LoadedDraft[] | null> => {
+  const all = new Map<string, LoadedDraft>();
+  let after: string | null = null;
+  do {
+    const answer: Awaited<ReturnType<typeof readPage>> = await readPage(
+      client,
+      filter,
+      after,
+    );
+    if (answer === null) return null;
+    for (const draft of answer.drafts) all.set(draft.id, draft);
+    after = answer.next;
+  } while (after !== null);
+  return [...all.values()];
+};
+
+const readPage = async (
+  client: Client,
+  { ready, needs }: { ready?: boolean; needs?: NeedChip["needs"] },
+  after: string | null,
+) => {
+  const { data } = await client
+    .query(
+      ToFinishDraftsQuery,
+      {
+        ...(ready === undefined ? {} : { ready }),
+        ...(needs === undefined ? {} : { needs: [...needs] }),
+        first: PAGE,
+        after,
+      },
+      FRESH,
+    )
+    .toPromise();
+  const page = unwrapResult(data?.toFinish, "ToFinishConnection");
+  if (!page.ok) return null;
+  const { edges, pageInfo } = page.data;
+  return {
+    drafts: edges.map(({ node }) => draftOf(node)),
+    next: pageInfo.hasNextPage ? (pageInfo.endCursor ?? null) : null,
+  };
+};
+
+/** The same batch once it has stopped moving: a set is over in a page or two. */
+const settled = async (
+  client: Client,
+  batch: BottleBatch,
+): Promise<BottleBatch> => {
+  let now = batch;
+  for (let poll = 0; poll < POLLS && isBatchMoving(now.status); poll += 1) {
+    await new Promise((done) => setTimeout(done, BATCH_POLL_MS));
+    const { data } = await client
+      .query(BottleBatchQuery, { id: batch.id }, FRESH)
+      .toPromise();
+    // A poll that failed says nothing; one that is gone is over.
+    if (data?.bottleBatch === null) return now;
+    if (data !== undefined) now = toBatch(data.bottleBatch);
+  }
+  return now;
+};
+
+/** Asked again once when no answer came: the same id writes nothing twice. */
+const heard = async (
+  write: () => Promise<BatchResult>,
+): Promise<BatchResult> => {
+  const first = await write();
+  return !first.ok && first.error.code === "TRANSPORT" ? write() : first;
+};
+
+export type FinishMany = {
+  readonly summary: ToFinishSummary | null;
+  /** What Add says and sends: every ready one, less the ones cleared. */
+  readonly chosen: ReadyCount;
+  readonly photos: readonly LoadedDraft[];
+  readonly showReady: boolean;
+  /** Not in yet, as a batch goes on. */
+  readonly left: number | null;
+  readonly batch: BottleBatch | null;
+  readonly live: Batch;
+  readonly state: BatchState | null;
+  /** It was running before this page was opened. */
+  readonly returned: boolean;
+  /** It ended while this page was looking: the panel says it, not the line. */
+  readonly watched: boolean;
+  readonly adding: boolean;
+  readonly note: AddNote | null;
+  readonly add: () => Promise<boolean>;
+  readonly groups: readonly ReadyGroup<LoadedDraft>[] | null;
+  readonly groupsFailed: boolean;
+  readonly readGroups: () => void;
+  readonly cleared: ReadonlyMap<string, LoadedDraft>;
+  readonly choose: (ids: readonly string[], chosen: boolean) => void;
+  readonly chooseAll: (chosen: boolean) => void;
+  readonly setting: boolean;
+  readonly answer: (
+    which: NeedChip | LoadedDraft,
+    answer: Answer,
+  ) => Promise<void>;
+};
+
+const NONE: ReadyCount = { drinks: 0, bottles: 0 };
+
+/**
+ * Finish many (P6). `many` is the page's own read, and a refresh of the page
+ * reads it again: a batch that ends refreshes it by itself (`useBatch`).
+ */
+export function useFinishMany({
+  many,
+  choosing,
+  cellars,
+  refresh,
+}: {
+  many: FinishManyLoad | null;
+  /** The chooser is up, so every ready draft is read. */
+  choosing: boolean;
+  cellars: readonly { readonly id: string; readonly name: string }[];
+  refresh: () => void;
+}): FinishMany {
+  const client = useClient();
+
+  // The counts: the page's, or newer ones read after a READY_CHANGED.
+  const [newer, setNewer] = useState<{
+    over: FinishManyLoad | null;
+    summary: ToFinishSummary;
+  } | null>(null);
+  const summary =
+    newer !== null && newer.over === many
+      ? newer.summary
+      : (many?.summary ?? null);
+
+  // The newest batch there is: this page's own, or one read with the page.
+  const [shown, setShown] = useState<BottleBatch | null>(many?.batch ?? null);
+  const read = many?.batch ?? null;
+  if (
+    read !== null &&
+    read.id !== shown?.id &&
+    (shown === null || read.createdAt > shown.createdAt)
+  ) {
+    setShown(read);
+  }
+  const live = useBatch(shown?.id ?? null);
+  const batch =
+    live.batch !== null && live.batch.id === shown?.id ? live.batch : shown;
+  const state = batch === null ? null : batchState(batch);
+
+  const [mine, setMine] = useState<string | null>(null);
+  const [watched, setWatched] = useState<string | null>(null);
+  if (batch !== null && isBatchMoving(batch.status) && watched !== batch.id) {
+    setWatched(batch.id);
+  }
+  // Left with it done here: coming back finds the line (`later`).
+  useEffect(
+    () => () => {
+      setWatched(null);
+      setMine(null);
+    },
+    [],
+  );
+
+  // The page's counts are older than the batch's end until they are read again.
+  const status = batch === null ? null : `${batch.id} ${batch.status}`;
+  const [end, setEnd] = useState<{
+    status: string | null;
+    before: FinishManyLoad | null;
+  }>({ status, before: null });
+  if (end.status !== status) setEnd({ status, before: many });
+  const current = end.status === status && end.before !== many;
+
+  // Running when the page was read and over when it was asked for: `useBatch`
+  // saw no end to refresh for.
+  const sawMoving = useRef<string | null>(null);
+  const heardStatus = live.batch?.status ?? null;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each end.
+  useEffect(() => {
+    if (heardStatus === null || shown === null) return;
+    if (isBatchMoving(heardStatus)) sawMoving.current = shown.id;
+    else if (!current && sawMoving.current !== shown.id) refresh();
+  }, [heardStatus, shown?.id]);
+
+  const rest =
+    batch === null || state === "done" || state === "undone"
+      ? 0
+      : batch.drinksTotal - batch.drinksDone;
+  const moving = batch !== null && isBatchMoving(batch.status);
+  const showReady =
+    summary !== null && !moving && current && summary.readyDrinks > rest;
+
+  const before = read !== null && read.id === batch?.id ? read.drinksDone : 0;
+  const left =
+    summary === null
+      ? null
+      : Math.max(
+          0,
+          summary.total -
+            // Counted out already once the page has been read again.
+            (batch !== null && (moving || !current) && state !== "undone"
+              ? Math.max(0, batch.drinksDone - before)
+              : 0),
+        );
+
+  /* The chooser. */
+  const [cleared, setCleared] = useState<ReadonlyMap<string, LoadedDraft>>(
+    new Map(),
+  );
+  const [ready, setReady] = useState<readonly LoadedDraft[] | null>(null);
+  const [groupsFailed, setGroupsFailed] = useState(false);
+  const asked = useRef(0);
+  const readGroups = () => {
+    asked.current += 1;
+    const mineIs = asked.current;
+    setGroupsFailed(false);
+    void readAll(client, { ready: true }).then((drafts) => {
+      if (asked.current !== mineIs) return;
+      if (drafts === null) {
+        setGroupsFailed(true);
+        return;
+      }
+      setReady(drafts);
+      // One finished or changed since isn't ready, so it isn't left out.
+      setCleared((now) => {
+        const kept = drafts.filter(({ id }) => now.has(id));
+        return new Map(kept.map((draft) => [draft.id, draft]));
+      });
+    });
+  };
+  const wanted = choosing && showReady;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: opened, or the counts were read again.
+  useEffect(() => {
+    if (wanted) readGroups();
+  }, [wanted, summary]);
+  const names = useMemo(
+    () => [
+      ...(summary?.cellars ?? []).flatMap(({ cellar }) =>
+        cellar === null ? [] : [cellar],
+      ),
+      ...cellars,
+    ],
+    [summary, cellars],
+  );
+  const groups = useMemo(
+    () => (ready === null ? null : groupReady(ready, names)),
+    [ready, names],
+  );
+  const choose = (ids: readonly string[], chosen: boolean) =>
+    setCleared((now) => {
+      const next = new Map(now);
+      for (const id of ids) {
+        if (chosen) {
+          next.delete(id);
+          continue;
+        }
+        const draft = ready?.find((each) => each.id === id);
+        if (draft !== undefined) next.set(id, draft);
+      }
+      return next;
+    });
+  const chooseAll = (chosen: boolean) =>
+    choose(
+      (ready ?? []).map(({ id }) => id),
+      chosen,
+    );
+  const chosen =
+    summary === null ? NONE : chosenCount(summary, [...cleared.values()]);
+
+  /* Add. */
+  const [adding, setAdding] = useState(false);
+  const [note, setNote] = useState<AddNote | null>(null);
+  /** The tap whose answer never came: sent again, it is the same batch. */
+  const unheard = useRef<{ batchId: string; said: string } | null>(null);
+  const start = (started: BottleBatch) => {
+    unheard.current = null;
+    setMine(started.id);
+    setWatched(started.id);
+    setShown(started);
+    setCleared(new Map());
+    setNote(null);
+    // Over in one answer: no poll sees it end.
+    if (!isBatchMoving(started.status)) refresh();
+  };
+  const lastBatch = async (): Promise<BottleBatch | null> => {
+    const { data } = await client
+      .query(LastBatchQuery, { actions: [...FINISH_BATCHES] }, FRESH)
+      .toPromise();
+    const last = data?.me?.lastBatch ?? null;
+    return last === null ? null : toBatch(last);
+  };
+  const add = async (): Promise<boolean> => {
+    if (adding || summary === null || chosen.drinks === 0) return false;
+    const input = {
+      expectedDrinks: chosen.drinks,
+      expectedBottles: chosen.bottles,
+      ...(cleared.size === 0 ? {} : { except: [...cleared.keys()] }),
+    };
+    const said = JSON.stringify(input);
+    const batchId =
+      unheard.current?.said === said
+        ? unheard.current.batchId
+        : crypto.randomUUID();
+    setAdding(true);
+    setNote(null);
+    try {
+      const result = await confirmDrafts(client, { batchId, ...input });
+      if (result.ok) {
+        start(result.data);
+        return true;
+      }
+      const { code, reason } = result.error;
+      if (code === "TRANSPORT") {
+        unheard.current = { batchId, said };
+        const last = await lastBatch();
+        if (last?.id === batchId) {
+          start(last);
+          return true;
+        }
+        setNote({ words: "Couldn’t add them. Try again.", tone: "error" });
+        return false;
+      }
+      unheard.current = null;
+      if (reason === "READY_CHANGED") {
+        const { data } = await client
+          .query(ToFinishSummaryQuery, {}, FRESH)
+          .toPromise();
+        if (data !== undefined) {
+          setNewer({ over: many, summary: toSummary(data.toFinishSummary) });
+        }
+        setNote({
+          words: `${NOTHING_ADDED} What is ready changed, so check it and add again.`,
+          tone: "changed",
+        });
+        refresh();
+        return false;
+      }
+      if (reason === "BATCH_RUNNING") {
+        const last = await lastBatch();
+        if (last !== null && isBatchMoving(last.status)) {
+          setShown(last);
+          notify(`${NOTHING_ADDED} These are still going in.`);
+          return true;
+        }
+        setNote({
+          words: `${NOTHING_ADDED} Another change is still running. Try again when it’s done.`,
+          tone: "error",
+        });
+        return false;
+      }
+      if (reason === "SIGNED_OUT") {
+        notify(SIGNED_OUT_MESSAGE, {
+          tone: "error",
+          ...signInAgain(SIGNED_OUT_MESSAGE),
+        });
+        return false;
+      }
+      setNote({ words: `${NOTHING_ADDED} Try again.`, tone: "error" });
+      return false;
+    } finally {
+      setAdding(false);
+    }
+  };
+
+  /* One answer for many. */
+  const [setting, setSetting] = useState(false);
+  const undoSet = async (ids: readonly string[], words: string) => {
+    let stayed = 0;
+    // The last set first, as they were made.
+    for (const id of ids.toReversed()) {
+      const undone = await heard(() => undoBatch(client, id));
+      if (!undone.ok) {
+        refresh();
+        notify("Couldn’t undo all of it", {
+          tone: "error",
+          ...(undone.error.code === "TRANSPORT"
+            ? {
+                actionLabel: "Try again",
+                undo: () =>
+                  void undoSet(ids.slice(0, ids.indexOf(id) + 1), words),
+              }
+            : {}),
+        });
+        return;
+      }
+      await settled(client, undone.data);
+      const { data } = await client
+        .query(BatchEntriesQuery, { id, status: ["STAYED"], first: 1 }, FRESH)
+        .toPromise();
+      stayed += data?.bottleBatch?.entries.totalCount ?? 0;
+    }
+    refresh();
+    if (stayed > 0) {
+      notify(
+        `${drinks(stayed)} changed since, so ${stayed === 1 ? "it stays" : "they stay"} as ${stayed === 1 ? "it is" : "they are"}`,
+      );
+    }
+  };
+  type Job = { readonly batchId: string; readonly draftIds: string[] };
+  const run = async (
+    jobs: readonly Job[],
+    total: number,
+    { set, words }: Answer,
+  ) => {
+    setSetting(true);
+    let done = 0;
+    const made: string[] = [];
+    let failed = false;
+    for (const job of jobs) {
+      const result = await heard(() => setDrafts(client, { ...job, ...set }));
+      if (!result.ok) {
+        failed = true;
+        break;
+      }
+      done += (await settled(client, result.data)).drinksDone;
+      made.push(job.batchId);
+    }
+    setSetting(false);
+    refresh();
+    if (failed) {
+      notify(
+        done === 0
+          ? "Not saved. Try again."
+          : `${setWords(done, done, words)}. The rest isn’t saved.`,
+        {
+          tone: "error",
+          actionLabel: "Try again",
+          // The same ids: what is in already is not written twice.
+          undo: () => void run(jobs, total, { set, words }),
+        },
+      );
+      return;
+    }
+    notify(
+      setWords(done, total, words),
+      done > 0 ? { undo: () => void undoSet(made, words) } : {},
+    );
+  };
+  const answer = async (which: NeedChip | LoadedDraft, given: Answer) => {
+    if (setting) return;
+    setSetting(true);
+    const all =
+      "needs" in which
+        ? await readAll(client, { needs: which.needs })
+        : [which];
+    if (all === null) {
+      setSetting(false);
+      notify("Not saved. Check your connection and try again.", {
+        tone: "error",
+      });
+      return;
+    }
+    const kind = given.set.kind?.itemType;
+    const ids = (kind === undefined ? all : takesKind(all, kind)).map(
+      ({ id }) => id,
+    );
+    const jobs: Job[] = [];
+    for (let from = 0; from < ids.length; from += IDS_PER_CALL) {
+      jobs.push({
+        batchId: crypto.randomUUID(),
+        draftIds: ids.slice(from, from + IDS_PER_CALL),
+      });
+    }
+    await run(jobs, all.length, given);
+  };
+
+  return {
+    summary,
+    chosen,
+    photos: many?.ready ?? [],
+    showReady,
+    left,
+    batch,
+    live,
+    state,
+    returned: batch !== null && mine !== batch.id,
+    watched: batch !== null && watched === batch.id,
+    adding,
+    note,
+    add,
+    groups,
+    groupsFailed,
+    readGroups,
+    cleared,
+    choose,
+    chooseAll,
+    setting,
+    answer,
+  };
+}

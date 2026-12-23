@@ -1,7 +1,15 @@
 import "server-only";
+import { type BottleBatch, LastBatchQuery, toBatch } from "@/lib/api/batch";
 import { unwrapResult } from "@/lib/api/result";
+import {
+  ToFinishDraftsQuery,
+  type ToFinishSummary,
+  ToFinishSummaryQuery,
+  toSummary,
+} from "@/lib/api/to-finish";
 import { apiServerQuery } from "@/lib/api/urql-server";
-import { type Draft, draftOf, type MenuMatch } from "./needs";
+import { ANY_NEED, FINISH_BATCHES, READY_PHOTOS } from "./finish-many";
+import { type Draft, type DraftNeed, draftOf, type MenuMatch } from "./needs";
 import {
   NeedsDetailsCellarQuery,
   NeedsDetailsQuery,
@@ -14,6 +22,15 @@ export const NEEDS_DETAILS_PAGE = 100;
 /** `imageUrl` is the server's presigned URL (F-71: one batch, in the page read). */
 export type LoadedDraft = Draft & { readonly imageUrl?: string | null };
 
+/** What adds many at once: the server's counts, and the last batch. */
+export type FinishManyLoad = {
+  readonly summary: ToFinishSummary;
+  /** The first ready drafts, for the panel's photos. */
+  readonly ready: readonly LoadedDraft[];
+  /** The newest of the day, on any device: running, or still to undo. */
+  readonly batch: BottleBatch | null;
+};
+
 export type NeedsDetailsLoad = {
   readonly count: number;
   readonly drafts: readonly LoadedDraft[];
@@ -22,6 +39,30 @@ export type NeedsDetailsLoad = {
   readonly endCursor: string | null;
   readonly cellar: { readonly id: string; readonly name: string } | null;
   readonly failed: boolean;
+  /**
+   * Null on one cellar's view (the server counts every cellar as one queue),
+   * and when it couldn't be read: the list then holds the ready drafts too.
+   */
+  readonly many: FinishManyLoad | null;
+};
+
+const loadMany = async (): Promise<FinishManyLoad | null> => {
+  try {
+    const [counts, ready, last] = await Promise.all([
+      apiServerQuery(ToFinishSummaryQuery, {}),
+      apiServerQuery(ToFinishDraftsQuery, { ready: true, first: READY_PHOTOS }),
+      apiServerQuery(LastBatchQuery, { actions: [...FINISH_BATCHES] }),
+    ]);
+    const page = unwrapResult(ready.toFinish, "ToFinishConnection");
+    const batch = last.me?.lastBatch ?? null;
+    return {
+      summary: toSummary(counts.toFinishSummary),
+      ready: page.ok ? page.data.edges.map(({ node }) => draftOf(node)) : [],
+      batch: batch === null ? null : toBatch(batch),
+    };
+  } catch {
+    return null;
+  }
 };
 
 const SESSION_ID =
@@ -40,11 +81,15 @@ export const cellarParam = (value: string | string[] | undefined) => {
 export async function loadNeedsDetails(
   cellarId: string | null,
 ): Promise<NeedsDetailsLoad> {
-  const [data, cellarData, matchData] = await Promise.all([
+  const list = (needs: readonly DraftNeed[] | null) =>
     apiServerQuery(NeedsDetailsQuery, {
       cellarId,
+      ...(needs === null ? {} : { needs: [...needs] }),
       first: NEEDS_DETAILS_PAGE,
-    }),
+    });
+  const [many, listed, cellarData, matchData] = await Promise.all([
+    cellarId === null ? loadMany() : Promise.resolve(null),
+    list(cellarId === null ? ANY_NEED : null),
     cellarId === null
       ? Promise.resolve(null)
       : apiServerQuery(NeedsDetailsCellarQuery, { cellarId }),
@@ -52,6 +97,8 @@ export async function loadNeedsDetails(
       ? apiServerQuery(ToFinishMenuMatchesQuery, {})
       : Promise.resolve(null),
   ]);
+  // No panel to hold the ready ones: they are listed with the rest.
+  const data = cellarId === null && many === null ? await list(null) : listed;
   const cellarResult =
     cellarData === null ? null : unwrapResult(cellarData.cellar, "Cellar");
   const cellar =
@@ -67,6 +114,7 @@ export async function loadNeedsDetails(
       endCursor: null,
       cellar,
       failed: true,
+      many: null,
     };
   }
   // A failed read of the matches leaves them out; the drafts still list.
@@ -88,7 +136,7 @@ export async function loadNeedsDetails(
       : [];
   const nodes = page.data.edges.map(({ node }) => node);
   return {
-    count: data.toFinishCount,
+    count: many?.summary.total ?? data.toFinishCount,
     drafts: nodes.map((node) => draftOf(node)),
     menuMatches,
     endCursor: page.data.pageInfo.hasNextPage
@@ -96,5 +144,6 @@ export async function loadNeedsDetails(
       : null,
     cellar,
     failed: false,
+    many,
   };
 }
