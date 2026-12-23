@@ -515,7 +515,11 @@ export function ItemMenu({
                     strokeWidth={ICON_STROKE}
                     className="size-5 shrink-0"
                   />
-                  <span className="min-w-0 flex-1 truncate">{entry.label}</span>
+                  {/* R-498: beside its icon a long cellar name wraps, as on
+                      the board, never cut. */}
+                  <span className="min-w-0 flex-1 break-words">
+                    {entry.label}
+                  </span>
                   {keys !== undefined && <Kbd keys={keys} />}
                 </button>
               );

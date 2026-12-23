@@ -474,6 +474,7 @@ test("R-481: offline, a phone's strip sits under the name, clear of the hero", a
   await open();
   const slot = document.querySelector("[data-offline-slot]");
   const hero = document.querySelector('[data-slot="place-hero-block"]');
+  assert.ok(slot, "the page places the strip itself");
   assert.equal(hero?.nextElementSibling, slot);
 });
 

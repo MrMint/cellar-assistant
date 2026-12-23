@@ -572,7 +572,7 @@ export function PlaceList({
         // no row shows beside or under it.
         <p
           data-slot="map-list-clustered"
-          className="t-cap sticky bottom-0 -mx-4 mt-0 -mb-4 border-rule border-t bg-surface-1 px-4 py-3 text-ink-2"
+          className="t-cap sticky -bottom-4 -mx-4 mt-0 -mb-4 border-rule border-t bg-surface-1 px-4 py-3 text-ink-2"
         >
           {clusteredWords(clustered, places.length, pointsOnly)}
         </p>

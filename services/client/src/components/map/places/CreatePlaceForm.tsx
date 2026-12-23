@@ -979,21 +979,6 @@ export function CreatePlaceForm({
             {detailsOpen ? "Fewer details" : "More details"}
           </Button>
         </div>
-        {/* R-488 (Map-desktop add): every new place is its adder's alone
-            until the review (X27 / D28). */}
-        {!editing && (
-          <p
-            data-slot="who-sees"
-            className="t-body m-0 flex items-center gap-3 text-ink-2 max-md:hidden"
-          >
-            <Visible
-              aria-hidden
-              strokeWidth={ICON_STROKE}
-              className="size-5 shrink-0 text-glyph"
-            />
-            {UNDER_REVIEW_LINE}
-          </p>
-        )}
 
         <div
           id={detailsId}
@@ -1315,6 +1300,22 @@ export function CreatePlaceForm({
             )}
           />
         </div>
+
+        {/* R-488 (Map-desktop add): every new place is its adder's alone
+            until the review (X27 / D28). */}
+        {!editing && (
+          <p
+            data-slot="who-sees"
+            className="t-body m-0 flex items-center gap-2 text-ink-2 max-md:hidden"
+          >
+            <Visible
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-glyph"
+            />
+            {UNDER_REVIEW_LINE}
+          </p>
+        )}
 
         {/* F-184 (Map-desktop add): in the dialog, Cancel then the commit,
             right-aligned; a phone's sheet keeps one full-width commit (its
