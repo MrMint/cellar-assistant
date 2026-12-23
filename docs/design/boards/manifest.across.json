@@ -275,7 +275,34 @@
     },
     {
       "board": "Select-phone",
-      "step": "some",
+      "step": "way-in",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "way-in-cellar",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "menu",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "hold",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -293,7 +320,34 @@
     },
     {
       "board": "Select-phone",
+      "step": "some",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
       "step": "all",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "other-kind",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "scrolled",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -311,20 +365,14 @@
     },
     {
       "board": "Select-phone",
-      "step": "way-in",
+      "step": "narrow",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
-      "owner": "across"
-    },
-    {
-      "board": "Select-phone",
-      "step": "hold",
-      "route": null,
-      "viewport": "phone",
-      "fixture": "full",
-      "prop": "state",
+      "props": {
+        "width": 360
+      },
       "owner": "across"
     },
     {
@@ -356,7 +404,34 @@
     },
     {
       "board": "Select-phone",
+      "step": "stopped",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
       "step": "part-failed",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "undone",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "moved-racks",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
@@ -384,6 +459,15 @@
     {
       "board": "Select-phone",
       "step": "finished",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "finished-view",
       "route": null,
       "viewport": "phone",
       "fixture": "full",
