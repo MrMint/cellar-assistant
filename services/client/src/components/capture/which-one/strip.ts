@@ -382,6 +382,20 @@ export const FAILED_HINT = "Shoot it again";
 /** VF-10: the same line where there is no camera to shoot with. */
 export const FAILED_HINT_NO_CAMERA = "Choose another photo or type it";
 
+/** R-473: the same line while nothing can be read: another photo won't be. */
+export const FAILED_HINT_NO_READS = "Type it, or finish it later in To finish";
+
+/** The reader is at a limit or paused (`unreadableReason`'s words for those). */
+const NO_READS = /^(Limit reached|Reading( labels)? is paused)/;
+
+/** A failed photo's hint: the next step that can work now. */
+export const failedHint = (entry: StripEntry, noCamera: boolean): string =>
+  NO_READS.test(entry.reason ?? "")
+    ? FAILED_HINT_NO_READS
+    : noCamera
+      ? FAILED_HINT_NO_CAMERA
+      : FAILED_HINT;
+
 /** A Photos sheet row's action (`Retake` drops a failed photo). */
 export const rowAction = (entry: StripEntry): StripAction =>
   entry.status === "failed" ? "retake" : leadLine(entry).action;

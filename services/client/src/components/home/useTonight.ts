@@ -311,9 +311,11 @@ export function useTonight(first: TonightAnswer) {
     setBusy(false);
   };
 
+  // R-496: with nothing left anywhere, it is the picked cellar that is named.
+  const scopeId = tonight.picks.length === 0 ? cellarId : tonight.cellarId;
   const scope: TonightScope = useMemo(
-    () => tonightScope(cellars, tonight.cellarId),
-    [cellars, tonight.cellarId],
+    () => tonightScope(cellars, scopeId),
+    [cellars, scopeId],
   );
 
   return {

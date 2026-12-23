@@ -432,6 +432,10 @@ describe("AddDialog", () => {
     });
     assert.match(text(), /Scan a menu/);
     assert.match(text(), /Drop a menu page/);
+    // R-494: the one button is centred under its words.
+    const row = button("Choose a photo")?.parentElement?.className ?? "";
+    assert.match(row, /justify-items-center/);
+    assert.doesNotMatch(row, /grid-cols-2/);
   });
 
   test("T opens Type it, into the title's cellar", async () => {
