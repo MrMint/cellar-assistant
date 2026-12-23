@@ -2394,8 +2394,8 @@ const isItemNamed = async (tx: DbOrTx, ref: ItemRef): Promise<boolean> => {
       "placeMenuItems",
     ] as const
   ).map((arc): SQL => {
-    const { table, where } = ARCS[arc];
-    return sql`exists (select 1 from ${table} where ${where(ref)})`;
+    const { table } = ARCS[arc];
+    return sql`exists (select 1 from ${table} where ${ARCS[arc].where(ref)})`;
   });
   const { rows } = await tx.execute<{ readonly named: boolean }>(sql`
     select ${sql.join(named, sql` or `)}
