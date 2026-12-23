@@ -7,7 +7,7 @@ import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSchema, isObjectType } from "graphql";
-import { AllBottlesCountsQuery } from "./all-bottles.ts";
+import { AllBottlesCountsQuery, CellarOpenCountsQuery } from "./all-bottles.ts";
 import {
   addBottles,
   type BottleBatch,
@@ -27,6 +27,7 @@ import {
   undoBatch,
 } from "./batch.ts";
 import { LISTS_OF } from "./batch-lists.ts";
+import { graphql } from "./graphql.ts";
 import { ToFinishSummaryQuery } from "./to-finish.ts";
 import { DrinkTonightQuery, skipTonight } from "./tonight.ts";
 import { makeApiClient } from "./urql-client.ts";
@@ -326,7 +327,13 @@ describe("what a settled batch drops from the cache", () => {
       const type = schema.getType(name);
       return isObjectType(type) ? type.getFields() : {};
     };
-    for (const { query, viewer } of Object.values(LISTS_OF).flat()) {
+    for (const { query, viewer, cellar = [], item = [] } of Object.values(
+      LISTS_OF,
+    ).flat()) {
+      for (const name of cellar) {
+        expect(fieldsOf("Cellar")).toHaveProperty(name);
+      }
+      for (const name of item) expect(fieldsOf("Tea")).toHaveProperty(name);
       for (const name of query) expect(fieldsOf("Query")).toHaveProperty(name);
       for (const name of viewer)
         expect(fieldsOf("Viewer")).toHaveProperty(name);
@@ -439,5 +446,92 @@ describe("what a settled batch drops from the cache", () => {
     expect(result.ok && result.data.skipped).toBe(2);
     await c.client.query(DrinkTonightQuery, vars);
     expect(c.count("DrinkTonight")).toBe(2);
+  });
+
+  describe("what the cellars and drinks themselves hold (R-331)", () => {
+    const KINDS = (n: number) => ({
+      __typename: "ItemTypeCounts",
+      ...COUNTS,
+      total: n,
+    });
+    /** Reads both cellars' counts, runs `act`, reads them by another link. */
+    const askedAgain = async (action: BottleBatch["action"]) => {
+      const c = clientOf(({ name, variables }) =>
+        name === "CellarOpenCounts" || name === "Again"
+          ? {
+              cellar: {
+                __typename: "Cellar",
+                id: variables.cellarId,
+                name: "A cellar",
+                itemCounts: KINDS(9),
+                openCounts: KINDS(5),
+              },
+            }
+          : name === "Drink"
+            ? {
+                item: {
+                  __typename: "Wine",
+                  id: "w1",
+                  name: "Barolo",
+                  myBottles: {
+                    __typename: "CellarItemConnection",
+                    totalCount: 3,
+                  },
+                },
+              }
+            : { answer: batch({ action }) },
+      );
+      const Again = graphql(`
+        query Again($cellarId: ID!) {
+          cellar(id: $cellarId) {
+            __typename
+            ... on Cellar {
+              id
+              name
+            }
+          }
+        }
+      `);
+      const Drink = graphql(`
+        query Drink($id: ID!, $type: ItemType!) {
+          item(id: $id, type: $type) {
+            __typename
+            ... on Wine {
+              id
+              name
+              myBottles(first: 1) {
+                totalCount
+              }
+            }
+          }
+        }
+      `);
+      const wine = { id: "w1", type: "WINE" } as const;
+      for (const cellarId of ["lake", "home"]) {
+        await c.client.query(CellarOpenCountsQuery, { cellarId });
+      }
+      await c.client.query(Drink, wine);
+      await undoBatch(c.client, "b1");
+      // Edit cellar puts the link back, with the entity as it is held.
+      for (const cellarId of ["lake", "home"]) {
+        await c.client.query(Again, { cellarId });
+      }
+      c.sent.length = 0;
+      for (const cellarId of ["lake", "home"]) {
+        await c.client.query(CellarOpenCountsQuery, { cellarId });
+      }
+      await c.client.query(Drink, wine);
+      return c.sent.map(({ name, variables }) => variables.cellarId ?? name);
+    };
+
+    test("the cellars it names, and every drink", async () => {
+      expect(await askedAgain("FINISH")).toEqual(["lake", "Drink"]);
+    });
+    test("a move doesn't say where from: every cellar", async () => {
+      expect(await askedAgain("MOVE")).toEqual(["lake", "home", "Drink"]);
+    });
+    test("drafts alone touch neither", async () => {
+      expect(await askedAgain("SET_DRAFTS")).toEqual([]);
+    });
   });
 });

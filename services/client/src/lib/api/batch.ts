@@ -72,6 +72,9 @@ type BatchFields = ResultOf<typeof BottleBatchFragment>;
 /** A batch with its cellars as a plain list: a `BatchView` and more. */
 export type BottleBatch = Omit<BatchFields, "cellars"> & {
   readonly cellars: readonly BatchFields["cellars"]["edges"][number]["node"][];
+  /** `useBatch` says these two (`BatchView`); the server doesn't. */
+  readonly undoFailed?: boolean;
+  readonly stuck?: boolean;
 };
 
 export const toBatch = (fields: BatchFields): BottleBatch => ({
@@ -93,8 +96,9 @@ export const BottleBatchQuery = graphql(
 
 /**
  * The line a list shows on return: the newest batch of the last day that runs
- * or can be undone. `cellarId`: only one that touched it. Give its id to
- * `useBatch`.
+ * or can be undone. `cellarId`: only one that touched it. Read it with
+ * `useLastBatch`: once undone it is no longer this query's answer, and any
+ * batch write drops the answer held.
  */
 export const LastBatchQuery = graphql(
   `

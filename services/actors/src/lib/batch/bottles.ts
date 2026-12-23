@@ -59,7 +59,7 @@ type Handler = BatchHandler<BottlesPayload, BatchDeps>;
 /** Who a batch call acts for, and with what: enough of a `BatchRun` here. */
 type Runner = Pick<BatchRun, "ctx" | "batchId" | "actorUserId">;
 
-/** An `ADD`'s entries have no earlier state; this marks a page as begun. */
+/** An `ADD`'s and a confirmed draft's entries have no earlier state: this marks one as begun. */
 export const ADD_BEGUN = { begun: true } as const;
 
 /* -------------------------------------------------------------------------- */
@@ -303,12 +303,12 @@ const groupBy = <T>(
  * (LB8). Always, on a repeat too: the first delivery may have died before it.
  */
 const tellCellar = async (
-  { actors }: BatchDeps,
+  deps: BatchDeps,
   run: Runner,
   cellarId: string,
 ): Promise<void> => {
   try {
-    await actors(run.ctx)(CellarActorDescriptor, cellarId).bottleMovedIn();
+    await deps.actors(run.ctx)(CellarActorDescriptor, cellarId).bottleMovedIn();
   } catch (error) {
     // Deleted, or no longer theirs: its next read is a fresh one anyway.
     if (!(error instanceof NotFoundError)) throw error;
@@ -355,29 +355,44 @@ const runAdd = async (
     await addBottles(deps, run, cellarId, {
       ...payload,
       ids: bottles.map(({ id }) => id),
+      // LB21. By its place in the batch, so whatever page it comes on.
+      openId: bottles.find(({ entry }) => entry.seq === 0)?.id ?? null,
     }),
   );
 
-/** `ids.length` bottles alike, in one cellar. */
+/**
+ * `ids.length` bottles alike, in one cellar. Only `openId` is open and at the
+ * level asked for; the others are sealed (LB21).
+ */
 export const addBottles = (
-  { actors }: BatchDeps,
+  deps: BatchDeps,
   { ctx, batchId, actorUserId }: Runner,
   cellarId: string,
   {
     item,
     bottle,
     ids,
+    openId,
   }: {
     readonly item: ItemRef;
     readonly bottle: BatchBottleFields;
     readonly ids: readonly string[];
+    readonly openId: string | null;
   },
-): Promise<readonly BatchBottleResult[]> =>
-  actors(ctx)(CellarActorDescriptor, cellarId).addMany({
-    batchId,
-    actorUserId,
-    bottles: ids.map((cellarItemId) => ({ ...bottle, item, cellarItemId })),
-  });
+): Promise<readonly BatchBottleResult[]> => {
+  const { openAt, percentageRemaining, ...sealed } = bottle;
+  return deps
+    .actors(ctx)(CellarActorDescriptor, cellarId)
+    .addMany({
+      batchId,
+      actorUserId,
+      bottles: ids.map((cellarItemId) => ({
+        ...(cellarItemId === openId ? bottle : sealed),
+        item,
+        cellarItemId,
+      })),
+    });
+};
 
 export const runBottlePage: Handler["runPage"] = async (deps, run, entries) => {
   const { payload, batchId, actorUserId } = run;
@@ -420,7 +435,6 @@ export const runBottlePage: Handler["runPage"] = async (deps, run, entries) => {
       { seq, status: "FAILED", code: "NOT_FOUND" },
     ]),
   );
-  const { actors } = deps;
   for (const [cellarId, bottles] of groupBy(
     looked,
     ({ before }) => before.cellarId,
@@ -430,7 +444,7 @@ export const runBottlePage: Handler["runPage"] = async (deps, run, entries) => {
       stamp: before.stamp,
     }));
     const input = { batchId, actorUserId, bottles: stamped };
-    const cellar = actors(run.ctx)(CellarActorDescriptor, cellarId);
+    const cellar = deps.actors(run.ctx)(CellarActorDescriptor, cellarId);
     const answers = await (payload.action === "MOVE"
       ? cellar.moveMany({
           ...input,
@@ -503,22 +517,20 @@ export const undoBottlePage: Handler["undoPage"] = async (
     }
   }
 
-  const { actors } = deps;
   const wrote = new Set<string>();
   const changed = new Set<string>();
   for (const [cellarId, group] of groupBy(todo, (row) => row.cellarId)) {
-    const answers = await actors(run.ctx)(
-      CellarActorDescriptor,
-      cellarId,
-    ).undoMany({
-      batchId,
-      actorUserId,
-      bottles: group.map(({ id, afterStamp, restore }) => ({
-        cellarItemId: id,
-        afterStamp,
-        restore,
-      })),
-    });
+    const answers = await deps
+      .actors(run.ctx)(CellarActorDescriptor, cellarId)
+      .undoMany({
+        batchId,
+        actorUserId,
+        bottles: group.map(({ id, afterStamp, restore }) => ({
+          cellarItemId: id,
+          afterStamp,
+          restore,
+        })),
+      });
     const settled = resultsFor(group, answers);
     results.push(...settled);
     wrote.add(cellarId);
@@ -587,24 +599,23 @@ export const bottlesNow = async (
 
 /** Takes these out, all or none. False: somebody touched one just now. */
 export const removeBottles = async (
-  { actors }: BatchDeps,
+  deps: BatchDeps,
   { ctx, batchId, actorUserId }: Runner,
   bottles: readonly (BatchBottleNow & { readonly untouched: string })[],
 ): Promise<boolean> => {
   const [first] = bottles;
   if (first === undefined) return true;
-  const answers = await actors(ctx)(
-    CellarActorDescriptor,
-    first.cellarId,
-  ).undoMany({
-    batchId,
-    actorUserId,
-    bottles: bottles.map(({ id, untouched }) => ({
-      cellarItemId: id,
-      afterStamp: untouched,
-      restore: null,
-      group: "count",
-    })),
-  });
+  const answers = await deps
+    .actors(ctx)(CellarActorDescriptor, first.cellarId)
+    .undoMany({
+      batchId,
+      actorUserId,
+      bottles: bottles.map(({ id, untouched }) => ({
+        cellarItemId: id,
+        afterStamp: untouched,
+        restore: null,
+        group: "count",
+      })),
+    });
   return answers.every(({ status }) => status === "UNDONE");
 };

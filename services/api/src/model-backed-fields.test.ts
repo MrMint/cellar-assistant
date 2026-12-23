@@ -32,7 +32,8 @@
  *    method of every registered actor, the pass follows `this.` calls and
  *    fields (constructor-parameter defaults included, which is how every
  *    actor is handed its seam), module-level helpers across imports,
- *    typed actor-client hops (`internal(ctx)(Descriptor, id).method(…)`)
+ *    typed actor-client hops (`internal(ctx)(Descriptor, id).method(…)`, and
+ *    a batch page's `deps.actors(ctx)(Descriptor, id).method(…)`)
  *    and literal `invokeActorMethod` ones, and `enqueueOutbox` targets — so
  *    work an actor *enqueues* counts the same as work it does inline. The result is the set
  *    of actor methods that can reach a model, each with a witness path.
@@ -66,7 +67,7 @@
  *    conditional charge would under-count and nothing here would say so.
  *  - **Anything not written in these shapes** — a seam reached through
  *    something other than its getter, an actor reached other than through
- *    `internal(ctx)`, `invokeActorMethod`, the outbox or a resolver's
+ *    `internal(ctx)`, `BatchDeps.actors`, `invokeActorMethod`, the outbox or a resolver's
  *    `context.actor`, or a
  *    helper *class* (`new Foo().bar()` is not followed; functions are). The
  *    "finds …" cases below fail if a known path disappears, which catches the
@@ -77,6 +78,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  fixtureProject,
   loadProject,
   normalizePath,
   propertyLiterals,
@@ -163,6 +165,12 @@ const load = (path: string): Module | undefined => {
       true,
       ts.ScriptKind.TS,
     );
+  const module = moduleOf(path, source);
+  modules.set(path, module);
+  return module;
+};
+
+const moduleOf = (path: string, source: ts.SourceFile): Module => {
   const imports = new Map<string, Binding>();
   const declarations = new Map<string, ts.Node>();
   const reexports = new Map<string, Binding>();
@@ -211,16 +219,7 @@ const load = (path: string): Module | undefined => {
     }
   }
 
-  const module: Module = {
-    path,
-    source,
-    imports,
-    declarations,
-    reexports,
-    starExports,
-  };
-  modules.set(path, module);
-  return module;
+  return { path, source, imports, declarations, reexports, starExports };
 };
 
 type Found = {
@@ -702,15 +701,78 @@ const budgetedSeams = (): string[] => {
 };
 
 /**
+ * `BatchDeps.actors` (`services/actors/src/lib/batch/index.ts`): `internal`,
+ * handed to a batch's pages so a test can stand in for it. Known by the
+ * property's own symbol, so another object's `actors` is not taken for it.
+ */
+type BatchActors = {
+  readonly checker: ts.TypeChecker;
+  readonly symbol: ts.Symbol;
+};
+
+const batchActorsOf = (
+  checker: ts.TypeChecker,
+  batchIndex: Module | undefined,
+): BatchActors => {
+  const declaration = batchIndex?.source.statements.find(
+    (statement): statement is ts.TypeAliasDeclaration =>
+      ts.isTypeAliasDeclaration(statement) &&
+      statement.name.text === "BatchDeps",
+  );
+  const symbol =
+    declaration &&
+    checker.getTypeAtLocation(declaration.name).getProperty("actors");
+  if (symbol === undefined) throw new Error("no `BatchDeps.actors` to follow");
+  return { checker, symbol };
+};
+
+/** `deps.actors`, or the `actors` of `const { actors } = deps`. */
+const isBatchActors = (
+  { checker, symbol }: BatchActors,
+  node: ts.Node,
+): boolean => {
+  if (ts.isPropertyAccessExpression(node)) {
+    return checker.getSymbolAtLocation(node.name) === symbol;
+  }
+  if (!ts.isBindingElement(node) || !ts.isObjectBindingPattern(node.parent)) {
+    return false;
+  }
+  const name = node.propertyName ?? node.name;
+  return (
+    ts.isIdentifier(name) &&
+    checker.getTypeAtLocation(node.parent).getProperty(name.text) === symbol
+  );
+};
+
+/**
  * `internal(ctx)(Descriptor, id)` — the actor host's typed client
  * (`services/actors/src/lib/internal-client.ts`), the shape every
- * actor-to-actor call now takes.
+ * actor-to-actor call now takes — or a batch page's
+ * `deps.actors(ctx)(Descriptor, id)`.
  */
-const isInternalProxy = (node: ts.Node): node is ts.CallExpression =>
-  ts.isCallExpression(node) &&
-  ts.isCallExpression(node.expression) &&
-  ts.isIdentifier(node.expression.expression) &&
-  node.expression.expression.text === "internal";
+const isInternalProxy = (
+  batch: BatchActors,
+  node: ts.Node,
+): node is ts.CallExpression => {
+  if (!ts.isCallExpression(node) || !ts.isCallExpression(node.expression)) {
+    return false;
+  }
+  const client = node.expression.expression;
+  return (
+    (ts.isIdentifier(client) && client.text === "internal") ||
+    isBatchActors(batch, client)
+  );
+};
+
+/** `BatchDeps.actors` used in a way no proxy call below would show. */
+const isLooseBatchActors = (batch: BatchActors, node: ts.Node): boolean =>
+  isBatchActors(batch, node) &&
+  !(
+    ts.isCallExpression(node.parent) &&
+    node.parent.expression === node &&
+    isInternalProxy(batch, node.parent.parent) &&
+    node.parent.parent.expression === node.parent
+  );
 
 /** The descriptor's actor type, when the descriptor is a contracts export. */
 const internalProxyActorType = (
@@ -761,6 +823,29 @@ const proxyMethods = (proxy: ts.CallExpression): string[] | undefined => {
   visit(scope);
   return methods.length === 0 ? undefined : methods;
 };
+
+/**
+ * What a typed-client hop at `node` calls: the actor and its methods, `null`
+ * when they are not constants, or `undefined` when `node` is not one.
+ */
+const clientHop = (
+  batch: BatchActors,
+  module: Module,
+  node: ts.Node,
+): { actor: string; methods: readonly string[] } | null | undefined => {
+  if (isLooseBatchActors(batch, node)) return null;
+  if (!isInternalProxy(batch, node)) return undefined;
+  const actor = internalProxyActorType(module, node);
+  const methods = proxyMethods(node);
+  return actor === undefined || methods === undefined
+    ? null
+    : { actor, methods };
+};
+
+const BATCH_ACTORS = batchActorsOf(
+  PROGRAM.checker,
+  load(join(ACTORS_SRC, "lib/batch/index.ts")),
+);
 
 const analyseActors = (): ActorAnalysis => {
   const registered = registeredActorClasses();
@@ -857,16 +942,12 @@ const analyseActors = (): ActorAnalysis => {
     const self = node.self?.concrete.name;
     const visit = (child: ts.Node): void => {
       if (ts.isTypeNode(child)) return;
-      if (isInternalProxy(child)) {
-        const actor = internalProxyActorType(node.module, child);
-        const methods = proxyMethods(child);
-        if (actor === undefined || methods === undefined) {
-          dynamicSites.add(line(node.module, child));
-        } else {
-          for (const method of methods) {
-            add(actorMethodNode(actor, method, line(node.module, child)));
-          }
-        }
+      const hop = clientHop(BATCH_ACTORS, node.module, child);
+      if (hop === null) dynamicSites.add(line(node.module, child));
+      for (const method of hop?.methods ?? []) {
+        add(
+          actorMethodNode(hop?.actor ?? "", method, line(node.module, child)),
+        );
       }
       if (ts.isCallExpression(child) && ts.isIdentifier(child.expression)) {
         const callee = child.expression.text;
@@ -1514,6 +1595,7 @@ describe("the actor pass", () => {
       "RecipePhotoJobActor.start",
       "TierListActor.generateInsights",
       "MenuScanActor.create",
+      "BottleBatchJobActor.start",
     ]) {
       expect(actors.reaching.has(method), method).toBe(true);
     }
@@ -1544,6 +1626,103 @@ describe("the actor pass", () => {
 
   it("finds no invoke or outbox target naming a method its actor lacks", () => {
     expect(actors.danglingTargets).toEqual([]);
+  });
+});
+
+describe("a batch page's calls", () => {
+  /** Every hop written in a module: `Actor.method`, or `null` unresolved. */
+  const hopsIn = (batch: BatchActors, module: Module): (string | null)[] => {
+    const out: (string | null)[] = [];
+    const visit = (node: ts.Node): void => {
+      const hop = clientHop(batch, module, node);
+      if (hop === null) out.push(null);
+      for (const method of hop?.methods ?? []) {
+        out.push(`${hop?.actor}.${method}`);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(module.source);
+    return out;
+  };
+
+  /** A page over a `BatchDeps` of its own. */
+  const page = (body: string): (string | null)[] => {
+    const project = fixtureProject({
+      files: {
+        "lib/batch/index.ts": `
+          type Client = (d: unknown, id: string) => Record<string, () => void>;
+          declare const internal: (ctx: string) => Client;
+          export type BatchDeps = { readonly actors: typeof internal };
+          export type Other = { readonly actors: typeof internal };`,
+        "lib/batch/page.ts": `
+          import { ItemActorDescriptor } from "@cellar-assistant/contracts";
+          import type { BatchDeps, Other } from "./index.ts";
+          export const run = (deps: BatchDeps, other: Other, any: unknown) => {
+            ${body}
+          };`,
+      },
+    });
+    const moduleAt = (name: string): Module => {
+      const source = project.program
+        .getSourceFiles()
+        .find((file) => file.fileName.endsWith(name));
+      if (source === undefined) throw new Error(`no ${name}`);
+      return moduleOf(source.fileName, source);
+    };
+    return hopsIn(
+      batchActorsOf(project.checker, moduleAt("lib/batch/index.ts")),
+      moduleAt("lib/batch/page.ts"),
+    );
+  };
+
+  it("finds the drinks a page of drafts makes, and that they reach a model", () => {
+    const module = load(join(ACTORS_SRC, "lib/batch/drafts.ts"));
+    if (module === undefined) throw new Error("no lib/batch/drafts.ts");
+    const hops = hopsIn(BATCH_ACTORS, module);
+    expect(hops).toContain("ItemActor.create");
+    expect(hops).not.toContain(null);
+    expect(actors.reaching.has("ItemActor.create")).toBe(true);
+  });
+
+  it.each([
+    ["called at once", `deps.actors("c")(ItemActorDescriptor, "i").create();`],
+    [
+      "kept in a const",
+      `const drink = deps.actors("c")(ItemActorDescriptor, "i"); drink.create();`,
+    ],
+  ])("follows one %s", (_what, body) => {
+    expect(page(body)).toEqual(["ItemActor.create"]);
+  });
+
+  it.each([
+    [
+      "a descriptor that is no constant",
+      `deps.actors("c")(any, "i").create();`,
+    ],
+    [
+      "a proxy handed on",
+      `[deps.actors("c")(ItemActorDescriptor, "i")].at(0)?.create?.();`,
+    ],
+    [
+      "a client kept for later",
+      `const client = deps.actors("c"); client(ItemActorDescriptor, "i").create();`,
+    ],
+    [
+      "the client taken out of its deps",
+      `const { actors } = deps; actors("c")(ItemActorDescriptor, "i").create();`,
+    ],
+    [
+      "and under another name",
+      `const { actors: a } = deps; a("c")(ItemActorDescriptor, "i").create();`,
+    ],
+  ])("refuses %s", (_what, body) => {
+    expect(page(body)).toContain(null);
+  });
+
+  it("leaves another object's `actors` alone", () => {
+    expect(
+      page(`other.actors("c")(ItemActorDescriptor, "i").create();`),
+    ).toEqual([]);
   });
 });
 

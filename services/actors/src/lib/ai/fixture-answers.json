@@ -760,6 +760,548 @@
           }
         ]
       }
+    },
+    "sure-beer": {
+      "note": "Check-in-from-add and Capture-Quantity: one sure read of a beer the catalog holds.",
+      "label": {
+        "imageDescription": "A beer bottle, its front label square to the camera.",
+        "labelIsLegible": true,
+        "surfaceKind": "label",
+        "labelItemType": "BEER",
+        "name": "ÆRØ India Pale Ale",
+        "brandName": "ÆRØ",
+        "country": "DENMARK",
+        "confidence": 0.95,
+        "fieldConfidence": {
+          "name": "sure",
+          "brandName": "sure"
+        },
+        "beer": {
+          "style": "INDIA_PALE_ALE"
+        }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "BEER",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "value": "ÆRØ India Pale Ale",
+            "p": 0.95
+          }
+        }
+      }
+    },
+    "sure-weizen": {
+      "note": "Check-in-from-add unsaved*: one sure read of a wheat beer the catalog holds.",
+      "label": {
+        "imageDescription": "A beer bottle, its front label square to the camera.",
+        "labelIsLegible": true,
+        "surfaceKind": "label",
+        "labelItemType": "BEER",
+        "name": "Rothaus Hefe Weizen Zäpfle",
+        "brandName": "Badische Staatsbrauerei Rothaus",
+        "country": "GERMANY",
+        "confidence": 0.95,
+        "fieldConfidence": {
+          "name": "sure",
+          "brandName": "sure"
+        },
+        "beer": {
+          "style": "HEFEWEIZEN"
+        }
+      },
+      "decisions": {
+        "photo_decision": {
+          "kind": {
+            "type": "choice",
+            "value": "LABEL",
+            "p": 0.96
+          },
+          "item_type": {
+            "type": "choice",
+            "value": "BEER",
+            "p": 0.95
+          }
+        },
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "value": "Rothaus Hefe Weizen Zäpfle",
+            "p": 0.95
+          }
+        }
+      }
+    },
+    "haul": {
+      "note": "Capture-Quantity added, fewer, photos: four sure reads in a row, coffee, rum, wine and beer.",
+      "label": [
+        {
+          "imageDescription": "A bag of ground coffee, its front square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "COFFEE",
+          "name": "Gold Emblem French Vanilla",
+          "brandName": "Gold Emblem",
+          "country": "UNITED_STATES",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "coffee": {
+            "roastLevel": "LIGHT"
+          }
+        },
+        {
+          "imageDescription": "A rum bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "SPIRIT",
+          "name": "Ron Zacapa Centenario XO",
+          "brandName": "Ron Zacapa",
+          "country": "GUATEMALA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "spirit": {
+            "spiritType": "RUM"
+          }
+        },
+        {
+          "imageDescription": "A red wine bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "WINE",
+          "name": "Norton Reserva Malbec",
+          "brandName": "Bodega Norton",
+          "country": "ARGENTINA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
+        },
+        {
+          "imageDescription": "A beer bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "BEER",
+          "name": "ÆRØ India Pale Ale",
+          "brandName": "ÆRØ",
+          "country": "DENMARK",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "beer": {
+            "style": "INDIA_PALE_ALE"
+          }
+        }
+      ],
+      "decisions": {
+        "photo_decision": [
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "COFFEE",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "SPIRIT",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "BEER",
+              "p": 0.95
+            }
+          }
+        ],
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Gold Emblem French Vanilla": 0.95,
+              "Ron Zacapa Centenario XO": 0.95,
+              "Norton Reserva Malbec": 0.95,
+              "ÆRØ India Pale Ale": 0.95
+            }
+          }
+        }
+      }
+    },
+    "bar-haul": {
+      "note": "Check-in-from-add waiting, photos, done-waiting: four sure reads in a row at a bar, rum then three beers.",
+      "label": [
+        {
+          "imageDescription": "A rum bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "SPIRIT",
+          "name": "Ron Zacapa Centenario XO",
+          "brandName": "Ron Zacapa",
+          "country": "GUATEMALA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "spirit": {
+            "spiritType": "RUM"
+          }
+        },
+        {
+          "imageDescription": "A beer bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "BEER",
+          "name": "Boon Oude Geuze Mariage Parfait",
+          "brandName": "Boon",
+          "country": "BELGIUM",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "beer": {
+            "style": "GEUZE"
+          }
+        },
+        {
+          "imageDescription": "A beer bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "BEER",
+          "name": "Rothaus Hefe Weizen Zäpfle",
+          "brandName": "Badische Staatsbrauerei Rothaus",
+          "country": "GERMANY",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "beer": {
+            "style": "HEFEWEIZEN"
+          }
+        },
+        {
+          "imageDescription": "A beer bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "BEER",
+          "name": "ÆRØ India Pale Ale",
+          "brandName": "ÆRØ",
+          "country": "DENMARK",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "beer": {
+            "style": "INDIA_PALE_ALE"
+          }
+        }
+      ],
+      "decisions": {
+        "photo_decision": [
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "SPIRIT",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "BEER",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "BEER",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "BEER",
+              "p": 0.95
+            }
+          }
+        ],
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Ron Zacapa Centenario XO": 0.95,
+              "Boon Oude Geuze Mariage Parfait": 0.95,
+              "Rothaus Hefe Weizen Zäpfle": 0.95,
+              "ÆRØ India Pale Ale": 0.95
+            }
+          }
+        }
+      }
+    },
+    "bar-two": {
+      "note": "Check-in-from-add place-added: two sure reads in a row at a bar, rum then wine.",
+      "label": [
+        {
+          "imageDescription": "A rum bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "SPIRIT",
+          "name": "Ron Zacapa Centenario XO",
+          "brandName": "Ron Zacapa",
+          "country": "GUATEMALA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "spirit": {
+            "spiritType": "RUM"
+          }
+        },
+        {
+          "imageDescription": "A red wine bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "WINE",
+          "name": "Norton Reserva Malbec",
+          "brandName": "Bodega Norton",
+          "country": "ARGENTINA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
+        }
+      ],
+      "decisions": {
+        "photo_decision": [
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "SPIRIT",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          }
+        ],
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Ron Zacapa Centenario XO": 0.95,
+              "Norton Reserva Malbec": 0.95
+            }
+          }
+        }
+      }
+    },
+    "home-haul": {
+      "note": "Check-in-from-add next-door: three sure reads in a row, rum, beer and wine.",
+      "label": [
+        {
+          "imageDescription": "A rum bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "SPIRIT",
+          "name": "Ron Zacapa Centenario XO",
+          "brandName": "Ron Zacapa",
+          "country": "GUATEMALA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "spirit": {
+            "spiritType": "RUM"
+          }
+        },
+        {
+          "imageDescription": "A beer bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "BEER",
+          "name": "Boon Oude Geuze Mariage Parfait",
+          "brandName": "Boon",
+          "country": "BELGIUM",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "beer": {
+            "style": "GEUZE"
+          }
+        },
+        {
+          "imageDescription": "A red wine bottle, its front label square to the camera.",
+          "labelIsLegible": true,
+          "surfaceKind": "label",
+          "labelItemType": "WINE",
+          "name": "Norton Reserva Malbec",
+          "brandName": "Bodega Norton",
+          "country": "ARGENTINA",
+          "confidence": 0.95,
+          "fieldConfidence": {
+            "name": "sure",
+            "brandName": "sure"
+          },
+          "wine": {
+            "vintage": "2006-01-01",
+            "style": "RED",
+            "variety": "MALBEC"
+          }
+        }
+      ],
+      "decisions": {
+        "photo_decision": [
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "SPIRIT",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "BEER",
+              "p": 0.95
+            }
+          },
+          {
+            "kind": {
+              "type": "choice",
+              "value": "LABEL",
+              "p": 0.96
+            },
+            "item_type": {
+              "type": "choice",
+              "value": "WINE",
+              "p": 0.95
+            }
+          }
+        ],
+        "duplicate_decision": {
+          "*": {
+            "type": "choice",
+            "probabilities": {
+              "Ron Zacapa Centenario XO": 0.95,
+              "Boon Oude Geuze Mariage Parfait": 0.95,
+              "Norton Reserva Malbec": 0.95
+            }
+          }
+        }
+      }
     }
   },
   "images": {},

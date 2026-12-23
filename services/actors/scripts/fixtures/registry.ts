@@ -95,6 +95,63 @@ export const FIXTURES: readonly Fixture[] = [
     base: "first-run",
     runs: [{ stage: "drafts" }],
   },
+  {
+    name: "two-cellars-empty",
+    line: "first-run with two cellars and no bottle in either: All bottles' empty state",
+    base: "first-run",
+    runs: [
+      { stage: "empty-cellar", args: ["--name", "Home Cellar"] },
+      { stage: "empty-cellar", args: ["--name", "Lake House Fridge"] },
+    ],
+  },
+  {
+    name: "to-finish-many",
+    line: "first-run with 240 drafts in To finish, 171 of them ready (402 bottles)",
+    base: "first-run",
+    runs: [{ stage: "many-drafts" }],
+  },
+  {
+    name: "to-finish-none-ready",
+    line: "to-finish-many without its 171 ready drafts: To finish with nothing to add at once",
+    base: "first-run",
+    runs: [{ stage: "many-drafts", args: ["--unready-only"] }],
+  },
+  {
+    name: "import-many",
+    line: "first-run with the catalog, bottles and drafts the 200-row import file meets",
+    base: "first-run",
+    runs: [{ stage: "many-import" }],
+  },
+  {
+    name: "cellars-at-places",
+    line: "full with Lake House Fridge at a place of its own and Home Cellar beside a bar of test's",
+    base: "full",
+    runs: [{ stage: "where" }],
+  },
+  {
+    name: "tonight-skips",
+    line: "cellars-at-places with all but two drinks at Lake House Fridge put away for the night",
+    base: "cellars-at-places",
+    runs: [{ stage: "tonight", args: ["--left", "2"] }],
+  },
+  {
+    name: "tonight-one",
+    line: "cellars-at-places with one drink left for tonight at Lake House Fridge",
+    base: "cellars-at-places",
+    runs: [{ stage: "tonight", args: ["--left", "1"] }],
+  },
+  {
+    name: "tonight-all-skipped",
+    line: "cellars-at-places with every drink at Lake House Fridge put away for the night",
+    base: "cellars-at-places",
+    runs: [{ stage: "tonight", args: ["--left", "0"] }],
+  },
+  {
+    name: "tonight-nothing",
+    line: "first-run with four sealed, unrated spirits: Drink tonight has no reason to open one",
+    base: "first-run",
+    runs: [{ stage: "tonight", args: ["--nothing"] }],
+  },
 ];
 
 export const STAGES_DIR = join(
