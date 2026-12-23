@@ -34,7 +34,7 @@ export default function AllBottlesError({
   }, [error]);
   useEffect(() => onceBackOnline(window, () => retry()), [retry]);
   return (
-    <div className="flex flex-col gap-4 pt-3 md:px-4 md:pt-1">
+    <div className="-mt-1 flex flex-col gap-4 md:mt-0 md:px-4 md:pt-1">
       <ListDeskHeader back title="All bottles" search={SEARCH} />
       <ListTitle back title="All bottles" />
       <ErrorState

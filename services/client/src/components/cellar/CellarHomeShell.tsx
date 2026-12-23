@@ -1,4 +1,5 @@
-import { Arrange, ICON_STROKE, Search } from "@/components/app/icons";
+import { LayoutGrid } from "lucide-react";
+import { Arrange, ICON_STROKE, ListView, Search } from "@/components/app/icons";
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,7 +37,14 @@ function AllTools() {
         <Arrange strokeWidth={ICON_STROKE} className="size-5" />
         A–Z
       </span>
-      <span className={cn(TOOL, "h-[46px] w-[92px] bg-card")} />
+      <span className={cn(TOOL, "h-[46px] w-[92px] bg-card text-ink-2")}>
+        <span className="flex h-full flex-1 items-center justify-center rounded-md bg-sel text-ink ring-1 ring-ink ring-inset">
+          <LayoutGrid strokeWidth={ICON_STROKE} className="size-5" />
+        </span>
+        <span className="flex flex-1 items-center justify-center">
+          <ListView strokeWidth={ICON_STROKE} className="size-5" />
+        </span>
+      </span>
     </>
   );
 }
@@ -72,7 +80,7 @@ export function CellarHomeShell({ all = false }: { all?: boolean }) {
         search={all ? LOADING_SEARCH_ALL : LOADING_SEARCH}
       />
       {all && (
-        <div className="-mb-1 pt-3 md:hidden">
+        <div className="-mt-1 -mb-1 md:hidden">
           <ListTitle
             back
             title="All bottles"
@@ -122,7 +130,7 @@ export function CellarHomeShell({ all = false }: { all?: boolean }) {
             )}
           </div>
         </div>
-        <div className={LIST_GRID_CLASS}>
+        <div className={cn(LIST_GRID_CLASS, all && "max-md:mt-2")}>
           {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((i) => (
             <Skeleton
               key={i}
