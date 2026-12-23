@@ -10,21 +10,33 @@
 import { randomUUID } from "node:crypto";
 import {
   BOTTLE_SEARCH_RESULT_CAP,
+  CELLAR_ITEM_SORTS,
   ForbiddenError,
+  type ItemRef,
+  NotFoundError,
   type PermissionType,
   pageArgs,
   ValidationError,
+  type ViewerItemGroupsArgs,
 } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { canSeeCellar } from "@cellar-assistant/policy";
+import { ActorId, DaprClient } from "@dapr/dapr";
 import { afterAll, describe, expect, it } from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
+import type { EmbedQuery } from "../lib/embedding-client.ts";
 import {
   seedCellarItem,
+  seedCheckIn,
+  seedItemOfType,
+  seedItemReview,
+  seedItemVector,
   seedBeer as seedNamedBeer,
   seedWine as seedNamedWine,
   seedCellar as seedOwnedCellar,
+  seedPlace,
   seedWine,
+  unitVector,
 } from "../lib/search-testing.ts";
 import {
   activate,
@@ -34,6 +46,7 @@ import {
   seedUser,
   withTestDb,
 } from "../lib/testing.ts";
+import { CellarActor } from "./cellar-actor.ts";
 import { CellarsCollectionActor } from "./cellars-collection-actor.ts";
 
 const { skip } = await resolveTestDatabase();
@@ -59,6 +72,14 @@ const seedCellar = async (
   if (id === undefined) throw new Error("no cellar id");
   return id;
 };
+
+/** What an actor's constructor takes before its embedder. */
+const actorArgs = (id: string, db: DbOrTx) =>
+  [
+    new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" }),
+    new ActorId(id),
+    db,
+  ] as const;
 
 const befriend = async (db: DbOrTx, a: string, b: string): Promise<void> => {
   await db.execute(sql`
@@ -952,6 +973,481 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
         await expect(
           actor.openBottles(userCtx(friend), pageArgs({ first: 5 })),
         ).rejects.toBeInstanceOf(ForbiddenError);
+      });
+    });
+  });
+
+  /* ---------------------------------------------------------------------- */
+  /* qa2: All bottles and Drink tonight                                      */
+  /* ---------------------------------------------------------------------- */
+
+  /**
+   * Me, with a cellar of my own and one I co-own; a friend whose cellar I can
+   * see, and a stranger whose private one I cannot.
+   */
+  const seedPeople = async (db: DbOrTx) => {
+    const [me, partner, friend, stranger] = [
+      await seedUser(db),
+      await seedUser(db),
+      await seedUser(db),
+      await seedUser(db),
+    ];
+    await befriend(db, me, friend);
+    await befriend(db, friend, me);
+    const mine = await seedOwnedCellar(db, { createdById: me });
+    const shared = await seedOwnedCellar(db, {
+      createdById: partner,
+      coOwnerIds: [me],
+    });
+    const theirs = await seedOwnedCellar(db, {
+      createdById: friend,
+      privacy: "FRIENDS",
+    });
+    const hidden = await seedOwnedCellar(db, { createdById: stranger });
+    return { me, partner, friend, stranger, mine, shared, theirs, hidden };
+  };
+
+  type Bottle = {
+    readonly added?: string;
+    readonly open?: string;
+    readonly empty?: string;
+    readonly left?: number;
+    readonly until?: string;
+    readonly acquired?: string;
+    readonly location?: string;
+  };
+  const putIn = async (
+    db: DbOrTx,
+    cellarId: string,
+    by: string,
+    item: ItemRef,
+    fields: Bottle = {},
+  ): Promise<string> => {
+    const id = await seedCellarItem(db, cellarId, by, item);
+    await db.execute(sql`
+      update public.cellar_items
+      set created_at = coalesce(${fields.added ?? null}::timestamptz, created_at),
+          open_at = ${fields.open ?? null}::timestamptz,
+          empty_at = ${fields.empty ?? null}::timestamptz,
+          percentage_remaining = ${fields.left ?? 100},
+          drink_until = ${fields.until ?? null}::date,
+          acquired_on = ${fields.acquired ?? null}::date,
+          location = ${fields.location ?? null}
+      where id = ${id}::uuid
+    `);
+    return id;
+  };
+  const uncoOwn = async (db: DbOrTx, cellarId: string, userId: string) => {
+    await db.execute(sql`
+      delete from public.cellar_owners
+      where cellar_id = ${cellarId}::uuid and user_id = ${userId}::uuid
+    `);
+  };
+  const noModel: EmbedQuery = () => Promise.reject(new Error("no model"));
+  const collection = (db: DbOrTx, viewer: string, embed = noModel) =>
+    activate(new CellarsCollectionActor(...actorArgs(viewer, db), embed));
+
+  describe("itemGroups (All bottles)", () => {
+    const page = pageArgs({ first: 50 });
+    const list = async (
+      actor: CellarsCollectionActor,
+      viewer: string,
+      args: Omit<ViewerItemGroupsArgs, "page"> = {},
+    ) => {
+      const result = await actor.itemGroups(userCtx(viewer), { page, ...args });
+      return result.entries.map(
+        ({ node }) =>
+          [node.cellarId, node.group.lead.item.id, node.group.count] as const,
+      );
+    };
+
+    it("lists my cellars and those I co-own, a group per cellar", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, friend, mine, shared, theirs, hidden } =
+          await seedPeople(db);
+        const wine = await seedWine(db, me, "Barolo");
+        const beer = await seedNamedBeer(db, me, "Porter");
+        await putIn(db, mine, me, wine, { added: "2026-01-01" });
+        const lead = await putIn(db, mine, me, wine, { added: "2026-01-03" });
+        await putIn(db, mine, me, wine, { empty: "2026-02-01", left: 0 });
+        await putIn(db, shared, partner, wine, { added: "2026-01-02" });
+        await putIn(db, shared, partner, beer, { added: "2026-01-01" });
+        await putIn(db, theirs, friend, wine);
+        await putIn(db, hidden, friend, wine);
+
+        const actor = await collection(db, me);
+        expect(await list(actor, me)).toEqual([
+          [mine, wine.id, 2],
+          [shared, wine.id, 1],
+          [shared, beer.id, 1],
+        ]);
+        const all = await actor.itemGroups(userCtx(me), {
+          page: pageArgs({ first: 1, offset: 1 }),
+          status: "ALL",
+        });
+        expect(all).toMatchObject({
+          totalCount: 4,
+          bottleCount: 5,
+          hasNextPage: true,
+          meaning: "NOT_ASKED",
+        });
+        const finished = await actor.itemGroups(userCtx(me), {
+          page,
+          status: "EMPTY",
+        });
+        expect(finished.bottleCount).toBe(1);
+        expect(await list(actor, me, { types: ["BEER"] })).toEqual([
+          [shared, beer.id, 1],
+        ]);
+        const [first] = (await actor.itemGroups(userCtx(me), { page })).entries;
+        expect(first?.node.group.lead.id).toBe(lead);
+        expect(first?.node.group.bottleIds).toHaveLength(2);
+
+        // On the next call of the same activation, no longer a co-owner.
+        await uncoOwn(db, shared, me);
+        expect(await list(actor, me)).toEqual([[mine, wine.id, 2]]);
+      });
+    });
+
+    it("refuses anyone but the viewer it is keyed by, and bad arguments", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, friend, stranger } = await seedPeople(db);
+        const actor = await collection(db, me);
+        for (const other of [partner, friend, stranger, null]) {
+          await expect(
+            actor.itemGroups(userCtx(other), { page }),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        for (const bad of [
+          { status: "GONE" as never },
+          { types: ["MEAD" as never] },
+        ]) {
+          await expect(
+            actor.itemGroups(userCtx(me), { page, ...bad }),
+          ).rejects.toBeInstanceOf(ValidationError);
+        }
+      });
+    });
+
+    it("OPEN is what openCounts counts", async () => {
+      await withTestDb(async (db) => {
+        const { me, mine } = await seedPeople(db);
+        const wine = await seedWine(db, me);
+        await putIn(db, mine, me, wine);
+        const poured = await putIn(db, mine, me, wine, { left: 40 });
+        const opened = await putIn(db, mine, me, wine, { open: "2026-01-01" });
+        await putIn(db, mine, me, wine, { left: 0, empty: "2026-02-01" });
+        const actor = await collection(db, me);
+        const { entries, bottleCount } = await actor.itemGroups(userCtx(me), {
+          page,
+          status: "OPEN",
+        });
+        expect(bottleCount).toBe(2);
+        expect([...(entries[0]?.node.group.bottleIds ?? [])].sort()).toEqual(
+          [poured, opened].sort(),
+        );
+        const { openCounts } = await actor.stats(userCtx(me));
+        expect(openCounts.byType.WINE).toBe(2);
+      });
+    });
+
+    it("orders and searches one cellar exactly as CellarActor does", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, mine } = await seedPeople(db);
+        const types = [
+          "WINE",
+          "BEER",
+          "SPIRIT",
+          "COFFEE",
+          "SAKE",
+          "TEA",
+        ] as const;
+        const items: ItemRef[] = [];
+        for (const [n, type] of [...types, ...types].entries()) {
+          const item = await seedItemOfType(db, type, me, `Drink ${n % 5}${n}`);
+          items.push(item);
+          if (n % 3 === 0) await seedItemReview(db, me, item, (n % 4) + 1);
+          await seedItemReview(db, partner, item, 5);
+          const bottle = await putIn(db, mine, me, item, {
+            added: `2026-01-${String(20 - n)}`,
+            ...(n % 4 === 1 ? { open: `2026-02-0${(n % 8) + 1}` } : {}),
+            ...(n % 5 === 2
+              ? { empty: `2026-03-0${(n % 7) + 1}`, left: 0 }
+              : {}),
+            ...(n % 2 === 0 ? { acquired: `2025-01-${String(10 + n)}` } : {}),
+            ...(n === 7 ? { location: "Top rack" } : {}),
+          });
+          if (n % 3 === 1) {
+            await seedCheckIn(db, {
+              userId: me,
+              item,
+              cellarItemId: bottle,
+              createdAt: `2026-04-${String(10 + n)}T00:00:00Z`,
+            });
+          }
+        }
+        for (const [n, name] of ["Zeta", "alpha", "Mid"].entries()) {
+          const { rows } = await db.execute<{ id: string }>(sql`
+            insert into public.brands (name)
+            values (${`${name} ${randomUUID()}`})
+            returning id
+          `);
+          await db.execute(sql`
+            insert into public.item_brands (wine_id, brand_id, is_primary)
+            values (${items[0]?.id}::uuid, ${rows[0]?.id}::uuid, ${n === 1})
+          `);
+        }
+        await seedItemVector(db, items[4] as ItemRef, unitVector(0));
+
+        const embed: EmbedQuery = async () => unitVector(0);
+        const one = await activate(
+          new CellarActor(...actorArgs(mine, db), embed),
+        );
+        const all = await collection(db, me, embed);
+        const sorts = [null, ...CELLAR_ITEM_SORTS];
+        for (const sort of sorts) {
+          for (const search of [null, "Drink", "top rack"]) {
+            const args = { page, status: "ALL" as const, sort, search };
+            const expected = await one.itemGroups(userCtx(me), args);
+            const actual = await all.itemGroups(userCtx(me), args);
+            expect(
+              actual.entries.map((entry) => entry.node.group),
+              `${sort} ${search}`,
+            ).toEqual(expected.entries.map((entry) => entry.node));
+            expect(actual.meaning).toBe(expected.meaning);
+            expect(actual.bottleCount).toBe(expected.bottleCount);
+          }
+        }
+      });
+    });
+
+    it("searches by name when the model is out, and says so", async () => {
+      await withTestDb(async (db) => {
+        const { me, mine, shared } = await seedPeople(db);
+        const barolo = await seedWine(db, me, "Barolo Riserva");
+        const porter = await seedNamedBeer(db, me, "Porter");
+        await putIn(db, mine, me, barolo);
+        await putIn(db, shared, me, barolo);
+        await putIn(db, shared, me, porter);
+        const actor = await collection(db, me);
+        const found = await actor.itemGroups(userCtx(me), {
+          page,
+          search: " barolo ",
+        });
+        expect(found).toMatchObject({ meaning: "UNAVAILABLE", totalCount: 2 });
+        expect(found.entries.map(({ node }) => node.group.match)).toEqual([
+          "NAME",
+          "NAME",
+        ]);
+      });
+    });
+  });
+
+  describe("drinkTonight", () => {
+    const zone = { timeZone: "UTC" };
+    /** `yyyy-mm-dd`, `n` days from now. */
+    const inDays = (n: number): string =>
+      new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const skip = async (
+      db: DbOrTx,
+      userId: string,
+      item: ItemRef,
+      until = "1 hour",
+    ) => {
+      await db.execute(sql`
+        insert into public.drink_tonight_skips (user_id, item_type, item_id, until)
+        values (${userId}::uuid, ${item.type}::item_type, ${item.id}::uuid,
+                now() + ${until}::interval)
+      `);
+    };
+
+    it("picks from my cellars and those I co-own, by my own stars", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, friend, mine, shared, theirs, hidden } =
+          await seedPeople(db);
+        const closing = await seedWine(db, me, "Closing");
+        const rated = await seedNamedBeer(db, me, "Rated");
+        const plain = await seedNamedBeer(db, me, "Plain");
+        const poured = await seedItemOfType(db, "SPIRIT", me, "Poured");
+        const tea = await seedItemOfType(db, "TEA", me, "Tea");
+        await seedItemReview(db, me, rated, 4.5);
+        await seedItemReview(db, me, poured, 4);
+        await seedItemReview(db, me, tea, 5);
+        await seedItemReview(db, partner, plain, 5);
+        const until = inDays(10);
+        const bottle = await putIn(db, shared, partner, closing, {
+          until,
+          acquired: "2025-05-05",
+        });
+        await putIn(db, shared, partner, closing, { until: inDays(500) });
+        await putIn(db, shared, partner, closing, {
+          empty: inDays(-3),
+          left: 0,
+        });
+        await putIn(db, mine, me, rated);
+        await putIn(db, mine, me, plain);
+        await putIn(db, mine, me, tea);
+        await putIn(db, mine, me, poured, { left: 50 });
+        for (const [cellar, item] of [
+          [theirs, await seedWine(db, friend)],
+          [hidden, await seedWine(db, friend)],
+        ] as const) {
+          await putIn(db, cellar, friend, item, { until });
+        }
+
+        const actor = await collection(db, me);
+        const { picks, skipped } = await actor.drinkTonight(userCtx(me), zone);
+        expect(skipped).toBe(0);
+        expect(picks.map((p) => [p.reason, p.bottle.item.id])).toEqual([
+          ["CLOSING", closing.id],
+          ["RATED", rated.id],
+          ["RATED", poured.id],
+        ]);
+        expect(picks[0]).toMatchObject({
+          cellarId: shared,
+          sameHere: 2,
+          rating: null,
+          gotOn: "2025-05-05",
+          until,
+          untilSource: "user",
+          bottle: { id: bottle, cellarId: shared, item: closing },
+        });
+        expect(
+          (await actor.drinkTonight(userCtx(me), { ...zone, first: 1 })).picks,
+        ).toHaveLength(2);
+
+        await uncoOwn(db, shared, me);
+        expect(
+          (await actor.drinkTonight(userCtx(me), zone)).picks,
+        ).toHaveLength(2);
+      });
+    });
+
+    it("an opened bottle is judged by its kind's days open", async () => {
+      await withTestDb(async (db) => {
+        const { me, mine } = await seedPeople(db);
+        const [fresh, past] = [
+          await seedWine(db, me, "Fresh"),
+          await seedWine(db, me, "Past"),
+        ];
+        await putIn(db, mine, me, fresh, { open: `${inDays(-4)}T12:00:00Z` });
+        await putIn(db, mine, me, past, { open: `${inDays(-60)}T12:00:00Z` });
+        const actor = await collection(db, me);
+        const { picks } = await actor.drinkTonight(userCtx(me), zone);
+        expect(picks.map((p) => [p.reason, p.bottle.item.id])).toEqual([
+          ["OPEN", fresh.id],
+        ]);
+        expect(picks[0]?.openLifeUntilDays).toBeGreaterThan(0);
+      });
+    });
+
+    it("leaves out what I put away, for as long as it lasts, and counts it", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, mine } = await seedPeople(db);
+        const [a, b, c] = [
+          await seedWine(db, me, "A"),
+          await seedWine(db, me, "B"),
+          await seedWine(db, me, "C"),
+        ];
+        for (const item of [a, b, c]) {
+          await putIn(db, mine, me, item, { until: inDays(5) });
+        }
+        await skip(db, me, a);
+        await skip(db, me, b, "-1 second");
+        await skip(db, partner, c);
+        // One that is in no cellar still is one they can bring back.
+        await skip(db, me, { type: "BEER", id: randomUUID() });
+        const actor = await collection(db, me);
+        const tonight = await actor.drinkTonight(userCtx(me), zone);
+        expect(tonight.picks.map((p) => p.bottle.item.id)).toEqual([
+          b.id,
+          c.id,
+        ]);
+        expect(tonight.skipped).toBe(2);
+      });
+    });
+
+    it("answers with no bottle at all, and still counts the skips", async () => {
+      await withTestDb(async (db) => {
+        const { me, mine } = await seedPeople(db);
+        await skip(db, me, { type: "BEER", id: randomUUID() });
+        const actor = await collection(db, me);
+        const none = { picks: [], skipped: 1 };
+        expect(await actor.drinkTonight(userCtx(me), zone)).toEqual(none);
+        expect(
+          await actor.drinkTonight(userCtx(me), { ...zone, cellarId: mine }),
+        ).toEqual(none);
+      });
+    });
+
+    it("narrows to a cellar's place, or to a cellar with none (R7)", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, friend, mine, shared, theirs, hidden } =
+          await seedPeople(db);
+        const home = await seedPlace(db, {
+          name: "Home",
+          lng: 2.35,
+          lat: 48.86,
+        });
+        const away = await seedOwnedCellar(db, { createdById: me });
+        for (const cellar of [mine, shared, theirs]) {
+          await db.execute(sql`
+            update public.cellars set place_id = ${home}::uuid
+            where id = ${cellar}::uuid
+          `);
+        }
+        const until = inDays(5);
+        const item = {
+          mine: await seedWine(db, me, "1"),
+          shared: await seedWine(db, me, "2"),
+          away: await seedWine(db, me, "3"),
+          theirs: await seedWine(db, me, "4"),
+        };
+        await putIn(db, mine, me, item.mine, { until });
+        await putIn(db, shared, partner, item.shared, { until });
+        await putIn(db, away, me, item.away, { until });
+        await putIn(db, theirs, friend, item.theirs, { until });
+
+        const actor = await collection(db, me);
+        const at = async (cellarId: string | null) =>
+          (
+            await actor.drinkTonight(userCtx(me), { ...zone, cellarId })
+          ).picks.map((p) => p.cellarId);
+        expect(await at(null)).toEqual([mine, shared, away]);
+        expect(await at(mine)).toEqual([mine, shared]);
+        expect(await at(shared.toUpperCase())).toEqual([mine, shared]);
+        expect(await at(away)).toEqual([away]);
+        // Seen, not mine: nothing to pour. Unseen and absent answer alike.
+        expect(await at(theirs)).toEqual([]);
+        for (const id of [hidden, randomUUID()]) {
+          await expect(at(id)).rejects.toThrow(
+            new NotFoundError(`CellarActor(${id}) has no row`),
+          );
+        }
+        await uncoOwn(db, shared, me);
+        await expect(at(shared)).rejects.toBeInstanceOf(NotFoundError);
+      });
+    });
+
+    it("refuses anyone but the viewer it is keyed by, and bad arguments", async () => {
+      await withTestDb(async (db) => {
+        const { me, partner, friend, stranger } = await seedPeople(db);
+        const actor = await collection(db, me);
+        for (const other of [partner, friend, stranger, null]) {
+          await expect(
+            actor.drinkTonight(userCtx(other), zone),
+          ).rejects.toBeInstanceOf(ForbiddenError);
+        }
+        for (const bad of [
+          { first: 0 },
+          { first: 21 },
+          { first: 1.5 },
+          { cellarId: "home" },
+        ]) {
+          await expect(
+            actor.drinkTonight(userCtx(me), { ...zone, ...bad }),
+          ).rejects.toBeInstanceOf(ValidationError);
+        }
       });
     });
   });

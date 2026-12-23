@@ -328,7 +328,8 @@ export const CellarsCollectionActorDescriptor: ActorDescriptor<CellarsCollection
       ownContaining: {},
       findBottles: {},
       openBottles: {},
-      itemGroups: {},
+      // Only with `search`, which embeds it (`MODEL_BACKED_FIELDS`).
+      itemGroups: { modelBacked: true },
       drinkTonight: {},
     },
   };

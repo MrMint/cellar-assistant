@@ -35,6 +35,7 @@ import {
 } from "./analysis-testing.ts";
 import {
   requireAdmin,
+  requireBatchRunner,
   requirePrivileged,
   requireSignedIn,
   requireSystem,
@@ -107,6 +108,15 @@ const TABLE: Record<string, { guard: (ctx: Ctx) => unknown; row: Row }> = {
       system: "FORBIDDEN",
     },
   },
+  requireBatchRunner: {
+    guard: (ctx) => requireBatchRunner(ctx, VIEWER, "x"),
+    row: {
+      anonymous: "FORBIDDEN",
+      user: null,
+      admin: "FORBIDDEN",
+      system: null,
+    },
+  },
 };
 
 describe("who each guard admits", () => {
@@ -121,6 +131,16 @@ describe("who each guard admits", () => {
       expect(actual).toEqual(row);
     });
   }
+
+  it("refuses a user whose batch call names somebody else", () => {
+    const other = "00000000-0000-4000-8000-000000000002";
+    expect(
+      run((ctx) => requireBatchRunner(ctx, other, "x"), CALLERS.user),
+    ).toBe("FORBIDDEN");
+    expect(
+      run((ctx) => requireBatchRunner(ctx, VIEWER, "x"), userCtx(other, "r")),
+    ).toBe("FORBIDDEN");
+  });
 
   it("returns the viewer from the two that name one", () => {
     expect(requireSignedIn(CALLERS.user, "x")).toBe(VIEWER);
