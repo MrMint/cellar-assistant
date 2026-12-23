@@ -267,8 +267,11 @@ async function settled(page: Page): Promise<void> {
 
 type Finding = { impact: string; id: string; help: string; nodes: string[] };
 
+/** Scans before a control that keeps leaving the page counts as a finding. */
+const SCANS = 4;
+
 /** axe's findings on the page as it stands, the dev overlay excluded. */
-async function axe(page: Page): Promise<Finding[]> {
+async function axe(page: Page, scan = 1): Promise<Finding[]> {
   const results = await new AxeBuilder({ page })
     .withTags(TAGS)
     .exclude("nextjs-portal")
@@ -280,9 +283,10 @@ async function axe(page: Page): Promise<Finding[]> {
       const real: string[] = [];
       for (const node of v.nodes) {
         const target = node.target.join(" ");
-        if (!(await nameHoldsRenderedText(page, target, node.html))) {
-          real.push(`${target} ${node.html}`);
-        }
+        const holds = await nameHoldsRenderedText(page, target, node.html);
+        // It can't be asked again: the page as it is now is what counts.
+        if (holds === null && scan < SCANS) return axe(page, scan + 1);
+        if (holds !== true) real.push(`${target} ${node.html}`);
       }
       nodes = real;
     }
@@ -306,34 +310,35 @@ async function axe(page: Page): Promise<Finding[]> {
  * "2 menu matches") read as "62 to finish2 menu matches" and miss a name that
  * says exactly what is on screen. `innerText` puts the line break back. Only
  * that rule's own findings are asked again, and one whose words really differ
- * still fails. A control that has left the page since (the map's town chips go
- * as it moves) is judged by the markup axe saw, never let off.
+ * still fails.
+ *
+ * `null` when the control has left the page since (the map's town chips go as
+ * it moves). The markup axe keeps can't stand in for it: axe drops the text of
+ * a long one. The selector alone can't say it left, as ".flex-none" then finds
+ * another control, so the name is compared too; axe cuts a long attribute
+ * short and ends it with "...".
  */
 async function nameHoldsRenderedText(
   page: Page,
   selector: string,
   html: string,
-): Promise<boolean> {
+): Promise<boolean | null> {
   return page.evaluate(
     ({ selector, html }) => {
-      const seen = new DOMParser().parseFromString(html, "text/html").body;
-      // The same control still, not another that the selector finds once the
-      // one axe saw has gone (".flex-none", for a town chip). axe cuts a long
-      // attribute short and ends it with "...".
-      const found = document.querySelector<HTMLElement>(selector);
-      const was = seen.firstElementChild;
-      const label = was?.getAttribute("aria-label") ?? "";
-      const isSame =
-        found?.tagName === was?.tagName &&
-        (found?.getAttribute("aria-label") ?? "").startsWith(
-          label.replace(/\.{3}$/, ""),
-        );
-      const here = isSame ? found : null;
-      const el = here ?? seen.firstElementChild;
-      if (el === null) return false;
-      const texts: string[] = [];
-      const walker = document.createTreeWalker(seen, NodeFilter.SHOW_TEXT);
-      while (walker.nextNode()) texts.push(walker.currentNode.nodeValue ?? "");
+      const el = document.querySelector<HTMLElement>(selector);
+      const seen = new DOMParser().parseFromString(html, "text/html").body
+        .firstElementChild;
+      const label = (seen?.getAttribute("aria-label") ?? "").replace(
+        /\.{3}$/,
+        "",
+      );
+      if (
+        el === null ||
+        el.tagName !== seen?.tagName ||
+        !(el.getAttribute("aria-label") ?? "").startsWith(label)
+      ) {
+        return null;
+      }
       const words = (text: string) =>
         text
           .normalize("NFKD")
@@ -346,7 +351,7 @@ async function nameHoldsRenderedText(
         .join(" ")
         .trim();
       const name = words(labelledBy || (el.getAttribute("aria-label") ?? ""));
-      const drawn = words(here?.innerText ?? texts.join(" "));
+      const drawn = words(el.innerText);
       return ` ${name.join(" ")} `.includes(` ${drawn.join(" ")} `);
     },
     { selector, html },
