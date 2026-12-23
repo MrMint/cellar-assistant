@@ -24,7 +24,7 @@ import { type StyleLists, styleFieldOf } from "./style";
 
 type MatchRow = Pick<
   ImportRow,
-  "rowIndex" | "name" | "itemType" | "vintage" | "quantity"
+  "rowIndex" | "name" | "itemType" | "vintage" | "nonVintage" | "quantity"
 >;
 
 const REFUSED = "Couldn’t check these against the catalog.";
@@ -49,6 +49,8 @@ const toInput = (row: MatchRow) => ({
   name: row.name,
   itemType: row.itemType ?? undefined,
   vintage: row.vintage ?? undefined,
+  // Left out where the file didn't say it: a blank year is a question (H-179).
+  ...(row.nonVintage === true ? { nonVintage: true } : {}),
   quantity: row.quantity,
 });
 

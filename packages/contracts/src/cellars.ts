@@ -640,6 +640,11 @@ export type ImportRowInput = {
   /** The kind the file named; `null` searches all six. */
   readonly itemType?: ItemType | null;
   readonly vintage?: number | null;
+  /**
+   * H-179: the file says it has no year ("NV"), which a blank doesn't. Never
+   * with a `vintage`.
+   */
+  readonly nonVintage?: boolean;
   readonly quantity?: number | null;
 };
 

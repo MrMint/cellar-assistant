@@ -81,6 +81,7 @@ import {
   sql,
 } from "@cellar-assistant/db/orm";
 import type { ActorId, DaprClient } from "@dapr/dapr";
+import { mayGoBackNow } from "../lib/batch/again.ts";
 import {
   ADD_BEGUN,
   addBottles,
@@ -131,11 +132,8 @@ const HALF_SAVED = and(
 /** What an undo has to do. */
 const TO_UNDO = eq(batchEntries.status, "DONE");
 
-/** Restoring the cellar and Undo again brings these home (B13). */
-const CELLAR_GONE = and(
-  eq(batchEntries.status, "STAYED"),
-  eq(batchEntries.code, "CELLAR_GONE"),
-);
+/** What stayed at an undo, and another one may take back. */
+const AGAIN = mayGoBackNow("batch_entries");
 
 type EntryRow = typeof batchEntries.$inferSelect;
 
@@ -488,7 +486,7 @@ export class BottleBatchJobActor
       await tx
         .update(batchEntries)
         .set({ status: "DONE", code: null })
-        .where(this.#mine(CELLAR_GONE));
+        .where(this.#mine(AGAIN));
     });
     return this.#dto(this.requireJob());
   }
@@ -919,7 +917,7 @@ export class BottleBatchJobActor
 
   /** Whether an undo would find anything to do. */
   async #undoable(): Promise<boolean> {
-    return this.#some(sql`(${TO_UNDO} or ${HALF_SAVED} or ${CELLAR_GONE})`);
+    return this.#some(sql`(${TO_UNDO} or ${HALF_SAVED} or ${AGAIN})`);
   }
 
   async #undoableUntil(job: JobRow): Promise<string | null> {

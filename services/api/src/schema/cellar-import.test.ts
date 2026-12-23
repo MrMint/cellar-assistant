@@ -93,6 +93,7 @@ describe("importMatches (J-44)", () => {
           quantity: 2,
         },
         { rowIndex: 1, name: "Unknown" },
+        { rowIndex: 2, name: "Brut", nonVintage: true },
       ],
     });
     expect(result.errors).toBeUndefined();
@@ -114,6 +115,14 @@ describe("importMatches (J-44)", () => {
         name: "Unknown",
         itemType: null,
         vintage: null,
+        quantity: null,
+      },
+      {
+        rowIndex: 2,
+        name: "Brut",
+        itemType: null,
+        vintage: null,
+        nonVintage: true,
         quantity: null,
       },
     ]);
