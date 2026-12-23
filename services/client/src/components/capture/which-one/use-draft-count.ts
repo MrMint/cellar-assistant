@@ -11,6 +11,8 @@ export type DraftCount = {
   /** Null while the number box holds none. */
   count: number | null;
   setCount: (count: number | null) => void;
+  /** Add was tapped: the number goes first, so the draft waits with it. */
+  sendNow: () => void;
   /** The bottles are in: there is no count to keep any more. */
   stop: () => void;
 };
@@ -45,7 +47,12 @@ export function useDraftCount(
     if (count === null || onboardingId === "") return;
     if (waiting.current !== null) window.clearTimeout(waiting.current.timer);
     waiting.current = {
-      run: () => void save({ input: { onboardingId, quantity: count } }),
+      // `keepalive`: it still goes when the page is closed right after.
+      run: () =>
+        void save(
+          { input: { onboardingId, quantity: count } },
+          { fetchOptions: { keepalive: true } },
+        ),
       timer: window.setTimeout(flush, WAIT_MS),
     };
   };
@@ -64,6 +71,7 @@ export function useDraftCount(
   return {
     count: picked?.of === onboardingId ? picked.count : (saved ?? 1),
     setCount,
+    sendNow: flush,
     stop: () => {
       if (waiting.current !== null) window.clearTimeout(waiting.current.timer);
       waiting.current = null;

@@ -22,6 +22,7 @@ import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
 import { confirmInputFrom } from "../adapter";
 import {
   AddConflict,
+  BarcodeUnsaved,
   DraftClosedError,
   requireNoneIn,
   throwIfClosed,
@@ -223,7 +224,11 @@ export const addTypedBottles = async ({
     typedCode: typed === normalizeBarcode(sessionBarcode ?? "") ? "" : typed,
     link,
   }).catch(() => null);
-  if (unsaved === null) await link();
+  if (unsaved === null) {
+    await link().catch((cause: Error) => {
+      throw new BarcodeUnsaved(cause.message, added);
+    });
+  }
   return { ...added, unsaved };
 };
 

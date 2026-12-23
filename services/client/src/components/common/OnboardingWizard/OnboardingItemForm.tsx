@@ -78,6 +78,7 @@ import {
 import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
+  BarcodeUnsaved,
   CellarRefused,
   DraftClosedError,
   type Looked,
@@ -93,6 +94,7 @@ import {
   saveOnboardingDraft,
 } from "./draft-save";
 import { guessedLineOf } from "./guessed-line";
+import type { Adding, AddOutcome } from "./left-add";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
 import { type TypedAct, TypedMatchSheet } from "./TypedMatchSheet";
@@ -230,6 +232,8 @@ type OnboardingItemFormProps = {
   sessionItemType?: ApiItemType;
   /** R-33: change the kind, while it is the person's to pick. */
   onKind?: (type: ApiItemType) => void;
+  /** R-456: an Add is on its way, or (null) is over. */
+  onAdding?: (adding: Adding | null) => void;
   /** START-1: what leaving now would lose, and how to keep it. */
   halfTypedRef?: Ref<HalfTyped>;
   itemOnboardingId: string;
@@ -357,6 +361,7 @@ export const OnboardingItemForm = ({
   type,
   sessionItemType = type,
   onKind,
+  onAdding,
   halfTypedRef,
   itemOnboardingId,
   openSession,
@@ -987,8 +992,33 @@ export const OnboardingItemForm = ({
   };
 
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
-    if (!(await ready(values))) return;
-    if (await isAsked(values, "add")) return;
+    let settle: (outcome: AddOutcome) => void = () => {};
+    onAdding?.({
+      onboardingId: itemOnboardingId,
+      itemType: type,
+      name: values.name.trim(),
+      quantity: cellarId === null ? null : quantity,
+      cellarId,
+      chosen: { input: draftInputFrom(held()), typed: halfTyped },
+      outcome: new Promise((resolve) => {
+        settle = resolve;
+      }),
+    });
+    const outcome = await add(values);
+    onAdding?.(null);
+    settle(outcome);
+  };
+  const add = async (values: ItemFormValues): Promise<AddOutcome> => {
+    const stopped: AddOutcome = {
+      how: "stopped",
+      keep: async () => {
+        const status = await latestKeep.current();
+        return status === "closed" ? status : status !== null;
+      },
+    };
+    if (!(await ready(values))) return stopped;
+    if (await isAsked(values, "add")) return stopped;
+    let saved = false;
     setElsewhere(false);
     if (!resumed) sayTyping(true);
     try {
@@ -1014,6 +1044,7 @@ export const OnboardingItemForm = ({
             : { decline: (variables) => resolveCandidate(variables) }),
           finish: finish.current,
           onSaved: () => {
+            saved = true;
             sessionType.current = type;
             // To finish has it now, or the cellar will: a copy kept here would
             // come back as a drink still to add.
@@ -1024,7 +1055,12 @@ export const OnboardingItemForm = ({
         forget();
         sayUnsaved(added.itemType, added.unsaved);
         onCreated(added.itemId, values.name.trim(), added);
-        return;
+        return {
+          how: "added",
+          itemId: added.itemId,
+          itemType: added.itemType,
+          filed: added,
+        };
       }
       if (sessionType.current !== type) await saveDraft();
       const itemId = await createOnboardedItem({
@@ -1043,20 +1079,23 @@ export const OnboardingItemForm = ({
       sayTyping(false);
       forget();
       onCreated(itemId, values.name.trim());
+      return { how: "added", itemId, itemType: type };
     } catch (cause) {
-      if (leaveClosed(cause)) return;
+      if (leaveClosed(cause)) {
+        return { how: "over", words: (cause as Error).message };
+      }
       if (cause instanceof AlreadyAddedError) {
         sayTyping(false);
         feedback("refuse");
         alreadyAdded.say(cause);
-        return;
+        return { how: "said" };
       }
       // The draft is open still: another cellar is picked here.
       if (cause instanceof CellarRefused && onCellarRefused !== undefined) {
         sayTyping(false);
         feedback("refuse");
         onCellarRefused();
-        return;
+        return { how: "failed", words: cause.message, saved };
       }
       const message =
         cause instanceof Error
@@ -1064,6 +1103,15 @@ export const OnboardingItemForm = ({
           : "That didn't go through. Try again in a moment.";
       if (message !== SIGNED_OUT_MESSAGE) sayTyping(false);
       setError("root", { type: "custom", message });
+      return cause instanceof BarcodeUnsaved
+        ? {
+            how: "added",
+            itemId: cause.added.itemId,
+            itemType: cause.added.itemType,
+            filed: cause.added,
+            noBarcode: true,
+          }
+        : { how: "failed", words: message, saved };
     }
   };
 

@@ -134,6 +134,8 @@ export type Draft = {
   readonly matchCount?: number | null;
   /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
   readonly readFailure?: ReadFailure | null;
+  /** How sure its label read was; null when none found anything. */
+  readonly confidence?: number | null;
   /** When the draft last changed (ISO): the status line's "when". */
   readonly updatedAt?: string | null;
   /** CAPTURE-13: how many bottles it lands as; one when nobody said. */
@@ -196,6 +198,7 @@ export const draftOf = (
   need: node.need,
   matchCount: node.matchCount ?? null,
   readFailure: node.readFailure ?? null,
+  confidence: node.confidence ?? null,
   updatedAt: node.updatedAt,
   quantity: node.quantity,
   photoTakenAt: node.photoTakenAt ?? null,
@@ -740,6 +743,31 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
     needs,
     nameTyped,
   };
+};
+
+/**
+ * What the person typed or accepted, by form path. Over a label's read only
+ * what they confirmed is known to be theirs; with none, all of it is.
+ */
+export const typedOf = (
+  { confidence }: Pick<Draft, "confidence">,
+  { save: { fields, confirmedFields } }: FinishPlan,
+): Record<string, string> => {
+  const confirmed = new Set(confirmedFields);
+  const { attributes = {}, ...rest } = fields;
+  return Object.fromEntries(
+    [
+      ...Object.entries(rest).map(([key, value]) => [key, key, value] as const),
+      ...Object.entries(attributes).map(
+        ([key, value]) => [key, `attributes.${key}`, value] as const,
+      ),
+    ].flatMap(([key, path, value]) =>
+      (confidence == null || confirmed.has(key)) &&
+      (typeof value === "string" || typeof value === "number")
+        ? [[path, String(value)]]
+        : [],
+    ),
+  );
 };
 
 /** A count or a name changed on the list, and not saved yet. */

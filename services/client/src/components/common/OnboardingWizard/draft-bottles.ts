@@ -6,6 +6,7 @@ import {
   type OnboardingStatus,
 } from "@cellar-assistant/contracts/onboarding";
 import type { AnyVariables, Client, TypedDocumentNode } from "urql";
+import type { AddedNewBottles } from "@/components/capture/which-one/add-new";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { containerCountLabel } from "@/components/drink-log/type-words";
 import { unwrapResult } from "@/lib/api/result";
@@ -151,6 +152,15 @@ export const throwIfClosed = async (
 
 /** R-47: the cellar was refused, not the bottle: another one may take it. */
 export class CellarRefused extends Error {}
+
+/** The drink and its bottles are in; only the code typed for it isn't. */
+export class BarcodeUnsaved extends Error {
+  readonly added: AddedNewBottles;
+  constructor(message: string, added: AddedNewBottles) {
+    super(message);
+    this.added = added;
+  }
+}
 
 /** WM-1: the draft is closed, or a bottle of it is in a cellar already. */
 export class AddConflict extends Error {}
