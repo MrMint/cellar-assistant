@@ -27,7 +27,7 @@ export type RatingInputProps = {
   label?: string;
   /**
    * A button at the row's right end (the check-in sheet's Clear, R-493). The
-   * score is then drawn small, and not under 375 px, so the row stays one line.
+   * score is then drawn small, and not under 390 px, so the row stays one line.
    */
   action?: ReactNode;
   className?: string;
@@ -171,7 +171,7 @@ export function RatingInput({
           data-slot="rating-score"
           className={cn(
             "tabular text-ink",
-            action === undefined ? "t-score" : "t-title max-[374px]:hidden",
+            action === undefined ? "t-score" : "t-title max-[389px]:hidden",
           )}
         >
           {formatKitScore(current)}

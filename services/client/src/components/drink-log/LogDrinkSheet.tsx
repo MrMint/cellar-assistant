@@ -1266,7 +1266,7 @@ export function LogDrinkSheet({
             written ? (
               <Button
                 variant="outline"
-                className="px-3 max-[389px]:px-2"
+                className="px-3 max-[429px]:px-2 max-[345px]:w-14 max-[345px]:whitespace-normal max-[345px]:leading-tight"
                 disabled={saving}
                 onClick={clear}
               >
@@ -1276,7 +1276,7 @@ export function LogDrinkSheet({
               cleared !== null && (
                 <Button
                   variant="outline"
-                  className="px-3 max-[389px]:px-2"
+                  className="px-3 max-[429px]:px-2"
                   disabled={saving}
                   onClick={() => undoClear(cleared)}
                 >

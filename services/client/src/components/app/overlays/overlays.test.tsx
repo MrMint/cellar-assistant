@@ -543,7 +543,7 @@ describe("F-47: the photo-tone AppBar", () => {
     const src = readFileSync(new URL("../AppBar.tsx", import.meta.url), "utf8");
     assert.match(
       src,
-      /<div className="min-w-0 flex-1">\s*<div className=\{cn\(photo && "sr-only"\)\}>/,
+      /<div className="min-w-0 flex-1">\s*<div\s+className=\{cn\(\s*photo && "sr-only",/,
     );
   });
 });
