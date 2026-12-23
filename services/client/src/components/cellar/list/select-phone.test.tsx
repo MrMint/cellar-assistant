@@ -1327,23 +1327,19 @@ test("the search has a row of its own while it is typed in (R-415)", async () =>
   const input = document.querySelector<HTMLInputElement>(
     '[data-slot="cellar-list-toolbar"] input[type="search"]',
   );
-  const row = input?.closest(
-    ".max-md\\:has-\\[input\\:not\\(\\:placeholder-shown\\)\\]\\:flex-wrap",
-  );
-  assert.ok(input && row);
+  assert.ok(input);
   // LB33: the whole row, at every phone width.
-  const field = () => input.closest(".\\@container")?.className.split(" ");
+  const box = input.closest(".basis-29");
+  const field = () => box?.className.split(" ");
   assert.ok(
     field()?.includes("has-[input:not(:placeholder-shown)]:basis-full"),
   );
   assert.ok(!field()?.includes("basis-full"));
-  assert.ok(!row.classList.contains("max-md:flex-wrap"));
   await act(async () => input.focus());
-  assert.ok(row.classList.contains("max-md:flex-wrap"));
   assert.ok(field()?.includes("basis-full"));
   // Focus going to Arrange moves nothing from under the finger.
   await act(async () => slot("cellar-arrange")?.focus());
-  assert.ok(row.classList.contains("max-md:flex-wrap"));
+  assert.ok(field()?.includes("basis-full"));
   await act(async () => (document.activeElement as HTMLElement).blur());
-  assert.ok(!row.classList.contains("max-md:flex-wrap"));
+  assert.ok(!field()?.includes("basis-full"));
 });

@@ -33,9 +33,12 @@ const map = {
     moves.push({ how: "fly", zoom: to.zoom });
     paddings.push(to.padding);
   },
-  fitBounds: () => moves.push({ how: "fit" }),
+  fitBounds: (_: unknown, to: { padding?: unknown }) => {
+    moves.push({ how: "fit" });
+    paddings.push(to.padding);
+  },
   easeTo: noop,
-  panBy: noop,
+  panBy: () => moves.push({ how: "pan" }),
   zoomIn: noop,
   zoomOut: noop,
   once: noop,
@@ -193,15 +196,17 @@ mock.module("../desktop/CheckedPicks", () => ({ CheckedPicks: nothing }));
 mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
   useWantToGoPlaceIds: () => new Set(),
 }));
+const STOP = { id: "s1", location: { coordinates: [-93, 45] } };
+let planOpen = false;
 mock.module("../desktop/map-desk", () => ({
   refusePick: noop,
   useMapDesk: () => ({
-    picks: [],
+    picks: planOpen ? [STOP.id] : [],
     remember: noop,
-    placeOf: () => undefined,
+    placeOf: () => (planOpen ? STOP : undefined),
     settlePicks: noop,
     hoveredId: null,
-    planOpen: false,
+    planOpen,
     togglePick: () => true,
     setHovered: noop,
     setPlanOpen: noop,
@@ -243,12 +248,13 @@ window.matchMedia = ((query: string) => ({
   removeEventListener: noop,
 })) as unknown as typeof window.matchMedia;
 
-// A phone's map: happy-dom lays nothing out.
+// A phone's map, unless a test widens it: happy-dom lays nothing out.
+let boxWidth = 390;
 for (const [side, px] of [
-  ["clientWidth", 390],
-  ["clientHeight", 700],
+  ["clientWidth", () => boxWidth],
+  ["clientHeight", () => 700],
 ] as const) {
-  Object.defineProperty(HTMLElement.prototype, side, { get: () => px });
+  Object.defineProperty(HTMLElement.prototype, side, { get: px });
 }
 
 const { MapLibreRenderer } = await import("./MapLibreRenderer");
@@ -277,11 +283,13 @@ const tapLocate = () =>
 
 beforeEach(() => {
   moves = [];
+  boxWidth = 390;
   fix = null;
   own = NOT_YET;
   requests = 0;
   opened = [];
   placeId = null;
+  planOpen = false;
   selected = null;
   wide = false;
   gone = false;
@@ -633,4 +641,39 @@ test("XC-3: the pane waits for the sheet the phone's card opened", async () => {
   assert.equal(paneOpen, false);
   await act(async () => cardList(false));
   assert.equal(paneOpen, true);
+});
+
+describe("R-585: a plan that comes back with its place pane", () => {
+  const place = { id: "p1", location: { coordinates: [-93, 45] } };
+  const paneOver = () => (paddings[0] as { left: number }).left > 390;
+
+  test("is fitted beside the pane, which then moves nothing", async () => {
+    wide = true;
+    planOpen = true;
+    placeId = "p1";
+    boxWidth = 1440;
+    await open();
+    assert.deepEqual(moves, [{ how: "fit" }]);
+    assert.ok(paneOver());
+    await act(async () => answerPlace(place));
+    assert.equal(opened.length, 1);
+    assert.deepEqual(moves, [{ how: "fit" }]);
+  });
+
+  test("alone, it has the whole map", async () => {
+    wide = true;
+    planOpen = true;
+    boxWidth = 1440;
+    await open();
+    assert.ok(!paneOver());
+  });
+
+  test("a place's link with no plan still comes into sight", async () => {
+    wide = true;
+    placeId = "p1";
+    boxWidth = 1440;
+    await open();
+    await act(async () => answerPlace(place));
+    assert.deepEqual(moves, [{ how: "pan" }]);
+  });
 });

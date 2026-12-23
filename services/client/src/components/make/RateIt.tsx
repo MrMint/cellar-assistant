@@ -158,12 +158,15 @@ export function RateIt({
           </div>
         }
       >
-        <RichTextEditor
-          label="Your note"
-          placeholder="How was it? Anything you changed?"
-          onChange={setDraft}
-          initialText={draft}
-        />
+        {/* R-586: the question takes two lines under 360 (R-579). */}
+        <div className="max-[359px]:[&_[data-slot=rich-text-editor]>:first-child]:min-h-20">
+          <RichTextEditor
+            label="Your note"
+            placeholder="How was it? Anything you changed?"
+            onChange={setDraft}
+            initialText={draft}
+          />
+        </div>
         <p className="t-cap m-0 pt-2 text-ink-2">{reviewAudience(privacy)}</p>
       </ResponsiveDialog>
     </section>

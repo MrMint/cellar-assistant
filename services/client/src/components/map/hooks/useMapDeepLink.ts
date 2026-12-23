@@ -35,6 +35,8 @@ interface UseMapDeepLinkOptions {
   isManualSelectionRef: MutableRefObject<boolean>;
   /** R-17: how many times the person has moved the map themselves. */
   handMovesRef: RefObject<number>;
+  /** R-585: the place a plan's fit already left room for: no move for it. */
+  planFittedForRef?: RefObject<string | null>;
 }
 
 /**
@@ -55,6 +57,7 @@ export function useMapDeepLink({
   insets,
   isManualSelectionRef,
   handMovesRef,
+  planFittedForRef,
 }: UseMapDeepLinkOptions) {
   const mapActions = useMapActions();
   // Read at fly time, not a dependency: a first measurement landing while
@@ -103,6 +106,10 @@ export function useMapDeepLink({
       }
       mapActions.selectPlace(place);
       if (handMovesRef.current !== movesAtLinkRef.current) return;
+      if (planFittedForRef?.current === placeId) {
+        planFittedForRef.current = null;
+        return;
+      }
       const [lng, lat] = place.location.coordinates;
       const map = mapRef.current?.getMap();
       if (isDesktop && map) {
@@ -148,6 +155,7 @@ export function useMapDeepLink({
     hasSidebar,
     isManualSelectionRef,
     handMovesRef,
+    planFittedForRef,
     mapRef,
     detailDrawerRef,
   ]);
