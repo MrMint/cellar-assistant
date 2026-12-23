@@ -1,0 +1,128 @@
+/** R-391, R-392: a file's words for a kind and for a style. */
+import { describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { kindOf } from "./columns";
+import { styleIn } from "./style";
+import { KIND_WORDS, MEANS } from "./words";
+
+const REFERENCE = JSON.parse(
+  readFileSync(
+    new URL(
+      "../../../../../actors/scripts/reference-data.json",
+      import.meta.url,
+    ),
+    "utf8",
+  ),
+);
+/** A list the server holds, wherever it sits in the file. */
+const listOf = (key: string, at: unknown = REFERENCE): string[] => {
+  if (typeof at !== "object" || at === null) return [];
+  for (const [name, value] of Object.entries(at)) {
+    if (name === key && Array.isArray(value))
+      return value.map((each: { value: string }) => each.value);
+    const deeper = listOf(key, value);
+    if (deeper.length > 0) return deeper;
+  }
+  return [];
+};
+const VALUES: Partial<Record<ApiItemType, string[]>> = {
+  WINE: listOf("wine_style"),
+  BEER: listOf("beer_style"),
+  SPIRIT: listOf("spirit_type"),
+  SAKE: listOf("sake_type"),
+  TEA: listOf("tea_category"),
+};
+
+const bare = (word: string) => word.normalize("NFD").replace(/\p{M}/gu, "");
+
+describe("a kind", () => {
+  test("is known by every word for it, accented or not, in any case", () => {
+    for (const [type, words] of KIND_WORDS)
+      for (const word of words)
+        for (const written of [
+          word,
+          bare(word),
+          word.normalize("NFD"),
+          word.toUpperCase(),
+          `Old ${word}`,
+          `${word}, dry`,
+          `(${word})`,
+        ])
+          expect([written, kindOf(written)]).toEqual([written, type]);
+  });
+
+  test("ends in an accent or not", () => {
+    expect(kindOf("Rosé")).toBe("WINE");
+    expect(kindOf("rose")).toBe("WINE");
+    expect(kindOf("Crémant de Loire")).toBe("WINE");
+    expect(kindOf("Kölsch")).toBe("BEER");
+    expect(kindOf("Apéritif")).toBe("SPIRIT");
+    expect(kindOf("Yerba maté")).toBe("TEA");
+    expect(kindOf("Weißbier")).toBe("BEER");
+  });
+
+  test("is no part of another word, in any alphabet", () => {
+    for (const text of [
+      "Ginger",
+      "Portée",
+      "Ginéa",
+      "Éale",
+      "Rumänien",
+      "Čaj",
+      "Teaк",
+      "Winery",
+    ])
+      expect([text, kindOf(text)]).toEqual([text, null]);
+  });
+});
+
+describe("a style", () => {
+  test("every short form names one the server has", () => {
+    for (const [type, meanings] of Object.entries(MEANS)) {
+      const values = VALUES[type as ApiItemType] ?? [];
+      for (const [value, words] of meanings) {
+        expect(values).toContain(value);
+        for (const word of words)
+          expect([word, styleIn(type as ApiItemType, word, values)]).toEqual([
+            word,
+            value,
+          ]);
+      }
+    }
+  });
+
+  test.each([
+    ["BEER", "IPA", "INDIA_PALE_ALE"],
+    ["BEER", "NEIPA", "INDIA_PALE_ALE"],
+    ["BEER", "DIPA", "INDIA_PALE_ALE"],
+    ["BEER", "Double IPA", "INDIA_PALE_ALE"],
+    ["BEER", "APA", "PALE_ALE"],
+    ["BEER", "ESB", "BITTER"],
+    ["BEER", "RIS", "STOUT"],
+    ["BEER", "Hefe", "HEFEWEIZEN"],
+    ["BEER", "Pils", "PILSENER_PILSNER_PILS"],
+    ["BEER", "Märzen", "OKTOBERFESTBIER_MARZENDBIER"],
+    ["BEER", "Barleywine", "BARLEY_WINE"],
+    ["BEER", "Gueuze", "GEUZE"],
+    ["SPIRIT", "Whisky", "WHISKEY"],
+    ["SPIRIT", "Scotch", "SCOTCH"],
+    ["SPIRIT", "Single malt Scotch whisky", "SCOTCH"],
+    ["SPIRIT", "Kentucky bourbon whiskey", "BOURBON"],
+    ["SPIRIT", "Armagnac", "BRANDY_COGNAC"],
+    ["SPIRIT", "Liqueur", "LIQUEURS"],
+    ["SPIRIT", "Rhum agricole", "RUM"],
+    ["SPIRIT", "Amaro", "AMARO_APERITIF_VERMOUTH"],
+    ["WINE", "Rosado", "ROSE"],
+    ["WINE", "Bubbles", "SPARKLING"],
+    ["WINE", "Tinto", "RED"],
+    ["WINE", "Sauternes", "DESSERT"],
+    ["SAKE", "Karakuchi", "dry"],
+    ["TEA", "Sencha", "green"],
+    ["TEA", "Pu'er", "pu_erh"],
+    ["TEA", "Earl Grey", "black"],
+  ] as const)("%s %s is %s", (type, words, value) => {
+    expect(styleIn(type, words, VALUES[type] ?? [])).toBe(value);
+    expect(kindOf(words)).toBe(words === "Rhum agricole" ? "SPIRIT" : type);
+  });
+});

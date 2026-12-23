@@ -6,6 +6,7 @@
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { isNonVintageText } from "@/components/item-api/itemFormRules";
 import type { Sheet } from "./parse";
+import { hasWord, KIND_WORDS } from "./words";
 
 export const FIELDS = [
   "name",
@@ -129,31 +130,6 @@ export function assignField(
   });
 }
 
-/** Words that say a kind, checked in this order (sake before rice wine). */
-const KIND_WORDS: readonly (readonly [ApiItemType, RegExp])[] = [
-  ["SAKE", /\b(sake|junmai|ginjo|daiginjo|honjozo|nigori|namazake|koshu)\b/],
-  [
-    "TEA",
-    /\b(tea|oolong|sencha|matcha|gyokuro|puerh|pu-erh|pu'er|darjeeling|assam|earl grey|chai|rooibos|tisane|genmaicha|hojicha|tieguanyin|white tea|green tea|black tea)\b/,
-  ],
-  [
-    "COFFEE",
-    /\b(coffee|espresso|arabica|robusta|roast|single origin|decaf|geisha|gesha)\b/,
-  ],
-  [
-    "BEER",
-    /\b(beer|ale|lager|ipa|neipa|stout|porter|pils|pilsner|pilsener|helles|hell|bock|doppelbock|dunkel|weiss|weizen|hefeweizen|witbier|wit|saison|sour|gose|geuze|gueuze|lambic|kriek|tripel|dubbel|quadrupel|quad|kolsch|kölsch|bitter|cider|marzen|märzen|rauchbier|barleywine|altbier)\b/,
-  ],
-  [
-    "SPIRIT",
-    /\b(spirit|whisky|whiskey|scotch|bourbon|rye|single malt|rum|ron|rhum|gin|vodka|tequila|mezcal|brandy|cognac|armagnac|calvados|grappa|pisco|amaro|liqueur|aperitif|apéritif|vermouth|absinthe|baijiu|shochu|soju|eau de vie|aquavit|akvavit|bitters)\b/,
-  ],
-  [
-    "WINE",
-    /\b(wine|red|white|rosé|rose|sparkling|champagne|cava|prosecco|cremant|crémant|port|sherry|madeira|sauternes|riesling|chardonnay|cabernet|merlot|pinot|syrah|shiraz|grenache|malbec|zinfandel|sangiovese|nebbiolo|barolo|barbaresco|chianti|rioja|tempranillo|sauvignon|chenin|gewurztraminer|gewürztraminer|gruner|grüner|viognier|barbera|bordeaux|burgundy|bourgogne|beaujolais|dessert wine|orange wine|blend)\b/,
-  ],
-];
-
 const EXACT_KINDS: Readonly<Record<string, ApiItemType>> = {
   wine: "WINE",
   beer: "BEER",
@@ -170,10 +146,11 @@ export function kindOf(text: string): ApiItemType | null {
   if (value === "") return null;
   const exact = EXACT_KINDS[value];
   if (exact !== undefined) return exact;
-  for (const [type, words] of KIND_WORDS) {
-    if (words.test(value)) return type;
-  }
-  return null;
+  return (
+    KIND_WORDS.find(([, words]) =>
+      words.some((word) => hasWord(value, word)),
+    )?.[0] ?? null
+  );
 }
 
 /** Words for a bottle with no year, which are an answer, not a doubt. */
@@ -203,17 +180,26 @@ export const yearOf = (text: string): number | null => yearReadOf(text).vintage;
 const BOTTLES_MAX = 99;
 
 /** A row's bottles, and whether the cell said exactly that. */
-export type BottleCount = { quantity: number; sure: boolean };
+export type BottleCount = {
+  quantity: number;
+  sure: boolean;
+  /** The cell says there are none of it: "0", "-3". */
+  none?: true;
+};
 
 /**
  * Bottles, 1 to 99. Blank is one; a cell that holds one whole number in that
  * range ("6", "x6", "6 bottles") is that. Anything else ("lots", "-3",
  * "1.5", "5000") lands as the nearest count and is not `sure`, so the row
- * says "Check bottles" rather than passing as read (CAPTURE-14).
+ * says "Check bottles" rather than passing as read (CAPTURE-14). 0 or fewer
+ * is `none`: that row stays out unless somebody adds it (R-393).
  */
 export function bottlesOf(text: string): BottleCount {
   const cell = text.trim();
   if (cell === "") return { quantity: 1, sure: true };
+  // "1-2" is a range, not minus two; "0.5" is some of one.
+  if (/^(?:[-−–]\s*\d+|[^\d.,\-−–]*0+)(?:[.,]0*)?[^\d.,\-−–]*$/.test(cell))
+    return { quantity: 1, sure: false, none: true };
   const whole = /^[^\d.,\-−–]*(\d+)[^\d.,\-−–]*$/.exec(cell);
   const found = whole?.[1] ?? /[-−–]?\d+/.exec(cell)?.[0].replace(/^[−–]/, "-");
   const asked = found === undefined ? 1 : Number(found);
@@ -232,6 +218,8 @@ export type ImportRow = {
   quantity: number;
   /** The Bottles cell didn't say `quantity` in so many words: "Check bottles". */
   checkBottles: boolean;
+  /** The Bottles cell says there are none: left out until it is added. */
+  noBottles?: true;
   /** The Year cell didn't say `vintage` in so many words: "Check year". */
   checkYear?: boolean;
   /** The Year cell says it has no vintage ("NV"), which is an answer. */
@@ -261,6 +249,7 @@ export function rowsOf(sheet: Sheet, map: ColumnMap): ImportRow[] {
       vintage: year.vintage,
       quantity: bottles.quantity,
       checkBottles: !bottles.sure,
+      ...(bottles.none ? { noBottles: true } : {}),
       ...(year.sure ? {} : { checkYear: true }),
       ...(isNonVintageText(at(row, "year")) ? { nonVintage: true } : {}),
       ...(styleWords.length > 0 ? { styleWords } : {}),

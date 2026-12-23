@@ -61,6 +61,10 @@ function KindStep({
       ? first.itemType
       : null;
   const [type, setType] = useState<ApiItemType | null>(known);
+  // Rows of several known kinds: each is answered for its own rows.
+  const kinds = rows.every(({ itemType }) => itemType !== null)
+    ? KINDS.filter((kind) => rows.some(({ itemType }) => itemType === kind))
+    : KINDS;
   if (type !== null) {
     return (
       <fieldset className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
@@ -93,7 +97,7 @@ function KindStep({
   return (
     <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0">
       <legend className="sr-only">Kind</legend>
-      {KINDS.map((kind) => (
+      {kinds.map((kind) => (
         <button
           key={kind}
           type="button"
@@ -142,7 +146,12 @@ function YearStep({ onPick }: { onPick: (vintage: number | null) => void }) {
 }
 
 /** What is being answered, and for which rows. */
-export type Asking = { what: "kind" | "year"; rows: readonly SortedRow[] };
+export type Asking = {
+  what: "kind" | "style" | "year";
+  rows: readonly SortedRow[];
+};
+
+const ASKED = { kind: "Kind", style: "Style", year: "Year" } as const;
 
 export function PickSheet({
   asking,
@@ -166,14 +175,10 @@ export function PickSheet({
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
-      title={
-        shown === null
-          ? "Kind"
-          : forWhat(shown.what === "kind" ? "Kind" : "Year", shown.rows)
-      }
+      title={shown === null ? "Kind" : forWhat(ASKED[shown.what], shown.rows)}
     >
       <div className="pb-2">
-        {shown?.what === "kind" && (
+        {(shown?.what === "kind" || shown?.what === "style") && (
           <KindStep
             key={shown.rows.map(({ row }) => row.rowIndex).join()}
             rows={shown.rows}

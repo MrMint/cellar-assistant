@@ -617,6 +617,10 @@ export type BottleBatchDto = JobDto & {
   readonly draftsMade: number;
   /** Drafts an import made that its undo left, changed since (R-338). */
   readonly draftsStayed: number;
+  /** Of those, the ones To finish still has (R-389). */
+  readonly draftsToFinish: number;
+  /** Where the bottles are of those since put in a cellar, most first. */
+  readonly stayedDraftCellars: readonly BatchCellarDto[];
   /** Moved bottles that had a spot and lost it (B14). */
   readonly locationsCleared: number;
   /**

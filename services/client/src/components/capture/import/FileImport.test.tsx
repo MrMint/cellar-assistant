@@ -136,6 +136,8 @@ const fieldsOf = (batch: Batch) => {
     drinksDone: written.length,
     draftsMade: undone ? 0 : written.filter(isDraft).length,
     draftsStayed: undone ? server.stayed : 0,
+    draftsToFinish: undone ? server.stayed : 0,
+    stayedDraftCellars: { __typename: "BatchCellarConnection", edges: [] },
     locationsCleared: 0,
     checkInId: null,
     cellars: {
@@ -738,11 +740,123 @@ describe("importing a file", () => {
       message: "server words",
     };
     await click(/^Add 1 bottle/);
-    assert.match(page(), /Another one is still going/);
+    assert.match(page(), /Another import is running\. Yours hasn’t started\./);
     assert.doesNotMatch(page(), /server words/);
     server.refuse = null;
     await click(/^Add 1 bottle/);
     assert.match(page(), /1 bottle added/);
+  });
+
+  test("while another import runs, this file stays, and that one is named (R-390)", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    const other: Batch = {
+      id: "other",
+      cellarId: "basement",
+      status: "RUNNING",
+      pages: new Map([
+        [
+          0,
+          [1, 2].map((rowIndex) => ({
+            rowIndex,
+            name: "X",
+            itemType: "BEER",
+            quantity: 4,
+          })),
+        ],
+      ]),
+      written: 1,
+      failed: [],
+    };
+    server.batches.set("other", other);
+    server.speed = 0;
+    server.refuse = {
+      __typename: "ConflictError",
+      code: "CONFLICT",
+      reason: "BATCH_RUNNING",
+      message: "server words",
+    };
+    await click(/^Add 1 bottle/);
+    await settle(50);
+    assert.match(page(), /An import to Basement Racks is running/);
+    assert.match(page(), /Adding 4 of 8 bottles/);
+    assert.match(page(), /Yours hasn’t started/);
+    assert.match(page(), /cellar\.csv/);
+    button(/^Add 1 bottle/);
+    // The page opened again keeps the file too.
+    await reopen();
+    await settle(50);
+    assert.match(page(), /cellar\.csv/);
+    assert.match(page(), /An import to Basement Racks is running/);
+    // Over, and this one can start.
+    await click(/^Stop$/);
+    server.refuse = null;
+    server.speed = Number.POSITIVE_INFINITY;
+    assert.doesNotMatch(page(), /Basement Racks is running|hasn’t started/);
+    await click(/^Add 1 bottle/);
+    assert.match(page(), /1 bottle added/);
+  });
+
+  test("a row that says 0 is left out until it is added, and back (R-393)", async () => {
+    await open();
+    await load("Name,Kind,Qty\nAlpha,Beer,0\nBeta,Beer,lots\nGamma,Beer,2\n");
+    button(/^Add 3 bottles/);
+    assert.match(page(), /Nothing to check · 1/);
+    await click(/^Leave out Beta$/);
+    assert.equal(toasts.at(-1)?.title, "Beta left out");
+    button(/^Add 2 bottles/);
+    await click(/^Not ready/);
+    assert.match(page(), /No bottles · 1/);
+    assert.match(page(), /The file says “0”/);
+    assert.match(page(), /Left out · 1/);
+    await click(/^Add Alpha$/);
+    await click(/^Add Beta$/);
+    button(/^Add 4 bottles/);
+    await act(async () =>
+      (toasts.at(-1)?.opts.undo as (() => void) | undefined)?.(),
+    );
+    await settle();
+    button(/^Add the 3 ready$|^Add 3 bottles/);
+  });
+
+  test("a row with no name that waits already isn't sent again (R-394)", async () => {
+    server.verdict = (name) =>
+      name === "" ? { status: "NEW", draftWaiting: true } : { status: "NEW" };
+    await open();
+    await load("Name,Kind,Year\n,Red,2016\nBeta,Red,2016\n");
+    await click(/^You have/);
+    assert.match(page(), /Row 2/);
+    assert.match(page(), /In To finish/);
+    await click(/^Add 1 bottle/);
+    assert.deepEqual(
+      server.calls[0]?.rows.map(({ rowIndex }) => rowIndex),
+      [1],
+    );
+  });
+
+  test("a known kind asks for its style alone (R-396)", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Wine,2016\nBeta,Skin wine,2016\n");
+    assert.match(page(), /No style · 2/);
+    assert.match(page(), /“Skin wine”/);
+    assert.doesNotMatch(page(), /“Wine”/);
+    await click(/^Style for all$/);
+    assert.match(page(), /Style for 2 drinks/);
+    await click(/^Red$/);
+    assert.equal(toasts.at(-1)?.title, "Style set for 2 drinks");
+    button(/^Add 2 bottles/);
+  });
+
+  test("nothing to check on what you have, and a touch screen drops nothing (R-396)", async () => {
+    server.verdict = () => ({ status: "MATCH", inCellar: 2 });
+    await open();
+    assert.match(page(), /Choose a spreadsheet/);
+    assert.doesNotMatch(page(), /Drop a spreadsheet/);
+    await load("Dear Anna,\nThank you for the wine.\nJo\n", "note.txt");
+    assert.match(page(), /note\.txt isn’t a table/);
+    await load("Name,Kind,Qty\nAlpha,Beer,lots\nBeta,Beer,2\n");
+    await click(/^You have/);
+    assert.doesNotMatch(page(), /Check these|Nothing to check|reads as/);
   });
 
   test("rows that didn't go in say why, and Try again takes them", async () => {

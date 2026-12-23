@@ -34,10 +34,13 @@ import { type Sending, type SortedRow, toSend } from "./sort";
 /** As `useLastBatch` asks for it. */
 const LAST_IMPORT = { cellarId: null, actions: ["IMPORT" as const] };
 
+/** R-390: said until the other one is over. */
+const NOT_STARTED = "Another import is running. Yours hasn’t started.";
+
 /** Why a press of Add put nothing in. */
 const failureWords = (error: ApiFailure): string =>
   error.reason === "BATCH_RUNNING"
-    ? "Another one is still going. Try again when it’s done."
+    ? NOT_STARTED
     : refusalWords(error, NOT_ADDED);
 
 /**
@@ -51,10 +54,11 @@ export function FileImport({
   carriedCellarId,
   onLeave,
   onEnd,
+  from,
 }: Omit<ImportScreenProps, "mode" | "carriedName">) {
   const client = useClient();
   const refresh = useBackgroundRefresh();
-  const { left, back, land } = useLeaving({ onLeave, onEnd });
+  const { left, back, land } = useLeaving({ onLeave, onEnd, from });
   const [cellarId, setCellarId] = useState<string | null>(() =>
     defaultAddCellar(cellars, carriedCellarId),
   );
@@ -108,8 +112,11 @@ export function FileImport({
       ? null
       : live.batch;
   const state = batch === null ? null : batchState(batch);
+  // A file open here keeps the screen: the one that runs stands above it.
+  const beside = run === null && file !== null;
   if (
     run === null &&
+    !beside &&
     batch !== null &&
     isBatchMoving(batch.status) &&
     watching !== batch.id
@@ -120,7 +127,14 @@ export function FileImport({
   const going =
     batch !== null &&
     state !== "undone" &&
-    (run !== null || watching === batch.id);
+    (run !== null || (!beside && watching === batch.id));
+  const otherRuns = beside && batch !== null && isBatchMoving(batch.status);
+  const [otherRan, setOtherRan] = useState(false);
+  if (otherRuns !== otherRan) {
+    setOtherRan(otherRuns);
+    // It is over, so this one can start.
+    if (!otherRuns && failed === NOT_STARTED) setFailed(null);
+  }
   /** Sent, and nobody knows yet whether it began. */
   const unsent = run !== null && !going && state !== "undone" && !sending;
 
@@ -236,8 +250,38 @@ export function FileImport({
       <BatchLine batch={batch} onDismiss={startOver} />
     );
 
+  /** Another import, by where it goes: the server keeps no file's name. */
+  const running =
+    batch === null ? null : (
+      <section aria-label="The import that is running">
+        <h3 className="t-head pb-2 text-ink">
+          {into === undefined
+            ? "Another import is running"
+            : `An import to ${into} is running`}
+        </h3>
+        <BatchLine
+          batch={batch}
+          busy={live.busy}
+          onStop={() => void live.stop()}
+        />
+      </section>
+    );
+
+  const opener = nameOfCellar(carriedCellarId);
+  const backLabel =
+    from === "type"
+      ? "Back to Type it"
+      : from === "cellar"
+        ? `Back to ${opener ?? "the cellar"}`
+        : "Back to Add";
+
   return (
-    <ImportFrame title="Import a spreadsheet" wide onClose={close}>
+    <ImportFrame
+      title="Import a spreadsheet"
+      wide
+      backLabel={backLabel}
+      onClose={close}
+    >
       {going && batch !== null ? (
         <RunView
           key={batch.id}
@@ -260,11 +304,7 @@ export function FileImport({
             const to = run?.cellarId ?? batch.cellars[0]?.cellar?.id;
             open(to === undefined ? "/" : landedHref(to, []));
           }}
-          another={
-            run === null && file !== null
-              ? { label: "Back to your file", onPress: startOver }
-              : { label: "Import another file", onPress: forgetFile }
-          }
+          another={{ label: "Import another file", onPress: forgetFile }}
           onOpen={open}
         />
       ) : unsent && run !== null ? (
@@ -336,7 +376,7 @@ export function FileImport({
           busy={sending}
           failed={failed}
           onAdd={add}
-          before={undone}
+          before={otherRuns ? running : undone}
         />
       )}
     </ImportFrame>

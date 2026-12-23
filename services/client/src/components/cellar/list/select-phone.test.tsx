@@ -94,6 +94,9 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
       drinksTotal: ids.length,
       drinksDone: went.length,
       draftsMade: 0,
+      draftsStayed: 0,
+      draftsToFinish: 0,
+      stayedDraftCellars: { __typename: "BatchCellarConnection", edges: [] },
       locationsCleared: 0,
       checkInId: null,
       cellars: {

@@ -126,7 +126,12 @@ const client = new Client({
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let root: ReturnType<typeof createRoot>;
-let page = { name: "", cellar: "home", mode: "type" as "type" | "import" };
+let page: {
+  name: string;
+  cellar: string;
+  mode: "type" | "import";
+  from?: "type" | "cellar";
+} = { name: "", cellar: "home", mode: "type" };
 const show = async (visible = true) => {
   root.render(
     <Provider value={client}>
@@ -138,6 +143,7 @@ const show = async (visible = true) => {
             { id: "shed", name: "Shed" },
           ]}
           carriedCellarId={page.cellar}
+          from={page.from}
         />
       </Activity>
     </Provider>,
@@ -252,6 +258,30 @@ test("the spreadsheet import's Back works on a second visit too", async () => {
   await visit("");
   await press(/^Back to Add$/);
   assert.equal(leaves, 2);
+});
+
+test("R-388: Type it leads to the import, whose Back is Type it, rows and all", async () => {
+  await visit("");
+  await type("Name, row 1", "Foo");
+  await press(/^Import a spreadsheet$/);
+  const [href] = landed[0] ?? [];
+  assert.equal(href, "/add/import?mode=import&cellar=home&from=type");
+  assert.equal(sends.length, 0);
+  page = { ...page, mode: "import", from: "type" };
+  await visit("");
+  await press(/^Back to Type it$/);
+  assert.equal(landed[1]?.[0], "/add/import?mode=type&cellar=home");
+  page = { name: "", cellar: "home", mode: "type" };
+  await visit("");
+  assert.deepEqual(names(), ["Foo", ""]);
+});
+
+test("R-388: opened from a cellar, Back names it and goes there", async () => {
+  page = { ...page, mode: "import", from: "cellar" };
+  await visit("", "shed");
+  await press(/^Back to Shed$/);
+  assert.equal(leaves, 1);
+  assert.equal(landed[0]?.[0], "/cellars/shed/items");
 });
 
 test("R-241: the shelf takes the page's own entry, so Back is not Type it again", async () => {

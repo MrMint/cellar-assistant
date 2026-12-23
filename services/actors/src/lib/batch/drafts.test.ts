@@ -2102,6 +2102,128 @@ describe("IMPORT", () => {
     });
   });
 
+  it("says where the drafts are that an Undo left (R-389)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const cellarId = await seedCellar(db, me);
+      const other = await seedCellar(db, me);
+      const w = jobWorld(db);
+      const batchId = randomUUID();
+      const row = { ...READY, vintage: null };
+      await through(w, ctx, batchId, {
+        payload: importInto(cellarId),
+        call: {
+          page: 0,
+          rows: [
+            { ...row, quantity: 3 },
+            { ...row, rowIndex: 1, name: "Poured", quantity: 2 },
+            { ...row, rowIndex: 2, name: "Batched", quantity: 4 },
+            { ...row, rowIndex: 3, name: "Counted" },
+            { ...row, rowIndex: 4, name: "Untouched" },
+          ],
+        },
+      });
+      const idOf = (rowIndex: number) =>
+        importDraftId(me, cellarId, batchId, rowIndex);
+      const draftOf = (rowIndex: number) =>
+        activate(createActor(ItemOnboardingActor, idOf(rowIndex), db));
+      const attributes = { vintage: "2019-01-01", style: "RED" };
+      const beerId = await seedBeer(db, me);
+      /** Finished by hand; its bottles, which the outbox brings, are here. */
+      const finish = async (rowIndex: number, into: string, name: string) => {
+        const { cellarItemIds } = await (
+          await draftOf(rowIndex)
+        ).confirm(ctx, { name, cellarId: into, attributes });
+        await db.insert(cellarItems).values(
+          cellarItemIds.map((id, n) => ({
+            id,
+            cellarId: into,
+            createdBy: me,
+            beerId,
+            // One of Poured's is drunk by now.
+            emptyAt: name === "Poured" && n === 0 ? new Date() : null,
+          })),
+        );
+      };
+      await finish(0, other, "Barolo Cannubi");
+      await finish(1, cellarId, "Poured");
+      const saved = await draftOf(2);
+      await saved.saveDraft(ctx, {
+        fields: { name: "Batched", attributes },
+        confirmedFields: [],
+        vintageAnswer: "VINTAGE",
+      });
+      await through(w, ctx, randomUUID(), {
+        payload: confirmAll(1, 4, { only: [idOf(2)] }),
+        call: { page: 0 },
+      });
+      await (await draftOf(3)).saveDraft(ctx, { quantity: 6 });
+
+      expect(await through(w, ctx, batchId)).toMatchObject({
+        status: "UNDONE",
+        draftsStayed: 4,
+        draftsToFinish: 1,
+        stayedDraftCellars: [
+          { cellarId, bottles: 5 },
+          { cellarId: other, bottles: 3 },
+        ],
+      });
+    });
+  });
+
+  it("holds a row with no name that waits already, by all it does have (R-394)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const stranger = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const cellarId = await seedCellar(db, me);
+      const theirs = await seedCellar(db, stranger);
+      const row = {
+        rowIndex: 0,
+        itemType: "WINE",
+        name: null,
+        maker: "Bodega Quillmarsh",
+        vintage: 2018,
+        quantity: 3,
+      } as const;
+      const kindless = {
+        rowIndex: 1,
+        itemType: null,
+        name: null,
+        quantity: 2,
+      };
+      await through(jobWorld(db), ctx, randomUUID(), {
+        payload: importInto(cellarId),
+        call: { page: 0, rows: [row, kindless] },
+      });
+      const { itemType: _, ...noKind } = row;
+      const asked = [
+        row,
+        { ...row, maker: "Bodegas Quillmarsh" },
+        { ...kindless, maker: "" },
+        noKind,
+        { ...row, maker: "Bodega Hollow" },
+        { ...row, maker: "" },
+        { ...row, vintage: 2019 },
+        { ...row, vintage: null },
+        { ...row, itemType: "BEER" as const },
+        { ...row, quantity: 1 },
+      ].map((each, rowIndex) => ({ ...each, name: "", rowIndex }));
+      const waiting = async (who: string, cellar: string) =>
+        (
+          await (
+            await activate(createActor(CellarActor, cellar, db))
+          ).importMatches(userCtx(who, "r"), asked)
+        ).map((match) => match.draftWaiting);
+      expect(await waiting(me, cellarId)).toEqual([
+        ...[true, true, true, true],
+        ...[false, false, false, false, false, false],
+      ]);
+      expect(await waiting(stranger, theirs)).toEqual(asked.map(() => false));
+    });
+  });
+
   it("keeps a drink by another maker as a draft that asks (R-336)", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);

@@ -110,6 +110,8 @@ export const batchServer = ({
       drinksDone: 0,
       draftsMade: 0,
       draftsStayed: 0,
+      draftsToFinish: 0,
+      stayedDraftCellars: { __typename: "BatchCellarConnection", edges: [] },
       locationsCleared: 0,
       checkInId: null,
       bottleIds: idsOf(batch, "DONE", "STAYED"),

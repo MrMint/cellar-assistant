@@ -13,6 +13,7 @@
  *   from search) is the capture surface itself, which the dialog has no way
  *   to resume; the route draws it at every width (F-10, C-add-2).
  */
+import type { ImportFrom } from "../import/mode";
 
 /** The params whose presence makes `/add` the capture surface at any width. */
 export const ADD_WORK_PARAMS = ["draft", "replaces", "retry", "photo"] as const;
@@ -49,13 +50,18 @@ export const addCarriesWork = (read: Read): boolean =>
   barcodeInHand(read) !== undefined ||
   ADD_WORK_PARAMS.some((name) => present(read(name)));
 
-/** Where "Type it" and "Import a spreadsheet" go (imports' screen, J-44). */
+/**
+ * Where "Type it" and "Import a spreadsheet" go (imports' screen, J-44).
+ * `from`: where Back goes, when that isn't Add.
+ */
 export const importHref = (
   mode: "type" | "import",
   cellarId: string | null,
+  from?: ImportFrom,
 ): string => {
   const params = new URLSearchParams({ mode });
   if (cellarId !== null) params.set("cellar", cellarId);
+  if (from !== undefined) params.set("from", from);
   return `/add/import?${params.toString()}`;
 };
 
