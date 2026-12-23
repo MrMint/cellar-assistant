@@ -133,7 +133,7 @@ import {
 } from "./address-barcode";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
-import { catalogMatchSummary } from "./catalog-match";
+import { type CatalogMatch, catalogMatchSummary } from "./catalog-match";
 import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
@@ -297,6 +297,14 @@ const asButtons = (
 ): boolean =>
   refusedBy !== undefined &&
   cellars.filter(({ id }) => id !== refusedBy).length <= 1;
+
+/** "2019 · Red · Ridge": what is said under a catalog drink's name. */
+const matchMeta = ({ item, brandName }: CatalogMatch): string =>
+  quickAddWords({
+    vintage: item.vintage,
+    style: item.subtitle,
+    maker: brandName,
+  }).meta;
 
 /** VN-1: how long a tap waits for the draft to be read again. */
 const LOOK_MS = 4_000;
@@ -2318,6 +2326,10 @@ const ItemOnboardingRun = ({
       name,
       itemType,
       item: { id: context.existingItemId, type: itemType },
+      // Under the name in Check in's sheet, as when it waited.
+      ...(context.catalogMatch?.item.itemId === context.existingItemId
+        ? { meta: matchMeta(context.catalogMatch) }
+        : {}),
       href,
       ...(context.frontLabelFileId === undefined
         ? {}
@@ -2362,6 +2374,7 @@ const ItemOnboardingRun = ({
     context.batchId,
     context.filedCount,
     context.imageError,
+    context.catalogMatch,
     context.displayImageDataUrl,
     context.resumed,
     context.sessionOpen,
@@ -2377,7 +2390,7 @@ const ItemOnboardingRun = ({
   const matched = useCallback((): VisitEntry | null => {
     const { catalogMatch, cellarId, displayImageDataUrl, shot } = context;
     if (catalogMatch === undefined) return null;
-    const { item, brandName } = catalogMatch;
+    const { item } = catalogMatch;
     return {
       id: context.itemOnboardingId,
       status: "answer",
@@ -2385,11 +2398,7 @@ const ItemOnboardingRun = ({
       name: item.name,
       itemType,
       item: { id: item.itemId, type: itemType },
-      meta: quickAddWords({
-        vintage: item.vintage,
-        style: item.subtitle,
-        maker: brandName,
-      }).meta,
+      meta: matchMeta(catalogMatch),
       ...(displayImageDataUrl === undefined
         ? {}
         : { photo: displayImageDataUrl }),

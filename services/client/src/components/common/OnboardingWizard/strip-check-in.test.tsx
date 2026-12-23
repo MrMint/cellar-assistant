@@ -501,6 +501,9 @@ describe("a drink the catalog holds, at home", () => {
     await shoot();
     assert.equal(shelf.size, 1);
     await click(/^Check in Ridge$/);
+    // The sheet says what it is, as it does when the drink waited.
+    const head = document.querySelector('[data-slot="check-in-head"]');
+    assert.match(head?.textContent ?? "", /Ridge2019/);
     await send();
     assert.match(strip(), /Checked in/);
     assert.ok(button(/^Open it/), page());
