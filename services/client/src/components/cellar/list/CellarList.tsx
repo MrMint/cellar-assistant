@@ -15,6 +15,7 @@ import { IconButton } from "@/components/app/IconButton";
 import {
   Arrange,
   ChevronRight,
+  Document,
   Edit,
   More,
   ShareOut,
@@ -32,6 +33,7 @@ import { Stars } from "@/components/app/parts/Stars";
 import { SCROLLER_SELECTOR } from "@/components/app/TabBar";
 import { useNavigate } from "@/components/app/useNavigate";
 import { batchState, canResumeBatch } from "@/components/batch/batch-words";
+import { importHref } from "@/components/capture/add/cold-add";
 import { LANDED_PARAM, parseLanded } from "@/components/capture/batch/landing";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ToFinishRow } from "@/components/drafts/ToFinishRow";
@@ -1208,7 +1210,7 @@ export function CellarList({
                                 Edit
                               </button>
                             )}
-                            {manage && !cellarEmpty && (
+                            {manage && (
                               <AnchoredSheet
                                 open={moreOpen}
                                 onOpenChange={setMoreOpen}
@@ -1226,20 +1228,46 @@ export function CellarList({
                                 }
                               >
                                 <div className="pb-2">
+                                  {/* An empty cellar has its Edit beside
+                                      this (FR-1). */}
+                                  {!cellarEmpty && (
+                                    <button
+                                      type="button"
+                                      data-slot="cellar-more-edit"
+                                      onClick={() => {
+                                        feedback("press");
+                                        openAfterClose(
+                                          () => setMoreOpen(false),
+                                          () => setEditOpen(true),
+                                        );
+                                      }}
+                                      className="t-body flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
+                                    >
+                                      <Edit aria-hidden className="size-5" />
+                                      Edit cellar
+                                    </button>
+                                  )}
                                   <button
                                     type="button"
-                                    data-slot="cellar-more-edit"
+                                    data-slot="cellar-more-import"
                                     onClick={() => {
                                       feedback("press");
                                       openAfterClose(
                                         () => setMoreOpen(false),
-                                        () => setEditOpen(true),
+                                        () =>
+                                          navigate.push(
+                                            importHref(
+                                              "import",
+                                              cellarId,
+                                              "cellar",
+                                            ),
+                                          ),
                                       );
                                     }}
                                     className="t-body flex min-h-12 w-full items-center gap-3 rounded-md px-2 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised"
                                   >
-                                    <Edit aria-hidden className="size-5" />
-                                    Edit cellar
+                                    <Document aria-hidden className="size-5" />
+                                    Import a spreadsheet
                                   </button>
                                 </div>
                               </AnchoredSheet>

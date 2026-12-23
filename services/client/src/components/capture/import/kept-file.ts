@@ -8,7 +8,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ImportBottleRow } from "@/lib/api/batch";
 import type { Field } from "./columns";
 import type { Sheet } from "./parse";
-import type { KindPick, Picks, YearPick } from "./sort";
+import type { KindPick, Picks, RowPick, YearPick } from "./sort";
 
 export type LoadedFile = {
   fileName: string;
@@ -59,6 +59,7 @@ export const keepFile = ({ file, cellarId, run }: KeptFile) => ({
     picks: {
       kinds: [...file.picks.kinds],
       years: [...file.picks.years],
+      rows: [...file.picks.rows],
     },
   },
 });
@@ -68,7 +69,12 @@ type Stored = {
   cellarId: string | null;
   run: Run | null;
   file: Omit<LoadedFile, "picks"> & {
-    picks: { kinds: [number, KindPick][]; years: [number, YearPick][] };
+    picks: {
+      kinds: [number, KindPick][];
+      years: [number, YearPick][];
+      /** Not in one kept before rows could be left out. */
+      rows?: [number, RowPick][];
+    };
   };
 };
 
@@ -90,6 +96,7 @@ export function fileKept(stored: unknown): KeptFile | null {
       picks: {
         kinds: new Map(file.picks.kinds),
         years: new Map(file.picks.years),
+        rows: new Map(file.picks.rows ?? []),
       },
     },
   };

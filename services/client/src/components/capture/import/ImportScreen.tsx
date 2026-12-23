@@ -2,6 +2,7 @@
 
 import { type ReactNode, useRef, useState } from "react";
 import { useMutation } from "urql";
+import { ChevronRight } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { onOverlayEntry } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -10,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { defaultAddCellar } from "../AddDialog";
+import { importHref } from "../add/cold-add";
 import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
@@ -17,7 +19,7 @@ import { FileImport } from "./FileImport";
 import { ImportFrame } from "./ImportFrame";
 import { IntoCellar } from "./IntoCellar";
 import { useLeaving } from "./leaving";
-import type { ImportMode } from "./mode";
+import type { ImportFrom, ImportMode } from "./mode";
 import {
   capWarning,
   IMPORT_NAME_MAX,
@@ -144,6 +146,8 @@ export type ImportScreenProps = {
    * Add, which opens Add again) instead of stepping through history.
    */
   onLeave?: (toAdd: boolean) => void;
+  /** Where Back goes, when it isn't Add: the import's way in on a phone. */
+  from?: ImportFrom | undefined;
   /** This visit is over: added, kept or closed (R-158). */
   onEnd?: () => void;
 };
@@ -156,7 +160,8 @@ export type ImportScreenProps = {
  * (`FileImport`); what is typed is sent from here, a page at a time.
  */
 export function ImportScreen({ mode, ...props }: ImportScreenProps) {
-  return mode === "type" ? <TypeIt {...props} /> : <FileImport {...props} />;
+  const { from: _from, ...rest } = props;
+  return mode === "type" ? <TypeIt {...rest} /> : <FileImport {...props} />;
 }
 
 /** J-44 · Add-desktop's type table. */
@@ -166,7 +171,7 @@ function TypeIt({
   carriedName,
   onLeave,
   onEnd,
-}: Omit<ImportScreenProps, "mode">) {
+}: Omit<ImportScreenProps, "mode" | "from">) {
   const navigate = useNavigate();
   const send = useImportSender();
   const takeBack = useTakeBack();
@@ -727,6 +732,22 @@ function TypeIt({
         </span>
       }
     >
+      {/* R-388: from md the Add dialog has this link. Rows typed so far wait
+          in this tab. */}
+      {onLeave === undefined && part === null && !busy && !undoing && (
+        <div className="px-4 pb-1 md:hidden">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              const href = importHref("import", cellarId, "type");
+              land(href, href);
+            }}
+          >
+            Import a spreadsheet
+            <ChevronRight aria-hidden className="size-4" />
+          </Button>
+        </div>
+      )}
       <TypeTable
         cellarId={cellar?.id ?? null}
         importId={importId}

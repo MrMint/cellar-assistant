@@ -12,6 +12,7 @@ import {
 } from "@/components/item-api/itemFormRules";
 import { formatDrinkStyle } from "@/utilities/formatters";
 import type { ImportRow } from "./columns";
+import { MEANS, plain } from "./words";
 
 /** Each kind's style values, as the server lists them. */
 export type StyleLists = Readonly<Record<ApiItemType, readonly string[]>>;
@@ -27,40 +28,6 @@ export const needsStyle = (type: ApiItemType): boolean =>
 
 export const styleWord = (type: ApiItemType, value: string): string =>
   formatDrinkStyle(type, value) ?? value;
-
-const plain = (text: string): string =>
-  text
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-
-/** Words that mean a value without being its name. */
-const MEANS: Partial<
-  Record<ApiItemType, readonly (readonly [string, readonly string[]])[]>
-> = {
-  WINE: [
-    [
-      "SPARKLING",
-      ["champagne", "cava", "prosecco", "cremant", "franciacorta", "sekt"],
-    ],
-    ["FORTIFIED", ["port", "sherry", "madeira", "marsala"]],
-    ["DESSERT", ["sauternes", "tokaji", "icewine", "ice wine"]],
-  ],
-  SPIRIT: [
-    [
-      "WHISKEY",
-      ["whisky", "scotch", "bourbon", "rye", "single malt", "irish whiskey"],
-    ],
-    [
-      "WHISKY",
-      ["whiskey", "scotch", "bourbon", "rye", "single malt", "irish whiskey"],
-    ],
-    ["BRANDY", ["cognac", "armagnac", "calvados", "grappa", "pisco"]],
-    ["RUM", ["rhum", "ron"]],
-  ],
-};
 
 /** Everything that says `value`: its name, and each part of "Amaro & vermouth". */
 const namesOf = (type: ApiItemType, value: string): string[] => {

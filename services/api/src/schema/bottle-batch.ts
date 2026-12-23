@@ -161,7 +161,22 @@ const BottleBatchType = builder
       }),
       draftsStayed: t.exposeInt("draftsStayed", {
         description:
-          "Of those, the ones an undo left on To finish: changed since.",
+          "Of those, the ones an undo left: changed since. Some may be in a " +
+          "cellar by now: draftsToFinish and stayedDraftCellars say.",
+      }),
+      draftsToFinish: t.exposeInt("draftsToFinish", {
+        description: "Of draftsStayed, the ones still on To finish.",
+      }),
+      stayedDraftCellars: t.field({
+        type: BatchCellarConnection,
+        args: { ...t.arg.connectionArgs() },
+        description:
+          "Of draftsStayed, where the bottles are of those since put in a " +
+          "cellar, most first.",
+        resolve: (batch, args) =>
+          connectionFromPage(
+            offsetPage(batch.stayedDraftCellars, toPageArgs(args)),
+          ),
       }),
       locationsCleared: t.exposeInt("locationsCleared", {
         description:

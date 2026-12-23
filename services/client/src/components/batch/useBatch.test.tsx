@@ -45,6 +45,8 @@ const wire = (batch: Served | null) =>
     drinksDone: 0,
     draftsMade: 0,
     draftsStayed: 0,
+    draftsToFinish: 0,
+    stayedDraftCellars: { __typename: "BatchCellarConnection", edges: [] },
     checkInId: null,
     ...batch,
     cellars: {

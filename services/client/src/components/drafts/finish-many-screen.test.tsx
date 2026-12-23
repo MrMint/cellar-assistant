@@ -88,6 +88,8 @@ const batchOf = (over: Partial<Batch> = {}): Batch => ({
   drinksDone: 1,
   draftsMade: 0,
   draftsStayed: 0,
+  draftsToFinish: 0,
+  stayedDraftCellars: { edges: [] },
   locationsCleared: 0,
   checkInId: null,
   cellars: { edges: [{ node: { bottles: 8, cellar: HOME } }] },
@@ -135,6 +137,7 @@ const conflict = (reason: string) => ({
 /** The cache needs every object's type; the answers here leave the lists' out. */
 const LISTS: Record<string, string> = {
   cellars: "BatchCellar",
+  stayedDraftCellars: "BatchCellar",
   needs: "DraftNeedCount",
   entries: "BatchEntry",
   toFinish: "ToFinish",

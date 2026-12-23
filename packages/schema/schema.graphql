@@ -1026,8 +1026,13 @@ type BottleBatch {
   """Rows of an import that became a draft to finish."""
   draftsMade: Int!
 
-  """Of those, the ones an undo left on To finish: changed since."""
+  """
+  Of those, the ones an undo left: changed since. Some may be in a cellar by now: draftsToFinish and stayedDraftCellars say.
+  """
   draftsStayed: Int!
+
+  """Of draftsStayed, the ones still on To finish."""
+  draftsToFinish: Int!
   drinksDone: Int!
 
   """Drafts or rows; 0 for a batch of bottles."""
@@ -1062,6 +1067,29 @@ type BottleBatch {
   """
   locationsCleared: Int!
   status: BatchStatus!
+
+  """
+  Of draftsStayed, where the bottles are of those since put in a cellar, most first.
+  """
+  stayedDraftCellars(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): BatchCellarConnection!
 
   """
   Undo works until then, 24 hours on. Null when there is nothing to undo.
