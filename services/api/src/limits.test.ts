@@ -310,7 +310,7 @@ describe("model-backed fields", () => {
 
   it("charges All bottles only with a search", () => {
     const lists = (args: string) =>
-      `{ viewer { ${Array.from(
+      `{ me { ${Array.from(
         { length: MAX_MODEL_BACKED_FIELDS + 1 },
         (_, i) =>
           `i${i}: itemGroups(first: 1${args.replace("$i", String(i))}) { totalCount }`,
