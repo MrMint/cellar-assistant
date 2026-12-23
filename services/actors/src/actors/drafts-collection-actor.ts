@@ -61,8 +61,8 @@ import {
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
 import { ViewerCollectionActorBase } from "../lib/collection-actor-base.ts";
 import { requireUuidValue } from "../lib/collection-sql.ts";
-import { ARCS } from "../lib/item-arcs.ts";
 import type { DbOrTx } from "../lib/db.ts";
+import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { placeRefVisibleToSql } from "../lib/unshared-places.ts";
 import { onboardingRowToDto } from "./item-onboarding-actor.ts";

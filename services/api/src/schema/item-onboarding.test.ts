@@ -370,9 +370,9 @@ describe("ItemOnboarding.need (qa2 PR 2)", () => {
       testContext(invoke, viewer),
     );
     expect(result.errors).toBeUndefined();
-    return (
-      result.data?.toFinish as { edges: { node: { need: string | null } }[] }
-    ).edges.map(({ node }) => node.need);
+    const list = result.data?.toFinish as
+      { edges: { node: { need: string | null } }[] } | undefined;
+    return list?.edges.map(({ node }) => node.need);
   };
 
   it("is the row's own answer where it carries one, else the draft's", async () => {
