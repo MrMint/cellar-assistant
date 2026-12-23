@@ -29,8 +29,9 @@ const { Client, Provider, fetchExchange } = await import("urql");
 const { PLACE_CATEGORY_TIERS } =
   await import("@cellar-assistant/contracts/place-categories");
 const { NEW_PLACE_KINDS } = await import("./new-place");
-const { cellarHere, FRESH_MS, sureFix, useSurePlace, waitsAt } =
+const { cellarHere, FRESH_MS, sureFix, useSurePlace } =
   await import("./sure-place");
+const { waitsAt } = await import("./waits-at");
 const { forgetWhere, PICK_TTL_MS, rememberWherePick } = await import("./where");
 
 const HERE = { lat: 43.0731, lng: -89.391 };

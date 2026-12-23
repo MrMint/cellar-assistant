@@ -10,7 +10,7 @@ import {
   LogDrinkSheet,
   type LogDrinkSheetProps,
 } from "@/components/drink-log/LogDrinkSheet";
-import { isDraftSubject } from "@/components/drink-log/log-draft";
+import { isDraftSubject, whenOf } from "@/components/drink-log/log-draft";
 import { announceDrinkLogChanged } from "@/components/drink-log/log-events";
 import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import {
@@ -74,9 +74,6 @@ const LOOK_MS = 5_000;
 const isSaid = (said: VisitEntry["checkIn"], entryId: string): boolean =>
   said !== undefined && (said.entryId === entryId || isSaid(said.was, entryId));
 
-/** A photo younger than this is of a drink you have "Now". */
-const NOW_MS = 60 * 60 * 1000;
-
 /**
  * Where and when the check-in starts: the photo's own. The place you are at
  * now is only a typed drink's, or a photo's just taken, before the place had
@@ -94,8 +91,7 @@ const momentOf = (
   return {
     defaultPlace:
       place === undefined ? null : { id: place.id, name: place.name },
-    defaultWhen:
-      takenAt !== undefined && age !== null && age >= NOW_MS ? takenAt : null,
+    defaultWhen: whenOf(takenAt),
   };
 };
 
