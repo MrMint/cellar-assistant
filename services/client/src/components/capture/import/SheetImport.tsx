@@ -1003,7 +1003,7 @@ function NoCount({
             {columns.map((column) => (
               <DropdownMenuItem
                 key={column}
-                className="wrap-anywhere"
+                className="min-h-11 wrap-anywhere"
                 onSelect={() => {
                   feedback("detent");
                   onPick(column);
