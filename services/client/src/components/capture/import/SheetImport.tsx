@@ -296,16 +296,17 @@ export function SheetImport({
   const boxId = useId();
   const { sheet, map, picks } = file;
 
+  const hasName = map.includes("name");
   const named = useMemo(() => rowsOf(sheet, map), [sheet, map]);
   // One the catalogue can't look up: a name too long for it would refuse its
   // whole page (R-244). One with no name may still wait in To finish (R-394).
   const lookedUp = useMemo(
-    () => named.filter(({ name }) => !nameTooLong(name)),
-    [named],
+    // With no name column there is nothing to sort: it is asked for (R-433).
+    () => (hasName ? named.filter(({ name }) => !nameTooLong(name)) : []),
+    [named, hasName],
   );
   const asked = useImportMatches(cellarId, lookedUp, map.includes("maker"));
   const styles = useStyleLists();
-  const hasName = map.includes("name");
   const problemRead =
     asked.state === "error"
       ? asked
@@ -377,10 +378,11 @@ export function SheetImport({
   };
   const latest = useRef(setPicks);
   latest.current = setPicks;
-  /** Puts a row in, or leaves it out; what the file says of it needs no pick. */
+  /** Puts a row in, or leaves it out. */
   const setRow = (row: SortedRow, going: boolean) => {
     const rows = new Map(picks.rows);
-    if (going === (row.row.noBottles !== true)) rows.delete(row.row.rowIndex);
+    // The file says it has none: that leaves it out already.
+    if (!going && row.row.noBottles === true) rows.delete(row.row.rowIndex);
     else rows.set(row.row.rowIndex, going ? "in" : "out");
     setPicks({ ...picks, rows });
     notify(`${nameOf(row)} ${going ? "will be added" : "left out"}`, {

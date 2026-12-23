@@ -6,7 +6,7 @@
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { isNonVintageText } from "@/components/item-api/itemFormRules";
 import type { Sheet } from "./parse";
-import { hasWord, KIND_WORDS } from "./words";
+import { hasWord, isKindName, KIND_WORDS, TEA_ALONE, WEISS } from "./words";
 
 export const FIELDS = [
   "name",
@@ -49,7 +49,12 @@ const HEADER_WORDS: Readonly<Record<Exclude<Field, "skip">, RegExp>> = {
 const headerKey = (header: string) =>
   header.toLowerCase().replace(/[^\p{L}\p{N}#]/gu, "");
 
-const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
+/** Whether a header says that its column holds the drinks' names. */
+export const namesTheName = (header: string): boolean =>
+  HEADER_WORDS.name.test(headerKey(header));
+
+const norm = (text: string) =>
+  text.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 
 /** Each field to the first header that names it; the rest skipped. */
 export function guessMap(headers: readonly string[]): Field[] {
@@ -138,10 +143,17 @@ const EXACT_KINDS: Readonly<Record<string, ApiItemType>> = {
   coffee: "COFFEE",
   sake: "SAKE",
   tea: "TEA",
+  ...Object.fromEntries(TEA_ALONE.map((word) => [word, "TEA" as const])),
 };
 
-/** The file's kind words ("Oolong", "Scotch") as one of the six, or none. */
-export function kindOf(text: string): ApiItemType | null {
+/**
+ * The file's kind words ("Oolong", "Scotch") as one of the six, or none.
+ * `weiss` is what "Weiß" alone means in their column ({@link weissIn}).
+ */
+export function kindOf(
+  text: string,
+  weiss: ApiItemType | null = null,
+): ApiItemType | null {
   const value = norm(text);
   if (value === "") return null;
   const exact = EXACT_KINDS[value];
@@ -149,9 +161,25 @@ export function kindOf(text: string): ApiItemType | null {
   return (
     KIND_WORDS.find(([, words]) =>
       words.some((word) => hasWord(value, word)),
-    )?.[0] ?? null
+    )?.[0] ?? (WEISS.some((word) => hasWord(value, word)) ? weiss : null)
   );
 }
+
+/**
+ * "Weiß" is a white wine or a wheat beer (R-438). Beside "Rot" it is the wine,
+ * beside "Pils" the beer; beside both or neither the page asks. "Wein" and
+ * "Bier" tell nothing: a list of both has both.
+ */
+const weissIn = (cells: readonly string[]): ApiItemType | null => {
+  const kinds = new Set(
+    [...new Set(cells)]
+      .filter((cell) => !isKindName(cell))
+      .map((cell) => kindOf(cell)),
+  );
+  const wine = kinds.has("WINE");
+  if (wine === kinds.has("BEER")) return null;
+  return wine ? "WINE" : "BEER";
+};
 
 /** Words for a bottle with no year, which are an answer, not a doubt. */
 const NO_YEAR =
@@ -234,6 +262,11 @@ export function rowsOf(sheet: Sheet, map: ColumnMap): ImportRow[] {
     const column = map.indexOf(field);
     return column < 0 ? "" : (row[column] ?? "");
   };
+  const weissOf = (field: Field) => {
+    const column = map.indexOf(field);
+    return column < 0 ? null : weissIn(cellsOf(sheet, column));
+  };
+  const weiss = { kind: weissOf("kind"), style: weissOf("style") };
   const out: ImportRow[] = [];
   sheet.rows.forEach((row, rowIndex) => {
     const bottles = bottlesOf(at(row, "bottles"));
@@ -245,7 +278,7 @@ export function rowsOf(sheet: Sheet, map: ColumnMap): ImportRow[] {
       rowIndex,
       name: at(row, "name").trim(),
       maker: at(row, "maker").trim(),
-      itemType: kindOf(kind) ?? kindOf(style),
+      itemType: kindOf(kind, weiss.kind) ?? kindOf(style, weiss.style),
       vintage: year.vintage,
       quantity: bottles.quantity,
       checkBottles: !bottles.sure,

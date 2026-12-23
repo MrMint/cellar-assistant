@@ -18,6 +18,7 @@ import type { ImportBottleRow } from "@/lib/api/batch";
 import type { ImportRow } from "./columns";
 import { MAKER_MAX, nameTooLong, type RowMatch } from "./plan";
 import { type StyleLists, styleOf } from "./style";
+import { isKindName } from "./words";
 
 /**
  * What a row that isn't ready still needs, in the server's order. A
@@ -166,13 +167,14 @@ export function sortRow(
   const [likely] = isMatchNeed(need) ? (match?.candidates ?? []) : [];
   // "Wine" and "Beer" are kinds, not styles this app lacks.
   const [styled] = (row.styleWords ?? []).filter(
-    (words) => words.trim().toLowerCase() !== itemType?.toLowerCase(),
+    (words) => itemType === null || !isKindName(words, itemType),
   );
   return {
     row,
     place: staysOut({ need })
       ? "not-ready"
-      : inCellar > 0 || draftWaiting
+      : // "Add it" puts it in, whatever is there already (R-434).
+        pick !== "in" && (inCellar > 0 || draftWaiting)
         ? "have"
         : need === null
           ? "ready"
