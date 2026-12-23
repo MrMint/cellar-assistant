@@ -53,15 +53,23 @@ export const serverFieldName = (path: string): string =>
  * R-324: a `name` they typed counts whatever the read made of it: left it
  * empty, or was sure of another. On a draft with a photo it is the only proof
  * somebody stood behind the name (`draftNeedOf`'s `CHECK_NAME`).
+ *
+ * R-557: so does any other they typed: `typed`, the paths that hold what the
+ * read didn't say.
  */
 export const confirmedFieldsFrom = (
   guessed: Iterable<string>,
   touched: ReadonlySet<string>,
   name: string,
+  typed: Iterable<string> = [],
 ): string[] =>
   Array.from(
     new Set(
-      [...Array.from(guessed), ...(name.trim() === "" ? [] : ["name"])]
+      [
+        ...Array.from(guessed),
+        ...(name.trim() === "" ? [] : ["name"]),
+        ...Array.from(typed),
+      ]
         .filter((path) => touched.has(path))
         .map(serverFieldName),
     ),
@@ -101,6 +109,8 @@ export type SaveDraftArgs = {
   brandName: string;
   guessed: Iterable<string>;
   touched: ReadonlySet<string>;
+  /** R-557: the paths that hold what the read didn't say. */
+  typed?: Iterable<string>;
   /**
    * Keep the session's kind: a read that named none is kept as it stands
    * (the camera's `What is it?`), not given the kind the form defaulted to.
@@ -144,6 +154,7 @@ export const draftInputFrom = ({
   brandName,
   guessed,
   touched,
+  typed,
   keepKind = false,
   quantity,
   noCellar = false,
@@ -167,7 +178,7 @@ export const draftInputFrom = ({
     noneOfThese,
     ...(match === undefined ? {} : { match }),
   },
-  confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
+  confirmedFields: confirmedFieldsFrom(guessed, touched, values.name, typed),
   vintageAnswer: vintageAnswerFor(type, values),
   ...shotInput(shot),
 });

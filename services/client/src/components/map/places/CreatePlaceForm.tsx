@@ -60,7 +60,7 @@ import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
 import { NEW_PLACE_KINDS } from "@/components/capture/new-place";
-import { leaveSaved, leaveTo } from "@/components/make/leave";
+import { useLeaveOnce } from "@/components/make/leave";
 import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -355,6 +355,7 @@ export function CreatePlaceForm({
     longitude: startLongitude,
   };
   const navigate = useNavigate();
+  const leaving = useLeaveOnce(navigate);
   const fieldId = useId();
   const idOf = (name: keyof FormFields) => `${fieldId}-${name}`;
   /**
@@ -672,6 +673,7 @@ export function CreatePlaceForm({
       placeId: creationId,
     };
 
+    const leaveSaved = leaving.begin();
     startTransition(async () => {
       if (edit) {
         const { google_place_id: _none, placeId: _id, ...fields } = input;
@@ -683,7 +685,7 @@ export function CreatePlaceForm({
           });
           // Back, not on to the page again: its Back would reopen this form
           // (R-525).
-          leaveSaved(navigate, `/places/${edit.placeId}`);
+          leaveSaved(`/places/${edit.placeId}`);
         } else {
           setServerError({
             error: result.error,
@@ -775,7 +777,7 @@ export function CreatePlaceForm({
               </h1>
               <IconButton
                 aria-label="Back to place"
-                onClick={() => leaveTo(navigate, `/places/${edit.placeId}`)}
+                onClick={() => leaving.leave(`/places/${edit.placeId}`)}
               >
                 <Close />
               </IconButton>

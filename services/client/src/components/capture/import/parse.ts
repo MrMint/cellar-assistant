@@ -388,50 +388,23 @@ const readsAsTotal = ({ cells }: Line): boolean => {
   return said.length > 0 && said.every(isTotalLabel);
 };
 
-const PRICE_HEADER =
-  /price|cost|value|paid|preis|wert|prix|cout|valeur|precio|valor|prezzo|preco|custo/;
 const YEAR = /^(?:1[89]|20)\d\d$/;
-
-/** "$1,200.00" and "1.200,00 €" are 1200; null: no number. */
-const amountOf = (cell: string): number | null => {
-  const [said] = /\d[\d.,\s'’]*/.exec(cell) ?? [];
-  if (said === undefined) return null;
-  const [, whole = said, part = ""] = /^(.*)[.,](\d{1,2})\s*$/.exec(said) ?? [];
-  return Number(`${whole.replace(/\D/g, "")}.${part}`);
-};
 
 /**
  * The rows but those that add the others up, which are no drinks (LB45). A
- * drink called "Total" has a maker or a name that says more, a year, or a
- * price that can't be a sum, being less than another's (R-550).
+ * drink called "Total" has a maker, a name that says more, or a year. Its
+ * price tells nothing: a section's sum is less than another's bottle (R-558).
  */
 const withoutTotals = (
   head: readonly string[],
   rows: readonly Line[],
 ): readonly Line[] => {
-  const totals = new Set(rows.filter(readsAsTotal));
-  if (totals.size === 0) return rows;
-  const drinks = rows.filter((row) => !totals.has(row));
-  const columns = (are: (header: string) => boolean) =>
-    head.flatMap((header, column) => (are(header) ? [column] : []));
-  const years = columns((header) => fieldNamed(header) === "year");
-  const prices = columns((header) => PRICE_HEADER.test(plain(header))).map(
-    (column) => ({
-      column,
-      dearest: Math.max(
-        0,
-        ...drinks.map(({ cells }) => amountOf(cells[column] ?? "") ?? 0),
-      ),
-    }),
+  const years = head.flatMap((header, column) =>
+    fieldNamed(header) === "year" ? [column] : [],
   );
-  const isDrink = ({ cells }: Line): boolean =>
-    years.some((column) => YEAR.test(cells[column]?.trim() ?? "")) ||
-    prices.some(({ column, dearest }) => {
-      const price = amountOf(cells[column] ?? "");
-      // As many as there are rows, it counts them.
-      return price !== null && price < dearest && price !== drinks.length;
-    });
-  return rows.filter((row) => !totals.has(row) || isDrink(row));
+  const hasYear = ({ cells }: Line): boolean =>
+    years.some((column) => YEAR.test(cells[column]?.trim() ?? ""));
+  return rows.filter((row) => !readsAsTotal(row) || hasYear(row));
 };
 
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */

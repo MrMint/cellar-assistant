@@ -414,6 +414,47 @@ describe("a drink the catalog lacks (C10)", () => {
     await press(button("Try again"));
     assert.notEqual(news()[0].batchId, news()[1].batchId);
   });
+
+  for (const read of ["known", "not known yet", "closed before it was"]) {
+    test(`R-560: Clear all with the drink ${read}: the next goes on it`, async () => {
+      lost = 1;
+      await sheet({ subject: NEW(), head: {} });
+      await press(button("Check in"));
+      const [first] = news();
+      await render(null);
+      // Its answer was lost, but it was saved: the drink is made.
+      rows.set(first.checkInId, first.log);
+      unread = read !== "known";
+      const lostNow: unknown[] = [];
+      const onLost = (send: unknown) => lostNow.push(send);
+      await sheet({ subject: NEW(), head: {}, onLost });
+      await press(button("Earlier…"));
+      await press(button("Clear all"));
+      if (read.startsWith("closed")) {
+        await sheet({ subject: NEW(), head: {}, onLost, open: false });
+        assert.deepEqual(lostNow, [], "Clear all dropped it");
+        await sheet({ subject: NEW(), head: {}, onLost });
+      }
+      await press(button("Check in"));
+      assert.equal(news().length, 1, "never the finished draft again");
+      const [another] = logged().map((body) => JSON.parse(body).variables);
+      assert.deepEqual(another.input.item, { id: "made", type: "BEER" });
+      assert.notEqual(another.id, first.checkInId);
+      assert.equal(rows.size, 2);
+    });
+  }
+
+  test("R-560: Clear all after a try that never landed makes the drink", async () => {
+    lost = 1;
+    await sheet({ subject: NEW(), head: {} });
+    await press(button("Check in"));
+    await press(button("Earlier…"));
+    await press(button("Clear all"));
+    await press(button("Check in"));
+    assert.equal(news().length, 2);
+    assert.notEqual(news()[0].checkInId, news()[1].checkInId);
+    assert.equal(logged().length, 0);
+  });
 });
 
 describe("R-373: a drink the catalog has, after a lost answer", () => {

@@ -116,7 +116,7 @@ export const askEntry = async (
 };
 
 /** The drink a draft became; null: none yet. Undefined: not known. */
-const askDrink = async (
+export const askDrink = async (
   client: Client,
   draftId: string,
   letGo: AbortSignal,
