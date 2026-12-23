@@ -8,6 +8,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/wines/w1" });
 (
@@ -45,6 +46,26 @@ window.matchMedia = ((query: string) => {
 type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let refuseAdd = false;
+/** The bottles in each cellar, by id. */
+const shelf = new Map<string, string>();
+const batches = batchServer({
+  put: (id, _item, cellarId) => shelf.set(id, cellarId),
+  take: (ids) => ids.filter((id) => shelf.delete(id)),
+  refuses: () => refuseAdd,
+  nameOf: (id) => (id === "home" ? "Home Cellar" : id),
+});
+const adds = () =>
+  sent
+    .filter((s) => s.operationName === "AddBottles")
+    .map(
+      (s) =>
+        s.variables.input as {
+          batchId: string;
+          cellarId: string;
+          quantity: number;
+          openAt?: string;
+        },
+    );
 /** L10: what the Google nearby read answers — a listing, or the budget's no. */
 let nearbyBudgetExhausted = false;
 /** ITM-18: the item's vintage, as `ItemSummary` reads it (null: none). */
@@ -61,7 +82,9 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
-  const input = variables.input as { cellarItemId?: string } | undefined;
+  const batch = (
+    batches.answers as Record<string, (v: Record<string, unknown>) => unknown>
+  )[operationName];
   const placeInput = variables.input as { placeId?: string } | undefined;
   const data =
     operationName === "ItemSummary"
@@ -109,36 +132,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                 nearbyDuplicates: { edges: [] },
               },
             }
-          : operationName === "AddItemToCellarFromItem"
-            ? {
-                addItemToCellar: refuseAdd
-                  ? {
-                      __typename: "ForbiddenError",
-                      code: "FORBIDDEN",
-                      message: "Only owners can add to this cellar",
-                      reason: null,
-                      retryAt: null,
-                    }
-                  : {
-                      __typename: "CellarItem",
-                      id: input?.cellarItemId ?? "x",
-                      cellarId: variables.cellarId,
-                      item: {
-                        __typename: "Wine",
-                        id: "w1",
-                        type: "WINE",
-                        name: "Ridge",
-                      },
-                    },
-              }
-            : operationName === "RemoveItemFromCellar"
-              ? {
-                  removeItemFromCellar: {
-                    __typename: "RemovedCellarItem",
-                    id: variables.cellarItemId,
-                  },
-                }
-              : {};
+          : (batch?.(variables) ?? {});
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -199,6 +193,8 @@ beforeEach(() => {
   sent.length = 0;
   refreshes = 0;
   refuseAdd = false;
+  shelf.clear();
+  batches.reset();
   nearbyBudgetExhausted = false;
   summaryVintage = null;
   window.localStorage.clear();
@@ -210,7 +206,7 @@ afterEach(async () => {
 });
 
 describe("SuccessSheet (N21's real ending)", () => {
-  test("+1 bottle, how many you have, then Snap another · View bottle", async () => {
+  test("1 bottle added, how many are there, then Snap another · View bottle", async () => {
     const calls: string[] = [];
     await render(
       <SuccessSheet
@@ -230,10 +226,10 @@ describe("SuccessSheet (N21's real ending)", () => {
     const title = document.getElementById(
       dialog.getAttribute("aria-labelledby") ?? "",
     );
-    assert.equal(title?.textContent, "+1 bottle");
+    assert.equal(title?.textContent, "1 bottle added");
     assert.match(
       dialog.textContent ?? "",
-      /Ridge Lytton Springs is in Home Cellar\. You now have 2\./,
+      /Ridge Lytton Springs.*In Home Cellar · 2 there now/,
     );
     await click(button("Snap another"));
     // START-13: it shows the bottle, so it doesn't say it opens one.
@@ -395,7 +391,7 @@ describe("Add to Cellar sheet (N21)", () => {
     { id: "home", name: "Home Cellar", home: true },
   ];
 
-  test("opens on the home cellar; files N bottles, the first open; Undo removes them", async () => {
+  test("opens on the home cellar; files N bottles in one add, one open; Undo removes them", async () => {
     // The cellar used last never wins over home (FR-27, F-205).
     window.localStorage.setItem(
       CAPTURE_PREFS_KEY,
@@ -421,15 +417,12 @@ describe("Add to Cellar sheet (N21)", () => {
     await click(button("Add 3 bottles"));
     await flush(50);
 
-    const adds = sent.filter(
-      (s) => s.operationName === "AddItemToCellarFromItem",
-    );
-    assert.equal(adds.length, 3);
-    assert.ok(adds.every((a) => a.variables.cellarId === "home"));
-    const opened = adds.filter(
-      (a) => (a.variables.input as { openAt?: string }).openAt !== undefined,
-    );
-    assert.equal(opened.length, 1, "only the first bottle is the open one");
+    assert.deepEqual([...shelf.values()], ["home", "home", "home"]);
+    const [add, ...more] = adds();
+    assert.deepEqual(more, [], "one add, not three");
+    assert.equal(add?.quantity, 3);
+    // LB21: the API opens the first of them only.
+    assert.match(add?.openAt ?? "", /^\d{4}-/);
     const sheet = document.querySelector('[role="dialog"]');
     assert.ok(
       sheet === null || sheet.getAttribute("data-state") === "closed",
@@ -447,14 +440,13 @@ describe("Add to Cellar sheet (N21)", () => {
 
     await click(button("Undo"));
     await flush(50);
-    const removed = sent
-      .filter((s) => s.operationName === "RemoveItemFromCellar")
-      .map((s) => s.variables.cellarItemId)
-      .sort();
-    const filed = adds
-      .map((a) => (a.variables.input as { cellarItemId: string }).cellarItemId)
-      .sort();
-    assert.deepEqual(removed, filed, "Undo removes exactly the bottles filed");
+    assert.equal(shelf.size, 0, "Undo removes exactly the bottles filed");
+    assert.deepEqual(
+      sent
+        .filter((s) => s.operationName === "UndoBatch")
+        .map((s) => s.variables.id),
+      [add?.batchId],
+    );
   });
 
   test("on a bottle's page it opens on that cellar, not the remembered one (ITM-14, ITM-19)", async () => {
@@ -478,11 +470,7 @@ describe("Add to Cellar sheet (N21)", () => {
     assert.equal(cellarRow()?.textContent?.trim(), "Bar Cart");
     await click(button("Add a bottle"));
     await flush(50);
-    const adds = sent.filter(
-      (s) => s.operationName === "AddItemToCellarFromItem",
-    );
-    assert.equal(adds.length, 1);
-    assert.equal(adds[0]?.variables.cellarId, "recent", "the page's cellar");
+    assert.deepEqual([...shelf.values()], ["recent"], "the page's cellar");
   });
 
   test("the cellar changes only through its list (ITM-14)", async () => {
@@ -505,11 +493,7 @@ describe("Add to Cellar sheet (N21)", () => {
     assert.equal(cellarRow()?.textContent?.trim(), "Home Cellar");
     await click(button("Add a bottle"));
     await flush(50);
-    assert.equal(
-      sent.find((s) => s.operationName === "AddItemToCellarFromItem")?.variables
-        .cellarId,
-      "home",
-    );
+    assert.deepEqual([...shelf.values()], ["home"]);
   });
 
   test("a dated item names its vintage and offers Other vintage (ITM-18); a beer its noun (ITM-15)", async () => {
@@ -523,11 +507,12 @@ describe("Add to Cellar sheet (N21)", () => {
     assert.ok(button("Other vintage"));
     await click(button("One more"));
     assert.ok(button("Add 2 of 2019"));
-    assert.match(document.body.textContent ?? "", /Already open/);
+    // Past one, it says that one of them is.
+    assert.match(document.body.textContent ?? "", /One is already open/);
     // The switch carries its own name, not just a wrapping label.
     assert.equal(
       document.querySelector('[role="switch"]')?.getAttribute("aria-label"),
-      "Already open",
+      "One is already open",
     );
     assert.doesNotMatch(
       document.body.textContent ?? "",
@@ -535,13 +520,13 @@ describe("Add to Cellar sheet (N21)", () => {
     );
   });
 
-  test("a beer: Beers on the stepper, Add a beer (ITM-15)", async () => {
+  test("a beer: how many beers on the row, Add a beer (ITM-15)", async () => {
     await render(
       <AddToCellarActions itemId="b1" itemType="BEER" cellars={cellars} />,
     );
     await click(button("Add to Cellar"));
     await flush(30);
-    assert.match(document.body.textContent ?? "", /Beers/);
+    assert.ok(document.querySelector('fieldset[aria-label="How many beers"]'));
     assert.ok(button("Add a beer"));
     assert.equal(button("Other vintage"), undefined);
   });
@@ -575,16 +560,14 @@ describe("Add to Cellar sheet (N21)", () => {
     assert.ok(document.querySelector('[role="dialog"]'));
     assert.match(
       document.querySelector('[role="alert"]')?.textContent ?? "",
-      /Only owners can add/,
+      /You can’t add to that cellar/,
     );
 
-    // Try again: the same ask re-sends the same bottle id, so a refusal
+    // Try again: the same ask re-sends the same batch id, so a refusal
     // that was really a dropped response can never file a second bottle.
     await click(button("Add a bottle"));
     await flush(50);
-    const ids = sent
-      .filter((s) => s.operationName === "AddItemToCellarFromItem")
-      .map((s) => (s.variables.input as { cellarItemId: string }).cellarItemId);
+    const ids = adds().map(({ batchId }) => batchId);
     assert.equal(ids.length, 2);
     assert.equal(ids[0], ids[1]);
   });

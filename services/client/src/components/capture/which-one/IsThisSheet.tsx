@@ -3,15 +3,16 @@
 import { useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
+import { CountRow } from "@/components/app/CountRow";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
+import { draftAdder } from "@/components/common/OnboardingWizard/draft-batch";
 import {
   AlreadyAddedError,
-  draftBottleIds,
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
@@ -20,18 +21,18 @@ import {
   type DraftCellar,
 } from "@/components/drafts/FinishOneSheet";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
+import { unitNoun } from "@/components/item/add-to-cellar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
 import { AskHead } from "./AskHead";
-import { type AddedNew, addNew } from "./add-new";
+import { type AddedNew, addNew, addNewBottles } from "./add-new";
 import {
-  type AddBottle,
   answerNone,
   type FiledCandidate,
   fileCandidate,
@@ -44,6 +45,8 @@ import {
   readLine,
   readYear,
 } from "./is-this";
+import { readsSoon } from "./read-soon";
+import { useDraftCount } from "./use-draft-count";
 import { candidateRows } from "./which-one-rows";
 
 export type IsThisSheetProps = {
@@ -68,7 +71,7 @@ export type IsThisSheetProps = {
    * went: null for no cellar.
    */
   onAddedRead: (
-    added: AddedNew & { name: string },
+    added: AddedNew & { name: string; batchId?: string; count?: number },
     into: string | null,
   ) => void;
   /** A bottle of the look-alike was added. */
@@ -108,12 +111,12 @@ export function IsThisSheet({
     pause: !open,
     requestPolicy: "cache-and-network",
   });
-  const [, addBottle] = useMutation(AddItemToCellarFromItemMutation);
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
   const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [busy, setBusy] = useState<"primary" | "not" | "edit" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
+  const refresh = useBackgroundRefresh();
   const alreadyAdded = useAlreadyAdded();
   /** The look-alike being filed, when it is one. */
   const filing = useRef<string | undefined>(undefined);
@@ -123,6 +126,13 @@ export function IsThisSheet({
 
   const session = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   const onboarding = session.ok ? session.data : null;
+  const { count, setCount, stop } = useDraftCount(
+    onboardingId,
+    onboarding?.quantity,
+  );
+  // R-38: none for the one answer that is no cellar.
+  const bottled =
+    cellarId !== null || (cellars !== undefined && placed.current !== null);
   const row =
     onboarding === null ? undefined : candidateRows(onboarding, cellarId)[0];
   const values = defaults?.values;
@@ -140,11 +150,11 @@ export function IsThisSheet({
       : isThisPrimary(read, {
           name: row.item.name,
           inCellar: row.inCellar,
+          count: bottled ? count : 1,
           ...(row.year === undefined ? {} : { year: row.year }),
         });
 
   const resolve: ResolveCandidate = (variables) => resolveCandidate(variables);
-  const add: AddBottle = (variables) => addBottle(variables);
 
   const run = async (
     which: "primary" | "not" | "edit",
@@ -195,16 +205,16 @@ export function IsThisSheet({
       if (primary.kind === "add-candidate") {
         filing.current = row.item.id;
         const filed = await fileCandidate({
-          add,
+          add: draftAdder(client, readsSoon(client), onboardingId, row.item),
           resolve,
           onboardingId,
           cellarId: into,
           item: row.item,
           candidates: [row.item],
-          quantity: onboarding?.quantity,
-          bottleIds: (count) =>
-            draftBottleIds(client, onboardingId, count, false, row.item.id),
+          quantity: count ?? 1,
         });
+        stop();
+        refresh();
         feedback("success");
         onAddedCandidate(filed, into);
         return;
@@ -213,13 +223,24 @@ export function IsThisSheet({
       if (defaults === undefined) throw new Error("The read isn't here.");
       // The look-alike is not it: say so, then add the label as it reads.
       await answerNone({ resolve, onboardingId });
-      const added = await addNew({
-        confirm: (variables) => confirmOnboarding(variables),
+      const asRead = {
+        confirm: (variables: Parameters<typeof confirmOnboarding>[0]) =>
+          confirmOnboarding(variables),
         onboardingId,
         itemType,
         defaults,
-        cellarId: into,
-      });
+      };
+      const added =
+        into === null
+          ? await addNew({ ...asRead, cellarId: null })
+          : await addNewBottles({
+              ...asRead,
+              client,
+              cellarId: into,
+              quantity: count ?? 1,
+            });
+      stop();
+      refresh();
       feedback("success");
       onAddedRead({ ...added, name: read.name || row.item.name }, into);
     });
@@ -305,6 +326,14 @@ export function IsThisSheet({
               </span>
             </div>
           )}
+          {bottled && row !== undefined && (
+            <CountRow
+              value={count}
+              onChange={setCount}
+              noun={unitNoun(itemType)}
+              busy={busy !== null}
+            />
+          )}
           <div className="flex items-center gap-2">
             <Button
               variant="quiet-muted"
@@ -323,7 +352,7 @@ export function IsThisSheet({
               Edit
             </Button>
             <Button
-              disabled={primary === null}
+              disabled={primary === null || (bottled && count === null)}
               aria-busy={busy === "primary" || undefined}
               aria-label={primary?.ariaLabel}
               onClick={accept}

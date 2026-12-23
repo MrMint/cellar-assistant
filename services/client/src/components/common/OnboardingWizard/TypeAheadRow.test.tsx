@@ -120,11 +120,11 @@ const renderRow = async (
   await flush(20);
 };
 
-describe("VH-8: the button is read out with the drink's own container", () => {
+describe("VH-8: the button is read out with the drink's name, as it is written", () => {
   for (const [typename, type, words] of [
-    ["Coffee", "COFFEE", "Add a bag of Wipers Times"],
-    ["Tea", "TEA", "Add a bag of Wipers Times"],
-    ["Beer", "BEER", "Add a bottle of Wipers Times"],
+    ["Coffee", "COFFEE", "Add, Wipers Times"],
+    ["Tea", "TEA", "Add, Wipers Times"],
+    ["Beer", "BEER", "Add, Wipers Times"],
   ] as const) {
     test(type, async () => {
       kind = { typename, type };
@@ -144,6 +144,6 @@ test("VM-5: the count is read out too", async () => {
     document
       .querySelector('[data-slot="type-ahead-match"] button')
       ?.getAttribute("aria-label"),
-    "Add 3 bags of Wipers Times",
+    "Add 3, Wipers Times",
   );
 });

@@ -47,14 +47,19 @@ export const serverFieldName = (path: string): string =>
  * DECISIONS 34: a guess counts as confirmed only once the person touched it —
  * edited it, chose a chip, or said "Looks right". `guessed` are the form
  * paths the read filled; `touched` the paths the person handled.
+ *
+ * R-324: a `name` they typed counts whatever the read made of it: left it
+ * empty, or was sure of another. On a draft with a photo it is the only proof
+ * somebody stood behind the name (`draftNeedOf`'s `CHECK_NAME`).
  */
 export const confirmedFieldsFrom = (
   guessed: Iterable<string>,
   touched: ReadonlySet<string>,
+  name: string,
 ): string[] =>
   Array.from(
     new Set(
-      Array.from(guessed)
+      [...Array.from(guessed), ...(name.trim() === "" ? [] : ["name"])]
         .filter((path) => touched.has(path))
         .map(serverFieldName),
     ),
@@ -134,7 +139,7 @@ export const draftInputFrom = ({
   ...(keepKind ? {} : { itemType: type }),
   ...(quantity === undefined ? {} : { quantity }),
   fields: draftFieldsFrom(type, values, brandName),
-  confirmedFields: confirmedFieldsFrom(guessed, touched),
+  confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
   vintageAnswer: vintageAnswerFor(type, values),
 });
 

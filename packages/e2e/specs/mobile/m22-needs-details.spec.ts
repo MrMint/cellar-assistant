@@ -137,7 +137,7 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
   await add.click();
 
   // Landed: the done sheet names it and offers Undo.
-  const done = page.getByRole("dialog").filter({ hasText: "+1 bottle" });
+  const done = page.getByRole("dialog").filter({ hasText: "1 bottle added" });
   await expect(done).toBeVisible();
   await expect(done).toContainText(name);
   const undo = done.getByRole("button", { name: "Undo" });

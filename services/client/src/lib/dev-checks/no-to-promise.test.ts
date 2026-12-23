@@ -149,6 +149,13 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "bookkeeping whose answer nothing reads — there is no list, and no " +
       "newer request for it to race.",
   },
+  "capture/which-one/add-batch.ts": {
+    calls: 1,
+    reason:
+      'Q1: one add, undo or "Make it 6" of a batch asks for that batch by id, ' +
+      "network-only and bounded, until it stands still. A loop over one " +
+      "object, awaited inside the press that wrote it, not a list to page.",
+  },
   "common/OnboardingWizard/actors/createItem.ts": {
     calls: 4,
     reason:
@@ -182,13 +189,6 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "an actor whose state has been left, which is the gate. X05 tracks it " +
       "by session id in `captureDrafts`, so a remount or a resume adopts the " +
       "read in flight instead of sending a second one.",
-  },
-  "common/OnboardingWizard/actors/insertCellarItem.ts": {
-    calls: 1,
-    reason:
-      "An xstate promise actor (`addItemToCellar`): one addItemToCellar with a " +
-      "client-minted cellarItemId after the display photo is attached; the " +
-      "machine discards the answer of an actor it has left.",
   },
   "common/OnboardingWizard/actors/searchByBarcode.ts": {
     calls: 1,

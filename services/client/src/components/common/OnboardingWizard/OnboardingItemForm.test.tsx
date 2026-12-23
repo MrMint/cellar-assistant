@@ -77,6 +77,8 @@ const render = async (
           defaultValues={defaults}
           onCreated={() => {}}
           cellarId="c1"
+          quantity={1}
+          onQuantity={() => {}}
           {...(sessionBarcode === undefined ? {} : { sessionBarcode })}
           {...more}
         />
@@ -104,7 +106,7 @@ const typeCode = async (value: string) => {
 };
 const add = async () => {
   const button = [...document.querySelectorAll("button")].find((b) =>
-    /Add a bottle/.test(b.textContent ?? ""),
+    /Add a beer/.test(b.textContent ?? ""),
   );
   assert.ok(button);
   await act(async () => button.click());
@@ -119,6 +121,29 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+});
+
+test("how many: an empty number adds nothing; with no cellar there is no row", async () => {
+  await render(undefined, { inCellar: true });
+  const count = document.querySelector<HTMLInputElement>(
+    'fieldset[aria-label="How many beers"] input',
+  );
+  assert.ok(count);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(count, "");
+    count.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const primary = [...document.querySelectorAll("button")].find((b) =>
+    /Type a number/.test(b.textContent ?? ""),
+  );
+  assert.equal(primary?.disabled, true);
+  await act(async () => primary?.click());
+  assert.equal(added.length, 0);
+  await render(undefined, { cellarId: undefined, inCellar: false });
+  assert.equal(document.querySelector("fieldset"), null);
 });
 
 test("a number that fails its check digit is refused on the field, nothing sent", async () => {

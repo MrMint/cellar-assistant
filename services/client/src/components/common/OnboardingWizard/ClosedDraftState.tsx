@@ -10,6 +10,7 @@ import {
   takenBackWords,
   useTakeBack,
 } from "@/components/capture/import/take-back";
+import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import {
   containerCountLabel,
   typeWords,
@@ -195,6 +196,7 @@ function MissingBottles({
 }) {
   const client = useClient();
   const takeBack = useTakeBack();
+  const undoAdd = useUndoAdd();
   const refresh = useBackgroundRefresh();
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
@@ -215,16 +217,21 @@ function MissingBottles({
     setBusy(true);
     setError(null);
     try {
-      const ids = await addMissingBottles(client, onboardingId, into);
-      if (ids.length > 0) {
+      const added = await addMissingBottles(client, onboardingId, into);
+      const { batchId, cellarItemIds: ids, count: went } = added;
+      if (went > 0) {
         announceSave();
         const cellar = cellars.find(({ id }) => id === into)?.name;
         notify(`Added to ${cellar ?? "your cellar"}`, {
           tone: "success",
           undo: () => {
-            void takeBack(into, ids).then((out) => {
+            const back =
+              batchId === undefined
+                ? takeBack(into, ids)
+                : undoAdd(batchId).catch(() => null);
+            void back.then((out) => {
               // Only these come out; the draft stays finished, as it was.
-              if (out === null || out.removed < ids.length) {
+              if (out === null || out.removed < went) {
                 notify(
                   out === null
                     ? "Nothing was taken back. Try again from the cellar."

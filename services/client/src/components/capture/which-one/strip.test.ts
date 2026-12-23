@@ -69,9 +69,13 @@ describe("strip model (ADD-38/39/44/49)", () => {
       status: "Added to Home Cellar",
       action: "undo",
     });
-    expect(
-      leadLine(e("a", "added", { name: "Thing", bottles: 3 })).status,
-    ).toBe("Added · 3 bottles now");
+    // How many went in is the button beside it (Capture-Quantity `one`).
+    expect(leadLine(e("a", "added", { name: "Thing", count: 3 })).status).toBe(
+      "Added",
+    );
+    expect(stripSum([e("a", "added", { count: 3 }), e("b", "added")])).toBe(
+      "4 added",
+    );
   });
 
   test("an ask offers Finish; a failed photo has no action (the shutter retakes)", () => {

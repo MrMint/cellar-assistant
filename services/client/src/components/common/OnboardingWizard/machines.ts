@@ -326,10 +326,13 @@ export const OnboardingMachine = createMachine(
         filedAs: string;
         /** R-32: the draft opened here was finished or deleted already. */
         closedDraft?: ClosedDraft;
-        /** H-77: how many bottles this lands as; a resumed draft's count. */
+        /** H-77: how many bottles this is to land as. */
         quantity: number;
         /** Every bottle filed; `cellarItemId` is the first. */
         cellarItemIds?: readonly string[];
+        /** Q1: the batch they went in as, and how many that put in. */
+        batchId?: string;
+        filedCount?: number;
         cellarId?: string;
         navigate: Navigate;
         retryCount: number;
@@ -896,8 +899,6 @@ export const OnboardingMachine = createMachine(
             {
               guard: ({ context, event }) =>
                 context.quickAddEnabled &&
-                // H-77: the sheet says +1; a counted draft shows its count.
-                context.quantity === 1 &&
                 canQuickAdd({
                   labelSent: context.labelSent,
                   confidence: context.confidence,
@@ -1195,6 +1196,8 @@ export const OnboardingMachine = createMachine(
               assign({
                 cellarItemId: ({ event }) => event.output.cellarItemIds[0],
                 cellarItemIds: ({ event }) => event.output.cellarItemIds,
+                batchId: ({ event }) => event.output.batchId,
+                filedCount: ({ event }) => event.output.count,
                 // After a try of this run's own, they are this add's.
                 alreadyIn: ({ event, context }) =>
                   context.addTried === true ? 0 : (event.output.alreadyIn ?? 0),

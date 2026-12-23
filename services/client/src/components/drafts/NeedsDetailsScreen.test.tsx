@@ -10,6 +10,10 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import {
+  batchServer,
+  bottlesIn,
+} from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/to-finish" });
 (
@@ -125,6 +129,23 @@ const takenBack = (ids: string[]) => {
   };
 };
 
+/** Whether the ids of what went in can't be read. */
+let idsLost = false;
+/** How often the draft was reopened. */
+let reopens = 0;
+/** The bottles Which one? put in. */
+const shelf = new Map<
+  string,
+  { cellarId: string; item: { id: string; type: string } }
+>();
+const cellarsOf = () => [...shelf.values()].map(({ cellarId }) => cellarId);
+const batches = batchServer({
+  put: (id, item, cellarId) => shelf.set(id, { cellarId, item }),
+  take: (ids) =>
+    ids.filter((id) => !openedSince.includes(id) && shelf.delete(id)),
+  refuses: (cellarId) => closedCellars.includes(cellarId),
+});
+
 globalThis.fetch = (async (
   _url: unknown,
   init?: { body?: unknown; signal?: AbortSignal },
@@ -146,6 +167,16 @@ globalThis.fetch = (async (
     if (how === "fails") throw new TypeError("Failed to fetch");
     await new Promise((_, reject) => {
       init?.signal?.addEventListener("abort", () => reject(new Error("gone")));
+    });
+  }
+  if (operationName in batches.answers) {
+    const answer =
+      batches.answers[operationName as keyof typeof batches.answers](variables);
+    // The look before an add is heard; the read of what went in is not.
+    const data =
+      idsLost && operationName === "DraftBatch" && shelf.size > 0 ? {} : answer;
+    return new Response(JSON.stringify({ data }), {
+      headers: { "content-type": "application/json" },
     });
   }
   if (operationName === "ReopenDraft") await reopenHeld;
@@ -217,43 +248,16 @@ globalThis.fetch = (async (
               __typename: "ItemOnboarding",
               id: variables.onboardingId,
               status: draftStatus,
-              reopenCount: 0,
+              reopenCount: reopens,
               itemType: "WINE",
               displayName: "Hillside",
               cellarId: "c-home",
               quantity: 1,
             },
           }
-        : operationName === "DraftBottles" && looked()
-          ? {
-              myCellars: {
-                __typename: "CellarConnection",
-                edges: [
-                  {
-                    node: {
-                      __typename: "Cellar",
-                      id: "c-lake",
-                      ...Object.fromEntries(
-                        Array.from({ length: fromFirst(variables) }, (_, n) => [
-                          `bottle${n}`,
-                          {
-                            __typename: "CellarItem",
-                            id: variables[`id${n}`],
-                            item: {
-                              __typename: "Wine",
-                              id: "cand-1",
-                              type: "WINE",
-                              name: "First look-alike",
-                            },
-                          },
-                        ]),
-                      ),
-                    },
-                  },
-                ],
-              },
-            }
-          : operationName === "MovedBottle" && bottleIn !== null
+        : operationName === "DraftBottles" && shelf.has(String(variables.id0))
+          ? bottlesIn(shelf, variables)
+          : operationName === "DraftBottles" && looked()
             ? {
                 myCellars: {
                   __typename: "CellarConnection",
@@ -262,100 +266,117 @@ globalThis.fetch = (async (
                       node: {
                         __typename: "Cellar",
                         id: "c-lake",
-                        name: "Lake House",
-                        item: {
-                          __typename: "CellarItem",
-                          id: variables.bottleId,
-                          item: {
-                            __typename: "Wine",
-                            id: bottleIn,
-                            type: "WINE",
-                          },
-                        },
+                        ...Object.fromEntries(
+                          Array.from(
+                            { length: fromFirst(variables) },
+                            (_, n) => [
+                              `bottle${n}`,
+                              {
+                                __typename: "CellarItem",
+                                id: variables[`id${n}`],
+                                item: {
+                                  __typename: "Wine",
+                                  id: "cand-1",
+                                  type: "WINE",
+                                  name: "First look-alike",
+                                },
+                              },
+                            ],
+                          ),
+                        ),
                       },
                     },
                   ],
                 },
               }
-            : operationName === "DiscardNeedsDetailsDraft"
+            : operationName === "MovedBottle" && bottleIn !== null
               ? {
-                  discardDraft: {
-                    __typename: "ItemOnboarding",
-                    id: variables.onboardingId,
-                    status: "DISCARDED",
+                  myCellars: {
+                    __typename: "CellarConnection",
+                    edges: [
+                      {
+                        node: {
+                          __typename: "Cellar",
+                          id: "c-lake",
+                          name: "Lake House",
+                          item: {
+                            __typename: "CellarItem",
+                            id: variables.bottleId,
+                            item: {
+                              __typename: "Wine",
+                              id: bottleIn,
+                              type: "WINE",
+                            },
+                          },
+                        },
+                      },
+                    ],
                   },
                 }
-              : operationName === "ReopenDraft"
+              : operationName === "DiscardNeedsDetailsDraft"
                 ? {
-                    // F-7: Undo on a delete.
-                    reopenDraft: neverEnded
-                      ? { __typename: "ConflictError", code: "CONFLICT" }
-                      : {
-                          __typename: "ItemOnboarding",
-                          id: variables.onboardingId,
-                          status: "NEEDS_DETAILS",
-                          reopenCount: 1,
-                        },
+                    discardDraft: {
+                      __typename: "ItemOnboarding",
+                      id: variables.onboardingId,
+                      status: "DISCARDED",
+                    },
                   }
-                : operationName === "TakeBackCellarItems"
+                : operationName === "ReopenDraft"
                   ? {
-                      takeBackCellarItems:
-                        takeBackLost-- > 0
-                          ? null
-                          : takenBack(variables.cellarItemIds as string[]),
+                      // F-7: Undo on a delete.
+                      reopenDraft: neverEnded
+                        ? { __typename: "ConflictError", code: "CONFLICT" }
+                        : {
+                            __typename: "ItemOnboarding",
+                            id: variables.onboardingId,
+                            status: "NEEDS_DETAILS",
+                            reopenCount: 1,
+                          },
                     }
-                  : operationName === "ConfirmNeedsDetailsDraft" &&
-                      /lost|refused|misfit|cellar/.test(confirms[0] ?? "")
+                  : operationName === "TakeBackCellarItems"
                     ? {
-                        confirmItemOnboarding: {
-                          lost: null,
-                          refused: refusedAs("CONFLICT"),
-                          misfit: refusedAs("VALIDATION"),
-                          cellar: refusedAs("NOT_FOUND"),
-                        }[
-                          confirms.shift() as
-                            "lost" | "refused" | "misfit" | "cellar"
-                        ],
+                        takeBackCellarItems:
+                          takeBackLost-- > 0
+                            ? null
+                            : takenBack(variables.cellarItemIds as string[]),
                       }
-                    : operationName === "ConfirmNeedsDetailsDraft"
+                    : operationName === "ConfirmNeedsDetailsDraft" &&
+                        /lost|refused|misfit|cellar/.test(confirms[0] ?? "")
                       ? {
                           confirmItemOnboarding: {
-                            __typename: "ConfirmedItemOnboarding",
-                            onboardingId: variables.onboardingId,
-                            itemId: "i-1",
-                            itemType: "COFFEE",
-                            alreadyFinished: confirms.shift() === "finished",
-                            cellarItemId: "ci-1",
-                            cellarItemIds: Array.from(
-                              {
-                                length:
-                                  (input as { quantity?: number } | undefined)
-                                    ?.quantity ?? 1,
-                              },
-                              (_, n) => `ci-${n + 1}`,
-                            ),
-                          },
+                            lost: null,
+                            refused: refusedAs("CONFLICT"),
+                            misfit: refusedAs("VALIDATION"),
+                            cellar: refusedAs("NOT_FOUND"),
+                          }[
+                            confirms.shift() as
+                              "lost" | "refused" | "misfit" | "cellar"
+                          ],
                         }
-                      : operationName === "WhichOne"
+                      : operationName === "ConfirmNeedsDetailsDraft"
                         ? {
-                            itemOnboarding: whichOneAnswer(
-                              String(variables.onboardingId),
-                            ),
+                            confirmItemOnboarding: {
+                              __typename: "ConfirmedItemOnboarding",
+                              onboardingId: variables.onboardingId,
+                              itemId: "i-1",
+                              itemType: "COFFEE",
+                              alreadyFinished: confirms.shift() === "finished",
+                              cellarItemId: "ci-1",
+                              cellarItemIds: Array.from(
+                                {
+                                  length:
+                                    (input as { quantity?: number } | undefined)
+                                      ?.quantity ?? 1,
+                                },
+                                (_, n) => `ci-${n + 1}`,
+                              ),
+                            },
                           }
-                        : operationName === "AddItemToCellarFromItem"
+                        : operationName === "WhichOne"
                           ? {
-                              addItemToCellar: closedCellars.includes(
-                                variables.cellarId,
-                              )
-                                ? refusedAs("NOT_FOUND")
-                                : {
-                                    __typename: "CellarItem",
-                                    id: (
-                                      variables.input as {
-                                        cellarItemId: string;
-                                      }
-                                    ).cellarItemId,
-                                  },
+                              itemOnboarding: whichOneAnswer(
+                                String(variables.onboardingId),
+                              ),
                             }
                           : operationName === "ResolveOnboardingCandidate" &&
                               lostAnswers > 0
@@ -673,6 +694,10 @@ beforeEach(() => {
   bottlesFiled = [];
   takeBackLost = 0;
   openedSince = [];
+  shelf.clear();
+  idsLost = false;
+  reopens = 0;
+  batches.reset();
   container = document.createElement("div");
   document.body.appendChild(container);
   root = createRoot(container);
@@ -944,15 +969,13 @@ describe("NeedsDetailsScreen", () => {
     await click(button("Add, Second look-alike"));
     await flush(20);
     const writes = sent.filter((s) =>
-      ["AddItemToCellarFromItem", "ResolveOnboardingCandidate"].includes(
-        s.operationName,
-      ),
+      ["AddBottles", "ResolveOnboardingCandidate"].includes(s.operationName),
     );
     assert.deepEqual(
       writes.map((w) => w.operationName),
-      ["AddItemToCellarFromItem", "ResolveOnboardingCandidate"],
+      ["AddBottles", "ResolveOnboardingCandidate"],
     );
-    assert.equal(writes[0]?.variables.cellarId, "c-home");
+    assert.deepEqual(cellarsOf(), ["c-home"]);
     const input = writes[0]?.variables.input as { item: unknown } | undefined;
     assert.deepEqual(input?.item, {
       id: "cand-2",
@@ -989,13 +1012,9 @@ describe("NeedsDetailsScreen", () => {
       await click(button("Add 3, Second look-alike"));
       await flush(20);
       whichQuantity = 1;
-      const ids = sent
-        .filter((s) => s.operationName === "AddItemToCellarFromItem")
-        .map(
-          (s) => (s.variables.input as { cellarItemId: string }).cellarItemId,
-        );
-      assert.equal(new Set(ids).size, 3);
+      const ids = [...shelf.keys()];
       assert.equal(ids.length, 3);
+      assert.equal(ops("AddBottles").length, 1, "one add");
       assert.deepEqual(rowTitles(), []);
       sent.length = 0;
       return ids;
@@ -1006,23 +1025,37 @@ describe("NeedsDetailsScreen", () => {
     };
 
     test("it lands all three, and Undo takes all three back", async () => {
-      const ids = await addThree();
+      await addThree();
       await undo();
+      assert.equal(shelf.size, 0);
       assert.deepEqual(
         sent.map((s) => [s.operationName, s.variables]),
         [
-          ["TakeBackCellarItems", { cellarId: "c-home", cellarItemIds: ids }],
+          ["UndoBatch", { id: draftBottleId(GARNACHA_ID, 0, 127) }],
           ["ReopenDraft", { onboardingId: GARNACHA_ID }],
         ],
       );
       assert.equal(rowTitles().length, 1);
     });
 
+    test("in, but their ids got lost: Undo still takes them all, and Add again leaves one set", async () => {
+      idsLost = true;
+      await addThree();
+      assert.equal(toasts.at(-1)?.message, "Added Second look-alike");
+      await undo();
+      assert.equal(shelf.size, 0);
+      assert.equal(ops("ReopenDraft").length, 1);
+      idsLost = false;
+      reopens = 1;
+      await addThree();
+      assert.equal(shelf.size, 3);
+    });
+
     test("one opened since stays, and the draft comes back counting two", async () => {
       const ids = await addThree();
       openedSince = [ids[0] ?? ""];
       await undo();
-      assert.match(toasts.at(-1)?.message ?? "", /Took back 2\. 1 has been/);
+      assert.match(toasts.at(-1)?.message ?? "", /Took back 2\. 1 was opened/);
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 900));
       });
@@ -1802,20 +1835,14 @@ describe("NeedsDetailsScreen", () => {
           await click(document.querySelector('[data-slot="draft-row"]'));
           await flush(20);
           await click(button("Add, Second look-alike"));
-          assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+          assert.deepEqual(ops("AddBottles"), []);
           assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
           await pick("Lake House");
-          assert.equal(
-            ops("AddItemToCellarFromItem")[0]?.variables.cellarId,
-            "c-lake",
-          );
+          assert.equal(cellarsOf().join(), "c-lake");
           assert.match(toasts.at(-1)?.message ?? "", /^Added /);
           await act(async () => toasts.at(-1)?.undo?.());
           await flush(50);
-          assert.equal(
-            ops("TakeBackCellarItems")[0]?.variables.cellarId,
-            "c-lake",
-          );
+          assert.equal(shelf.size, 0);
         } finally {
           window.matchMedia = was;
         }
@@ -1833,7 +1860,7 @@ describe("NeedsDetailsScreen", () => {
         await flush(20);
         await click(button("Add 2, Second look-alike"));
         await pick("Lake House");
-        assert.equal(ops("AddItemToCellarFromItem").length, 2);
+        assert.deepEqual(cellarsOf(), ["c-lake", "c-lake"]);
       } finally {
         whichQuantity = 1;
       }
@@ -1867,9 +1894,12 @@ describe("NeedsDetailsScreen", () => {
       await click(button("Add, Second look-alike"));
       await pick("Home Cellar");
       assert.deepEqual(
-        ops("AddItemToCellarFromItem").map((o) => o.variables.cellarId),
+        ops("AddBottles").map(
+          (o) => (o.variables.input as { cellarId: string }).cellarId,
+        ),
         ["c-lake", "c-home"],
       );
+      assert.deepEqual(cellarsOf(), ["c-home"]);
       assert.equal(ops("ResolveOnboardingCandidate").length, 1);
     });
 
@@ -1906,13 +1936,13 @@ describe("NeedsDetailsScreen", () => {
             await flush(4100);
           }
           assert.ok(document.querySelector('[role="alert"]')?.textContent);
-          assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+          assert.deepEqual(ops("AddBottles"), []);
           assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
           assert.equal(ops(name).length, before + 1);
           await click(button("Add, First look-alike"));
           await flush(30);
           assert.ok(ops(name).length > before + 1, "a read of its own");
-          assert.equal(ops("AddItemToCellarFromItem").length, 1);
+          assert.equal(shelf.size, 1);
           assert.equal(toasts.at(-1)?.message, "Added First look-alike");
         });
       }
@@ -1940,7 +1970,7 @@ describe("NeedsDetailsScreen", () => {
         bottleIn = item;
         await click(button("Add, First look-alike"));
         await flush(30);
-        assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+        assert.deepEqual(ops("AddBottles"), []);
         assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
         const said = toasts.at(-1);
         assert.match(said?.message ?? "", / was already finished$/);
@@ -1964,11 +1994,7 @@ describe("NeedsDetailsScreen", () => {
       await click(button("Add, First look-alike"));
       await flush(30);
       assert.equal(toasts.at(-1)?.message, "Added First look-alike");
-      const ids = ops("AddItemToCellarFromItem").map(
-        (o) => (o.variables.input as { cellarItemId: string }).cellarItemId,
-      );
-      assert.equal(ids.length, 2);
-      assert.equal(new Set(ids).size, 1, "the same bottle, not a second one");
+      assert.equal(shelf.size, 1, "the same bottle, not a second one");
     });
 
     test("n-drafts-server-2: a lost answer doesn't claim what another browser picked", async () => {
@@ -1980,7 +2006,7 @@ describe("NeedsDetailsScreen", () => {
       await click(button("Add, First look-alike"));
       await flush(30);
       assert.match(toasts.at(-1)?.message ?? "", / was already finished$/);
-      assert.equal(ops("AddItemToCellarFromItem").length, 1);
+      assert.equal(shelf.size, 1);
     });
 
     test("VM-3: None of these on a draft finished elsewhere offers View", async () => {
@@ -2001,7 +2027,7 @@ describe("NeedsDetailsScreen", () => {
       lookAlikes = [];
       await click(button("Add, First look-alike"));
       await flush(30);
-      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("AddBottles"), []);
       assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
       assert.equal(
         toasts.at(-1)?.message,
@@ -2015,7 +2041,7 @@ describe("NeedsDetailsScreen", () => {
       lookAlikes = [candidate("cand-2", "Second look-alike")];
       await click(button("Add, First look-alike"));
       await flush(30);
-      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("AddBottles"), []);
       assert.match(
         document.querySelector('[role="alert"]')?.textContent ?? "",
         /First look-alike isn't one of the look-alikes any more/,
@@ -2035,7 +2061,7 @@ describe("NeedsDetailsScreen", () => {
       await flush(20);
       await click(button("Add, Second look-alike"));
       await flush(20);
-      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("AddBottles"), []);
       assert.equal(ops("ResolveOnboardingCandidate").length, 1);
       assert.match(toasts.at(-1)?.message ?? "", /, not in a cellar$/);
     });
@@ -2061,7 +2087,7 @@ describe("NeedsDetailsScreen", () => {
           toasts.at(-1)?.message,
           "2 bottles of First look-alike were already added",
         );
-        assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+        assert.deepEqual(ops("AddBottles"), []);
         assert.deepEqual(ops("ResolveOnboardingCandidate"), []);
         assert.ok(button("Add, Second look-alike"), "the ask stays");
         assert.ok(ops("WhichOne").length > reads + 1, "read again");
@@ -2088,7 +2114,7 @@ describe("NeedsDetailsScreen", () => {
         "Already added somewhere else: 2 bottles of First look-alike",
       );
       assert.equal(said?.actionLabel, "View");
-      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("AddBottles"), []);
       assert.deepEqual(ops("TakeBackCellarItems"), []);
       assert.deepEqual(rowTitles(), []);
     });
@@ -2122,7 +2148,7 @@ describe("NeedsDetailsScreen", () => {
       await flush(20);
       assert.deepEqual(pushed, [`/add?draft=${GARNACHA_ID}`]);
       assert.equal(rowTitles().length, 1, "Back finds it still to finish");
-      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("AddBottles"), []);
     });
 
     test("Which one? can go in no cellar, and claims no bottle", async () => {
@@ -2132,7 +2158,7 @@ describe("NeedsDetailsScreen", () => {
       await flush(20);
       await click(button("Add, Second look-alike"));
       await pick("Don’t add to a cellar");
-      assert.deepEqual(ops("AddItemToCellarFromItem"), []);
+      assert.deepEqual(ops("AddBottles"), []);
       assert.equal(ops("ResolveOnboardingCandidate").length, 1);
       assert.match(toasts.at(-1)?.message ?? "", /, not in a cellar$/);
     });
