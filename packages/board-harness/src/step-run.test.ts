@@ -50,6 +50,8 @@ const VERBS = `<!doctype html><html><body>
 <button id="pk" onclick="this.textContent=(event.metaKey||event.ctrlKey)?'Picked':'Plain'">Pick me</button>
 <p id="win">win none</p>
 <div id="zone" role="group" aria-label="Drop photos here" style="width:200px;height:80px">zone none</div>
+<input id="photo" type="file" accept="image/*" hidden>
+<input id="sheet" type="file" accept=".csv,.tsv" hidden onchange="this.files[0].text().then((t) => { document.getElementById('win').textContent = 'chose ' + this.files[0].name + ' ' + t.trim().split('\\n').length; })">
 <script>
 addEventListener('dragenter', (e) => { if (e.dataTransfer.types.includes('Files')) document.getElementById('win').textContent = 'win ' + e.dataTransfer.items.length + ' ' + e.dataTransfer.items[0].type; });
 document.getElementById('zone').addEventListener('dragenter', (e) => { e.preventDefault(); e.currentTarget.textContent = 'zone ' + e.dataTransfer.items.length; });
@@ -475,6 +477,23 @@ describe("hover, pick and drag (phase 5C manifest)", () => {
       visit: async () => {},
     });
     assert.equal(await at.page.locator("#zone").textContent(), "zone 2");
+    await context.close();
+  });
+
+  it("chooses an asset in the input that takes its kind of file", async () => {
+    const context = await browser.newContext();
+    const at = await reachStep(
+      context,
+      step(["choose cellar-200.csv", "until chose cellar-200.csv 201"]),
+      { base, route: "/verbs" },
+    );
+    await assert.rejects(
+      act(at.page, "choose fake-camera.y4m", {
+        step: { label: "x" },
+        visit: async () => {},
+      }),
+      (e: unknown) => e instanceof StepError && /no file input/.test(e.message),
+    );
     await context.close();
   });
 
