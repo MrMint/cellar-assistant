@@ -102,7 +102,8 @@ const YEAR_KEYS = ["vintage", "vintageYear", "harvestYear"];
 
 /** "2091" or "2091-01-01"; anything else is not a year to judge here. */
 const isYearRefused = (value: unknown): boolean => {
-  const year = /^\d{4}(?=-|$)/.exec(String(value ?? "").trim());
+  if (typeof value !== "string" && typeof value !== "number") return false;
+  const year = /^\d{4}(?=-|$)/.exec(String(value).trim());
   return year !== null && !isItemYear(Number(year[0]));
 };
 
