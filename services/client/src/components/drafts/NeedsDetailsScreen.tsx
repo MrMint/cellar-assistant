@@ -53,7 +53,12 @@ import {
 } from "@/components/capture/which-one/unsaved";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
+import type { WhichOneRow } from "@/components/capture/which-one/which-one-rows";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import {
+  closeSettled,
+  sendClose,
+} from "@/components/common/OnboardingWizard/actors/closeOnboarding";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import {
   AlreadyAddedError,
@@ -136,7 +141,6 @@ import {
   rowOf,
   statusLine,
   type Typed,
-  typedHere,
   typedOf,
   verbAria,
   waitsToRead,
@@ -1075,13 +1079,7 @@ export function NeedsDetailsScreen({
   const change = (row: Row, now: Typed) => {
     const id = row.draft.id;
     const typed = { ...unsaved.current.get(id)?.typed, ...now };
-    const next: Draft = withTyped(row.draft, typed);
-    // Saving a draft's fields drops its look-alikes, so it no longer asks. A
-    // count alone answers nothing.
-    const draft: Draft =
-      next.reason === "WHICH_ONE" && typedHere(next)
-        ? { ...next, reason: "UNFINISHED" }
-        : next;
+    const draft: Draft = withTyped(row.draft, typed);
     setRows((current) =>
       current.map((r) => (r.draft.id === id ? rowWith(draft, r.imageUrl) : r)),
     );
@@ -1319,9 +1317,17 @@ export function NeedsDetailsScreen({
 
   // LB31: its check-in makes the drink and finishes the draft; Undo takes
   // both back, and the draft with them.
-  const finishing = useFinishCheckIn((row, { entryId, batchId }) => {
+  const finishing = useFinishCheckIn((row, { entryId, batchId }, known) => {
     // R-469: it may have been filed as a drink the catalog had.
-    void keepCode(client, { onboardingId: row.draft.id });
+    void keepCode(client, {
+      onboardingId: row.draft.id,
+      ...(known === undefined ? {} : { item: known }),
+    });
+    // R-510: checked in as a drink the catalog has, its draft is still open.
+    if (known !== undefined) {
+      void sendClose(client, row.draft.id);
+      setWhichId(null);
+    }
     takeOff(rows.find((r) => r.draft.id === row.draft.id) ?? row, {
       said: "Checked in",
       write: async () => ({ done: null }),
@@ -1338,6 +1344,15 @@ export function NeedsDetailsScreen({
               throw new Error(
                 "Couldn’t undo that. You’re still checked in. Try again.",
               );
+            }
+          }
+          if (known !== undefined) {
+            await closeSettled(row.draft.id);
+            if (!(await reopen(row.draft.id))) {
+              return {
+                words: "The draft isn’t back on To finish. Try again.",
+                again: true,
+              };
             }
           }
           return null;
@@ -1366,6 +1381,11 @@ export function NeedsDetailsScreen({
     // The count and the name typed here are kept, checked in or not.
     keepTyped(id);
     finishing.checkIn(row, plan, keeping.current);
+  };
+
+  const checkInKnown = ({ draft: { id } }: DraftRow, drink: WhichOneRow) => {
+    const row = rows.find((r) => r.draft.id === id);
+    if (row !== undefined) finishing.checkInKnown(row, drink);
   };
 
   const latestAdd = useRef(add);
@@ -1464,7 +1484,13 @@ export function NeedsDetailsScreen({
           quantity: waiting?.quantity,
           cellarId: patch.cellarId,
         }),
-        ...(details ? { fields, confirmedFields, vintageAnswer } : {}),
+        ...(details
+          ? {
+              fields: { ...fields, noneOfThese: false },
+              confirmedFields,
+              vintageAnswer,
+            }
+          : {}),
         ...(patch.itemType === undefined ? {} : { itemType: patch.itemType }),
       },
     });
@@ -2236,6 +2262,7 @@ export function NeedsDetailsScreen({
                 if (target !== undefined) add(target, edits);
               }}
               onCheckIn={checkIn}
+              onCheckInKnown={checkInKnown}
               onKind={(row, kind, name) => {
                 const target = rows.find((r) => r.draft.id === row.draft.id);
                 if (target !== undefined) void pickKind(target, kind, name);
@@ -2270,7 +2297,7 @@ export function NeedsDetailsScreen({
             onboardingId={whichRow.draft.id}
             open
             onOpenChange={(open) => {
-              if (!open) setWhichId(null);
+              if (!open && !finishing.up) setWhichId(null);
             }}
             cellarId={whichRow.draft.cellarId}
             {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
@@ -2278,6 +2305,9 @@ export function NeedsDetailsScreen({
             {...(whichRow.draft.noCellar === true ? {} : { cellars: addable })}
             onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
             onFinished={() => whichFinished(whichRow)}
+            {...(whichRow.draft.place?.waits === true
+              ? { onCheckIn: (drink) => checkInKnown(whichRow, drink) }
+              : {})}
             onCellarRefused={refuseCellar}
             onNoneOfThese={() => {
               // Back from its form finds it here still, as a draft to finish.

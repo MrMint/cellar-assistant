@@ -479,6 +479,21 @@ describe("a drink the catalog holds, at a place", () => {
     assert.equal(draft.status, "NEEDS_DETAILS");
   });
 
+  test("its draft keeps the match: To finish asks about the drink named (R-510)", async () => {
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    await send();
+    await click(/^Undo the check-in$/);
+    await click(/^Add Ridge$/);
+    await click(/^Undo, take/);
+    const saves = of("SaveOnboardingDraft") as { input: Variables }[];
+    const fields = saves.flatMap(
+      ({ input }) => (input.fields ?? []) as Variables,
+    );
+    assert.deepEqual(fields[0]?.match, { type: "WINE", id: "w1" });
+    for (const { noneOfThese } of fields) assert.equal(noneOfThese, false);
+  });
+
   test("Check in: from the photo, at the place, no bottle, and off To finish", async () => {
     await shoot(atBar);
     await click(/^Check in Ridge$/);
@@ -1195,7 +1210,7 @@ describe("typed under the name of a drink the catalog has (R-441)", () => {
     const [save] = of("SaveOnboardingDraft") as {
       input: { fields: Variables };
     }[];
-    assert.equal(save?.input.fields.noneOfThese, undefined);
+    assert.equal(save?.input.fields.noneOfThese, false);
   });
 
   describe("with a code in hand (R-469, LB28)", () => {

@@ -2885,6 +2885,8 @@ const ItemOnboardingRun = ({
       brandName: read.brandName,
       guessed: [],
       touched: new Set(),
+      // R-510: put off, To finish asks about the drink the strip names.
+      ...(waiting.item === undefined ? {} : { match: waiting.item }),
       ...(context.shot === undefined ? {} : { shot: context.shot }),
     });
     // Unsaved, it still waits on the strip, and its answer needs no draft.

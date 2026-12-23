@@ -3,7 +3,7 @@
  */
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isNearMatch } from "./machines";
+import { isNearMatch } from "./near-match";
 
 const read = { values: { name: "Los Arcos Tequila" } };
 const near = { name: "Los Arcos Reposado", confidence: 0.93 };

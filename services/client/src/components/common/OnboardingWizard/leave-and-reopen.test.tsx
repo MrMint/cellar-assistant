@@ -3517,7 +3517,7 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     const save = sent.find((s) => s.operationName === "SaveOnboardingDraft");
     const input = save?.variables.input as Record<string, unknown>;
     assert.equal(input.quantity, 2);
-    assert.deepEqual(input.fields, { name: "Case Red" });
+    assert.deepEqual(input.fields, { name: "Case Red", noneOfThese: false });
     assert.ok(toasts.some((t) => /Took back 2\. 1 was opened/.test(t.title)));
   });
 });
