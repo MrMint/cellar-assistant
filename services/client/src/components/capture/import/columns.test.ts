@@ -80,6 +80,47 @@ describe("column map", () => {
     expect(guessMap(["Notes", "Price"])).toEqual(["name", "skip"]);
   });
 
+  it("takes the usual short forms, whatever their case, dots and spaces", () => {
+    for (const [field, headers] of [
+      ["year", ["Vint.", "VINT", "Vtg", "vtg.", "Yr", "Yr.", "V i n t a g e"]],
+      ["bottles", ["Qty.", "QTY", "Btls", "Btl.", "On-hand", "# of bottles"]],
+      ["maker", ["Prod.", "Mfr."]],
+      ["kind", ["Cat."]],
+      ["style", ["Sub-Type", "Colour"]],
+    ] as const) {
+      for (const header of headers) {
+        expect([header, guessMap(["Name", header])[1]]).toEqual([
+          header,
+          field,
+        ]);
+      }
+    }
+  });
+
+  it("never takes two columns for the same field", () => {
+    expect(
+      guessMap(["Vintage", "Vint.", "Name", "Wine", "Qty", "Btls"]),
+    ).toEqual(["year", "skip", "name", "skip", "bottles", "skip"]);
+    const { map } = readColumns({
+      headers: ["Name", "Yr.", "When"],
+      rows: [["A", "2006", "2019"]],
+      numbers: [2],
+      over: 0,
+    });
+    expect(map).toEqual(["name", "year", "skip"]);
+  });
+
+  it("NV among the years still reads as a year column", () => {
+    const sheet = (cells: string[]) => ({
+      headers: ["Name", "When"],
+      rows: cells.map((cell) => ["A", cell]),
+      numbers: cells.map((_, i) => i + 2),
+      over: 0,
+    });
+    expect(readColumns(sheet(["NV", "NV", "2006"])).map[1]).toBe("year");
+    expect(readColumns(sheet(["NV", "NV"])).map[1]).toBe("skip");
+  });
+
   it("moving a field to another column skips the old one", () => {
     expect(assignField(["name", "maker", "skip"], 2, "name")).toEqual([
       "skip",

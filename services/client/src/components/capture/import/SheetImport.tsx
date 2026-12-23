@@ -913,7 +913,9 @@ function SheetTable({
     sheet.rows.map((_, rowIndex) => ({ row: { rowIndex } }) as SortedRow);
   /** The cell a pick belongs in; none, and it stands with the status. */
   const pickColumn = (row: SortedRow) =>
-    map.indexOf(row.need === "NO_YEAR" ? "year" : "kind");
+    map.indexOf(
+      row.need === "NO_YEAR" ? "year" : map.includes("kind") ? "kind" : "style",
+    );
   return (
     <div className="min-h-0 overflow-auto">
       <table
@@ -1019,7 +1021,11 @@ const pickedWords = (
   { row, itemId, itemType, style, vintage, yearKnown }: SortedRow,
   field: Field,
 ): string | null => {
-  if (field === "kind" && row.itemType === null && itemId === null)
+  if (
+    (field === "kind" || (field === "style" && row.styleWords === undefined)) &&
+    row.itemType === null &&
+    itemId === null
+  )
     return itemType === null
       ? null
       : [

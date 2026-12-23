@@ -32,15 +32,21 @@ export const FIELD_WORDS: Readonly<Record<Field, string>> = {
 /** One per file column. */
 export type ColumnMap = readonly Field[];
 
+/** Headers as `headerKey` leaves them: no case, dots or spaces. */
 const HEADER_WORDS: Readonly<Record<Exclude<Field, "skip">, RegExp>> = {
-  name: /^(name|wine|beer|spirit|sake|tea|coffee|item|product|title|label|bottle name)$/,
+  name: /^(name|wine|beer|spirit|sake|tea|coffee|item|product|title|label|(bottle|wine|beer|item|product)name|description|desc|descr)$/,
   maker:
-    /^(maker|producer|winery|brewery|distillery|brand|roaster|brewer|estate|house)$/,
-  year: /^(year|vintage|yr)$/,
-  kind: /^(kind|type|category|varietal|variety|class)$/,
-  style: /^(style|colou?r|sub-?type)$/,
-  bottles: /^(bottles|qty|quantity|count|number|amount|units|#|on hand)$/,
+    /^(maker|producer|prod|winery|brewery|distillery|dist|brand|roaster|roastery|brewer|estate|house|mfr|mfg|manufacturer)$/,
+  year: /^(year|vintage|vintageyear|yr|vint|vtg|vntg|vin)$/,
+  kind: /^(kind|type|category|cat|varietal|variety|class)$/,
+  style: /^(style|colou?r|subtype)$/,
+  bottles:
+    /^(bottles?|btls?|bots?|bottlecount|noofbottles|numberofbottles|#ofbottles|qty|qnty|quant|quantity|count|cnt|ct|number|amount|amt|units?|#|onhand)$/,
 };
+
+/** "Vint.", "On hand" and "Sub-type" as `HEADER_WORDS` has them. */
+const headerKey = (header: string) =>
+  header.toLowerCase().replace(/[^\p{L}\p{N}#]/gu, "");
 
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, " ");
 
@@ -50,7 +56,7 @@ export function guessMap(headers: readonly string[]): Field[] {
   for (const field of Object.keys(HEADER_WORDS) as Exclude<Field, "skip">[]) {
     const column = headers.findIndex(
       (header, index) =>
-        map[index] === "skip" && HEADER_WORDS[field].test(norm(header)),
+        map[index] === "skip" && HEADER_WORDS[field].test(headerKey(header)),
     );
     if (column >= 0) map[column] = field;
   }
@@ -65,9 +71,11 @@ const cellsOf = (sheet: Sheet, column: number): string[] =>
     return cell === "" ? [] : [cell];
   });
 
+const YEAR_CELL = /^(1[89]\d\d|20\d\d)$/;
+
 /** What a column under a header nobody knows holds, going by its cells. */
 const looksLike: readonly (readonly [Field, (cell: string) => boolean])[] = [
-  ["year", (cell) => /^(1[89]\d\d|20\d\d)$/.test(cell)],
+  ["year", (cell) => YEAR_CELL.test(cell) || isNonVintageText(cell)],
   ["kind", (cell) => EXACT_KINDS[norm(cell)] !== undefined],
 ];
 
@@ -83,7 +91,7 @@ export function readColumns(sheet: Sheet): {
   const guessed = new Set<number>();
   const map = guessMap(sheet.headers);
   const said = sheet.headers.map((header) =>
-    Object.values(HEADER_WORDS).some((words) => words.test(norm(header))),
+    Object.values(HEADER_WORDS).some((words) => words.test(headerKey(header))),
   );
   map.forEach((field, column) => {
     if (field === "name" && !said[column]) guessed.add(column);
@@ -94,7 +102,11 @@ export function readColumns(sheet: Sheet): {
       if (now !== "skip" || said[index]) return false;
       const cells = cellsOf(sheet, index);
       return (
-        cells.length > 0 && cells.filter(fits).length >= cells.length * 0.8
+        cells.filter(fits).length >= cells.length * 0.8 &&
+        // "NV" all the way down names no year.
+        (field === "year"
+          ? cells.some((cell) => YEAR_CELL.test(cell))
+          : cells.length > 0)
       );
     });
     if (column < 0) continue;
