@@ -290,6 +290,8 @@ globalThis.fetch = (async (
               displayName: "Hillside",
               cellarId: "c-home",
               quantity: 1,
+              barcode: draftBarcode,
+              barcodeType: null,
             },
           }
         : operationName === "DraftBottles" && shelf.has(String(variables.id0))
@@ -537,6 +539,8 @@ let whichQuantity = 1;
 let closedCellars: unknown[] = [];
 /** How the draft stands on the server, when it is asked. */
 let draftStatus = "NEEDS_DETAILS";
+/** The code it was scanned with. */
+let draftBarcode: string | null = null;
 /** The item its bottle holds, once one is in a cellar. */
 let bottleIn: string | null = null;
 /** Answers to Which one? that land there and never come back. */
@@ -641,6 +645,7 @@ const DRAFTS = [
     confirmedFields: [],
     vintageAnswer: "UNANSWERED" as const,
     imageId: "f-coffee",
+    confidence: 0.8,
     imageUrl: null,
     reason: "UNFINISHED" as const,
     updatedAt: "2026-12-07T09:00:00Z",
@@ -723,6 +728,7 @@ beforeEach(() => {
   closedCellars = [];
   lookAlikes = LOOK_ALIKES;
   draftStatus = "NEEDS_DETAILS";
+  draftBarcode = null;
   inAlready = 0;
   closesOnBottles = false;
   bottleIn = null;
@@ -2424,6 +2430,50 @@ describe("NeedsDetailsScreen", () => {
     );
     assert.equal(why?.textContent, "Give it a name in Edit details.");
     assert.equal(why?.getAttribute("role"), null, "not an alert until pressed");
+  });
+
+  test("R-453: typed by hand over a photo that wasn't read, it isn't said to be read", async () => {
+    await render(
+      screen(null, CELLARS, [
+        { ...DRAFTS[2], confidence: null, confirmedFields: ["name"] },
+      ] as unknown as typeof DRAFTS),
+    );
+    await openDraft("Morning Field");
+    assert.doesNotMatch(sheetText(), /Read from the label/);
+  });
+
+  describe("R-458: added onto a drink the catalog had (LB28)", () => {
+    const addMorningField = async (over: object) => {
+      draftStatus = "MATCHED";
+      await render(
+        screen(null, CELLARS, [
+          { ...DRAFTS[2], ...over },
+        ] as unknown as typeof DRAFTS),
+      );
+      await openDraft("Morning Field");
+      await click(button("Add a bag"));
+      await flush(30);
+      return toasts
+        .map((t) => t.message)
+        .filter((words) => /already in the catalog/.test(words));
+    };
+
+    test("the details typed are said, once", async () => {
+      assert.deepEqual(await addMorningField({ confidence: null }), [
+        "This coffee was already in the catalog. Your details weren’t saved.",
+      ]);
+    });
+
+    test("so is a barcode it was scanned with", async () => {
+      draftBarcode = "0012345678905";
+      assert.deepEqual(await addMorningField({}), [
+        "This coffee was already in the catalog. Your barcode wasn’t saved.",
+      ]);
+    });
+
+    test("nothing typed was lost: nothing is said", async () => {
+      assert.deepEqual(await addMorningField({}), []);
+    });
   });
 
   test("F-3 (WALK-A-2): a photo whose read failed is not said to be read", async () => {

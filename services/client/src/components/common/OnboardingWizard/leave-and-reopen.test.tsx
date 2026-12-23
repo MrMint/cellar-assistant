@@ -36,7 +36,13 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const toasts: { title: string; undo?: () => void; actionLabel?: string }[] = [];
+const toasts: {
+  title: string;
+  id?: string | number;
+  description?: string;
+  undo?: () => void;
+  actionLabel?: string;
+}[] = [];
 const notifyModule = await import("@/components/app/notify");
 mock.module("@/components/app/notify", () => ({
   ...notifyModule,
@@ -668,6 +674,62 @@ describe("Close over a typed bottle (START-1)", () => {
   });
 });
 
+/** A finger's tap, at one place. */
+const pressAt = async (el: Element | null | undefined, x = 280, y = 700) => {
+  assert.ok(el);
+  await act(async () => {
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        detail: 1,
+      }),
+    );
+  });
+};
+
+describe("a second tap where the sheet stood (R-455)", () => {
+  test("it opens nothing on the strip; one a moment later does", async () => {
+    read = {
+      detectedItemType: "WINE",
+      defaults: { name: "Margaux", wine: { style: "RED" } },
+      duplicateChecked: true,
+      candidates: {
+        __typename: "C",
+        edges: ["Margaux 2015", "Margaux 2016"].map((name, i) => ({
+          __typename: "E",
+          node: { __typename: "N", confidence: 0.5, item: lookAlike(i, name) },
+        })),
+      },
+    };
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        readNow={{ photo: "data:image/jpeg;base64,/9j/AA==", itemType: "WINE" }}
+      />,
+    );
+    await flush();
+    await click(button(/Which one|Choose/), "Which one?");
+    const sheet = () => document.querySelector('[role="dialog"]');
+    await pressAt(button(/^Add, Margaux 2015/));
+    await flush();
+    await flush();
+    const body = document.querySelector('[data-slot="capture-strip"] button');
+    assert.equal(sheet(), null, "the ask is answered");
+    await pressAt(body);
+    assert.equal(sheet(), null, "nothing opened");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+    await pressAt(body);
+    assert.ok(sheet(), "it opens once it can be seen");
+  });
+});
+
 describe("a photo on the strip reopens as its draft (CAPTURE-5)", () => {
   test("None of these opens the draft's form, not the camera", async () => {
     read = {
@@ -732,6 +794,133 @@ const shoot = (photo: string, extra: object = {}) =>
       {...extra}
     />,
   );
+
+describe("R-452: left before the label photo is up", () => {
+  const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const titles = () => toasts.map((toast) => toast.title);
+  const settle = async (until: () => boolean) => {
+    for (let n = 0; n < 80 && !until(); n += 1) {
+      await flush();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    assert.ok(until(), `${titles().join(" / ")}`);
+  };
+  /** Shoots, holds the upload, and closes; the return lets it end. */
+  const leave = async (fails = 0, routing = false) => {
+    read = {
+      itemType: "WINE",
+      detectedItemType: "WINE",
+      defaults: { name: "Ridge Geyserville" },
+      confidence: 0.6,
+      frontLabelImageId: "file-label",
+    };
+    const real = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let failing = fails;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+      if (url.includes("/upload/")) {
+        await held;
+        if (failing > 0) {
+          failing -= 1;
+          throw new TypeError("Failed to fetch");
+        }
+      }
+      return real(...args);
+    }) as typeof fetch;
+    if (routing) {
+      await render(
+        <ItemOnboarding type="BEER" chooseType leading={close} routing />,
+      );
+      const library =
+        document.querySelector<HTMLInputElement>('input[type="file"]');
+      assert.ok(library, "the camera's picker");
+      Object.defineProperty(library, "files", {
+        configurable: true,
+        value: [new File(["x"], "one.jpg", { type: "image/jpeg" })],
+      });
+      await act(async () => {
+        library.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await flush();
+    } else {
+      await shoot(PHOTO);
+      await flush();
+      assert.match(shownText(), /Saving the photo/);
+      assert.doesNotMatch(shownText(), /Photo saved/);
+    }
+    await click(button(/Close/), "Close");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    return {
+      release,
+      restore: () => {
+        globalThis.fetch = real;
+      },
+    };
+  };
+  const asks = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  test("it goes up anyway, once, and is kept: said only when it is", async () => {
+    const { release, restore } = await leave();
+    assert.deepEqual(titles(), ["Saving the photo"]);
+    assert.ok(asks(), "closing the page itself asks");
+    release();
+    await settle(() => titles().includes("Kept in To finish"));
+    restore();
+    const ops = sent.map((one) => one.operationName);
+    assert.equal(ops.filter((name) => /Upload/.test(name ?? "")).length, 1);
+    assert.equal(ops.filter((name) => name === "OnboardingStart").length, 1);
+    assert.equal(ops.at(-1), "SaveOnboardingDraft");
+    assert.equal(asks(), false);
+  });
+
+  test("so is one still with the photo router, in the kind it says", async () => {
+    answers.ClassifyCapturePhoto = () => ({
+      classifyCapturePhoto: {
+        __typename: "CapturePhotoClassification",
+        kind: "LABEL",
+        itemType: "WINE",
+      },
+    });
+    const { release, restore } = await leave(0, true);
+    assert.deepEqual(titles(), ["Saving the photo"]);
+    release();
+    await settle(() => titles().includes("Kept in To finish"));
+    restore();
+    delete answers.ClassifyCapturePhoto;
+    const starts = sent.filter(
+      (one) => one.operationName === "OnboardingStart",
+    );
+    assert.equal(starts.length, 1);
+    const input = starts[0]?.variables.input as Record<string, unknown>;
+    assert.equal(input.itemType, "WINE");
+    assert.equal(input.routedItemType, "WINE");
+  });
+
+  test("it can't go up: says so, and Try again keeps it", async () => {
+    const { release, restore } = await leave(1);
+    release();
+    await settle(() => titles().at(-1) === "The photo wasn’t saved");
+    assert.equal(
+      sent.some((one) => one.operationName === "OnboardingStart"),
+      false,
+    );
+    assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    await act(async () => toasts.at(-1)?.undo?.());
+    await settle(() => titles().at(-1) === "Kept in To finish");
+    restore();
+  });
+});
 
 describe("Don't add to a cellar holds on every way in (WM-2)", () => {
   const CELLARS = [{ id: "home", name: "Home Cellar" }];
@@ -1911,6 +2100,108 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.equal(savedName(), "One Lager Ale");
     assert.equal(lastSave()?.quantity, 3);
     assert.equal(lastSave()?.cellarId, CELLAR);
+  });
+
+  describe("R-456: left while it is being added", () => {
+    /** A request naming `operation` is held until the returned call; then answered. */
+    const hold = (operation: string, { fails = false } = {}) => {
+      const real = globalThis.fetch;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+        if (String(args[1]?.body).includes(operation)) {
+          await held;
+          if (fails) throw new TypeError("Failed to fetch");
+        }
+        return real(...args);
+      }) as typeof fetch;
+      return async () => {
+        release();
+        const before = toasts.length;
+        for (let n = 0; n < 60 && toasts.length === before; n += 1) {
+          await flush();
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          });
+        }
+        globalThis.fetch = real;
+      };
+    };
+    const addSix = async (operation: string, how?: { fails?: boolean }) => {
+      viewer = "me";
+      read = {
+        itemType: "BEER",
+        detectedItemType: "BEER",
+        defaults: { name: "", beer: { style: "LAGER" } },
+      };
+      const page = () => (
+        <ItemOnboarding type="BEER" cellarId={CELLAR} leading={close} />
+      );
+      await render(page());
+      await click(button(/Type it/), "Type it");
+      await typeName("One Lager Ale");
+      await setCount("6");
+      const release = hold(operation, how);
+      await click(button(/Add 6 beers/), "Add");
+      await click(button(/Close/), "Close");
+      assert.equal(closed, 1, "it closes at once");
+      await act(async () => root.unmount());
+      return { release, page };
+    };
+    const titles = () => toasts.map((toast) => toast.title);
+
+    for (const operation of [
+      "DraftNow",
+      "SaveOnboardingDraft",
+      "ConfirmDraf",
+    ]) {
+      test(`${operation} on its way: says it is adding, then that they are in, and Undo takes them out`, async () => {
+        const { release } = await addSix(operation);
+        assert.deepEqual(titles(), ["Adding 6 bottles"]);
+        assert.equal(toasts[0]?.undo, undefined, "nothing to discard");
+        await release();
+        assert.equal(shelf.size, 6);
+        assert.deepEqual(titles(), [
+          "Adding 6 bottles",
+          "Added 6 bottles of One Lager Ale",
+        ]);
+        assert.equal(toasts[1]?.id, toasts[0]?.id);
+        await act(async () => toasts[1]?.undo?.());
+        await flush();
+        assert.equal(shelf.size, 0);
+        assert.deepEqual(replaced, [], "they stay where they are");
+        root = createRoot(container);
+      });
+    }
+
+    test("it didn't go in: says so, and that the draft is in To finish", async () => {
+      const { release } = await addSix("ConfirmDraf", { fails: true });
+      await release();
+      assert.equal(shelf.size, 0);
+      const last = toasts.at(-1);
+      assert.match(last?.title ?? "", /reach the server/);
+      assert.equal(last?.description, "It’s in To finish.");
+      assert.equal(last?.actionLabel, "Open it");
+      root = createRoot(container);
+    });
+
+    test("it wasn't even saved: what was typed is on Add still", async () => {
+      const { release, page } = await addSix("SaveOnboardingDraft", {
+        fails: true,
+      });
+      await release();
+      assert.equal(
+        toasts.at(-1)?.description,
+        "What you typed is still on Add.",
+      );
+      root = createRoot(container);
+      await render(page());
+      await click(button(/Type it/), "Type it");
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      assert.equal(countInput()?.value, "6");
+    });
   });
 
   describe("R-423: left before the save was answered, the form is that draft", () => {
@@ -3656,6 +3947,19 @@ describe("a back label read into a stored draft (R-280)", () => {
 });
 
 describe("a stored draft whose label can't be read (R-248)", () => {
+  test("R-454: its kind can be changed on the form, and is saved", async () => {
+    read = lager({ itemType: "WINE", draftFields: null, defaults: null });
+    readFails = "NOTHING_READ";
+    await openDraft(newDraft());
+    const kind = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="type-option"]'),
+    ].find((o) => o.textContent?.includes("Beer"));
+    await click(kind, `Beer: ${shownText()}`);
+    await typeName("Mine");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.itemType, "BEER");
+  });
+
   test("it opens in its own cellar, and Finish later saves at the first tap", async () => {
     read = lager({ cellarId: "attic", draftFields: null });
     readFails = "NOTHING_READ";

@@ -63,6 +63,8 @@ export type UploadFilesInput = {
   urqlClient: Client;
   frontLabel?: string;
   backLabel?: string;
+  /** R-452: hears of the upload, so leaving the page can see it through. */
+  onSending?: (sending: Promise<UploadFilesResult>) => void;
 };
 
 export type UploadFilesResult = {
@@ -168,6 +170,8 @@ export interface DefaultValuesResult {
    * when it answered (so a resumed draft knows), else from what was sent.
    */
   labelSent?: boolean;
+  /** The label read found something. */
+  wasRead?: boolean;
   /**
    * The front label's file, as the session stored it. A draft resumed after
    * a full reload has lost the capture itself; this is how it gets its photo

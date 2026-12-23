@@ -32,6 +32,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     need
     matchCount
     readFailure
+    confidence
     quantity
     photoTakenAt
     place {
