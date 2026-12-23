@@ -18,7 +18,6 @@ import {
   LastBatchQuery,
   toBatch,
 } from "@/lib/api/batch";
-import type { ApiFailure } from "@/lib/api/result";
 import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { defaultAddCellar } from "../AddDialog";
 import { landedHref } from "../batch/landing";
@@ -37,11 +36,12 @@ const LAST_IMPORT = { cellarId: null, actions: ["IMPORT" as const] };
 /** R-390: said until the other one is over. */
 const NOT_STARTED = "Another import is running. Yours hasn’t started.";
 
-/** Why a press of Add put nothing in. */
-const failureWords = (error: ApiFailure): string =>
-  error.reason === "BATCH_RUNNING"
-    ? NOT_STARTED
-    : refusalWords(error, NOT_ADDED);
+/** To finish's Add all, the other one the server takes one at a time. */
+const LAST_ADD_ALL = { cellarId: null, actions: ["CONFIRM_DRAFTS" as const] };
+/** R-436: said until that one is over. */
+const NOT_STARTED_ADD_ALL = "To finish is still adding. Yours hasn’t started.";
+/** Whatever it was is over by now, or can't be read. */
+const NOT_STARTED_UNKNOWN = "Another one was still going. Try again.";
 
 /**
  * Finish-many's import: a file's rows are sorted, one press sends them, and
@@ -98,6 +98,16 @@ export function FileImport({
   );
 
   const rereadLast = useReread(LastBatchQuery, LAST_IMPORT);
+  /** To finish's Add all, once it has kept this import from starting. */
+  const [addAll, setAddAll] = useState<BottleBatch | null>(null);
+  const ahead = useBatch(addAll?.id ?? null, { start: addAll });
+  if (
+    addAll !== null &&
+    (ahead.batch === null ? !ahead.loading : !isBatchMoving(ahead.batch.status))
+  ) {
+    setAddAll(null);
+    if (failed === NOT_STARTED_ADD_ALL) setFailed(null);
+  }
   /** An import this visit didn't send, or sent and put away. */
   const found = useLastBatch({ actions: ["IMPORT"] });
   // Not while it is being sent: asked for too soon, it isn't there yet.
@@ -149,8 +159,29 @@ export function FileImport({
   };
   const forgetFile = () => {
     startOver();
+    // The next one goes where the page was opened from (R-435).
+    if (cellars.some((each) => each.id === carriedCellarId))
+      setCellarId(defaultAddCellar(cellars, carriedCellarId));
     setFile(null);
     forget();
+  };
+
+  /** What the server is still at, so this one has to wait for it. */
+  const whatRuns = async (): Promise<string> => {
+    // One still being sent has not begun, so it holds nothing up.
+    const runs = ({ status }: BottleBatch) =>
+      isBatchMoving(status) && status !== "COLLECTING";
+    const last = (await rereadLast())?.me?.lastBatch;
+    if (last != null && runs(toBatch(last))) return NOT_STARTED;
+    const { data } = await client.query(LastBatchQuery, LAST_ADD_ALL, {
+      requestPolicy: "network-only",
+    });
+    const adding = data?.me?.lastBatch;
+    if (adding == null) return NOT_STARTED_UNKNOWN;
+    const batch = toBatch(adding);
+    if (!runs(batch)) return NOT_STARTED_UNKNOWN;
+    setAddAll(batch);
+    return NOT_STARTED_ADD_ALL;
   };
 
   const send = async (next: Run) => {
@@ -165,6 +196,11 @@ export function FileImport({
       cellarId: next.cellarId,
       rows: next.rows,
     });
+    const words = result.ok
+      ? null
+      : result.error.reason === "BATCH_RUNNING"
+        ? await whatRuns()
+        : refusalWords(result.error, NOT_ADDED);
     setSending(false);
     if (result.ok) {
       setAnswered(result.data);
@@ -184,8 +220,7 @@ export function FileImport({
       return;
     }
     setRun(null);
-    setFailed(failureWords(error));
-    if (error.reason === "BATCH_RUNNING") void rereadLast();
+    setFailed(words);
   };
 
   const add = (
@@ -263,6 +298,18 @@ export function FileImport({
           batch={batch}
           busy={live.busy}
           onStop={() => void live.stop()}
+        />
+      </section>
+    );
+
+  const adding =
+    addAll === null || ahead.batch === null ? null : (
+      <section aria-label="What To finish is adding">
+        <h3 className="t-head pb-2 text-ink">To finish is adding drinks</h3>
+        <BatchLine
+          batch={ahead.batch}
+          busy={ahead.busy}
+          onStop={() => void ahead.stop()}
         />
       </section>
     );
@@ -376,7 +423,7 @@ export function FileImport({
           busy={sending}
           failed={failed}
           onAdd={add}
-          before={otherRuns ? running : undone}
+          before={otherRuns ? running : (adding ?? undone)}
         />
       )}
     </ImportFrame>

@@ -10,7 +10,6 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { BatchBar, type BatchBusy } from "./BatchProgress";
 import {
-  alreadyWords,
   type BatchView,
   batchState,
   canResumeBatch,
@@ -116,9 +115,6 @@ export function BatchPanel({
   // Going on with an undo that gave up is that same Undo.
   const undo =
     onUndo && canUndoBatch(batch, at) && !(resume && undoGaveUp(batch));
-  // Some were in already, by another device: nothing went wrong.
-  const already =
-    state === "done" && batch.bottlesDone > 0 ? alreadyWords(batch) : null;
   const where =
     state === "done" ? batch.cellars.filter((each) => each.bottles > 0) : [];
 
@@ -155,9 +151,6 @@ export function BatchPanel({
               </IconButton>
             )}
           </div>
-          {already !== null && (
-            <p className="t-cap tabular text-ink-2">{already}</p>
-          )}
           {moving && (
             <p className="t-cap tabular text-ink-2">
               {keepsGoingWords(batch, returned, local)}

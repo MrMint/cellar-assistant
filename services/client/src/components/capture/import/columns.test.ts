@@ -81,6 +81,34 @@ describe("parseSheet", () => {
       expect([list, table(list)]).toEqual([list, true]);
   });
 
+  it("R-432: a sheet with uneven rows is a table, however its lines end", () => {
+    const ok = (text: string) => parseSheet(text, "a.csv").ok;
+    const long = "a long note ".repeat(12);
+    for (const sheet of [
+      // A spare comma on every row, or only on the header.
+      "Name,Kind,Year,Qty\nAlpha,Red,2016,2,\nBeta,Red,2017,1,\n",
+      "Name,Kind,Year,Qty,\nAlpha,Red,2016,Two.\nBeta,Red,2017,One.\n",
+      // Trailing blanks trimmed from a wide export.
+      "Name,Kind,Year,Qty,Notes,Shop,Price\nAlpha,Red,2016,2,Good.\nBeta,Red,2017,1,Fine.\n",
+      // Commas in the notes, with no quotes round them.
+      `Name,Kind,Notes\nAlpha,Red,plum, oak, ${long}\nBeta,Red,dry, thin.\n`,
+      // No name column, or headers in words this app doesn't know.
+      "Producer,Cuvee,Year\nNorton,Reserva,2016,\nNorton,Malbec,2017,\n",
+      "Vino,Tipo,Cant.\nAlpha,Tinto,2,\nBeta,Blanco,1,\n",
+      // One column.
+      "My wines:\nBarolo\nChianti\n",
+      "Wine\nBarolo.\nChianti.\n",
+      "My wines,\nBarolo,\nChianti,\n",
+    ])
+      expect([sheet, ok(sheet)]).toEqual([sheet, true]);
+    for (const letter of [
+      "Dear Anna:\nThank you for the wine on Saturday\nWe loved it\n",
+      "Dear Anna, thank you for dinner.\nThe wine was good.\nWe loved it, all of it.\nJo\n",
+      `Notes on the evening\n${long}\n${long}\n`,
+    ])
+      expect([letter, ok(letter)]).toEqual([letter, false]);
+  });
+
   it("calls a header with no rows empty", () => {
     expect(parseSheet("Name,Year\n", "a.csv")).toEqual({
       ok: false,

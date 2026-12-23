@@ -60,6 +60,7 @@ import {
   createActor,
   resolveTestDatabase,
   seedUser,
+  stampByTheClock,
   testDelivery,
   withTestDb,
 } from "../testing.ts";
@@ -80,24 +81,10 @@ afterAll(closeTestDb);
 
 const client = new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
 
-/**
- * `now()` is one instant for a whole transaction, which a test is; in
- * production each actor's write has its own. So the `updated_at` triggers
- * read the clock here, and a stamp moves with every write as it does there.
- */
+/** A stamp moves with every write here, as it does in production. */
 const withDb = (fn: (db: DbOrTx) => Promise<void>): Promise<void> =>
   withTestDb(async (db) => {
-    for (const name of [
-      "set_current_timestamp_updated_at",
-      "trigger_set_updated_at",
-    ]) {
-      await db.execute(
-        sql.raw(`
-        create or replace function public.${name}() returns trigger
-        language plpgsql as $$
-        begin new.updated_at := clock_timestamp(); return new; end $$`),
-      );
-    }
+    await stampByTheClock(db);
     await db.execute(sql`
       insert into public.wine_style (value) values ('RED'), ('WHITE')
       on conflict do nothing
@@ -1808,12 +1795,14 @@ describe("SET_DRAFTS", () => {
 describe("through the job itself", () => {
   const ctxOf = (id: string) => userCtx(id, "r");
 
+  // About 110 queries a draft, one after another: half a second on an idle
+  // machine, many times that on a busy one. So two pages, and time of its own.
   it("confirms page by page: stopped, gone on with, and all taken back", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
       const cellarId = await seedCellar(db, me);
       const ids: string[] = [];
-      for (let i = 0; i < 23; i += 1) {
+      for (let i = 0; i < 12; i += 1) {
         ids.push(await seedDraft(db, me, { cellarId, quantity: 2 }));
       }
       const before = await Promise.all(ids.map((id) => asItWas(db, id)));
@@ -1823,15 +1812,15 @@ describe("through the job itself", () => {
       const first = await (
         await at()
       ).start(ctxOf(me), {
-        payload: confirmAll(23, 46),
+        payload: confirmAll(12, 24),
         call: { page: 0 },
       });
       expect(first).toMatchObject({
         status: "RUNNING",
-        drinksTotal: 23,
+        drinksTotal: 12,
         drinksDone: 10,
         bottlesDone: 20,
-        bottlesTotal: 46,
+        bottlesTotal: 24,
       });
       const stopped = await (await at()).cancel(ctxOf(me));
       expect(stopped).toMatchObject({ status: "STOPPED", drinksDone: 10 });
@@ -1842,18 +1831,18 @@ describe("through the job itself", () => {
       await w.deliverAll(batchId);
       expect(await (await at()).get(ctxOf(me))).toMatchObject({
         status: "COMPLETED",
-        drinksDone: 23,
-        bottlesDone: 46,
-        cellars: [{ cellarId, bottles: 46 }],
+        drinksDone: 12,
+        bottlesDone: 24,
+        cellars: [{ cellarId, bottles: 24 }],
       });
-      expect(await winesOf(db, me)).toHaveLength(23);
-      expect(await bottlesIn(db, cellarId)).toHaveLength(46);
+      expect(await winesOf(db, me)).toHaveLength(12);
+      expect(await bottlesIn(db, cellarId)).toHaveLength(24);
 
       await (await at()).undo(ctxOf(me));
       await w.deliverAll(batchId);
       expect(await (await at()).get(ctxOf(me))).toMatchObject({
         status: "UNDONE",
-        bottlesUndone: 46,
+        bottlesUndone: 24,
         bottlesStayed: 0,
       });
       expect(await winesOf(db, me)).toEqual([]);
@@ -1862,7 +1851,7 @@ describe("through the job itself", () => {
         before,
       );
     });
-  });
+  }, 20_000);
 
   it.each([
     { at: "after", method: "claimForBatch" },

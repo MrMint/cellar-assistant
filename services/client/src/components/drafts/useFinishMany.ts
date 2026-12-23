@@ -226,6 +226,7 @@ export function useFinishMany({
     actions: FINISH_BATCHES,
     start: many?.stopped ?? null,
     last: live.batch?.id ?? null,
+    read: many,
   });
   const older = many === null ? null : stopped.batch;
 

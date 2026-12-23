@@ -12,6 +12,7 @@ import {
 import { config } from "./config.ts";
 import { reportActorInvocationFailed } from "./events.ts";
 import { startActorTiming, traceHeaders } from "./request-timing.ts";
+import { inSidecarSlot } from "./sidecar-slots.ts";
 
 /**
  * The API's only way to reach the domain: an actor invocation through its own
@@ -131,16 +132,20 @@ export const invokeActor: ActorInvoker = async <
     // carrying it is a failure), and a `void` method's literal `undefined`
     // body as `undefined` rather than a `SyntaxError` (which once reported a
     // committed `FileActor.delete` as failed).
-    return (await invokeActorOverSidecar({
-      baseUrl: sidecarBase,
-      actorType: descriptor.actorType,
-      actorId,
-      method,
-      args,
-      timeoutMs: timeoutFor(descriptor, method),
-      apiToken: config.daprApiToken,
-      headers: traceHeaders(),
-    })) as Awaited<ReturnType<TInterface[TMethod]>>;
+    // In one of a limited number of slots, so that connections are reused
+    // (`sidecar-slots.ts`).
+    return (await inSidecarSlot(timeoutFor(descriptor, method), (timeoutMs) =>
+      invokeActorOverSidecar({
+        baseUrl: sidecarBase,
+        actorType: descriptor.actorType,
+        actorId,
+        method,
+        args,
+        timeoutMs,
+        apiToken: config.daprApiToken,
+        headers: traceHeaders(),
+      }),
+    )) as Awaited<ReturnType<TInterface[TMethod]>>;
   } catch (cause) {
     // A typed actor error (`{ code, message }`) is re-raised as itself so that
     // `plugin-errors` can map it onto the field's `<Command>Result` union.

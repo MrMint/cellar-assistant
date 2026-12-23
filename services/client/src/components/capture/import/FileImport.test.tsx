@@ -73,6 +73,8 @@ type Row = {
 };
 type Batch = {
   id: string;
+  /** An import, unless it says otherwise. */
+  action?: string;
   cellarId: string;
   status: string;
   pages: Map<number, Row[]>;
@@ -121,7 +123,7 @@ const fieldsOf = (batch: Batch) => {
   return {
     __typename: "BottleBatch",
     id: batch.id,
-    action: "IMPORT",
+    action: batch.action ?? "IMPORT",
     status: batch.status,
     createdAt: new Date().toISOString(),
     finishedAt: null,
@@ -258,7 +260,11 @@ const answerTo = (query: string, vars: Record<string, unknown>): unknown => {
   }
   if (/lastBatch\(/.test(query)) {
     const newest = [...server.batches.values()]
-      .filter(({ status }) => !["COLLECTING", "UNDONE"].includes(status))
+      .filter(
+        ({ status, action = "IMPORT" }) =>
+          !["COLLECTING", "UNDONE"].includes(status) &&
+          (vars.actions as string[]).includes(action),
+      )
       .at(-1);
     return {
       me: {
@@ -388,10 +394,10 @@ describe("importing a file", () => {
     await settle();
   };
   /** The page goes away as a closed tab's does, and opens again. */
-  const reopen = async () => {
+  const reopen = async (carried?: string) => {
     act(() => root.unmount());
     document.body.innerHTML = "";
-    await open();
+    await open(carried);
   };
   const load = async (text: string | Uint8Array, name = "cellar.csv") => {
     const input =
@@ -740,7 +746,8 @@ describe("importing a file", () => {
       message: "server words",
     };
     await click(/^Add 1 bottle/);
-    assert.match(page(), /Another import is running\. Yours hasn’t started\./);
+    // Nothing is found running, so nothing is said to be.
+    assert.match(page(), /Another one was still going\. Try again\./);
     assert.doesNotMatch(page(), /server words/);
     server.refuse = null;
     await click(/^Add 1 bottle/);
@@ -795,6 +802,97 @@ describe("importing a file", () => {
     assert.doesNotMatch(page(), /Basement Racks is running|hasn’t started/);
     await click(/^Add 1 bottle/);
     assert.match(page(), /1 bottle added/);
+  });
+
+  test("while To finish adds, it says so, and lets go when that ends (R-436)", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    server.batches.set("all", {
+      id: "all",
+      action: "CONFIRM_DRAFTS",
+      cellarId: "home",
+      status: "RUNNING",
+      pages: new Map([
+        [
+          0,
+          [1, 2].map((rowIndex) => ({
+            rowIndex,
+            name: "X",
+            itemType: "BEER",
+            quantity: 4,
+          })),
+        ],
+      ]),
+      written: 1,
+      failed: [],
+    });
+    server.speed = 0;
+    server.refuse = {
+      __typename: "ConflictError",
+      code: "CONFLICT",
+      reason: "BATCH_RUNNING",
+      message: "server words",
+    };
+    await click(/^Add 1 bottle/);
+    await settle(50);
+    assert.match(page(), /To finish is still adding\. Yours hasn’t started\./);
+    assert.match(page(), /Adding 4 of 8 bottles/);
+    assert.doesNotMatch(page(), /nother import/);
+    assert.match(page(), /cellar\.csv/);
+    // It ends by itself: the next look says so, with no press here.
+    server.refuse = null;
+    server.speed = Number.POSITIVE_INFINITY;
+    await settle(2_300);
+    assert.doesNotMatch(page(), /still adding|hasn’t started|Adding 4/);
+    await click(/^Add 1 bottle/);
+    assert.match(page(), /1 bottle added/);
+  });
+
+  test("another file goes to the cellar the page was opened from (R-435)", async () => {
+    await open("home");
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    server.speed = 0;
+    await click(/^Add 1 bottle/);
+    await reopen("basement");
+    server.speed = Number.POSITIVE_INFINITY;
+    await settle(2_300);
+    await click(/^Import another file$/);
+    await load("Name,Kind,Year\nBeta,Red,2016\n");
+    button(/^Add 1 bottle to Basement Racks$/);
+  });
+
+  test("with no such cellar, another file keeps the one picked (R-435)", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    await click(/^Add 1 bottle/);
+    await reopen();
+    await click(/^Import another file$/);
+    await load("Name,Kind,Year\nBeta,Red,2016\n");
+    button(/^Add 1 bottle to Home Cellar$/);
+  });
+
+  test("a file with no name column asks which one it is, and sends nothing (R-433)", async () => {
+    await open();
+    await load("Producer,Cuvee,Year,Kind,Qty\nNorton,Alpha,2016,Red,1\n");
+    assert.match(page(), /Pick which column is the name\./);
+    assert.doesNotMatch(page(), /No name|To finish/);
+    assert.equal(server.matches.length, 0);
+    const add = button(/^Add to Home Cellar$/);
+    assert.equal(add.getAttribute("aria-disabled"), "true");
+    await act(async () => add.click());
+    assert.equal(server.calls.length, 0);
+  });
+
+  test("Add it puts in one you have already (R-434)", async () => {
+    server.verdict = () => ({ status: "MATCH", inCellar: 2 });
+    await open();
+    await load("Name,Kind,Year,Qty\nAlpha,Red,2016,0\n");
+    await click(/^Add Alpha$/);
+    assert.equal(toasts.at(-1)?.title, "Alpha will be added");
+    await click(/^Ready/);
+    button(/^Leave out Alpha$/);
+    await click(/^Add 1 bottle/);
+    assert.equal(server.calls[0]?.rows.length, 1);
   });
 
   test("a row that says 0 is left out until it is added, and back (R-393)", async () => {
