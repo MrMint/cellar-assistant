@@ -40,7 +40,9 @@ import type { DbOrTx } from "../lib/db.ts";
 import { forwardCtx } from "../lib/delivery.ts";
 import type { internal } from "../lib/internal-client.ts";
 import {
+  activate,
   closeTestDb,
+  createActor,
   refusalOf,
   seedUser,
   testDelivery,
@@ -48,6 +50,7 @@ import {
 } from "../lib/testing.ts";
 import { BottleBatchJobActor } from "./bottle-batch-job-actor.ts";
 import { CellarActor } from "./cellar-actor.ts";
+import { UserActor } from "./user-actor.ts";
 
 /**
  * A handler of the test's own under the actions `lib/batch/drafts.ts` has, for
@@ -1153,6 +1156,264 @@ describe("Undo leaves alone what somebody touched since (B5)", () => {
       await expect(
         job.setBottleCount(s.ctx, { quantity: 2 }),
       ).rejects.toMatchObject({ reason: "BATCH_EXPIRED" });
+    }));
+});
+
+describe("Undo after a later batch was undone (R-332)", () => {
+  type Later = {
+    readonly payload: (s: Scene) => BottleBatchPayload;
+    /** What the bottles must be for it to have something to do. */
+    readonly bottle?: { readonly emptyAt: string };
+  };
+  const LATER: Record<string, Later> = {
+    move: { payload: (s) => moveTo(s.from) },
+    finish: { payload: () => FINISH },
+    "put back": {
+      payload: () => PUT_BACK,
+      bottle: { emptyAt: "2026-12-01T10:00:00.000Z" },
+    },
+  };
+  const undo = async (s: Scene, batchId: string) =>
+    (await s.job(batchId)).undo(s.ctx);
+  const added = async (s: Scene, n: number, fields = {}) => {
+    const { batchId } = await start(s, add(s, n, fields));
+    return { batchId, ids: await (await s.job(batchId)).bottleIds(s.ctx) };
+  };
+  const lastOf = async (s: Scene) =>
+    (await activate(createActor(UserActor, s.me, s.db))).lastBatch(s.ctx, {});
+
+  it.each(Object.entries(LATER))(
+    "takes added bottles out once a later %s is undone",
+    (_, later) =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const { batchId, ids } = await added(s, 3, later.bottle);
+        const before = await stateOf(db, ids);
+        const second = await start(s, later.payload(s), { ids });
+        expect(second.dto.bottlesDone).toBe(3);
+        s.restart();
+        expect(counts(await undo(s, second.batchId))).toMatchObject({
+          undone: 3,
+        });
+        expect(await stateOf(db, ids)).toEqual(before);
+        expect(counts(await undo(s, batchId))).toMatchObject({
+          undone: 3,
+          stayed: 0,
+        });
+        expect(await stateOf(db, ids)).toEqual([]);
+      }),
+  );
+
+  it.each(Object.entries(LATER))(
+    "oldest first: the add keeps them for a later %s, then takes them",
+    (_, later) =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const { batchId, ids } = await added(s, 3, later.bottle);
+        const some = ids.slice(0, 2);
+        const second = await start(s, later.payload(s), { ids: some });
+        const first = await undo(s, batchId);
+        expect(counts(first)).toMatchObject({ undone: 1, stayed: 2 });
+        for (const id of some) {
+          expect((await codesOf(s, batchId))[id]).toBe("STAYED/CHANGED");
+        }
+        // Nothing to offer while the later one holds them.
+        expect(first.undoableUntil).toBeNull();
+        expect(await undo(s, batchId)).toEqual(first);
+        expect(await lastOf(s)).toBe(second.batchId);
+
+        await undo(s, second.batchId);
+        expect(await lastOf(s)).toBe(batchId);
+        const calls = s.calls.length;
+        expect(counts(await undo(s, batchId))).toMatchObject({
+          status: "UNDONE",
+          undone: 3,
+          stayed: 0,
+        });
+        // The page of the two that had stayed: none is undone twice.
+        expect(s.calls.slice(calls)).toEqual(["undoMany(user)"]);
+        expect(await stateOf(db, ids)).toEqual([]);
+        expect(await lastOf(s)).toBeNull();
+      }),
+  );
+
+  it("unwinds three in turn, and a move whose later move was undone", () =>
+    withTestDb(async (db) => {
+      const s = await scene(db);
+      const ids = await seedBottles(db, s.from, s.me, s.wine, 2, {
+        location: "Shelf",
+      });
+      const third = await seedCellar(db, s.me);
+      const states = [await stateOf(db, ids)];
+      const batches: string[] = [];
+      for (const payload of [
+        moveTo(s.to, "Rack"),
+        moveTo(third),
+        FINISH,
+      ] as const) {
+        batches.push((await start(s, payload, { ids })).batchId);
+        states.push(await stateOf(db, ids));
+      }
+      for (const [index, batchId] of [...batches.entries()].reverse()) {
+        expect(counts(await undo(s, batchId))).toMatchObject({ undone: 2 });
+        expect(await stateOf(db, ids)).toEqual(states[index]);
+      }
+      // And one after another over the same add, each undone before the next.
+      const { batchId, ids: more } = await added(s, 2);
+      for (const payload of [FINISH, moveTo(third), FINISH] as const) {
+        await undo(s, (await start(s, payload, { ids: more })).batchId);
+      }
+      expect(counts(await undo(s, batchId))).toMatchObject({ undone: 2 });
+    }));
+
+  it("a move home by a later batch is that batch's, not the older's undo", () =>
+    withTestDb(async (db) => {
+      const s = await scene(db);
+      const ids = await seedBottles(db, s.from, s.me, s.wine, 2);
+      const before = await stateOf(db, ids);
+      const away = await start(s, moveTo(s.to), { ids });
+      const home = await start(s, moveTo(s.from), { ids });
+      expect(counts(await undo(s, away.batchId))).toMatchObject({
+        undone: 0,
+        stayed: 2,
+      });
+      await undo(s, home.batchId);
+      expect(counts(await undo(s, away.batchId))).toMatchObject({ undone: 2 });
+      expect(await stateOf(db, ids)).toEqual(before);
+    }));
+
+  describe("keeps for good what a person changed", () => {
+    type Order = "before" | "during" | "after";
+    const cases = (["before", "during", "after"] as const).flatMap((order) =>
+      (["the runner", "a co-owner"] as const).map(
+        (who) => [who, order] as const,
+      ),
+    );
+    it.each(cases)("%s, %s the later batch", (who, order: Order) =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const friend = await seedUser(db);
+        await db.execute(sql`
+          insert into public.cellar_owners (cellar_id, user_id)
+          values (${s.to}::uuid, ${friend}::uuid)
+        `);
+        const ctx = who === "the runner" ? s.ctx : userCtx(friend, "r");
+        const { batchId, ids } = await added(s, 3);
+        const [touched = "", putBack = "", logged = ""] = ids;
+        // The second ends as it began: by its values nobody touched it.
+        const touch = async (at: Order) => {
+          if (at !== order) return;
+          s.restart();
+          const cellar = await s.cellar(s.to);
+          await cellar.updateItem(ctx, touched, { location: "Mine" });
+          await cellar.updateItem(ctx, putBack, { location: "Mine" });
+          await cellar.updateItem(ctx, putBack, { location: null });
+          await logOn(db, s.me, logged);
+        };
+        await touch("before");
+        const later = await start(s, FINISH, { ids });
+        await touch("during");
+        await undo(s, later.batchId);
+        await touch("after");
+        const held = await stateOf(db, ids);
+        const kept = await undo(s, batchId);
+        expect(await codesOf(s, batchId)).toEqual(
+          Object.fromEntries(ids.map((id) => [id, "STAYED/CHANGED"])),
+        );
+        expect(await stateOf(db, ids)).toEqual(held);
+        expect(kept.undoableUntil).toBeNull();
+        expect(await undo(s, batchId)).toEqual(kept);
+        expect(await lastOf(s)).toBeNull();
+      }),
+    );
+
+    it("and what moved the stamp with no batch in between", () =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const { batchId, ids } = await added(s, 1);
+        await db.execute(sql`
+          update public.cellar_items set source_type = null
+          where id = ${ids[0]}::uuid
+        `);
+        expect(counts(await undo(s, batchId))).toMatchObject({ stayed: 1 });
+      }));
+  });
+
+  it.each(["before", "after"] as const)(
+    "waits for a later undo that died %s its write",
+    (when) =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const { batchId, ids } = await added(s, 2);
+        const later = await start(s, moveTo(s.from), { ids });
+        s.fail({ method: "undoMany", when });
+        expect((await undo(s, later.batchId)).status).toBe("UNDOING");
+        s.restart();
+        await deliverAll(s, later.batchId);
+        expect(
+          counts(await (await s.job(later.batchId)).get(s.ctx)),
+        ).toMatchObject({ status: "UNDONE", undone: 2, stayed: 0 });
+        expect(counts(await undo(s, batchId))).toMatchObject({ undone: 2 });
+        expect(await stateOf(db, ids)).toEqual([]);
+      }),
+  );
+
+  it("counts the day from the add, not from its first undo", () =>
+    withTestDb(async (db) => {
+      const s = await scene(db);
+      const { batchId, ids } = await added(s, 1);
+      const ranAt = Date.now() - 86_000_000;
+      await db
+        .update(jobs)
+        .set({ finishedAt: new Date(ranAt) })
+        .where(eq(jobs.id, batchId));
+      s.restart();
+      const later = await start(s, FINISH, { ids });
+      await undo(s, batchId);
+      await undo(s, later.batchId);
+      const again = await (await s.job(batchId)).get(s.ctx);
+      expect(again.undoableUntil).toBe(
+        new Date(ranAt + 86_400_000).toISOString(),
+      );
+      await db.execute(sql`
+        update public.jobs
+        set cursor = jsonb_set(cursor, '{value,ranAt}',
+          to_jsonb(${new Date(ranAt - 500_000).toISOString()}::text))
+        where id = ${batchId}::uuid
+      `);
+      s.restart();
+      await expect(undo(s, batchId)).rejects.toMatchObject({
+        reason: "BATCH_EXPIRED",
+      });
+      expect(await lastOf(s)).toBeNull();
+    }));
+
+  it("a co-owner's later batch, undone, gives them back too", () =>
+    withTestDb(async (db) => {
+      const s = await scene(db);
+      const friend = await seedUser(db);
+      await db.execute(sql`
+        insert into public.cellar_owners (cellar_id, user_id)
+        values (${s.to}::uuid, ${friend}::uuid)
+      `);
+      const { batchId, ids } = await added(s, 2);
+      const theirs = { ...s, ctx: userCtx(friend, "r") };
+      const later = await start(theirs, FINISH, { ids });
+      expect(counts(await undo(s, batchId))).toMatchObject({ stayed: 2 });
+      await undo(theirs, later.batchId);
+      expect(counts(await undo(s, batchId))).toMatchObject({ undone: 2 });
+    }));
+
+  it("make it 1 takes from bottles that were given back (B16)", () =>
+    withTestDb(async (db) => {
+      const s = await scene(db);
+      const { batchId, ids } = await added(s, 3);
+      await undo(s, (await start(s, FINISH, { ids })).batchId);
+      const job = await s.job(batchId);
+      expect(
+        (await job.setBottleCount(s.ctx, { quantity: 1 })).bottlesDone,
+      ).toBe(1);
+      expect(counts(await job.undo(s.ctx))).toMatchObject({ undone: 1 });
     }));
 });
 

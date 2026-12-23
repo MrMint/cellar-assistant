@@ -10,7 +10,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import { BatchPanel } from "@/components/batch/BatchPanel";
+import { BatchPanel, FILLS_ROW } from "@/components/batch/BatchPanel";
 import {
   batchState,
   canResumeBatch,
@@ -297,12 +297,6 @@ function DraftsPanel({
   const state = batchState(batch);
   const moving = isBatchMoving(batch.status);
   const count = formatCount(batch.drinksTotal);
-  // `canResumeBatch` counts bottles, and a draft holds none.
-  const resume =
-    canResumeBatch(batch) ||
-    ((state === "stopped" || state === "failed") &&
-      batch.stuck !== true &&
-      batch.drinksDone < batch.drinksTotal);
   const undo =
     !moving &&
     batch.draftsMade > 0 &&
@@ -332,7 +326,7 @@ function DraftsPanel({
         {state === "running" && (
           <Button
             variant="outline"
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={live.busy !== null}
             onClick={() => void live.stop()}
           >
@@ -342,26 +336,20 @@ function DraftsPanel({
         {undo && (
           <Button
             variant="outline"
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={live.busy !== null}
             onClick={() => void live.undo()}
           >
             Undo
           </Button>
         )}
-        {resume && (
+        {canResumeBatch(batch) && (
           <Button
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={live.busy !== null}
             onClick={() => void live.resume()}
           >
-            {canResumeBatch(batch)
-              ? resumeWords(batch)
-              : undoGaveUp(batch)
-                ? "Undo the rest"
-                : state === "stopped"
-                  ? "Send the rest"
-                  : "Try again"}
+            {resumeWords(batch)}
           </Button>
         )}
         {state === "done" && done}

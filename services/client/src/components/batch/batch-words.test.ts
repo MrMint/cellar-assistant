@@ -98,6 +98,7 @@ describe("a batch that puts drinks in (Finish-many)", () => {
       bottlesDone: 0,
       bottlesUndone: 398,
       bottlesStayed: 4,
+      undoableUntil: null,
     });
     expect(words(batch)).toEqual({
       title: "398 bottles taken out",
@@ -204,6 +205,20 @@ describe("Undo and the day", () => {
     ).toBe(false);
   });
 
+  test("an undone one has it again only where the server says so (R-332)", () => {
+    const undone = batchOf({
+      status: "UNDONE",
+      bottlesDone: 0,
+      bottlesUndone: 398,
+      bottlesStayed: 4,
+    });
+    expect(canUndoBatch(undone, NOW)).toBe(true);
+    expect(undoName(undone)).toBe("Undo, take the 4 back out");
+    expect(undoName({ ...undone, action: "MOVE" })).toBe("Undo the other 4");
+    expect(canUndoBatch({ ...undone, undoableUntil: null }, NOW)).toBe(false);
+    expect(canUndoBatch({ ...undone, bottlesStayed: 0 }, NOW)).toBe(false);
+  });
+
   test("today, yesterday, then nothing", () => {
     const after = (days: number) =>
       new Date(NOW.getTime() + days * 24 * 60 * 60 * 1000);
@@ -243,6 +258,50 @@ describe("an undo that gave up (R-328)", () => {
     const seen = { ...batch, undoFailed: true };
     expect(failedWords(seen)).toBe("The undo stopped part way");
     expect(resumeWords(seen)).toBe("Undo the other 402");
+  });
+});
+
+describe("drinks that hold no bottle (H-181)", () => {
+  const drafts = batchOf({
+    action: "IMPORT",
+    status: "STOPPED",
+    bottlesTotal: 0,
+    bottlesDone: 0,
+    drinksTotal: 30,
+    drinksDone: 10,
+    cellars: [],
+  });
+
+  test("a stopped import of drafts alone goes on", () => {
+    expect(canResumeBatch(drafts)).toBe(true);
+    expect(resumeWords(drafts)).toBe("Send the rest");
+    expect(canResumeBatch({ ...drafts, stuck: true })).toBe(false);
+    expect(canResumeBatch({ ...drafts, drinksDone: 30 })).toBe(false);
+    expect(canResumeBatch({ ...drafts, status: "RUNNING" })).toBe(false);
+  });
+
+  test("so does one whose bottles are all in, and a confirm in no cellar", () => {
+    const mixed = { ...drafts, bottlesTotal: 6, bottlesDone: 6 };
+    expect(canResumeBatch(mixed)).toBe(true);
+    expect(resumeWords(mixed)).toBe("Send the rest");
+    expect(resumeWords({ ...mixed, bottlesDone: 4 })).toBe("Add the other 2");
+    const confirm = { ...drafts, action: "CONFIRM_DRAFTS" } as const;
+    expect(canResumeBatch(confirm)).toBe(true);
+    expect(resumeWords(confirm)).toBe("Add the rest");
+  });
+
+  test("one that gave up, or whose undo did, says so", () => {
+    const failed = { ...drafts, status: "FAILED" } as const;
+    expect(canResumeBatch(failed)).toBe(true);
+    expect(resumeWords(failed)).toBe("Try again");
+    const undo = { ...failed, undoFailed: true };
+    expect(canResumeBatch(undo)).toBe(true);
+    expect(resumeWords(undo)).toBe("Undo the rest");
+  });
+
+  test("an action that makes none counts its bottles alone", () => {
+    const move = { ...drafts, action: "MOVE" } as const;
+    expect(canResumeBatch(move)).toBe(false);
   });
 });
 

@@ -180,6 +180,12 @@ const ImportRowInput = builder.inputType("ImportRowInput", {
       description: "The kind the file named; omit to search all six.",
     }),
     vintage: t.int({ required: false }),
+    nonVintage: t.boolean({
+      required: false,
+      description:
+        "The file says it has no year (NV): only a drink without one is a " +
+        "MATCH. Never with a `vintage`; omit where the year is just blank.",
+    }),
     quantity: t.int({ required: false }),
   }),
 });
@@ -202,6 +208,7 @@ builder.queryField("importMatches", (t) =>
         name: row.name,
         itemType: row.itemType ?? null,
         vintage: row.vintage ?? null,
+        ...(row.nonVintage === true ? { nonVintage: true } : {}),
         quantity: row.quantity ?? null,
       }));
       const matches = await context
