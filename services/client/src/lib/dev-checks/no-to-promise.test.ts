@@ -193,6 +193,13 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "bookkeeping whose answer nothing reads — there is no list, and no " +
       "newer request for it to race.",
   },
+  "capture/which-one/unsaved.ts": {
+    calls: 1,
+    reason:
+      "LB28: one network-only read of the drink an add was filed onto, after " +
+      "the write, to say once what of the typed form it didn't take. It ends " +
+      "in a toast about that one add, so no newer answer can be overwritten.",
+  },
   "capture/which-one/add-batch.ts": {
     calls: 1,
     reason:
