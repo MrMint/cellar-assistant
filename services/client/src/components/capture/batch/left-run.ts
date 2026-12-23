@@ -15,9 +15,11 @@ import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { type CaptureQueue, RUN_INSTEAD } from "./captures";
 import { landing } from "./landing";
 import {
+  beginSitting,
   hasStopped,
   isGoing,
   isUnsent,
+  sittingRows,
   subscribeCaptures,
   unendedCaptures,
 } from "./registry";
@@ -26,9 +28,9 @@ import { takeOut } from "./take-out";
 /**
  * R-512 (LB36): Add was left while its run still had photos to send or read.
  * They go on without it, and one toast says how far they are, as it does on a
- * phone: kept only once they are. It counts every photo of the run, so its
- * numbers add up to what was chosen (R-600). Returns the end of it, for when
- * the run is shown again.
+ * phone: kept only once they are. It counts every photo sent or going since Add
+ * was opened, so its numbers add up to what was chosen (R-600), and none from
+ * before (R-619). Returns the end of it, for when the run is shown again.
  */
 export const watchLeftRun = (
   queue: CaptureQueue,
@@ -46,7 +48,8 @@ export const watchLeftRun = (
   };
   let unsubscribe = () => {};
   const look = () => {
-    const { rows, stopped, over } = queue.snapshot();
+    const { stopped, over } = queue.snapshot();
+    const rows = sittingRows(queue);
     if (over === true) {
       unsubscribe();
       dismissNotification(id);
@@ -172,6 +175,9 @@ export function useLeftRun(open: boolean, held: HeldPhotos): void {
   const { count } = held;
   // Heard only while photos are held.
   const problem = count > 0 ? held.problem : null;
+  useEffect(() => {
+    if (open) beginSitting();
+  }, [open]);
   useEffect(() => {
     if (open) return;
     if (count > 0) {

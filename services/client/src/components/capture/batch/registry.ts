@@ -21,6 +21,8 @@ import {
 let runs: readonly CaptureQueue[] = [];
 /** Runs with photos still going, ended or not. */
 const going = new Set<CaptureQueue>();
+/** Each run's rows that were settled when Add was last opened. */
+const settledBefore = new WeakMap<CaptureQueue, Set<string>>();
 const listeners = new Set<() => void>();
 
 const setRuns = (next: readonly CaptureQueue[]) => {
@@ -52,6 +54,9 @@ const watchRun = (queue: CaptureQueue) => {
   queue.subscribe(() => {
     const snapshot = queue.snapshot();
     const { rows, over } = snapshot;
+    // Sent again, an earlier photo is this sitting's.
+    const before = settledBefore.get(queue);
+    for (const row of rows) if (isGoing(row)) before?.delete(row.id);
     if (over !== true && rows.some(isGoing)) going.add(queue);
     else going.delete(queue);
     if (over !== true && rows.some(isUnsent)) {
@@ -110,6 +115,23 @@ export function showStopped(): CaptureQueue | null {
 
 /** Every unended run, the current one last. */
 export const unendedCaptures = (): readonly CaptureQueue[] => runs;
+
+/**
+ * R-619: Add is opened. A run closed with X takes more photos later, and what
+ * is said of it then is of those alone ({@link sittingRows}).
+ */
+export const beginSitting = (): void => {
+  for (const queue of runs) {
+    const settled = queue.snapshot().rows.filter((row) => !isGoing(row));
+    settledBefore.set(queue, new Set(settled.map((row) => row.id)));
+  }
+};
+
+/** The rows sent, or still going, since Add was last opened. */
+export const sittingRows = (queue: CaptureQueue): readonly CaptureRow[] => {
+  const before = settledBefore.get(queue);
+  return queue.snapshot().rows.filter((row) => before?.has(row.id) !== true);
+};
 
 /** Done: the run is over here; reads still going finish into To finish. */
 export function endCaptures(queue = currentCaptures()): void {

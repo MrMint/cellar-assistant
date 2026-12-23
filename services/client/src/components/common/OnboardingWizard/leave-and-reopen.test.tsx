@@ -2382,6 +2382,77 @@ describe("a barcode Search didn't know (H-78)", () => {
     assert.equal(barcodeField(), "");
     letGo();
   });
+
+  for (const [why, came] of [
+    [
+      "too blurry to read",
+      () => {
+        readFails = "NOTHING_READ";
+      },
+    ],
+    [
+      "New on the strip",
+      () => {
+        read = {
+          status: "EXTRACTED",
+          confidence: 0.97,
+          detectedItemType: "BEER",
+          duplicateChecked: true,
+          defaults: { name: "Spotted Cow", beer: { style: "ALE" } },
+        };
+      },
+    ],
+  ] as const) {
+    for (const drops of [true, false]) {
+      test(`R-618: after a photo ${why}, the next visit with the same code has it${drops ? "" : ", its address unchanged between"}`, async () => {
+        const page = (shown: boolean, barcode?: string) => (
+          <Activity mode={shown ? "visible" : "hidden"}>
+            <ItemOnboarding
+              type="BEER"
+              chooseType
+              leading={close}
+              {...(barcode === undefined ? {} : { barcode })}
+            />
+          </Activity>
+        );
+        const photograph = async () => {
+          const input =
+            document.querySelector<HTMLInputElement>('input[type="file"]');
+          assert.ok(input);
+          Object.defineProperty(input, "files", {
+            configurable: true,
+            value: [new File(["x"], "label.jpg", { type: "image/jpeg" })],
+          });
+          await act(async () => {
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+          await flush();
+        };
+        const letGo = holdPhoneAdd();
+        at(`?mode=bottle&barcode=${CODE}`);
+        came();
+        await render(page(true, CODE));
+        await photograph();
+        assert.deepEqual(starts(), [CODE]);
+        assert.doesNotMatch(
+          document.body.textContent ?? "",
+          /barcode is saved with it/,
+          "spent for this visit",
+        );
+        if (drops) await render(page(true));
+        await render(page(false, drops ? undefined : CODE));
+        at(`?mode=bottle&barcode=${CODE}`);
+        await render(page(true, CODE));
+        assert.match(
+          document.body.textContent ?? "",
+          /barcode is saved with it/,
+        );
+        await photograph();
+        assert.deepEqual(starts(), [CODE, CODE]);
+        letGo();
+      });
+    }
+  }
 });
 
 describe("a draft with a count, finished from Edit details (H-77)", () => {
