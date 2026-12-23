@@ -22,16 +22,17 @@ import {
   AIDraftField,
   type DraftConfidence,
 } from "@/components/app/AIDraftField";
+import { CountRow } from "@/components/app/CountRow";
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
-import { CountField } from "@/components/capture/import/CountField";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
 import {
   containerCountLabel,
   typeWords,
 } from "@/components/drink-log/type-words";
+import { addCountWords, unitNoun } from "@/components/item/add-to-cellar";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
@@ -219,9 +220,15 @@ type OnboardingItemFormProps = {
   checking?: boolean;
   /** VE-9: the draft was finished or deleted elsewhere: it has no form. */
   onClosed?: (closed: ClosedDraft) => void;
-  /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
-  quantity?: number;
-  onQuantity?: (quantity: number) => void;
+  /** H-77: how many go in, and how many a draft kept for later is for. */
+  quantity: number;
+  onQuantity: (quantity: number) => void;
+  /** An account's draft opened again, not one this visit started. */
+  resumed?: boolean;
+  /** Check in, over the count row: its sheet, and nothing added. */
+  onCheckIn?: () => void;
+  /** At a place Check in is the solid one. */
+  checkInLeads?: boolean;
   /** "Finish later" saved the draft (MC-drafts). */
   onSavedForLater?: (status: string) => void;
   /**
@@ -304,6 +311,9 @@ export const OnboardingItemForm = ({
   onUseTypedMatch,
   inCellar = false,
   quantity,
+  resumed = false,
+  onCheckIn,
+  checkInLeads = false,
   onQuantity,
   declinedItemIds = NO_IDS,
 }: OnboardingItemFormProps) => {
@@ -483,6 +493,9 @@ export const OnboardingItemForm = ({
   };
 
   const [savingLater, setSavingLater] = useState(false);
+  /** The count row's number box is empty: the add waits for one. */
+  const [noNumber, setNoNumber] = useState(false);
+  const [inField, setInField] = useState(false);
   const signedOut = useRef(false);
   /** VE-9, VH-4: it ended elsewhere: its own screen says so, not the form. */
   const leaveClosed = (cause: unknown): boolean => {
@@ -499,7 +512,7 @@ export const OnboardingItemForm = ({
     if (!holds()) return null;
     setSavingLater(true);
     signedOut.current = false;
-    if (quantity === undefined) sayTyping(true);
+    if (!resumed) sayTyping(true);
     try {
       const { status } = await saveDraft();
       sayTyping(false);
@@ -604,7 +617,7 @@ export const OnboardingItemForm = ({
   }, [type, getValues, setValue]);
   // L7: a reload opens the form on what was typed. `over` is what it was
   // typed over: a draft saved since, or read differently, opens as it is.
-  const over = JSON.stringify([opened.current, openedQuantity.current ?? 1]);
+  const over = JSON.stringify([opened.current, openedQuantity.current]);
   const { restored, forget } = useKeptDraft(
     `add:${keptAs}`,
     halfTyped
@@ -613,7 +626,7 @@ export const OnboardingItemForm = ({
           type,
           fields: flat,
           typedCode: barcode,
-          quantity: quantity ?? 1,
+          quantity,
           touched: Array.from(touched),
           ...(cellarPicked ? { cellarId } : {}),
         } satisfies KeptBottle)
@@ -653,7 +666,7 @@ export const OnboardingItemForm = ({
       setBarcode(bottle?.typedCode ?? sessionBarcode ?? "");
       setTouched(new Set(bottle?.touched ?? settled));
       const count = bottle?.quantity ?? openedQuantity.current;
-      if (count !== undefined && count !== quantity) onQuantity?.(count);
+      if (count !== quantity) onQuantity(count);
       if (bottle?.cellarId !== undefined && !cellarPicked) {
         onKeptCellar?.(bottle.cellarId);
       }
@@ -738,7 +751,7 @@ export const OnboardingItemForm = ({
         ]),
     );
     if (count === undefined) return changed;
-    if (quantity === openedQuantity.current) onQuantity?.(count);
+    if (quantity === openedQuantity.current) onQuantity(count);
     openedQuantity.current = count;
     return changed;
   };
@@ -790,7 +803,7 @@ export const OnboardingItemForm = ({
       return;
     }
     setElsewhere(false);
-    if (quantity === undefined) sayTyping(true);
+    if (!resumed) sayTyping(true);
     try {
       await openSession?.();
       if (sessionType.current !== type) await saveDraft();
@@ -802,7 +815,7 @@ export const OnboardingItemForm = ({
         brandName,
         barcode,
         sessionBarcode,
-        confirmedFields: confirmedFieldsFrom(guessed, touched),
+        confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
         quantity,
         noCellar: cellarId === null && noCellar,
         finish: finish.current,
@@ -856,9 +869,7 @@ export const OnboardingItemForm = ({
       ? want
         ? "Add to Want to try"
         : "Add to catalog"
-      : (quantity ?? 1) > 1
-        ? `Add ${containerCountLabel(type, quantity ?? 1)}`
-        : `Add a ${typeWords(type).container}`;
+      : addCountWords(type, noNumber ? null : quantity);
   // START-10: with nothing read, an empty floor field is "Needed", not
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
@@ -907,7 +918,13 @@ export const OnboardingItemForm = ({
         noValidate
         onSubmit={handleSubmit(onSubmit, onInvalid)}
       >
-        <div className="flex flex-col gap-6 pb-4">
+        <div
+          className="flex flex-col gap-6 pb-4"
+          onFocusCapture={(event) =>
+            setInField(event.target.matches("input, textarea"))
+          }
+          onBlurCapture={() => setInField(false)}
+        >
           {restored && <p className="t-cap m-0 text-ink-2">Your draft</p>}
           {toCheck.length > 0 && guessedLine !== "" && (
             <div className="flex items-center gap-3 rounded-lg bg-raised p-3">
@@ -995,14 +1012,6 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
-            {inCellar && quantity !== undefined && onQuantity !== undefined && (
-              <CountField
-                label={typeWords(type).containers}
-                count={quantity}
-                disabled={busy}
-                onCount={onQuantity}
-              />
-            )}
             {/* F-186: flush with the other fields (no left inset). */}
             <Field
               data-field="barcode"
@@ -1063,6 +1072,46 @@ export const OnboardingItemForm = ({
               )}
             </p>
           )}
+          {!(duplicate && (differing === null || !differs)) && (
+            <div className="flex w-full gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                disabled={busy}
+                aria-busy={savingLater || undefined}
+                onClick={finishLater}
+              >
+                {savingLater && <Spinner aria-hidden />}
+                Finish later
+              </Button>
+              {onCheckIn !== undefined && (
+                <Button
+                  type="button"
+                  variant={checkInLeads ? "default" : "outline"}
+                  className="flex-1"
+                  disabled={busy || openFloor.length > 0}
+                  onClick={onCheckIn}
+                >
+                  Check in
+                </Button>
+              )}
+            </div>
+          )}
+          {inCellar && (
+            // With the keyboard up the row steps aside; the button under it
+            // still says the number.
+            <CountRow
+              value={noNumber ? null : quantity}
+              onChange={(next) => {
+                setNoNumber(next === null);
+                if (next !== null) onQuantity(next);
+              }}
+              noun={unitNoun(type)}
+              busy={busy}
+              className={cn("w-full", inField && "pointer-coarse:hidden")}
+            />
+          )}
           {duplicate && differing === null ? (
             <>
               <Button
@@ -1076,7 +1125,7 @@ export const OnboardingItemForm = ({
               <Button
                 type="button"
                 className="flex-1"
-                disabled={busy}
+                disabled={busy || (inCellar && noNumber)}
                 onClick={onUseDeclined}
               >
                 Add that one instead
@@ -1103,35 +1152,24 @@ export const OnboardingItemForm = ({
               </Button>
             </>
           ) : (
-            <>
-              <Button
-                type="button"
-                variant="quiet-muted"
-                disabled={busy}
-                aria-busy={savingLater || undefined}
-                onClick={finishLater}
-              >
-                {savingLater && <Spinner aria-hidden />}
-                Finish later
-              </Button>
-              <Button
-                type={openFloor.length > 0 ? "button" : "submit"}
-                className={cn("flex-1", openFloor.length > 0 && "opacity-40")}
-                aria-disabled={openFloor.length > 0 || undefined}
-                silent={openFloor.length > 0}
-                disabled={busy}
-                aria-busy={isSubmitting || undefined}
-                onClick={openFloor.length > 0 ? jumpToOpen : undefined}
-              >
-                {isSubmitting && <Spinner aria-hidden />}
-                {verb}
-                {toCheck.length > 0 && (
-                  <span className="t-cap rounded-sm bg-background/20 px-1.5 py-0.5">
-                    {toCheckLabel(toCheck.length)}
-                  </span>
-                )}
-              </Button>
-            </>
+            <Button
+              variant={checkInLeads && onCheckIn ? "outline" : "default"}
+              type={openFloor.length > 0 ? "button" : "submit"}
+              className={cn("flex-1", openFloor.length > 0 && "opacity-40")}
+              aria-disabled={openFloor.length > 0 || undefined}
+              silent={openFloor.length > 0}
+              disabled={busy || (inCellar && noNumber)}
+              aria-busy={isSubmitting || undefined}
+              onClick={openFloor.length > 0 ? jumpToOpen : undefined}
+            >
+              {isSubmitting && <Spinner aria-hidden />}
+              {verb}
+              {toCheck.length > 0 && (
+                <span className="t-cap rounded-sm bg-background/20 px-1.5 py-0.5">
+                  {toCheckLabel(toCheck.length)}
+                </span>
+              )}
+            </Button>
           )}
         </div>
       </form>

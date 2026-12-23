@@ -81,6 +81,39 @@ const refusalWords = (code: string): string => {
 };
 
 /**
+ * Until the confirmed item can be read: a bottle or a photo of it is refused
+ * before then. Throws in words when it takes too long.
+ */
+export const waitForItem = async (
+  urqlClient: Client,
+  itemId: string,
+  type: ApiItemType,
+): Promise<void> => {
+  const deadline = Date.now() + POLL_TIMEOUT_MS;
+  for (;;) {
+    const found = unwrapResult(
+      (
+        await urqlClient
+          .query(
+            ItemSummaryQuery,
+            { itemId, type },
+            { requestPolicy: "network-only" },
+          )
+          .toPromise()
+      ).data?.item,
+      "QueryItemSuccess",
+    );
+    if (found.ok) return;
+    if (Date.now() >= deadline) {
+      throw new Error(
+        "Saved, but the item is still being written. Press Add again in a moment — it will pick up where it left off.",
+      );
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+};
+
+/**
  * The old `{T}Form` create path (`insert_{type}s_one`, barcode `on_conflict`,
  * then `ensureAndLinkBrand` in the background) as the new API does it:
  *
@@ -156,28 +189,7 @@ export const createOnboardedItem = async ({
   }
   finish.ours = true;
 
-  const deadline = Date.now() + POLL_TIMEOUT_MS;
-  for (;;) {
-    const found = unwrapResult(
-      (
-        await urqlClient
-          .query(
-            ItemSummaryQuery,
-            { itemId, type },
-            { requestPolicy: "network-only" },
-          )
-          .toPromise()
-      ).data?.item,
-      "QueryItemSuccess",
-    );
-    if (found.ok) break;
-    if (Date.now() >= deadline) {
-      throw new Error(
-        "Saved, but the item is still being written. Press Add again in a moment — it will pick up where it left off.",
-      );
-    }
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
-  }
+  await waitForItem(urqlClient, itemId, type);
 
   // The item exists: that is the save the install prompt waits for (N15) —
   // announced here, before the barcode, so a barcode that fails to link

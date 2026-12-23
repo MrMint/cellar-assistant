@@ -8,10 +8,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
-import {
-  containerCountLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
+import { hitVerb } from "@/components/item/add-to-cellar";
 import {
   itemCardFromFragment,
   primaryBrandName,
@@ -59,7 +56,7 @@ export function TypeAheadRow({
   type: ApiItemType;
   name: string;
   inCellar: boolean;
-  /** How many the tap adds: the draft's count. */
+  /** How many the tap adds: the count row's. */
   quantity?: number;
   excludeItemIds: readonly string[];
   disabled?: boolean;
@@ -135,15 +132,15 @@ export function TypeAheadRow({
       </span>
       <Button
         type="button"
-        variant="quiet"
+        variant="outline"
         disabled={disabled}
-        aria-label={`${inCellar ? `Add ${quantity > 1 ? containerCountLabel(match.type, quantity) : `a ${typeWords(match.type).container}`} of` : "Use"} ${match.item.name}`}
+        aria-label={`${inCellar ? hitVerb(quantity) : "Use"}, ${match.item.name}`}
         onClick={() => {
           feedback("press");
           onAdd(match);
         }}
       >
-        {inCellar ? "Add" : "Use"}
+        {inCellar ? hitVerb(quantity) : "Use"}
       </Button>
     </div>
   );

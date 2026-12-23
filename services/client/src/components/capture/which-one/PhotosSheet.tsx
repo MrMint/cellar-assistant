@@ -9,12 +9,13 @@ import { cn } from "@/lib/utils";
 import { useNoCamera } from "../add/no-camera";
 import { StripThumb } from "./CaptureStrip";
 import {
+  addedCount,
   countLine,
   leadLine,
   rowAction,
   rowLabel,
+  rowStatus,
   type StripEntry,
-  statusWord,
   stripOrder,
 } from "./strip";
 
@@ -27,6 +28,8 @@ export type PhotosSheetProps = {
   onFinish: (entry: StripEntry) => void;
   onAddNew: (entry: StripEntry) => void;
   onUndo: (entry: StripEntry) => void;
+  /** An added row: how many it put in, and its drink's page from there. */
+  onOpenAdded?: (entry: StripEntry) => void;
   /** `Retake`: the failed photo is dropped and the camera is back. */
   onRetake: (entry: StripEntry) => void;
   /** `Done`: leaves the camera (the strip's Done). */
@@ -44,8 +47,8 @@ const ACTION_WORD = {
  * The Photos sheet (ADD-50/52/55): `Photos 6`, one count line, then a row
  * per photo in the strip's order — photo, name, one meta line, one status
  * word and at most one action. A row that asks is a button that opens its
- * ask (`aria-haspopup="dialog"`, no chevron); an added row links to the
- * item's page. Footer: `2 earlier to finish` (To finish) and `Done`.
+ * ask (`aria-haspopup="dialog"`, no chevron); an added row opens its sheet
+ * (Capture-Quantity `photos`), one with no bottle its item's page. Footer: `2 earlier to finish` (To finish) and `Done`.
  */
 export function PhotosSheet({
   open,
@@ -55,6 +58,7 @@ export function PhotosSheet({
   onFinish,
   onAddNew,
   onUndo,
+  onOpenAdded,
   onRetake,
   onDone,
 }: PhotosSheetProps) {
@@ -107,6 +111,12 @@ export function PhotosSheet({
           const line = leadLine(entry);
           const action = rowAction(entry);
           const asks = action === "finish";
+          const count = addedCount(entry);
+          const opens = asks
+            ? onFinish
+            : count !== null && entry.batchId !== undefined
+              ? onOpenAdded
+              : undefined;
           const body = (
             <>
               <StripThumb entry={entry} className="size-11" />
@@ -115,7 +125,7 @@ export function PhotosSheet({
                   {line.name ?? line.status}
                 </span>
                 <span className="t-cap truncate text-ink-2">
-                  {statusWord(entry)}
+                  {rowStatus(entry)}
                 </span>
               </span>
             </>
@@ -130,14 +140,14 @@ export function PhotosSheet({
                 index > 0 && "border-rule border-t active:border-transparent",
               )}
             >
-              {asks ? (
+              {opens !== undefined ? (
                 <button
                   type="button"
                   aria-haspopup="dialog"
                   aria-label={label}
                   onClick={() => {
                     feedback("press");
-                    onFinish(entry);
+                    opens(entry);
                   }}
                   className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                 >
@@ -165,6 +175,11 @@ export function PhotosSheet({
                 <Button
                   variant={action === "add-new" ? "outline" : "ghost"}
                   aria-busy={entry.busy || undefined}
+                  aria-label={
+                    action === "undo" && count !== null
+                      ? `Undo, take ${count} back out`
+                      : undefined
+                  }
                   onClick={() => {
                     if (entry.busy) return;
                     feedback("press");

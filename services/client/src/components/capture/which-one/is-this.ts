@@ -11,6 +11,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { hitVerb, TYPE_A_NUMBER } from "@/components/item/add-to-cellar";
 
 export type IsThisRead = {
   name: string;
@@ -24,6 +25,8 @@ export type IsThisCandidate = {
   name: string;
   year?: string;
   inCellar: boolean;
+  /** How many the row says; null while it holds no number. */
+  count?: number | null;
 };
 
 export type IsThisPrimary =
@@ -36,14 +39,24 @@ export const isThisPrimary = (
   read: IsThisRead,
   candidate: IsThisCandidate,
 ): IsThisPrimary => {
-  if (read.year !== undefined && read.year !== candidate.year) {
+  const { count = 1 } = candidate;
+  if (count === null) {
     return {
-      kind: "add-read",
-      label: `Add the ${read.year}`,
-      ariaLabel: `Yes: add the ${read.year} ${read.name || candidate.name}`,
+      kind: "add-candidate",
+      label: TYPE_A_NUMBER,
+      ariaLabel: TYPE_A_NUMBER,
     };
   }
-  const verb = candidate.inCellar ? "Add one more" : "Add";
+  if (read.year !== undefined && read.year !== candidate.year) {
+    const words = count === 1 ? `the ${read.year}` : `${count} of ${read.year}`;
+    return {
+      kind: "add-read",
+      label: `Add ${words}`,
+      ariaLabel: `Yes: add ${words} ${read.name || candidate.name}`,
+    };
+  }
+  const verb =
+    count > 1 ? hitVerb(count) : candidate.inCellar ? "Add one more" : "Add";
   return {
     kind: "add-candidate",
     label: verb,

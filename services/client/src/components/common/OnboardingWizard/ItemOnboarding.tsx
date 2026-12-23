@@ -17,6 +17,7 @@ import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { ErrorState } from "@/components/app/EmptyState";
 import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
+import { canGoBack } from "@/components/app/nav-history";
 import { notify } from "@/components/app/notify";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
@@ -44,7 +45,15 @@ import {
 import { routePhoto } from "@/components/capture/route/route-photo";
 import { SuccessSheet } from "@/components/capture/SuccessSheet";
 import { TypePicker } from "@/components/capture/TypePicker";
-import { addNew } from "@/components/capture/which-one/add-new";
+import {
+  makeItCount,
+  makeItProblem,
+} from "@/components/capture/which-one/add-batch";
+import {
+  type AddedNew,
+  addNew,
+  addNewBottles,
+} from "@/components/capture/which-one/add-new";
 import { CaptureStrip } from "@/components/capture/which-one/CaptureStrip";
 import { IsThisSheet } from "@/components/capture/which-one/IsThisSheet";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
@@ -65,6 +74,7 @@ import {
   LOOKS_LIKE_MENU,
   type StripEntry,
 } from "@/components/capture/which-one/strip";
+import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import {
   type ApiItemType,
@@ -75,10 +85,8 @@ import {
   ConfirmNeedsDetailsDraftMutation,
   DiscardNeedsDetailsDraftMutation,
 } from "@/components/drafts/queries";
-import {
-  containerCountLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
+import { typeWords } from "@/components/drink-log/type-words";
+import { addCountWords } from "@/components/item/add-to-cellar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -125,6 +133,7 @@ import {
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { catalogMatchSummary } from "./catalog-match";
+import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
   closedDraft,
@@ -151,6 +160,7 @@ import {
   type ChosenDraft,
   type FiledBottle,
   filedBottleOf,
+  SomeStayed,
   type UndoProgress,
   UndoUnfinished,
   undoFinish,
@@ -280,6 +290,18 @@ const asButtons = (
 const LOOK_MS = 4_000;
 
 /** A photo on the strip, with what its Undo or Finish needs. */
+/** Q1: a photo's own add, for the strip's count and "Make it 6". */
+const countOf = ({
+  batchId,
+  count,
+}: {
+  batchId?: string;
+  count?: number;
+}): Pick<StripEntry, "batchId" | "count"> => ({
+  ...(batchId === undefined ? {} : { batchId }),
+  ...(count === undefined ? {} : { count }),
+});
+
 type VisitEntry = StripEntry & {
   /** Added: the bottle Undo takes back out. */
   bottle?: FiledBottle;
@@ -374,6 +396,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
   const urqlClient = useClient();
+  const refresh = useBackgroundRefresh();
   const [, classify] = useMutation(ClassifyCapturePhotoMutation);
   const replaceEntry = useCallback(
     (id: string, next: (entry: VisitEntry) => VisitEntry | null) =>
@@ -527,6 +550,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const reopenDraft = useDraftWrite(ReopenDraftMutation);
   const saveCount = useDraftWrite(SaveDraftMutation);
   const takeBack = useTakeBack();
+  const undoAdd = useUndoAdd();
   // F-212: a resumed draft's sheet stays up while Undo runs; one tap only.
   const undoing = useRef(false);
   // XA-5: how far each Undo got, so a second tap finishes it. R-307: of one
@@ -551,6 +575,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           {
             remove: (variables) => removeFromCellar(variables),
             takeBack,
+            undoAdd,
             reopen: (variables) => reopenDraft(variables),
             save: (variables) => saveCount(variables),
             closeSettled,
@@ -595,6 +620,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       saveCount,
       navigate,
       takeBack,
+      undoAdd,
       props.want,
       progressOf,
       run,
@@ -615,6 +641,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           {
             remove: (variables) => removeFromCellar(variables),
             takeBack,
+            undoAdd,
             reopen: (variables) => reopenDraft(variables),
             save: (variables) => saveCount(variables),
             closeSettled,
@@ -630,7 +657,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }
       } catch (error) {
         feedback("refuse");
-        replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        // Undone, with some still in: this photo has no more to undo.
+        replaceEntry(entry.id, (now) =>
+          error instanceof SomeStayed ? null : { ...now, busy: false },
+        );
         notify(
           error instanceof Error ? error.message : "That bottle stayed in.",
           { tone: "error" },
@@ -643,6 +673,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       reopenDraft,
       saveCount,
       takeBack,
+      undoAdd,
       props.want,
       progressOf,
     ],
@@ -676,13 +707,23 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       try {
         // Its draft first, so the confirm finds the session saved.
         await entry.saved?.catch(() => undefined);
-        const added = await addNew({
-          confirm: (variables) => confirmOnboarding(variables),
+        const add = {
+          confirm: (variables: Parameters<typeof confirmOnboarding>[0]) =>
+            confirmOnboarding(variables),
           onboardingId: entry.id,
           itemType,
           defaults,
-          cellarId: entry.cellarId ?? null,
-        });
+        };
+        const added: AddedNew & Partial<AddedToCellar> =
+          entry.cellarId === undefined
+            ? await addNew({ ...add, cellarId: null })
+            : await addNewBottles({
+                ...add,
+                client: urqlClient,
+                cellarId: entry.cellarId,
+                quantity: 1,
+              });
+        refresh();
         feedback("success");
         wantFiled(entry, { ...added, name: defaults.values.name.trim() });
         replaceEntry(entry.id, (now) => ({
@@ -690,6 +731,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           status: "added",
           busy: false,
           itemType: added.itemType,
+          ...countOf(added),
           href: finishedHref({
             type: added.itemType,
             itemId: added.itemId,
@@ -700,6 +742,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             const bottle = filedBottleOf({
               cellarId: now.cellarId,
               cellarItemId: added.cellarItemId,
+              cellarItemIds: added.cellarItemIds,
+              batchId: added.batchId,
               ...draftOf(entry),
             });
             return bottle === undefined ? {} : { bottle };
@@ -718,7 +762,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         });
       }
     },
-    [confirmOnboarding, replaceEntry, wantFiled, urqlClient],
+    [confirmOnboarding, replaceEntry, wantFiled, urqlClient, refresh],
   );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
@@ -728,6 +772,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     (id: string) => replaceEntry(id, () => null),
     [replaceEntry],
   );
+  const [howManyId, setHowManyId] = useState<string | null>(null);
   const [resumeId, setResumeId] = useState(() => draftIdFrom(props.resumeId));
   const [resumePhoto, setResumePhoto] = useState<string | undefined>(undefined);
   // L3: the cellar picked in the title stays picked for the next bottle of
@@ -902,13 +947,16 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     (cellarId: string | undefined) => {
       const waiting = entries.filter(isToFinish).length;
       if (waiting > 0) {
-        notify(
-          waiting === 1 ? "Kept in To finish" : `${waiting} kept in To finish`,
-          {
-            actionLabel: "View",
-            undo: () => navigate.push(TO_FINISH_HREF),
-          },
-        );
+        notify(`${waiting} in To finish`, {
+          actionLabel: waiting === 1 ? "Finish it" : "Finish them",
+          undo: () => navigate.push(TO_FINISH_HREF),
+        });
+      }
+      // Back to where ＋ was tapped, as Close goes; opened cold, to where the
+      // bottles went.
+      if (canGoBack()) {
+        navigate.back();
+        return;
       }
       const lastAdded = entries.findLast((entry) => entry.status === "added");
       navigate.push(
@@ -932,6 +980,20 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       { id: props.cellarId, name: props.cellarName },
     ].find((cellar) => cellar.id === into)?.name,
   });
+  /** The added photo whose sheet is up (Capture-Quantity `how-many`). */
+  const howMany = entries.find((entry) => entry.id === howManyId);
+  const makeItEntry = async (
+    entry: VisitEntry,
+    count: number,
+  ): Promise<string | null> => {
+    if (entry.batchId === undefined) return makeItProblem(null);
+    const made = await makeItCount(urqlClient, entry.batchId, count);
+    if (!made.ok) return makeItProblem(made.error.reason);
+    const { bottlesDone } = made.data;
+    replaceEntry(entry.id, (now) => ({ ...now, count: bottlesDone }));
+    refresh();
+    return null;
+  };
   const strip =
     entries.length === 0 ? undefined : (
       <CaptureStrip
@@ -940,6 +1002,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onFinish={(entry) => finishEntry(entry)}
         onAddNew={(entry) => void addNewEntry(entry)}
         onUndo={(entry) => void undoEntry(entry)}
+        onHowMany={(entry) => setHowManyId(entry.id)}
       />
     );
   return (
@@ -1005,6 +1068,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
         onAddNew={(entry) => void addNewEntry(entry)}
         onUndo={(entry) => void undoEntry(entry)}
+        onOpenAdded={(entry) => {
+          setPhotosOpen(false);
+          setHowManyId(entry.id);
+        }}
         onRetake={(entry) => {
           // One Retake at a time: the newest takes the first one's place.
           replacing.current = [entry.id];
@@ -1013,6 +1080,28 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
         onDone={() => leave(entries.at(-1)?.cellarId)}
       />
+      {howMany !== undefined && (
+        <SuccessSheet
+          open
+          overCamera
+          itemType={howMany.itemType ?? props.type}
+          itemName={howMany.name}
+          cellarName={howMany.cellarName ?? "your cellar"}
+          added={howMany.count ?? 1}
+          photo={howMany.photo}
+          onMakeIt={(count) => makeItEntry(howMany, count)}
+          onUndo={() => {
+            setHowManyId(null);
+            void undoEntry(howMany);
+          }}
+          onSnapAnother={() => setHowManyId(null)}
+          onClose={() => setHowManyId(null)}
+          onDone={() => {
+            setHowManyId(null);
+            if (howMany.href !== undefined) navigate.push(howMany.href);
+          }}
+        />
+      )}
       {asking !== null && asking.status === "which" && (
         <WhichOneSheet
           open
@@ -1039,6 +1128,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: filed.item.name,
               itemType: filed.item.type,
+              ...countOf(filed),
               ...wentTo(into),
               href: finishedHref({
                 type: filed.item.type,
@@ -1050,6 +1140,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarId: into,
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
+                batchId: filed.batchId,
                 ...draftOf(entry),
               }),
             }));
@@ -1080,6 +1171,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: added.name,
               itemType: added.itemType,
+              ...countOf(added),
               ...wentTo(into),
               href: finishedHref({
                 type: added.itemType,
@@ -1091,6 +1183,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 const bottle = filedBottleOf({
                   cellarId: into,
                   cellarItemId: added.cellarItemId,
+                  batchId: added.batchId,
                   ...draftOf(entry),
                 });
                 return bottle === undefined ? {} : { bottle };
@@ -1108,6 +1201,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: filed.item.name,
               itemType: filed.item.type,
+              ...countOf(filed),
               ...wentTo(into),
               href: finishedHref({
                 type: filed.item.type,
@@ -1119,6 +1213,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarId: into,
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
+                batchId: filed.batchId,
                 ...draftOf(entry),
               }),
             }));
@@ -1985,6 +2080,8 @@ const ItemOnboardingRun = ({
   // stays open for the next one; "Done" leaves. A typed one (no photo)
   // opens its page. No toast while the camera is open — except
   // `photo-not-saved`, which the board draws as one.
+  /** The number "Make it 6" left in, once it was tapped. */
+  const [madeIt, setMadeIt] = useState<number | null>(null);
   const filedOnce = useRef(false);
   const shotFromCamera = context.frontLabel !== undefined;
   useEffect(() => {
@@ -2016,12 +2113,14 @@ const ItemOnboardingRun = ({
       ...(context.cellarId === undefined
         ? {}
         : { cellarId: context.cellarId, cellarName }),
+      ...countOf({ batchId: context.batchId, count: context.filedCount }),
       ...(() => {
         const bottle = filedBottleOf(
           {
             cellarId: context.cellarId,
             cellarItemId: context.cellarItemId,
             cellarItemIds: context.cellarItemIds,
+            batchId: context.batchId,
             resumed: context.resumed,
             sessionOpen: context.sessionOpen,
             filedMatch: context.filedMatch,
@@ -2044,6 +2143,8 @@ const ItemOnboardingRun = ({
     context.cellarId,
     context.cellarItemId,
     context.cellarItemIds,
+    context.batchId,
+    context.filedCount,
     context.imageError,
     context.displayImageDataUrl,
     context.resumed,
@@ -2692,6 +2793,9 @@ const ItemOnboardingRun = ({
           name={catalogMatch.item.name}
           itemType={itemType}
           photo={displayPhoto}
+          inCellar={inCellar}
+          quantity={context.quantity}
+          onQuantity={(quantity) => send({ type: "SET_QUANTITY", quantity })}
           onConfirm={() => void handleQuickAddConfirm()}
           onNotThis={handleQuickAddEdit}
         />
@@ -2768,7 +2872,7 @@ const ItemOnboardingRun = ({
             <CatalogMatchPrompt
               match={context.catalogMatch}
               inCellar={inCellar}
-              adds={containerCountLabel(itemType, context.quantity) ?? ""}
+              adds={addCountWords(itemType, context.quantity)}
               disabled={checking}
               onUse={() => void addLookAlike({ type: "USE_MATCH" })}
               onDismiss={() => send({ type: "DISMISS_MATCH" })}
@@ -2875,7 +2979,8 @@ const ItemOnboardingRun = ({
                 pickCellar(cellarId);
               }
             }}
-            quantity={context.resumed ? context.quantity : undefined}
+            quantity={context.quantity}
+            resumed={context.resumed}
             onQuantity={(quantity) => send({ type: "SET_QUANTITY", quantity })}
             onSavedForLater={finishedLater}
             declinedMatch={
@@ -2953,6 +3058,7 @@ const ItemOnboardingRun = ({
               cellarId: into,
               cellarItemId: filed.cellarItemId,
               cellarItemIds: filed.cellarItemIds,
+              batchId: filed.batchId,
             });
             const { name } = filed.item;
             notify(
@@ -2981,7 +3087,24 @@ const ItemOnboardingRun = ({
         // Only a drink made here is new to the catalog.
         known={context.filedMatch !== undefined}
         owned={owned}
-        added={context.cellarItemIds?.length}
+        added={madeIt ?? context.filedCount}
+        // An add that had landed before keeps its own number.
+        asked={madeIt ?? context.quantity}
+        {...(context.batchId === undefined
+          ? {}
+          : {
+              onMakeIt: async (count: number) => {
+                const made = await makeItCount(
+                  urqlClient,
+                  context.batchId ?? "",
+                  count,
+                );
+                if (!made.ok) return makeItProblem(made.error.reason);
+                setMadeIt(made.data.bottlesDone);
+                refresh();
+                return null;
+              },
+            })}
         alreadyIn={context.alreadyIn}
         photo={displayPhoto}
         imageError={context.imageError}

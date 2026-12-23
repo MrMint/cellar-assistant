@@ -49,8 +49,12 @@ export type InsertCellarItemInput = {
 };
 
 export type InsertCellarItemResult = {
-  /** The new bottles' ids. */
+  /** The new bottles' ids; empty when they couldn't be read. */
   cellarItemIds: readonly string[];
+  /** Q1: the batch they went in as. */
+  batchId?: string;
+  /** How many there are, as the server says. */
+  count: number;
   /** YA-3: how many of them an earlier add had put in before this one. */
   alreadyIn?: number;
 };

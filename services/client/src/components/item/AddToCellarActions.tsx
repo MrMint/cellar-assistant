@@ -1,21 +1,22 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useClient, useQuery } from "urql";
+import { CountRow } from "@/components/app/CountRow";
 import { EmptyState } from "@/components/app/EmptyState";
-import { IconButton } from "@/components/app/IconButton";
-import {
-  Add,
-  Cellar,
-  Check,
-  ChevronRight,
-  Decrease,
-} from "@/components/app/icons";
+import { Add, Cellar, Check, ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
+import {
+  addBatch,
+  makeItCount,
+  makeItProblem,
+  undoneWords,
+} from "@/components/capture/which-one/add-batch";
+import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { addItemHref } from "@/components/item-api/itemTypes";
 import { announceSave } from "@/components/pwa/install-prompt";
@@ -23,13 +24,9 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
-import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
+import type { BottleBatch } from "@/lib/api/batch";
 import { readFragment } from "@/lib/api/graphql";
-import {
-  AddItemToCellarFromItemMutation,
-  ItemAttributesFragment,
-  ItemSummaryQuery,
-} from "@/lib/api/items";
+import { ItemAttributesFragment, ItemSummaryQuery } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { rememberCapturePrefs } from "@/lib/capture/capture-prefs";
 import { feedback, HapticOverlay } from "@/lib/feedback";
@@ -37,8 +34,9 @@ import {
   addButtonLabel,
   addedMessage,
   initialCellarId,
-  MAX_BOTTLES_AT_ONCE,
-  stepperLabel,
+  TYPE_A_NUMBER,
+  unitCount,
+  unitNoun,
   vintageYear,
 } from "./add-to-cellar";
 
@@ -94,10 +92,10 @@ export type AddToCellarSheetProps = {
  * with **Undo** instead of a confirm (design §4.7: reversible actions don't
  * ask first).
  *
- * Each bottle is its own `addItemToCellar` with a client-minted
- * `cellarItemId`, so a retry after a dropped response files the same bottles,
- * not more; Undo removes exactly those ids. A background `refresh()`
- * re-reads "Located in:", as the old page's revalidation did.
+ * One batch per opened sheet (`addBatch`), its id minted here and kept for a
+ * retry, so a dropped response never adds a second set; Undo takes that batch
+ * back. A background `refresh()` re-reads "Located in:", as the old page's
+ * revalidation did.
  */
 export const AddToCellarActions = (props: AddToCellarActionsProps) => {
   const [open, setOpen] = useState(false);
@@ -136,8 +134,9 @@ export const itemsLine = (count: number | null | undefined): string | null =>
  * cellar of the viewer's it says so instead of offering nothing.
  *
  * Cellars-Bottles `add` / `wine` / `add-busy`: the cellar is one row ("Home
- * Cellar · 29 items ›") that opens the cellar list in place; the stepper and
- * the primary use the item's noun ("Beers", "Add a beer"), a dated item its
+ * Cellar · 29 items ›") that opens the cellar list in place; the count row
+ * (Capture-Quantity `item`, 1 to 99) sits over the primary, which repeats its
+ * number with the item's noun ("Add 12 beers"), a dated item its
  * vintage ("Add the 2019"), under the board's vintage strip (F-202: this
  * vintage / Other vintage / NV), whose other picks turn the commit into
  * "Find the …", which opens the add flow for that other wine. A busy
@@ -160,19 +159,20 @@ export const AddToCellarSheet = ({
     initialCellarId(pageCellarId, cellars ?? []),
   );
   const [picking, setPicking] = useState(false);
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState<number | null>(1);
   const [alreadyOpen, setAlreadyOpen] = useState(false);
   const [pick, setPick] = useState<VintagePick>("this");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [, addItemToCellar] = useMutation(AddItemToCellarFromItemMutation);
-  const [, removeItemFromCellar] = useMutation(RemoveItemFromCellarMutation);
+  const client = useClient();
+  const undoAdd = useUndoAdd();
   const openId = useId();
-  const quantityId = useId();
-  // The ids one attempt minted, kept for a retry of the *same* ask (cellar,
-  // count, open): a "Try again" after a dropped response re-sends them, so
-  // the server files those bottles once instead of a second set.
-  const minted = useRef<{ key: string; ids: string[] } | null>(null);
+  // One id for what this opened sheet adds, whatever is changed between a
+  // failure and its retry: an add that had landed answers with itself, and
+  // the number and the cellar are read from that answer.
+  const batchId = useRef<string | null>(null);
+  /** Went in before its answer was heard, with another number. */
+  const [landed, setLanded] = useState<BottleBatch | null>(null);
 
   // The vintage the primary names (ITM-18); read once the sheet opens, and
   // the plain noun until it lands.
@@ -202,7 +202,8 @@ export const AddToCellarSheet = ({
     setAlreadyOpen(false);
     setPick("this");
     setError(null);
-    minted.current = null;
+    setLanded(null);
+    batchId.current = null;
   }, [open, cellars, pageCellarId]);
 
   if (cellars === undefined || cellars.length === 0) {
@@ -248,48 +249,64 @@ export const AddToCellarSheet = ({
   const chosen = cellars.find((cellar) => cellar.id === cellarId);
   const cellarName = chosen?.name ?? "your cellar";
 
-  const undo = async (filed: readonly string[], target: string) => {
+  const undo = async (id: string) => {
     const toast = notify("Taking them back out…", { tone: "loading" });
-    const results = await Promise.all(
-      filed.map((cellarItemId) =>
-        removeItemFromCellar({ cellarId: target, cellarItemId }),
-      ),
-    );
-    const failed = results.filter(
-      (response) =>
-        !unwrapResult(response.data?.removeItemFromCellar, "RemovedCellarItem")
-          .ok,
-    ).length;
-    refresh();
-    notify(
-      failed === 0
-        ? "Removed again"
-        : `${failed} of ${filed.length} couldn't be removed. Remove them from the cellar.`,
-      { id: toast, tone: failed === 0 ? "success" : "error" },
-    );
+    try {
+      const out = await undoAdd(id);
+      notify(
+        out === null
+          ? "Nobody heard whether they came back out."
+          : undoneWords(out),
+        {
+          id: toast,
+          tone: out === null || out.kept > 0 ? "error" : "success",
+          ...(out === null
+            ? { actionLabel: "Try again", undo: () => void undo(id) }
+            : {}),
+        },
+      );
+    } catch (cause) {
+      notify(cause instanceof Error ? cause.message : "They stayed in.", {
+        id: toast,
+        tone: "error",
+      });
+    }
+  };
+
+  /** Where they are, by the answer: an earlier try may have gone elsewhere. */
+  const whereIn = (batch: BottleBatch): string =>
+    batch.cellars[0]?.cellar?.name ?? cellarName;
+
+  const say = (batch: BottleBatch) => {
+    const into = batch.cellars[0]?.cellar?.id ?? cellarId;
+    // Remembered for adds with no page cellar (capture, the plain item
+    // page); a page's own cellar still wins next time.
+    if (into !== null) rememberCapturePrefs({ cellarId: into });
+    notify(addedMessage(batch.bottlesDone, whereIn(batch), itemType), {
+      tone: "success",
+      undo: () => void undo(batch.id),
+    });
+  };
+
+  /** Closing keeps what is in, and says so. */
+  const close = () => {
+    if (pending) return;
+    if (landed !== null) say(landed);
+    setOpen(false);
   };
 
   const submit = async () => {
-    if (cellarId === null) return;
-    const target = cellarId;
+    if (cellarId === null || quantity === null) return;
     setPending(true);
     setError(null);
-    const key = `${target}:${quantity}:${alreadyOpen}`;
-    if (minted.current?.key !== key) {
-      minted.current = {
-        key,
-        ids: Array.from({ length: quantity }, () => crypto.randomUUID()),
-      };
-    }
-    const { ids } = minted.current;
-    const now = new Date().toISOString();
-    const results = await Promise.all(
-      ids.map((cellarItemId, index) =>
-        addItemToCellar({
-          cellarId: target,
-          input: {
-            cellarItemId,
+    batchId.current ??= crypto.randomUUID();
+    const result =
+      landed === null
+        ? await addBatch(client, {
+            batchId: batchId.current,
+            cellarId,
             item: { id: itemId, type: itemType },
+            quantity,
             ...(source === undefined
               ? {}
               : {
@@ -297,43 +314,28 @@ export const AddToCellarSheet = ({
                   sourcePlaceId: source.placeId,
                   sourceMenuItemId: source.menuItemId,
                 }),
-            // "Already open": the first bottle is the open one.
-            ...(alreadyOpen && index === 0 ? { openAt: now } : {}),
-          },
-        }),
-      ),
-    );
-    const filed: string[] = [];
-    let refusal: string | null = null;
-    results.forEach((response, index) => {
-      const result = unwrapResult(response.data?.addItemToCellar, "CellarItem");
-      if (result.ok) filed.push(ids[index] ?? "");
-      else refusal ??= result.error.message;
-    });
+            // "One is already open": the server opens the first (LB21).
+            ...(alreadyOpen ? { openAt: new Date().toISOString() } : {}),
+          })
+        : await makeItCount(client, landed.id, quantity);
     setPending(false);
-    if (filed.length === 0) {
-      setError(refusal ?? "The bottle could not be added.");
+    if (!result.ok) {
+      setError(
+        landed === null
+          ? result.error.message
+          : makeItProblem(result.error.reason),
+      );
       return;
     }
     // A bottle saved: the install prompt waits for the first (N15).
     announceSave();
-    minted.current = null;
-    // Remembered for adds with no page cellar (capture, the plain item
-    // page); a page's own cellar still wins next time.
-    rememberCapturePrefs({ cellarId: target });
-    setOpen(false);
     refresh();
-    notify(addedMessage(filed.length, cellarName, itemType), {
-      tone: "success",
-      ...(refusal === null
-        ? {}
-        : {
-            description: `${quantity - filed.length} could not be added: ${refusal}`,
-          }),
-      undo: () => {
-        void undo(filed, target);
-      },
-    });
+    if (result.data.bottlesDone !== quantity) {
+      setLanded(result.data);
+      return;
+    }
+    say(result.data);
+    setOpen(false);
   };
 
   // F-202: another vintage, or the NV, is another wine, so its commit hands
@@ -395,23 +397,33 @@ export const AddToCellarSheet = ({
     );
   }
 
+  // Past one, only the first is the open one.
+  const openWords =
+    quantity !== null && quantity > 1 ? "One is already open" : "Already open";
   const countLine = itemsLine(chosen?.itemCount);
+  const settled = landed !== null && landed.bottlesDone === quantity;
   const primaryLabel = elsewhere
     ? pick === "nv"
       ? "Find the NV"
       : "Find the other vintage"
-    : addButtonLabel({
-        type: itemType,
-        count: quantity,
-        vintage,
-        busy: pending,
-      });
+    : quantity === null
+      ? TYPE_A_NUMBER
+      : settled
+        ? "Done"
+        : landed !== null && !pending
+          ? `Make it ${quantity}`
+          : addButtonLabel({
+              type: itemType,
+              count: quantity,
+              vintage,
+              busy: pending,
+            });
 
   return (
     <ResponsiveDialog
       open={open}
       onOpenChange={(next) => {
-        if (!pending) setOpen(next);
+        if (!next) close();
       }}
       title="Add to cellar"
       footer={
@@ -421,6 +433,20 @@ export const AddToCellarSheet = ({
               {error}
             </p>
           )}
+          {landed !== null && (
+            <p role="status" className="t-cap text-ink-2">
+              {unitCount(itemType, landed.bottlesDone)} went into{" "}
+              {whereIn(landed)} the first time.
+            </p>
+          )}
+          {!elsewhere && (
+            <CountRow
+              value={quantity}
+              onChange={setQuantity}
+              noun={unitNoun(itemType)}
+              busy={pending}
+            />
+          )}
           {/* F-258 (V3-fid-8): Cancel beside the commit, as the dialog
               draws it; the phone's sheet keeps its one full-width commit. */}
           <div className="flex gap-2 md:justify-end">
@@ -428,14 +454,18 @@ export const AddToCellarSheet = ({
               variant="outline"
               className="hidden md:inline-flex"
               disabled={pending}
-              onClick={() => setOpen(false)}
+              onClick={close}
             >
               Cancel
             </Button>
             <Button
               className="w-full md:w-auto"
-              onClick={elsewhere ? findElsewhere : submit}
-              disabled={pending || cellarId === null}
+              onClick={elsewhere ? findElsewhere : settled ? close : submit}
+              disabled={
+                pending ||
+                cellarId === null ||
+                (!elsewhere && quantity === null)
+              }
               aria-busy={pending || undefined}
             >
               {pending && <Spinner aria-hidden />}
@@ -448,7 +478,7 @@ export const AddToCellarSheet = ({
       <div className="flex flex-col pb-2">
         <button
           type="button"
-          disabled={pending || cellars.length < 2}
+          disabled={pending || landed !== null || cellars.length < 2}
           aria-label={`Into ${cellarName}${countLine === null ? "" : `, ${countLine}`}${cellars.length < 2 ? "" : ". Change"}`}
           onClick={() => {
             feedback("tick");
@@ -474,7 +504,7 @@ export const AddToCellarSheet = ({
 
         {vintage !== null && (
           // F-202 (Cellars-desktop `item-add`): the board's vintage strip
-          // above Bottles. A pick only changes the commit's words.
+          // above the count. A pick only changes the commit's words.
           <div
             data-slot="add-vintage"
             className="flex flex-col gap-2 border-hair border-b py-3"
@@ -507,58 +537,19 @@ export const AddToCellarSheet = ({
               : "Another vintage is its own wine: find it in Add, or add it there."}
           </p>
         ) : (
-          <>
-            <div className="flex min-h-14 items-center justify-between gap-3 border-hair border-b py-1">
-              <span id={quantityId} className="t-body text-ink">
-                {stepperLabel(itemType)}
-              </span>
-              <fieldset
-                aria-labelledby={quantityId}
-                className="m-0 flex items-center gap-1 border-0 p-0"
-              >
-                <IconButton
-                  aria-label="One fewer"
-                  variant="secondary"
-                  size="sm"
-                  disabled={pending || quantity <= 1}
-                  onClick={() => setQuantity((n) => Math.max(1, n - 1))}
-                >
-                  <Decrease />
-                </IconButton>
-                <output
-                  aria-live="polite"
-                  className="tabular w-8 text-center t-head"
-                >
-                  {quantity}
-                </output>
-                <IconButton
-                  aria-label="One more"
-                  variant="secondary"
-                  size="sm"
-                  disabled={pending || quantity >= MAX_BOTTLES_AT_ONCE}
-                  onClick={() =>
-                    setQuantity((n) => Math.min(MAX_BOTTLES_AT_ONCE, n + 1))
-                  }
-                >
-                  <Add />
-                </IconButton>
-              </fieldset>
-            </div>
-
-            <label
-              htmlFor={openId}
-              className="flex min-h-14 items-center justify-between gap-3 py-2"
-            >
-              <span className="t-body text-ink">Already open</span>
-              <Switch
-                id={openId}
-                aria-label="Already open"
-                checked={alreadyOpen}
-                disabled={pending}
-                onCheckedChange={setAlreadyOpen}
-              />
-            </label>
-          </>
+          <label
+            htmlFor={openId}
+            className="flex min-h-14 items-center justify-between gap-3 py-2"
+          >
+            <span className="t-body text-ink">{openWords}</span>
+            <Switch
+              id={openId}
+              aria-label={openWords}
+              checked={alreadyOpen}
+              disabled={pending || landed !== null}
+              onCheckedChange={setAlreadyOpen}
+            />
+          </label>
         )}
       </div>
     </ResponsiveDialog>
