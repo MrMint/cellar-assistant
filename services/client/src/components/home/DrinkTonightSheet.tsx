@@ -170,7 +170,8 @@ function PickCard({
         "relative",
         desktop
           ? "flex h-full flex-col gap-2"
-          : "grid min-h-54 grid-cols-[minmax(0,173fr)_minmax(0,169fr)] overflow-hidden rounded-md bg-background",
+          : // Side by side; in larger text the words go under the tile.
+            "flex flex-wrap overflow-hidden rounded-md bg-background",
       )}
     >
       <CellarTile
@@ -201,20 +202,20 @@ function PickCard({
         badge={bottle.badge}
         className={cn(
           "flex animate-in flex-col fade-in-0 duration-(--ca-dur-medium) *:data-[slot=cellar-tile-face]:aspect-auto *:data-[slot=cellar-tile-face]:flex-1",
-          desktop ? "min-h-75" : "rounded-none",
+          desktop ? "min-h-75" : "min-h-54 flex-[173_1_9rem] rounded-none",
         )}
       />
       <PressLink
         href={bottle.href}
         overlay
         aria-label={`${bottle.name}, ${bottle.why}`}
-        // Out of the flow: in it, the link would take one of the grid's cells.
+        // Out of the flow: in it, the link would take a place of its own.
         className="absolute inset-0 rounded-md"
       />
       <div
         className={cn(
-          "flex min-w-0 flex-1 flex-col gap-2",
-          !desktop && "py-3 pr-3 pl-3 min-[375px]:pl-4",
+          "flex min-w-0 flex-col gap-2",
+          desktop ? "flex-1" : "flex-[169_1_8.5rem] py-3 pr-3 pl-3 min-[375px]:pl-4",
         )}
       >
         <p
