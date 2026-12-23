@@ -3,6 +3,7 @@ import { GetCellarIndexQuery } from "@/components/cellar/fragments";
 import { sectionPageSize } from "@/components/cellar-api/pagination";
 import type { SectionKey } from "@/components/common/CollectionSection";
 import { localDay } from "@/components/item/freshness";
+import { AllBottlesCountsQuery } from "@/lib/api/all-bottles";
 import { unwrapResult } from "@/lib/api/result";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { now } from "@/lib/clock";
@@ -55,10 +56,17 @@ const readDrinkSoon = () =>
     apiServerQuery(CellarsDrinkSoonQuery, { first: DRINK_SOON_READ, after }),
   ).catch(() => []);
 
+/** All bottles' counts. A failed read leaves its row out, as Drink soon's. */
+const readAllCounts = () =>
+  apiServerQuery(AllBottlesCountsQuery, {})
+    .then((data) => data.me?.collectionStats ?? null)
+    .catch(() => null);
+
 export async function CellarsIndex() {
-  const [viewerId, soon, ...seeds] = await Promise.all([
+  const [viewerId, soon, counts, ...seeds] = await Promise.all([
     getViewerId(),
     readDrinkSoon(),
+    readAllCounts(),
     ...SECTIONS.map(sectionSeed),
   ]);
   const sections = Object.fromEntries(
@@ -72,6 +80,12 @@ export async function CellarsIndex() {
     <Cellars
       userId={viewerId}
       sections={sections}
+      allBottles={
+        // One cellar is already all of them.
+        counts !== null && counts.cellarCount > 1
+          ? { bottles: counts.itemCounts.total, open: counts.openCounts.total }
+          : null
+      }
       drinkSoon={
         <DrinkSoonPanel
           rows={rows.slice(0, DRINK_SOON_PANEL_ROWS)}

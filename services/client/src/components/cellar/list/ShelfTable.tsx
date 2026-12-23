@@ -60,6 +60,7 @@ import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
 export type TableColumn =
   | "name"
+  | "cellar"
   | "kind"
   | "vintage"
   | "maker"
@@ -77,6 +78,7 @@ const COLUMNS: readonly {
   width: number;
 }[] = [
   { column: "name", label: "Name", width: 200 },
+  { column: "cellar", label: "Cellar", width: 160 },
   { column: "kind", label: "Kind", width: 96 },
   { column: "vintage", label: "Vintage", width: 96 },
   { column: "maker", label: "Maker", width: 180 },
@@ -96,6 +98,7 @@ const DROP_ORDER: readonly TableColumn[] = [
   "location",
   "drink",
   "left",
+  "cellar",
 ];
 
 /**
@@ -137,6 +140,7 @@ export const columnsThatFit = (
 /** A column's first direction: the newest, best and fullest lead. */
 const FIRST: Record<TableColumn, TableSort["direction"]> = {
   name: "asc",
+  cellar: "asc",
   kind: "asc",
   vintage: "desc",
   maker: "asc",
@@ -160,6 +164,7 @@ export const tableSortOf = (arrangement: Arrangement): TableSort | null => {
       return { column: "drink", direction: "asc" };
     case "a-z":
     case "activity":
+    case "cellar":
     case "location":
     case "maker":
     case "shelves":
@@ -223,6 +228,8 @@ const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
       return bottle.name.toLocaleLowerCase();
     case "kind":
       return itemTypeTokens[bottle.type].label;
+    case "cellar":
+      return bottle.where?.toLocaleLowerCase() ?? null;
     case "vintage":
       return bottle.year === null || bottle.year === "NV"
         ? null
@@ -313,6 +320,8 @@ export function ShelfTable({
   const columns = columnsThatFit(width, [
     ...(visitor === null && hasDrinkBy(rows) ? [] : (["drink"] as const)),
     ...(visitor === null && hasLocations(rows) ? [] : (["location"] as const)),
+    // All bottles, except under By cellar, whose heads say it.
+    ...(rows.some((b) => b.where !== undefined) ? [] : (["cellar"] as const)),
   ]);
   return (
     <div
@@ -397,9 +406,18 @@ export function ShelfTable({
                   className="px-4 text-left"
                 >
                   <span className="flex items-center gap-2 font-normal">
-                    <span className="font-light text-ink text-lg">
-                      {section.title}
-                    </span>
+                    {section.href?.startsWith("/cellars/") ? (
+                      <Link
+                        href={section.href}
+                        className="flex min-h-11 items-center font-light text-ink text-lg"
+                      >
+                        {section.title}
+                      </Link>
+                    ) : (
+                      <span className="font-light text-ink text-lg">
+                        {section.title}
+                      </span>
+                    )}
                     <span className="t-cap tabular text-ink-3">
                       {section.count}
                     </span>
@@ -535,6 +553,11 @@ function TableRow({
           </span>
         </span>
       </td>
+      {columns.includes("cellar") && (
+        <td className="t-body truncate pr-3" title={bottle.where}>
+          {bottle.where ?? "–"}
+        </td>
+      )}
       {columns.includes("kind") && (
         <td className="t-body truncate">{itemTypeTokens[bottle.type].label}</td>
       )}

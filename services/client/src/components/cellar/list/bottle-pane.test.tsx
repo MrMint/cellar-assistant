@@ -1,6 +1,6 @@
 /**
- * F-256 (V3-fid-2, Cellars-desktop `shelf-pane`): the shelf's pane says
- * where it is ("1 of 27") in its head and ends with an "Open the page" row.
+ * F-256 (V3-fid-2, Cellars-desktop `shelf-pane`): the shelf's pane
+ * ends with an "Open the page" row.
  * The item page's sections are stood in for: this is about the pane's
  * frame, not the page's body.
  */

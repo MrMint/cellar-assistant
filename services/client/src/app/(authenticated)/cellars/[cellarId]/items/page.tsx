@@ -154,8 +154,7 @@ export default async function CellarItemsPage({
 
   return (
     <CellarList
-      cellarId={cellarId}
-      cellarName={cellar.name}
+      source={{ kind: "cellar", id: cellarId, name: cellar.name }}
       bottles={whole?.bottles ?? []}
       bottleCount={statusCounts[status]}
       capped={whole?.capped ?? false}

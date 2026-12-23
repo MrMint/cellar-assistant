@@ -52,6 +52,27 @@ describe("CellarTile — photo placeholder", () => {
   });
 });
 
+describe("CellarTile — where it is (All bottles)", () => {
+  test("the cellar takes the maker's line, on one line, its glyph unread", () => {
+    const html = renderToStaticMarkup(
+      <CellarTile name="Clos" maker="Demo Valley" where="Lake House" />,
+    );
+    assert.doesNotMatch(html, /Demo Valley/);
+    assert.match(
+      html,
+      /data-slot="cellar-tile-where"[^>]*>\s*<svg[^>]*aria-hidden="true".*<span class="truncate">Lake House</,
+    );
+  });
+
+  test("without it the maker's line is as it was", () => {
+    const html = renderToStaticMarkup(
+      <CellarTile name="Clos" maker="Demo Valley" />,
+    );
+    assert.doesNotMatch(html, /cellar-tile-where/);
+    assert.match(html, /<span class="t-cap truncate[^"]*">Demo Valley<\/span>/);
+  });
+});
+
 describe("CellarTile — anatomy (CEL-23, CEL-43, CEL-45)", () => {
   const html = (over: Partial<Parameters<typeof CellarTile>[0]> = {}) =>
     renderToStaticMarkup(
