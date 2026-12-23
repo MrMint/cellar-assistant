@@ -15,9 +15,13 @@
 import type { ActorDescriptor } from "./actors.ts";
 import type { Ctx } from "./ctx.ts";
 import type { DraftNeed, ToFinishSummaryDto } from "./draft-needs.ts";
+import { ITEM_TYPE_SPECS } from "./item-types.ts";
 import type { ItemRef, ItemType } from "./items.ts";
-import { isItemType } from "./items.ts";
 import type { ItemOnboardingDto } from "./onboarding.ts";
+
+/** `items.ts`' own check, without bringing that module into the browser. */
+const isItemType = (value: string): value is ItemType =>
+  Object.hasOwn(ITEM_TYPE_SPECS, value);
 
 export type NeedsDetailsArgs = {
   /** One cellar's drafts; absent or `null` for all the viewer's. */
