@@ -191,6 +191,34 @@ export type TonightAnswer = {
   readonly skipped: number;
 };
 
+/**
+ * How long Home waits for Drink tonight. What comes under the row is not drawn
+ * before its answer, so a read this late draws no row this time (T3).
+ */
+export const TONIGHT_WAIT_MS = 2000;
+
+/** The first three for Home's row, or null when the read fails or is late. */
+export const firstTonight = async (
+  read: Promise<TonightAnswer | null>,
+): Promise<TonightAnswer | null> => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), TONIGHT_WAIT_MS);
+  });
+  try {
+    const answer = await Promise.race([read.catch(() => null), late]);
+    return answer && { ...answer, bottles: threePicks(answer.bottles) };
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+/** Whether the row is drawn: a drink, or the way back to those put away. */
+export const hasTonight = (
+  answer: TonightAnswer | null,
+): answer is TonightAnswer =>
+  answer !== null && (answer.bottles.length > 0 || answer.skipped > 0);
+
 /** `YYYY-MM-DD` where the person is. */
 const localToday = (now: number, timeZone: string): string => {
   const day = (zone: string) =>
