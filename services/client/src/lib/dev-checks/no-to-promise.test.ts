@@ -43,11 +43,18 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "while it reads, so there is never a second one.",
   },
   "cellar/list/read-entries.ts": {
-    calls: 2,
+    calls: 1,
     reason:
       "What became of a batch's bottles once it has ended: every page of its " +
-      "entries, and the ids it changed, before the list is narrowed to the " +
-      "rest. Each caller's `live` drops a late answer (its effect's flag).",
+      "entries, before the list is narrowed to them. Each caller's `live` " +
+      "(its effect's flag) drops a late answer.",
+  },
+  "cellar/list/useSelectActs.ts": {
+    calls: 1,
+    reason:
+      "Which bottles a stopped or failed batch changed, asked when it ends " +
+      "so the rest stay ticked, and again every 2 s until answered. Its " +
+      "effect's `live` flag drops a late answer.",
   },
   "capture/batch/capture-deps.ts": {
     calls: 6,

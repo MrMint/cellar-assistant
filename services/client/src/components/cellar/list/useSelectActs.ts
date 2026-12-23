@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useClient } from "urql";
+import { type Client, useClient } from "urql";
 import {
   type BatchAction,
   batchLeft,
@@ -23,10 +23,11 @@ import {
   putBackBottles,
   toBatch,
 } from "@/lib/api/batch";
+import { graphql } from "@/lib/api/graphql";
 import { type ApiFailure, SIGNED_OUT_MESSAGE } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import type { Pick } from "./picks";
-import { readSplit } from "./read-entries";
+import { type BatchEntry, readEntries } from "./read-entries";
 import type { Picks } from "./usePicks";
 import type { PutBack } from "./usePutBack";
 
@@ -129,6 +130,68 @@ export const takes = (
  */
 const isLost = ({ code, reason }: ApiFailure): boolean =>
   reason !== "SIGNED_OUT" && (code === "TRANSPORT" || code === "UNKNOWN");
+
+/** The bottles a batch changed: what is left of a stopped one is the rest. */
+export const SelectBatchBottlesQuery = graphql(`
+  query SelectBatchBottles($id: ID!) {
+    bottleBatch(id: $id) {
+      __typename
+      id
+      bottleIds
+    }
+  }
+`);
+
+type BatchSplit = {
+  /** Done with: they went, or there was nothing to do for them. */
+  went: ReadonlySet<string>;
+  /** Failed because they no longer exist (or are no longer yours). */
+  gone: ReadonlySet<string>;
+};
+
+/** What became of the bottles of a batch that ended early; null: not read. */
+async function readSplit(
+  client: Client,
+  batch: {
+    id: string;
+    action: BatchAction;
+    bottlesFailed: number;
+    bottlesSkipped: number;
+  },
+  live: () => boolean,
+): Promise<BatchSplit | null> {
+  const { data } = await client
+    .query(
+      SelectBatchBottlesQuery,
+      { id: batch.id },
+      { requestPolicy: "network-only" },
+    )
+    .toPromise();
+  const ids = data?.bottleBatch?.bottleIds;
+  if (!live() || ids === undefined) return null;
+  // A move's skipped ones were in the cellar already: the caller knows them.
+  const skipped = batch.action !== "MOVE" && batch.bottlesSkipped > 0;
+  const others =
+    batch.bottlesFailed > 0 || skipped
+      ? await readEntries(
+          client,
+          batch.id,
+          skipped ? ["FAILED", "SKIPPED"] : ["FAILED"],
+          live,
+        )
+      : [];
+  if (others === null) return null;
+  const idsOf = (is: (entry: BatchEntry) => boolean) =>
+    others.flatMap((e) =>
+      is(e) && e.cellarItemId !== null ? [e.cellarItemId] : [],
+    );
+  return {
+    went: new Set([...ids, ...idsOf((e) => e.status === "SKIPPED")]),
+    gone: new Set(
+      idsOf((e) => e.status === "FAILED" && e.code === "NOT_FOUND"),
+    ),
+  };
+}
 
 /** What became of an act whose answer was lost. */
 type Became = "in" | "none" | "unknown";
