@@ -64,7 +64,15 @@ export function DrinkTonightSheet({
     </span>
   );
   const undo = undoable && (
-    <Button ref={undoButton} variant="outline" onClick={tonight.undo}>
+    <Button
+      ref={undoButton}
+      variant="outline"
+      onClick={() => {
+        // A skip right after Undo is meant: it is no second tap.
+        skippedAt.current = Number.NEGATIVE_INFINITY;
+        tonight.undo();
+      }}
+    >
       Undo
     </Button>
   );
@@ -200,7 +208,8 @@ function PickCard({
         href={bottle.href}
         overlay
         aria-label={`${bottle.name}, ${bottle.why}`}
-        className="rounded-md"
+        // Out of the flow: in it, the link would take one of the grid's cells.
+        className="absolute inset-0 rounded-md"
       />
       <div
         className={cn(

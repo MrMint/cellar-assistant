@@ -24,7 +24,7 @@ export function CountDoor({
       data-slot="home-count"
       className={cn(
         buttonVariants({ variant: "outline", size: "sm" }),
-        "tabular pr-2 text-ink",
+        "t-head tabular pr-2 text-ink",
         inline
           ? "focus-visible:-outline-offset-2"
           : "animate-in fade-in duration-(--ca-dur-medium) ease-enter",

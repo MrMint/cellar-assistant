@@ -183,7 +183,7 @@ export async function CollectionLine({
   const line = itemCountLine(stats);
   if (isNewPerson(stats)) {
     return inline ? (
-      line
+      <span className="inline-flex h-9 items-center">{line}</span>
     ) : (
       <p className="t-cap m-0 animate-in fade-in text-ink-2 duration-(--ca-dur-medium) ease-enter">
         {line}

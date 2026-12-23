@@ -291,6 +291,8 @@ describe("the sheet", () => {
     assert.deepEqual(up(), ["Cloudy", "Saison", "Rye"]);
     const card = button("Cloudy, Open for 4 days, best within 3 to 5");
     const drink = button("Drink this, Cloudy");
+    // In the flow it would take a grid cell, and push the words under the tile.
+    assert.ok(card.classList.contains("absolute"));
     assert.match(card.getAttribute("href") ?? "", /b-Cloudy\?act=pour$/);
     assert.equal(drink.getAttribute("href"), card.getAttribute("href"));
     button("Saison, Usually best by Dec 4 for beer");
@@ -318,6 +320,11 @@ describe("the sheet", () => {
     await tap(row());
     await tap(button("Not tonight, Cloudy"));
     await tap(button("Not tonight, Barolo"));
+    assert.deepEqual([...skips], ["Cloudy"]);
+    assert.deepEqual(up(), ["Barolo", "Saison", "Rye"]);
+    // Straight after Undo it is no second tap.
+    await tap(button("Undo"));
+    await tap(button("Not tonight, Cloudy"));
     assert.deepEqual([...skips], ["Cloudy"]);
     assert.deepEqual(up(), ["Barolo", "Saison", "Rye"]);
   });
