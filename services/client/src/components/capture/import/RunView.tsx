@@ -13,8 +13,11 @@ import { notify } from "@/components/app/notify";
 import { BatchPanel } from "@/components/batch/BatchPanel";
 import {
   batchState,
+  canResumeBatch,
   isBatchMoving,
   problemWords,
+  resumeWords,
+  undoGaveUp,
 } from "@/components/batch/batch-words";
 import type { Batch } from "@/components/batch/useBatch";
 import { useViewerNow } from "@/components/batch/useViewerNow";
@@ -166,7 +169,10 @@ export function RunView({
     batch.drinksDone,
   );
   const failed = useEntries(
-    run !== null && !isBatchMoving(batch.status) && batch.bottlesFailed > 0
+    run !== null &&
+      !isBatchMoving(batch.status) &&
+      !undoGaveUp(batch) &&
+      batch.bottlesFailed > 0
       ? batch.id
       : null,
     "FAILED",
@@ -291,10 +297,17 @@ function DraftsPanel({
   const state = batchState(batch);
   const moving = isBatchMoving(batch.status);
   const count = formatCount(batch.drinksTotal);
+  // `canResumeBatch` counts bottles, and a draft holds none.
+  const resume =
+    canResumeBatch(batch) ||
+    ((state === "stopped" || state === "failed") &&
+      batch.stuck !== true &&
+      batch.drinksDone < batch.drinksTotal);
   const undo =
     !moving &&
     batch.draftsMade > 0 &&
     batch.undoableUntil !== null &&
+    !undoGaveUp(batch) &&
     new Date(batch.undoableUntil) > at;
   return (
     <section aria-label="Last batch" className="flex flex-col gap-3">
@@ -304,7 +317,9 @@ function DraftsPanel({
             ? "Taking them back out"
             : moving
               ? `Sending ${count} to To finish`
-              : `${formatCount(batch.draftsMade)} in To finish`}
+              : undoGaveUp(batch)
+                ? "The undo stopped part way"
+                : `${formatCount(batch.draftsMade)} in To finish`}
         </h2>
         {moving && (
           <p className="t-cap text-ink-2">You can leave. It keeps going.</p>
@@ -334,13 +349,19 @@ function DraftsPanel({
             Undo
           </Button>
         )}
-        {(state === "stopped" || state === "failed") && (
+        {resume && (
           <Button
             className="flex-1"
             disabled={live.busy !== null}
             onClick={() => void live.resume()}
           >
-            {state === "stopped" ? "Send the rest" : "Try again"}
+            {canResumeBatch(batch)
+              ? resumeWords(batch)
+              : undoGaveUp(batch)
+                ? "Undo the rest"
+                : state === "stopped"
+                  ? "Send the rest"
+                  : "Try again"}
           </Button>
         )}
         {state === "done" && done}

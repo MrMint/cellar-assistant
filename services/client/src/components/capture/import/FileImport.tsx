@@ -1,12 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { useClient, useQuery } from "urql";
+import { useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { BatchLine } from "@/components/batch/BatchLine";
 import { BatchPanel } from "@/components/batch/BatchPanel";
 import { batchState, isBatchMoving } from "@/components/batch/batch-words";
 import { useBatch } from "@/components/batch/useBatch";
+import { useLastBatch } from "@/components/batch/useLastBatch";
 import { Button } from "@/components/ui/button";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useReread } from "@/hooks/useReread";
@@ -30,7 +31,8 @@ import { RunView } from "./RunView";
 import { ChooseSheet, FileChip, SheetImport } from "./SheetImport";
 import { type Sending, type SortedRow, toSend } from "./sort";
 
-const LAST_IMPORT = { actions: ["IMPORT" as const] };
+/** As `useLastBatch` asks for it. */
+const LAST_IMPORT = { cellarId: null, actions: ["IMPORT" as const] };
 
 /** Why a press of Add put nothing in. */
 const failureWords = (error: ApiFailure): string =>
@@ -58,10 +60,12 @@ export function FileImport({
   );
   const [file, setFile] = useState<LoadedFile | null>(null);
   const [run, setRun] = useState<Run | null>(null);
-  /** The server's first answer, until the batch is read by itself. */
+  /** What the server answered the send with: it is followed from there. */
   const [answered, setAnswered] = useState<BottleBatch | null>(null);
   const [sending, setSending] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  /** This visit's send got no answer. */
+  const [lost, setLost] = useState(false);
   /** It was running before this visit: the panel says when it began. */
   const [returned, setReturned] = useState(false);
   /** A running import found on the server, looked at until it is put away. */
@@ -89,25 +93,20 @@ export function FileImport({
     form,
   );
 
-  const [{ data: lastData }] = useQuery({
-    query: LastBatchQuery,
-    variables: LAST_IMPORT,
-    pause: run !== null,
-    requestPolicy: "cache-and-network",
-  });
   const rereadLast = useReread(LastBatchQuery, LAST_IMPORT);
-  const lastFields = run === null ? lastData?.me?.lastBatch : null;
-  const last =
-    lastFields == null || lastFields.id === passed ? null : toBatch(lastFields);
-
+  /** An import this visit didn't send, or sent and put away. */
+  const found = useLastBatch({ actions: ["IMPORT"] });
   // Not while it is being sent: asked for too soon, it isn't there yet.
-  const live = useBatch(
-    run !== null ? (sending ? null : run.id) : (watching ?? last?.id ?? null),
-  );
+  const own = useBatch(run === null || sending ? null : run.id, {
+    start: answered,
+  });
+  const live = run === null ? found : own;
   const batch =
-    live.batch ??
-    (run !== null && answered?.id === run.id ? answered : null) ??
-    (run === null ? last : null);
+    live.batch === null ||
+    live.batch.status === "COLLECTING" ||
+    (run === null && live.batch.id === passed)
+      ? null
+      : live.batch;
   const state = batch === null ? null : batchState(batch);
   if (
     run === null &&
@@ -120,9 +119,8 @@ export function FileImport({
   }
   const going =
     batch !== null &&
-    batch.status !== "COLLECTING" &&
     state !== "undone" &&
-    (run !== null || watching !== null);
+    (run !== null || watching === batch.id);
   /** Sent, and nobody knows yet whether it began. */
   const unsent = run !== null && !going && state !== "undone" && !sending;
 
@@ -133,6 +131,7 @@ export function FileImport({
     setWatching(null);
     setReturned(false);
     setFailed(null);
+    setLost(false);
   };
   const forgetFile = () => {
     startOver();
@@ -144,6 +143,7 @@ export function FileImport({
     if (sending) return;
     setSending(true);
     setFailed(null);
+    setLost(false);
     setRun(next);
     setReturned(false);
     const result = await importBottles(client, {
@@ -165,7 +165,10 @@ export function FileImport({
         description: "Open Import a spreadsheet to try again.",
       });
     // No answer: it may have begun, so the same rows wait under the same id.
-    if (error.code === "TRANSPORT") return;
+    if (error.code === "TRANSPORT") {
+      setLost(true);
+      return;
+    }
     setRun(null);
     setFailed(failureWords(error));
     if (error.reason === "BATCH_RUNNING") void rereadLast();
@@ -275,50 +278,29 @@ export function FileImport({
               <FileChip file={file} />
             </div>
           )}
-          {live.loading ? (
+          {own.loading && !lost ? (
             <p role="status" className="t-body text-ink-2">
               Checking how far it is…
             </p>
           ) : (
-            <section className="flex flex-col gap-3">
-              <div role="alert">
-                <h2 className="t-screen text-ink">
-                  {run.started
-                    ? "Couldn’t check how far it is"
-                    : "The import didn’t go through"}
-                </h2>
-                <p className="t-cap text-ink-2">
-                  {failed ?? "Try again. Nothing goes in twice."}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  className="flex-1"
-                  aria-busy={looking || undefined}
-                  disabled={looking}
-                  onClick={() => void reopenRows()}
-                >
-                  Back to the rows
-                </Button>
-                <Button
-                  className="flex-1"
-                  disabled={looking}
-                  onClick={() => void send(run)}
-                >
-                  Try again
-                </Button>
-              </div>
-            </section>
+            <Unsent
+              // It began, and the server keeps an import for a week.
+              old={run.started}
+              words={failed}
+              looking={looking}
+              onRows={() => void reopenRows()}
+              onAgain={() => void send(run)}
+              onAnother={forgetFile}
+            />
           )}
         </div>
       ) : file === null ? (
         <>
-          {last !== null && state !== null && (
+          {batch !== null && (
             <div className="px-6 pt-2 max-md:px-4">
               {state === "stopped" || state === "failed" ? (
                 <BatchPanel
-                  batch={batch ?? last}
+                  batch={batch}
                   returned
                   surface={false}
                   busy={live.busy}
@@ -328,7 +310,7 @@ export function FileImport({
                 />
               ) : (
                 <BatchLine
-                  batch={batch ?? last}
+                  batch={batch}
                   busy={live.busy}
                   onUndo={() => void live.undo()}
                 />
@@ -362,5 +344,62 @@ export function FileImport({
         />
       )}
     </ImportFrame>
+  );
+}
+
+/** An import nobody can show: it never began, or it is long over. */
+function Unsent({
+  old,
+  words,
+  looking,
+  onRows,
+  onAgain,
+  onAnother,
+}: {
+  old: boolean;
+  words: string | null;
+  looking: boolean;
+  onRows: () => void;
+  onAgain: () => void;
+  onAnother: () => void;
+}) {
+  // Sent again, the server would take an old one for a new one.
+  if (old)
+    return (
+      <section className="flex flex-col gap-3">
+        <div role="status">
+          <h2 className="t-screen text-ink">This import is over</h2>
+          <p className="t-cap text-ink-2">
+            It is over a week old, so what it added isn’t kept here.
+          </p>
+        </div>
+        <Button variant="outline" onClick={onAnother}>
+          Import another file
+        </Button>
+      </section>
+    );
+  return (
+    <section className="flex flex-col gap-3">
+      <div role="alert">
+        <h2 className="t-screen text-ink">The import didn’t go through</h2>
+        <p className="t-cap text-ink-2">
+          {words ?? "Try again. Nothing goes in twice."}
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button
+          variant="outline"
+          className="flex-1"
+          aria-busy={looking || undefined}
+          disabled={looking}
+          onClick={onRows}
+        >
+          Back to the rows
+        </Button>
+        <Button className="flex-1" disabled={looking} onClick={onAgain}>
+          Try again
+        </Button>
+      </div>
+    </section>
   );
 }

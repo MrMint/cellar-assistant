@@ -596,6 +596,43 @@ describe("importing a file", () => {
     assert.match(page(), /Ready 1/);
   });
 
+  test("found on return and undone, its line stays and says so", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    await click(/^Add 1 bottle/);
+    sessionStorage.clear();
+    await reopen();
+    assert.match(page(), /1 bottle added/);
+    button(/^Choose a file$/);
+    await click(/^Undo/);
+    assert.match(page(), /1 bottle taken out/);
+  });
+
+  test("no signal: Try again is there at once, not after a read that can't come", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    server.offline = true;
+    await click(/^Add 1 bottle/);
+    assert.match(page(), /didn’t go through/);
+    server.offline = false;
+    await click(/^Try again$/);
+    assert.match(page(), /1 bottle added/);
+    assert.equal(server.batches.size, 1);
+  });
+
+  test("an import the server no longer keeps is never sent again", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,2016\n");
+    await click(/^Add 1 bottle/);
+    server.batches.clear();
+    await reopen();
+    assert.match(page(), /This import is over/);
+    assert.equal(all(/^Try again$/).length, 0);
+    await click(/^Import another file$/);
+    button(/^Choose a file$/);
+    assert.equal(server.calls.length, 1);
+  });
+
   test("a refusal says why in our words, and keeps the rows", async () => {
     await open();
     await load("Name,Kind,Year\nAlpha,Red,2016\n");
