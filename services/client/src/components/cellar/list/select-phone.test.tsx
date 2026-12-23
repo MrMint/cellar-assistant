@@ -243,16 +243,11 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
         tierList: {
           __typename: "TierList",
           id: "tl",
-          editHistory: { redo: redo === null ? null : { seq: redo } },
-        },
-      };
-    case "TierListAsMade":
-      return {
-        tierList: {
-          __typename: "TierList",
-          id: "tl",
           itemCount: onList.length,
-          editHistory: { editCount: edits },
+          editHistory: {
+            editCount: edits,
+            redo: redo === null ? null : { seq: redo },
+          },
           ...listNow,
         },
       };

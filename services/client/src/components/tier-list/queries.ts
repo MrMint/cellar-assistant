@@ -437,35 +437,13 @@ export const UndoTierListEditMutation = graphql(
 
 /**
  * The edit Redo would put back, for an Undo whose answer was lost: once it
- * has gone through, that is the very edit it took back (R-412).
+ * has gone through, that is the very edit it took back (R-412). And what the
+ * list reads now: Undo of the step that made it takes the list away too, only
+ * while it is as it was made (R-617).
  */
 export const TierListRedoQuery = graphql(
   `
     query TierListRedo($id: ID!) {
-      tierList(id: $id) {
-        __typename
-        ... on TierList {
-          id
-          editHistory {
-            redo {
-              seq
-            }
-          }
-        }
-        ...ActorErrorFields
-      }
-    }
-  `,
-  [ActorErrorFieldsFragment],
-);
-
-/**
- * Whether a list made a moment ago is still as it was made: Undo of the step
- * that made it takes it away only then (R-617).
- */
-export const TierListAsMadeQuery = graphql(
-  `
-    query TierListAsMade($id: ID!) {
       tierList(id: $id) {
         __typename
         ... on TierList {
@@ -476,6 +454,9 @@ export const TierListAsMadeQuery = graphql(
           itemCount
           editHistory {
             editCount
+            redo {
+              seq
+            }
           }
         }
         ...ActorErrorFields

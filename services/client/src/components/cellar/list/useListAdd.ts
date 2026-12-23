@@ -7,10 +7,7 @@ import {
   type Unanswered,
   useTierListActions,
 } from "@/components/tier-list/actions";
-import {
-  TierListAsMadeQuery,
-  TierListRedoQuery,
-} from "@/components/tier-list/queries";
+import { TierListRedoQuery } from "@/components/tier-list/queries";
 import { feedback } from "@/lib/feedback";
 import { formatCount } from "./model";
 import type { KindPicks } from "./picks";
@@ -114,6 +111,14 @@ export function useListAdd({
     return null;
   };
 
+  /** The list as the server has it now; null when it can't be read. */
+  const readList = async ({ id }: ListTo) => {
+    const { data } = await client
+      .query(TierListRedoQuery, { id }, { requestPolicy: "network-only" })
+      .toPromise();
+    return data?.tierList.__typename === "TierList" ? data.tierList : null;
+  };
+
   /** Whether an edit is taken back, however the answer to that went. */
   const takeBack = async (
     list: ListTo,
@@ -124,18 +129,8 @@ export function useListAdd({
       undone = await undoAction(list.id, seq);
     if (undone.success) return true;
     if (undone.moved === true) {
-      const { data } = await client
-        .query(
-          TierListRedoQuery,
-          { id: list.id },
-          { requestPolicy: "network-only" },
-        )
-        .toPromise();
-      if (
-        data?.tierList.__typename === "TierList" &&
-        data.tierList.editHistory?.redo?.seq === seq
-      )
-        return true;
+      const now = await readList(list);
+      if (now?.editHistory?.redo?.seq === seq) return true;
     }
     return undone;
   };
@@ -146,16 +141,9 @@ export function useListAdd({
    */
   const unmake = async (list: ListTo, edits: number): Promise<boolean> => {
     if (list.made === undefined) return false;
-    const { data } = await client
-      .query(
-        TierListAsMadeQuery,
-        { id: list.id },
-        { requestPolicy: "network-only" },
-      )
-      .toPromise();
-    const now = data?.tierList;
+    const now = await readList(list);
     if (
-      now?.__typename !== "TierList" ||
+      now === null ||
       now.itemCount !== 0 ||
       now.editHistory?.editCount !== edits ||
       now.name !== list.name ||
