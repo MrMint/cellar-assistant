@@ -31,6 +31,8 @@ import {
   ITEM_TYPES,
   type ItemType,
   isItemType,
+  type MakerMatch,
+  makerMatch,
   NON_VINTAGE,
   NotFoundError,
   ValidationError,
@@ -189,11 +191,34 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
   };
 };
 
-/** LB20: both name one maker, or neither names any. */
-const sameMaker = (
-  ours: string | null | undefined,
+/**
+ * Whether a drink is of the year a row asks for: a number, `NON_VINTAGE` where
+ * the file says there is none, or `null` where it says nothing.
+ */
+const yearAgrees = (
+  type: ItemType,
+  vintage: number | typeof NON_VINTAGE | null,
   theirs: string | null | undefined,
-): boolean => normalisedName(ours ?? "") === normalisedName(theirs ?? "");
+): boolean => {
+  const key = VINTAGE_READ_KEY[type];
+  // A beer, spirit or sake keeps no NV of its own: its blank is one.
+  if (vintage === NON_VINTAGE) return yearText(vintageOf(theirs)) === "";
+  return (
+    key === null ||
+    sameVintage(
+      type,
+      { [key]: vintage === null ? undefined : String(vintage) },
+      theirs,
+    )
+  );
+};
+
+/** The likelier maker first. */
+const MAKER_ORDER: Readonly<Record<MakerMatch, number>> = {
+  SAME: 0,
+  UNKNOWN: 1,
+  OTHER: 2,
+};
 
 /**
  * One row's verdict from its look-alikes. The vintage rule applies only when
@@ -204,8 +229,8 @@ const sameMaker = (
  * agrees by capture's `sameVintage` — and it leads the candidates. A row
  * with no vintage is therefore never `MATCH` to a wine, nor to a dated beer,
  * spirit or sake (F-1). Given a `maker` (R-336), "" for a blank one, only a
- * drink of the same maker is sure, or one with none where the row has none:
- * the same name and year by somebody else is another drink. Any other look-alike is `CHECK`; none is `NEW`.
+ * drink of the same maker is sure (`makerMatch`), or one with none where the
+ * row has none: the same name and year by somebody else is another drink. Any other look-alike is `CHECK`; none is `NEW`.
  */
 export const verdictOf = (
   rowIndex: number,
@@ -214,38 +239,24 @@ export const verdictOf = (
   rows: readonly LookAlikeRow[],
   maker?: string | null,
 ): ImportMatchDto => {
-  const byMaker = (row: LookAlikeRow): boolean =>
-    maker === undefined || sameMaker(maker, row.brand);
-  const agrees = (row: LookAlikeRow): boolean => {
-    const type = row.item_type as ItemType;
-    const key = VINTAGE_READ_KEY[type];
-    // A beer, spirit or sake keeps no NV of its own: its blank is one.
-    if (vintage === NON_VINTAGE) {
-      return yearText(vintageOf(row.vintage)) === "";
-    }
-    return (
-      key === null ||
-      sameVintage(
-        type,
-        { [key]: vintage === null ? undefined : String(vintage) },
-        row.vintage,
-      )
-    );
-  };
+  const byMaker = (row: LookAlikeRow): MakerMatch =>
+    maker === undefined ? "SAME" : makerMatch(maker, row.brand);
+  const agrees = (row: LookAlikeRow): boolean =>
+    yearAgrees(row.item_type as ItemType, vintage, row.vintage);
   const kept = rows
     .filter((row) => isItemType(row.item_type))
     .filter((row) => vintage === null || agrees(row))
     .sort(
       (a, b) =>
         Number(b.score) - Number(a.score) ||
-        Number(byMaker(b)) - Number(byMaker(a)) ||
+        MAKER_ORDER[byMaker(a)] - MAKER_ORDER[byMaker(b)] ||
         a.name.localeCompare(b.name) ||
         a.item_id.localeCompare(b.item_id),
     );
   if (kept.length === 0) return { rowIndex, status: "NEW", candidates: [] };
   const wanted = normalisedName(name);
   const exact = kept.filter(
-    (row) => normalisedName(row.name) === wanted && byMaker(row),
+    (row) => normalisedName(row.name) === wanted && byMaker(row) === "SAME",
   );
   const [only] = exact;
   if (exact.length === 1 && only !== undefined && agrees(only)) {
@@ -320,11 +331,47 @@ export const matchImportRows = async (
   return out;
 };
 
+/** A drink with unfinished bottles in the cellar. */
+type HeldDrink = Pick<
+  LookAlikeRow,
+  "item_type" | "item_id" | "name" | "vintage" | "brand"
+> & { readonly bottles: number };
+
+const heldDrinks = async (
+  tx: DbOrTx,
+  cellarId: string,
+): Promise<readonly HeldDrink[]> => {
+  const arms = ITEM_TYPES.map((type) => {
+    const item = ARCS.cellarItems.column(type, "ci");
+    return sql`
+      select ${type}::text as item_type, t.id::text as item_id, t.name,
+             ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
+             (select b.name from public.item_brands ib
+              join public.brands b on b.id = ib.brand_id
+              where ${ARCS.itemBrands.column(type, "ib")} = t.id
+              order by ib.is_primary desc, b.name asc limit 1) as brand,
+             held.bottles
+      from (
+        select ${item} as id, count(*)::int as bottles
+        from public.cellar_items ci
+        where ci.cellar_id = ${cellarId}::uuid and ci.empty_at is null
+          and ${item} is not null
+        group by 1
+      ) held
+      join ${ITEM_TABLES[type]} t on t.id = held.id`;
+  });
+  return (await tx.execute<HeldDrink>(sql.join(arms, sql` union all `))).rows;
+};
+
 /**
- * VF-5: each verdict with what is already there. For a `MATCH`, the item's
- * unfinished bottles in this cellar; for any other row, whether one of
- * `userId`'s own drafts in To finish has its name and year. Never a
+ * VF-5: each verdict with what is already there, sure of its drink or not
+ * (LB22): the unfinished bottles in this cellar of the row's name and year,
+ * but those a plainly different maker made; and for a row that is no `MATCH`,
+ * whether one of `userId`'s own drafts in To finish is such a drink. Never a
  * co-owner's draft: drafts are their owner's alone.
+ *
+ * A row sent with no `maker` at all is answered as 1.12.0 is (LB18): only the
+ * bottles of a `MATCH`, and a draft whoever made it.
  */
 export const withWhatIsHere = async (
   tx: DbOrTx,
@@ -333,32 +380,16 @@ export const withWhatIsHere = async (
   rows: readonly ImportRowInput[],
   matches: readonly ImportMatchDto[],
 ): Promise<readonly ImportMatchDto[]> => {
-  const ITEMS = ARCS.cellarItems;
-  const columns = ITEM_TYPES.map((type) => ITEMS.columns[type]);
-  const held = await tx
-    .select({
-      ...Object.fromEntries(
-        ITEM_TYPES.map((type) => [ITEMS.properties[type], ITEMS.columns[type]]),
-      ),
-      bottles: sql<number>`count(*)::int`,
-    })
-    .from(cellarItems)
-    .where(
-      and(
-        eq(cellarItems.cellarId, cellarId),
-        sql`${cellarItems.emptyAt} is null`,
-      ),
-    )
-    .groupBy(...columns);
-  const bottlesOf = new Map<string, number>();
-  for (const row of held) {
-    const ref = ITEMS.refOf(row);
-    if (ref !== null) bottlesOf.set(ref.id.toLowerCase(), Number(row.bottles));
+  const held = new Map<string, HeldDrink[]>();
+  for (const drink of await heldDrinks(tx, cellarId)) {
+    const name = normalisedName(drink.name);
+    held.set(name, [...(held.get(name) ?? []), drink]);
   }
 
   const drafts = await tx
     .select({
       name: itemOnboardings.displayName,
+      maker: itemOnboardings.displayMaker,
       itemType: itemOnboardings.itemType,
       fields: itemOnboardings.draftFields,
     })
@@ -369,38 +400,58 @@ export const withWhatIsHere = async (
         eq(itemOnboardings.status, "NEEDS_DETAILS"),
       ),
     );
-  // Each draft's years by its name; `null` is a kind that keeps no year.
-  const waiting = new Map<string, Set<string | null>>();
+  // By name; a year of `null` is a kind that keeps none.
+  const waiting = new Map<
+    string,
+    { readonly year: string | null; readonly maker: string | null }[]
+  >();
   for (const draft of drafts) {
     if (draft.name === null || !isItemType(draft.itemType)) continue;
     const key = VINTAGE_READ_KEY[draft.itemType];
-    const { attributes } = (draft.fields ?? {}) as {
+    const { attributes, brandName } = (draft.fields ?? {}) as {
       attributes?: Record<string, unknown> | null;
+      brandName?: string | null;
     };
     const name = normalisedName(draft.name);
-    const years = waiting.get(name) ?? new Set();
-    years.add(key === null ? null : yearText(vintageOf(attributes?.[key])));
-    waiting.set(name, years);
+    waiting.set(name, [
+      ...(waiting.get(name) ?? []),
+      {
+        year: key === null ? null : yearText(vintageOf(attributes?.[key])),
+        maker: brandName ?? draft.maker,
+      },
+    ]);
   }
 
   const byIndex = new Map(rows.map((row) => [row.rowIndex, row]));
   return matches.map((match) => {
-    const [first] = match.candidates;
-    if (match.status === "MATCH" && first !== undefined) {
-      return {
-        ...match,
-        inCellar: bottlesOf.get(first.itemId.toLowerCase()) ?? 0,
-        draftWaiting: false,
-      };
-    }
     const row = byIndex.get(match.rowIndex);
-    const years = waiting.get(normalisedName(row?.name ?? ""));
+    const name = normalisedName(row?.name ?? "");
+    const sure = match.status === "MATCH" ? match.candidates[0]?.itemId : null;
+    const maker = row?.maker;
+    const mayBeBy = (theirs: string | null | undefined): boolean =>
+      maker === undefined || makerMatch(maker, theirs) !== "OTHER";
+    const asked = row?.nonVintage === true ? NON_VINTAGE : row?.vintage;
+    const isIt = ({ item_type, item_id, vintage, brand }: HeldDrink) => {
+      const type = item_type as ItemType;
+      return maker === undefined
+        ? item_id === sure
+        : (row?.itemType ?? type) === type &&
+            yearAgrees(type, asked ?? null, vintage) &&
+            mayBeBy(brand);
+    };
+    const year = yearText(row?.vintage?.toString());
     return {
       ...match,
-      inCellar: 0,
+      inCellar: (held.get(name) ?? [])
+        .filter(isIt)
+        .reduce((sum, { bottles }) => sum + Number(bottles), 0),
       draftWaiting:
-        years !== undefined &&
-        (years.has(null) || years.has(yearText(row?.vintage?.toString()))),
+        match.status !== "MATCH" &&
+        (waiting.get(name) ?? []).some(
+          (draft) =>
+            (draft.year === null || draft.year === year) &&
+            mayBeBy(draft.maker),
+        ),
     };
   });
 };
@@ -586,7 +637,9 @@ export const rowsOfOtherMakers = async (
   }
   return new Set(
     asked.flatMap(({ rowIndex, maker, item }) =>
-      sameMaker(maker, makers.get(`${item.type}:${item.id}`)) ? [] : [rowIndex],
+      makerMatch(maker, makers.get(`${item.type}:${item.id}`)) === "SAME"
+        ? []
+        : [rowIndex],
     ),
   );
 };

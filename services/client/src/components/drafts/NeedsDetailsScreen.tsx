@@ -624,9 +624,10 @@ export function NeedsDetailsScreen({
           newer === 0
             ? { ...row.draft, cellarId: draft.cellarId, need: draft.need }
             : draft;
-        // A count or a name typed here and not saved yet stands.
-        const typed = unsaved.current.get(draft.id)?.typed ?? {};
-        return rowWith(withTyped(fresh, typed), draft.imageUrl ?? row.imageUrl);
+        return rowWith(
+          withTyped(fresh, typedSince(draft.id)),
+          draft.imageUrl ?? row.imageUrl,
+        );
       };
       return orderRows([
         ...current.map(moved),
@@ -673,7 +674,7 @@ export function NeedsDetailsScreen({
       .toPromise();
     const found = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
     if (found.ok && found.data.toFinishReason !== null) {
-      if (!unsaved.current.has(id)) take(id, draftOf(found.data), row.imageUrl);
+      take(id, draftOf(found.data), row.imageUrl);
       return;
     }
     // No answer says nothing of it.
@@ -766,17 +767,30 @@ export function NeedsDetailsScreen({
       ? chipPage
       : null;
 
+  /**
+   * The count and the name typed here that no answer holds yet: still waiting,
+   * or in a save on its way. They stand over what the server says (R-370).
+   */
+  const typedSince = (id: string): Typed =>
+    Object.assign(
+      {},
+      ...(onItsWay.current.get(id) ?? []),
+      unsaved.current.get(id)?.typed,
+    );
+
   /** The server's own answer for a listed draft, in its row. */
-  const take = (id: string, draft: LoadedDraft, imageUrl?: string | null) =>
+  const take = (id: string, draft: LoadedDraft, imageUrl?: string | null) => {
+    const now = withTyped(draft, typedSince(id));
     setRows((current) =>
       orderRows(
         current.map((r) =>
           r.draft.id === id
-            ? rowWith(draft, imageUrl ?? draft.imageUrl ?? r.imageUrl)
+            ? rowWith(now, imageUrl ?? draft.imageUrl ?? r.imageUrl)
             : r,
         ),
       ),
     );
+  };
 
   const drop = (id: string) => {
     setRows((current) => current.filter((r) => r.draft.id !== id));
@@ -917,8 +931,8 @@ export function NeedsDetailsScreen({
     new Map<string, { timer: number; draft: Draft; typed: Typed }>(),
   );
   const keeping = useRef<Promise<unknown>>(Promise.resolve());
-  /** Drafts whose save hasn't been answered yet, and how many it has. */
-  const onItsWay = useRef(new Map<string, number>());
+  /** What each draft's saves not answered yet hold, the oldest first. */
+  const onItsWay = useRef(new Map<string, readonly Typed[]>());
   const heldClosed = useRef((_id: string): boolean => false);
   heldClosed.current = (id) => held.has(id) && !openHere().has(id);
   const keepTyped = (id: string) => {
@@ -926,22 +940,29 @@ export function NeedsDetailsScreen({
     if (waiting === undefined) return;
     window.clearTimeout(waiting.timer);
     unsaved.current.delete(id);
-    onItsWay.current.set(id, (onItsWay.current.get(id) ?? 0) + 1);
+    const { typed } = waiting;
+    onItsWay.current.set(id, [...(onItsWay.current.get(id) ?? []), typed]);
+    const answered = () => {
+      const left = (onItsWay.current.get(id) ?? []).filter((t) => t !== typed);
+      if (left.length === 0) onItsWay.current.delete(id);
+      else onItsWay.current.set(id, left);
+    };
     keeping.current = keeping.current
       .then(() =>
         runSave(
           {
             input: changedInput(waiting.draft, {
-              quantity: waiting.typed.quantity,
+              quantity: typed.quantity,
             }),
           },
           { fetchOptions: { keepalive: true } },
         ),
       )
       .then((result) => {
+        answered();
         const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
         if (saved.ok) {
-          if (!unsaved.current.has(id)) take(id, draftOf(saved.data));
+          take(id, draftOf(saved.data));
           // Ready, or not any more: the panel's numbers are the server's. A
           // draft closed meanwhile goes back to the panel, which reads them.
           if (
@@ -954,7 +975,7 @@ export function NeedsDetailsScreen({
           }
           return;
         }
-        const { name, quantity } = waiting.typed;
+        const { name, quantity } = typed;
         notify(
           name === undefined
             ? "The count isn’t saved. Change it again."
@@ -965,9 +986,7 @@ export function NeedsDetailsScreen({
         );
       })
       .finally(() => {
-        const left = (onItsWay.current.get(id) ?? 1) - 1;
-        if (left === 0) onItsWay.current.delete(id);
-        else onItsWay.current.set(id, left);
+        answered();
         setLanded((n) => n + 1);
       });
   };

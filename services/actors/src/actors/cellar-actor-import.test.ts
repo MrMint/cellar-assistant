@@ -472,6 +472,107 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
       });
     });
 
+    it("LB22: a drink of that name and year is had, unless another maker's", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const CASES: readonly (readonly [
+          theirs: string | null,
+          ours: string | undefined,
+          status: string,
+          inCellar: number,
+        ])[] = [
+          ["Bodega Quillmarsh", "Bodegas Quillmarsh", "MATCH", 1],
+          ["Domaine Thornwick", "Dom. Thornwick", "MATCH", 1],
+          ["Château d’Ossuary", "Chateau d'Ossuary", "MATCH", 1],
+          ["Wren & Hook", "Wren and Hook", "MATCH", 1],
+          ["Same Maker", "same  maker", "MATCH", 1],
+          [null, "Some Maker", "CHECK", 1],
+          ["Has Maker", "", "CHECK", 1],
+          ["Bodega Hollow", "Bodega", "CHECK", 1],
+          ["Château Tollgate", "Château Brackenfold", "CHECK", 0],
+          // A client that sends none is answered as before (LB18).
+          ["Any Maker", undefined, "MATCH", 1],
+        ];
+        const names = CASES.map((_, i) => `Marl${i} Syrah${i}`);
+        const wines: string[] = [];
+        for (const [i, [theirs]] of CASES.entries()) {
+          const id = await seedWine(db, owner, names[i] ?? "", "2020-01-01");
+          wines.push(id);
+          if (theirs !== null) {
+            await db.execute(sql`
+              with b as (insert into public.brands (name) values (${theirs}) returning id)
+              insert into public.item_brands (brand_id, wine_id, is_primary)
+              select id, ${id}::uuid, true from b`);
+          }
+        }
+        await actor.importItems(userCtx(owner, "h"), {
+          importId: randomUUID(),
+          rows: wines.map((itemId, rowIndex) => ({
+            rowIndex,
+            itemId,
+            itemType: "WINE",
+            name: names[rowIndex] ?? "",
+            quantity: 1,
+          })),
+        });
+        const ask = async (vintage: number) =>
+          (
+            await actor.importMatches(
+              userCtx(owner, "h"),
+              CASES.map(([, ours], rowIndex) => ({
+                rowIndex,
+                name: names[rowIndex] ?? "",
+                itemType: "WINE",
+                vintage,
+                ...(ours === undefined ? {} : { maker: ours }),
+              })),
+            )
+          ).map((m) => [m.status, m.inCellar]);
+        expect(await ask(2020)).toEqual(
+          CASES.map(([, , status, inCellar]) => [status, inCellar]),
+        );
+        // Another year is another drink.
+        expect((await ask(2019)).map(([, inCellar]) => inCellar)).toEqual(
+          CASES.map(() => 0),
+        );
+      });
+    });
+
+    it("LB22: a draft in To finish is had, unless another maker's", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const row = {
+          rowIndex: 0,
+          itemType: "WINE",
+          name: "Unlisted Cuvée",
+          vintage: 2018,
+        } as const;
+        await importAsTheApiDoes(db, actor, userCtx(owner, "d"), {
+          importId: randomUUID(),
+          rows: [{ ...row, maker: "Bodega Quillmarsh", quantity: 1 }],
+        });
+        const makers = ["Bodegas Quillmarsh", "", "Bodega Hollow", undefined];
+        const matches = await actor.importMatches(
+          userCtx(owner, "d"),
+          makers.map((maker, rowIndex) => ({
+            ...row,
+            rowIndex,
+            ...(maker === undefined ? {} : { maker }),
+          })),
+        );
+        expect(matches.map((m) => m.draftWaiting)).toEqual([
+          true,
+          true,
+          false,
+          true,
+        ]);
+      });
+    });
+
     it("says a new row's draft is waiting by name and year, and never tells of a co-owner's", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
