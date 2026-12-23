@@ -141,6 +141,7 @@ import {
   ItemOnboardingActorDescriptor,
   isActorError,
   isItemType,
+  isKindUnknown,
   isOnboardingSource,
   isOnboardingStatus,
   isVintageAnswer,
@@ -155,6 +156,7 @@ import {
   type ReferenceKind,
   requireItemAttributes,
   storedCandidatesOf,
+  toFinishReasonOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
@@ -2738,6 +2740,9 @@ export class ItemOnboardingActor
    * `SET_DRAFTS` (D15): one answer to an open draft, merged into what it
    * holds and confirmed, as if the person had picked it in the draft's own
    * form. Nothing else moves: `Which one?` and an unconfirmed name still ask.
+   *
+   * A kind is for a draft that has none (F3). One of another kind is skipped,
+   * so a wine that only lacks its style is no beer for being picked with some.
    */
   async patchDraft(
     ctx: Ctx,
@@ -2760,6 +2765,16 @@ export class ItemOnboardingActor
       return { ...(await this.#undone()), status: "DONE" };
     }
     const { pick } = input;
+    if ("kind" in pick) {
+      const dto = onboardingRowToDto(row);
+      if (
+        dto.itemType !== pick.kind.itemType &&
+        !isKindUnknown(dto.defaults) &&
+        toFinishReasonOf(dto, false) !== "UNKNOWN_KIND"
+      ) {
+        return { status: "SKIPPED", code: "ALREADY_THERE", afterStamp: null };
+      }
+    }
     if ("cellarId" in pick) {
       const cellar = await loadCellarAccess(
         this.db,

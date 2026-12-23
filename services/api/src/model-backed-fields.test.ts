@@ -1595,6 +1595,7 @@ describe("the actor pass", () => {
       "RecipePhotoJobActor.start",
       "TierListActor.generateInsights",
       "MenuScanActor.create",
+      "BottleBatchJobActor.start",
     ]) {
       expect(actors.reaching.has(method), method).toBe(true);
     }

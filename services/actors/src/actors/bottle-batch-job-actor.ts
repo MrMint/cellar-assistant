@@ -639,7 +639,8 @@ export class BottleBatchJobActor
 
   /**
    * Bottles that have gone since do not count: "make it 6" is how many there
-   * are to be. All or none, and the newest go first.
+   * are to be. All or none, and the newest go first, so an add's open one,
+   * its first, goes last (LB21).
    */
   async setBottleCount(
     ctx: Ctx,
@@ -776,6 +777,7 @@ export class BottleBatchJobActor
       item: claimed.item,
       bottle: claimed.bottle,
       ids: added,
+      openId: null,
     });
     if (answers.some(({ status }) => status !== "DONE")) {
       await store(kept);

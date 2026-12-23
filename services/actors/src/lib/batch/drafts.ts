@@ -51,6 +51,7 @@ import {
 } from "../../actors/item-onboarding-actor.ts";
 import { requireUuid } from "../uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../visibility.ts";
+import { ADD_BEGUN } from "./bottles.ts";
 import type { BatchDeps } from "./index.ts";
 
 type Handler = BatchHandler<DraftsPayload, BatchDeps>;
@@ -397,9 +398,12 @@ const runSet = async (
 
 export const runDraftPage: Handler["runPage"] = async (deps, run, entries) => {
   if (isConfirm(run)) {
-    return eachInTurn(entries, failed, (_entry, draftId) =>
-      confirmDraft(deps, run, draftId),
-    );
+    return eachInTurn(entries, failed, async ({ seq }, draftId) => {
+      // Begun: should this die now, Stop and Undo know there may be a drink
+      // to finish or take back. One at a time, so they finish no others.
+      await run.saveBefore([{ seq, before: ADD_BEGUN }]);
+      return confirmDraft(deps, run, draftId);
+    });
   }
   if (isSet(run)) return runSet(deps, run, entries);
   return notBuilt(`runDraftPage for ${run.payload.action}`);

@@ -1187,6 +1187,97 @@ describe("make it 6 (B16)", () => {
       );
     }));
 
+  describe("one of them is already open (LB21)", () => {
+    const OPEN = {
+      openAt: "2026-12-01T00:00:00.000Z",
+      percentageRemaining: 40,
+    } as const;
+    /** Each of the batch's bottles in order: open or sealed, and its level. */
+    const levels = async (s: Scene, batchId: string) => {
+      const ids = await (await s.job(batchId)).bottleIds(s.ctx);
+      const rows = await Promise.all(ids.map((id) => bottle(s.db, id)));
+      return rows.map((row) => [
+        row?.openAt === null ? "sealed" : "open",
+        Number(row?.percentageRemaining),
+      ]);
+    };
+    const open = ["open", 40];
+    const sealed = ["sealed", 100];
+
+    it("opens the first alone, and those added later are sealed", () =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const { batchId } = await start(s, add(s, 3, OPEN));
+        expect(await levels(s, batchId)).toEqual([open, sealed, sealed]);
+        s.restart();
+        const job = await s.job(batchId);
+        await job.setBottleCount(s.ctx, { quantity: 5 });
+        expect(await levels(s, batchId)).toEqual([
+          open,
+          ...Array(4).fill(sealed),
+        ]);
+        // Fewer takes the sealed first.
+        await job.setBottleCount(s.ctx, { quantity: 1 });
+        expect(await levels(s, batchId)).toEqual([open]);
+        // More again, with the open one removed by hand: all sealed.
+        const [first] = await job.bottleIds(s.ctx);
+        await db.delete(cellarItems).where(eq(cellarItems.id, first ?? ""));
+        await job.setBottleCount(s.ctx, { quantity: 2 });
+        expect(await levels(s, batchId)).toEqual([sealed, sealed]);
+      }));
+
+    it("gives one bottle all it was sent, and every bottle its emptyAt", () =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        const emptyAt = "2026-12-02T00:00:00.000Z";
+        const one = await start(s, add(s, 1, OPEN));
+        expect(await levels(s, one.batchId)).toEqual([open]);
+        const two = await start(s, add(s, 2, { ...OPEN, emptyAt }));
+        const ids = await (await s.job(two.batchId)).bottleIds(s.ctx);
+        for (const id of ids) {
+          expect((await bottle(db, id))?.emptyAt).toEqual(new Date(emptyAt));
+        }
+      }));
+
+    it.each(["before", "after"] as const)(
+      "keeps to it on a page run again, killed %s the bottles went in",
+      (when) =>
+        withTestDb(async (db) => {
+          const s = await scene(db);
+          s.fail({ method: "addMany", when });
+          const { batchId } = await start(s, add(s, 3, OPEN));
+          s.restart();
+          await deliverAll(s, batchId);
+          expect(await levels(s, batchId)).toEqual([open, sealed, sealed]);
+        }),
+    );
+
+    it.each([0, 1])("keeps to it when bottle %i comes in a later run", (seq) =>
+      withTestDb(async (db) => {
+        const s = await scene(db);
+        s.fail({ method: "addMany", when: "before" });
+        const { batchId } = await start(s, add(s, 2, OPEN));
+        // The other goes in alone; this one failed and is tried again.
+        await db
+          .update(batchEntries)
+          .set({ status: "FAILED", code: "FAILED" })
+          .where(
+            and(eq(batchEntries.batchId, batchId), eq(batchEntries.seq, seq)),
+          );
+        await deliverAll(s, batchId);
+        s.restart();
+        const job = await s.job(batchId);
+        expect(await job.get(s.ctx)).toMatchObject({
+          bottlesDone: 1,
+          bottlesFailed: 1,
+        });
+        await job.resume(s.ctx, { retryFailed: true });
+        await deliverAll(s, batchId);
+        expect(await levels(s, batchId)).toEqual([open, sealed]);
+      }),
+    );
+  });
+
   it("changes nothing where too few are untouched", () =>
     withTestDb(async (db) => {
       const s = await scene(db);
