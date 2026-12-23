@@ -121,6 +121,16 @@ afterEach(async () => {
   performance.now = realNow;
 });
 
+test("R-473: why a photo failed is read whole", async () => {
+  const reason = "Limit reached. Try again after Dec 23";
+  entries = [{ id: "f", status: "failed", reason }];
+  await draw();
+  const line = [...document.querySelectorAll("span")].find(
+    (one) => one.textContent === reason && one.children.length === 0,
+  );
+  expect(line?.className).not.toContain("truncate");
+});
+
 describe("R-398: one press, one drink", () => {
   for (const later of [240, 400, 700]) {
     test(`a second tap in the same place ${later} ms later adds nothing more`, async () => {

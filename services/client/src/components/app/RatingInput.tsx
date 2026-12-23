@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import {
   RATING_STARS,
@@ -25,6 +25,11 @@ export type RatingInputProps = {
   disabled?: boolean;
   /** The group's accessible name. */
   label?: string;
+  /**
+   * A button at the row's right end (the check-in sheet's Clear, R-493). The
+   * score is then drawn small, and not under 375 px, so the row stays one line.
+   */
+  action?: ReactNode;
   className?: string;
 };
 
@@ -51,6 +56,7 @@ export function RatingInput({
   onClear,
   disabled = false,
   label = "Your score",
+  action,
   className,
 }: RatingInputProps) {
   const {
@@ -93,7 +99,8 @@ export function RatingInput({
       data-slot="rating-input"
       data-disabled={disabled ? "" : undefined}
       className={cn(
-        "flex max-w-full flex-wrap items-center gap-x-3 gap-y-1",
+        "flex max-w-full flex-wrap items-center gap-y-1",
+        action === undefined ? "gap-x-3" : "gap-x-2",
         disabled && "opacity-40",
         className,
       )}
@@ -160,7 +167,13 @@ export function RatingInput({
         ))}
       </div>
       {current !== null && (
-        <span data-slot="rating-score" className="t-score tabular text-ink">
+        <span
+          data-slot="rating-score"
+          className={cn(
+            "tabular text-ink",
+            action === undefined ? "t-score" : "t-title max-[374px]:hidden",
+          )}
+        >
           {formatKitScore(current)}
         </span>
       )}
@@ -169,6 +182,7 @@ export function RatingInput({
           Clear rating
         </Button>
       )}
+      {action && <div className="ml-auto flex">{action}</div>}
     </div>
   );
 }
