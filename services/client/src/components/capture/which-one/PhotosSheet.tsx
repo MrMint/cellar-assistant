@@ -9,6 +9,7 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { useNoCamera } from "../add/no-camera";
 import { StripThumb } from "./CaptureStrip";
+import { SteadyTaps } from "./SteadyTaps";
 import { StripOffers } from "./StripOffers";
 import {
   addedCount,
@@ -17,7 +18,7 @@ import {
   leadLine,
   rowAction,
   rowLabel,
-  rowStatus,
+  rowLines,
   type StripEntry,
   stripOrder,
   undoLabel,
@@ -118,135 +119,147 @@ export function PhotosSheet({
         </div>
       }
     >
-      <ul
-        data-slot="photos-sheet"
-        className="mb-2 flex flex-col overflow-hidden"
+      <SteadyTaps
+        layout={[
+          openId ?? "",
+          ...ordered.map(({ id, status }) => `${id} ${status}`),
+        ].join()}
       >
-        {ordered.map((entry, index) => {
-          const line = leadLine(entry);
-          const action = rowAction(entry);
-          const asks = action === "finish";
-          const inPlace = answersInPlace(entry);
-          const shown = inPlace && entry.id === openId;
-          const count = addedCount(entry);
-          const opens = asks
-            ? onFinish
-            : count !== null && entry.batchId !== undefined
-              ? onOpenAdded
-              : undefined;
-          const body = (
-            <>
-              <StripThumb entry={entry} className="size-14" />
-              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-[16.5px] leading-[22px] text-ink">
-                  {line.name ?? line.status}
-                </span>
-                <span
-                  className={cn(
-                    "t-cap truncate text-ink-2",
-                    entry.status === "answer" && "font-semibold text-ink",
-                  )}
-                >
-                  {rowStatus(entry)}
-                </span>
-              </span>
-            </>
-          );
-          const label = rowLabel(index + 1, ordered.length, entry);
-          return (
-            <li
-              key={entry.id}
-              className={cn(
-                // ADD-55: pressed, the row fills raised and its hairlines go.
-                "group flex min-h-16 flex-wrap items-center gap-x-3 active:bg-raised",
-                shown && "pb-3 active:bg-transparent",
-                index > 0 && "border-rule border-t active:border-transparent",
-              )}
-            >
-              {inPlace ? (
-                <button
-                  type="button"
-                  aria-expanded={shown}
-                  aria-controls={`${ids}-${entry.id}`}
-                  aria-label={`${label}, ${line.name ?? "no name"}`}
-                  onClick={() => {
-                    feedback("press");
-                    setChosen(shown ? null : entry.id);
-                  }}
-                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                >
-                  {body}
-                  {shown ? (
-                    <ChevronUp aria-hidden className="size-5 text-ink-2" />
-                  ) : (
-                    <ChevronDown aria-hidden className="size-5 text-ink-2" />
-                  )}
-                </button>
-              ) : opens !== undefined ? (
-                <button
-                  type="button"
-                  aria-haspopup="dialog"
-                  aria-label={label}
-                  onClick={() => {
-                    feedback("press");
-                    opens(entry);
-                  }}
-                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                >
-                  {body}
-                </button>
-              ) : entry.status === "added" && entry.href !== undefined ? (
-                <Link
-                  href={entry.href}
-                  underline="none"
-                  aria-label={label}
-                  className="flex min-h-16 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                >
-                  {body}
-                  <ChevronRight aria-hidden className="size-4 text-ink-3" />
-                </Link>
-              ) : (
-                <span className="flex min-h-16 min-w-0 flex-1 items-center gap-3">
-                  <span className="sr-only">{label}</span>
-                  <span aria-hidden className="contents">
-                    {body}
+        <ul
+          data-slot="photos-sheet"
+          className="mb-2 flex flex-col overflow-hidden"
+        >
+          {ordered.map((entry, index) => {
+            const line = leadLine(entry);
+            const { title, status } = rowLines(entry);
+            const action = rowAction(entry);
+            const asks = action === "finish";
+            const inPlace = answersInPlace(entry);
+            const shown = inPlace && entry.id === openId;
+            const count = addedCount(entry);
+            const opens = asks
+              ? onFinish
+              : count !== null && entry.batchId !== undefined
+                ? onOpenAdded
+                : undefined;
+            const body = (
+              <>
+                <StripThumb entry={entry} className="size-14" />
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-[16.5px] leading-[22px] text-ink">
+                    {title}
                   </span>
+                  {status !== null && (
+                    <span
+                      className={cn(
+                        "t-cap truncate text-ink-2",
+                        entry.status === "answer" && "font-semibold text-ink",
+                      )}
+                    >
+                      {status}
+                    </span>
+                  )}
                 </span>
-              )}
-              {inPlace && (
-                <div
-                  id={`${ids}-${entry.id}`}
-                  hidden={!shown}
-                  className="w-full pl-[68px]"
-                >
-                  <StripOffers
-                    entry={entry}
-                    onAddNew={onAddNew}
-                    {...(onCheckIn === undefined ? {} : { onCheckIn })}
-                  />
-                </div>
-              )}
-              {action !== null && (
-                <Button
-                  variant="outline"
-                  aria-busy={entry.busy || undefined}
-                  aria-label={action === "undo" ? undoLabel(entry) : undefined}
-                  onClick={() => {
-                    if (entry.busy) return;
-                    feedback("press");
-                    act(entry);
-                  }}
-                  className="h-11 shrink-0 px-3 text-act-ink"
-                >
-                  {action === "retake" && noCamera
-                    ? "Choose another photo"
-                    : ACTION_WORD[action]}
-                </Button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+              </>
+            );
+            const label = rowLabel(index + 1, ordered.length, entry);
+            return (
+              <li
+                key={entry.id}
+                className={cn(
+                  // ADD-55: pressed, the row fills raised and its hairlines go.
+                  "group flex min-h-16 flex-wrap items-center gap-x-3 active:bg-raised",
+                  shown && "pb-3 active:bg-transparent",
+                  index > 0 && "border-rule border-t active:border-transparent",
+                )}
+              >
+                {inPlace ? (
+                  <button
+                    type="button"
+                    aria-expanded={shown}
+                    aria-controls={`${ids}-${entry.id}`}
+                    aria-label={`${label}, ${line.name ?? "no name"}`}
+                    onClick={() => {
+                      feedback("press");
+                      setChosen(shown ? null : entry.id);
+                    }}
+                    className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                  >
+                    {body}
+                    {shown ? (
+                      <ChevronUp aria-hidden className="size-5 text-ink-2" />
+                    ) : (
+                      <ChevronDown aria-hidden className="size-5 text-ink-2" />
+                    )}
+                  </button>
+                ) : opens !== undefined ? (
+                  <button
+                    type="button"
+                    aria-haspopup="dialog"
+                    aria-label={label}
+                    onClick={() => {
+                      feedback("press");
+                      opens(entry);
+                    }}
+                    className="flex min-h-16 min-w-0 flex-1 items-center gap-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                  >
+                    {body}
+                  </button>
+                ) : entry.status === "added" && entry.href !== undefined ? (
+                  <Link
+                    href={entry.href}
+                    underline="none"
+                    aria-label={label}
+                    className="flex min-h-16 min-w-0 flex-1 items-center gap-3 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                  >
+                    {body}
+                    <ChevronRight aria-hidden className="size-4 text-ink-3" />
+                  </Link>
+                ) : (
+                  <span className="flex min-h-16 min-w-0 flex-1 items-center gap-3">
+                    <span className="sr-only">{label}</span>
+                    <span aria-hidden className="contents">
+                      {body}
+                    </span>
+                  </span>
+                )}
+                {inPlace && (
+                  <div
+                    id={`${ids}-${entry.id}`}
+                    hidden={!shown}
+                    className="w-full pl-[68px]"
+                  >
+                    <StripOffers
+                      entry={entry}
+                      onAddNew={onAddNew}
+                      {...(onCheckIn === undefined ? {} : { onCheckIn })}
+                    />
+                  </div>
+                )}
+                {action !== null && (
+                  <Button
+                    variant="outline"
+                    aria-busy={entry.busy || undefined}
+                    aria-label={
+                      action === "undo" ? undoLabel(entry) : undefined
+                    }
+                    onClick={() => {
+                      if (entry.busy) return;
+                      feedback("press");
+                      act(entry);
+                    }}
+                    className="h-11 shrink-0 px-3 text-act-ink"
+                  >
+                    {action === "retake" && noCamera
+                      ? "Choose another photo"
+                      : ACTION_WORD[action]}
+                  </Button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </SteadyTaps>
     </BottomSheet>
   );
 }

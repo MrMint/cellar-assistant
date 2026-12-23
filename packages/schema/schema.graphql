@@ -845,6 +845,29 @@ type Beer implements Item {
   isWantToTry: Boolean!
 
   """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
+
+  """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.
   """
   myBottles(
@@ -2189,6 +2212,29 @@ type Coffee implements Item {
   Whether this is on the viewer's Want to try list (X08). `false` for an anonymous viewer. One batched `UserActor` call per request.
   """
   isWantToTry: Boolean!
+
+  """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
 
   """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.
@@ -4141,6 +4187,29 @@ interface Item {
   Whether this is on the viewer's Want to try list (X08). `false` for an anonymous viewer. One batched `UserActor` call per request.
   """
   isWantToTry: Boolean!
+
+  """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
 
   """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.
@@ -6191,6 +6260,32 @@ type MutualFriends {
 
   """The first of them by name; null with none."""
   first: UserProfile
+}
+
+"""
+How many of an item are in one of your cellars. Finished bottles are not in it.
+"""
+type MyBottleCount {
+  cellarId: ID!
+
+  """Bottles opened and not finished."""
+  open: Int!
+
+  """Bottles nobody has opened."""
+  sealed: Int!
+}
+
+type MyBottleCountConnection {
+  edges: [MyBottleCountEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type MyBottleCountEdge {
+  cursor: String!
+  node: MyBottleCount!
 }
 
 """A place near the point you asked about, and how far it is."""
@@ -9292,6 +9387,29 @@ type Sake implements Item {
   isWantToTry: Boolean!
 
   """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
+
+  """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.
   """
   myBottles(
@@ -10001,6 +10119,29 @@ type Spirit implements Item {
   isWantToTry: Boolean!
 
   """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
+
+  """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.
   """
   myBottles(
@@ -10707,6 +10848,29 @@ type Tea implements Item {
   Whether this is on the viewer's Want to try list (X08). `false` for an anonymous viewer. One batched `UserActor` call per request.
   """
   isWantToTry: Boolean!
+
+  """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
 
   """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.
@@ -12582,6 +12746,29 @@ type Wine implements Item {
   Whether this is on the viewer's Want to try list (X08). `false` for an anonymous viewer. One batched `UserActor` call per request.
   """
   isWantToTry: Boolean!
+
+  """
+  How many of this you have, for each cellar you created or co-own that holds one: every bottle still in the cellar counted, where a page of `myBottles` stops at its `first`. Empty for an anonymous viewer. Two batched hops per request, as `myBottles`.
+  """
+  myBottleCounts(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): MyBottleCountConnection!
 
   """
   X09 — "Your bottles": every bottle of this in a cellar you created or co-own (never anyone else's, however visible), open ones first (most recently opened), then sealed (most recently added), then finished (most recently finished). `status` defaults to ACTIVE: bottles still in the cellar. `totalCount` exact. Empty for an anonymous viewer. Two batched hops per request, however many items ask.

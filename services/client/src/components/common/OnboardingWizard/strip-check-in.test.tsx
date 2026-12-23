@@ -759,6 +759,108 @@ describe("Add new, then how many", () => {
   });
 });
 
+describe("R-400: Make it n, its answer lost", () => {
+  /** Carried out, or not, and nobody hears. */
+  const losing = (carriedOut: boolean, reads: () => boolean = () => true) => {
+    answers = {
+      ...base,
+      SetBatchBottleCount: (v) => {
+        if (carriedOut) base.SetBatchBottleCount?.(v);
+        return null;
+      },
+      BottleBatch: (v) => (reads() ? base.BottleBatch?.(v) : null),
+    };
+  };
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i += 1) await flush();
+  };
+  const addOne = async () => {
+    unknown();
+    await shoot();
+    await click(/^Add new Sotol$/);
+    assert.equal(shelf.size, 1);
+  };
+
+  test("the six are in: the strip says six", async () => {
+    await addOne();
+    losing(true);
+    await click(/Change how many$/);
+    await click(/^6 bottles$/);
+    await click(/^Make it 6 bottles$/);
+    await until(() => button(/^6 bottles added/) !== undefined);
+    assert.equal(shelf.size, 6);
+    assert.ok(button(/^6 bottles added/), page());
+    gone(/^Cancel$/);
+  });
+
+  test("they are not: it says so, and Cancel says one", async () => {
+    await addOne();
+    losing(false);
+    await click(/Change how many$/);
+    await click(/^6 bottles$/);
+    await click(/^Make it 6 bottles$/);
+    await until(() => /Couldn’t save/.test(page()));
+    assert.match(page(), /1 bottle added/);
+    await click(/^Cancel$/);
+    assert.equal(shelf.size, 1);
+    assert.ok(button(/^1 bottle added/), page());
+  });
+
+  test("nobody can say: no number until the server does", async () => {
+    await addOne();
+    let answering = false;
+    losing(true, () => answering);
+    await click(/Change how many$/);
+    await click(/^6 bottles$/);
+    await click(/^Make it 6 bottles$/);
+    await until(() => toasts.length > 0);
+    assert.match(toasts.join(), /Checking how many are in/);
+    assert.match(strip(), /Added to Home Cellar/);
+    assert.doesNotMatch(page(), /\d bottles?/);
+    answering = true;
+    await until(() => button(/^6 bottles added/) !== undefined);
+    assert.ok(button(/^6 bottles added/), page());
+  });
+});
+
+describe("R-401: Not this, after choosing how many", () => {
+  test("Add new adds as many", async () => {
+    answers = {
+      ...base,
+      ResolveOnboardingCandidate: () => ({
+        resolveItemOnboardingCandidate: {
+          __typename: "ItemOnboardingCandidateResolution",
+          item: null,
+        },
+      }),
+    };
+    draft = {
+      defaults: { name: "Boon", wine: { style: "RED", vintage: 2019 } },
+      candidates: {
+        __typename: "C",
+        edges: [
+          {
+            __typename: "E",
+            node: {
+              __typename: "N",
+              confidence: 0.95,
+              item: wine("c1", "Boon Oude"),
+            },
+          },
+        ],
+      },
+    };
+    await shoot();
+    await click(/^(Finish|Answer)$/);
+    assert.match(page(), /Is this it\?/);
+    await click(/^6 bottles$/);
+    await click(/^Not this$/);
+    await click(/^Add new Boon$/);
+    assert.equal(shelf.size, 6);
+    assert.ok(button(/^6 bottles added/), page());
+  });
+});
+
 describe("Which one? at a place", () => {
   test("a row names the drink; the strip asks what to do with it", async () => {
     answers = base;

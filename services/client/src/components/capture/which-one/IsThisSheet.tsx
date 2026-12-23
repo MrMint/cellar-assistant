@@ -87,8 +87,11 @@ export type IsThisSheetProps = {
    * strip then asks what to do with it. Nothing is added here.
    */
   onPick?: (picked: WhichOneRow | "read") => void;
-  /** `Not this`: the read becomes New (Capture-Camera `add-new`). */
-  onNotThis: () => void;
+  /**
+   * `Not this`: the read becomes New (Capture-Camera `add-new`), as many as
+   * were picked here (R-401).
+   */
+  onNotThis: (quantity: number) => void;
   /** `Edit`: the draft with every field, filled from this read. */
   onEdit: () => void;
 };
@@ -282,7 +285,7 @@ export function IsThisSheet({
     run("not", async () => {
       await answerNone({ resolve, onboardingId });
       feedback("press");
-      onNotThis();
+      onNotThis(count ?? 1);
     });
 
   const edit = () =>

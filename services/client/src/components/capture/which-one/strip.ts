@@ -69,6 +69,8 @@ export type StripEntry = {
   batchId?: string;
   /** Q1: how many this add put in (`bottles` counts all of them there). */
   count?: number;
+  /** R-400: "Make it 6" lost its answer, so `count` may not be so. */
+  countUnread?: boolean;
   /** Added: the item's page. */
   href?: string;
   /** The one tap that adds or takes back is in flight (ADD-56). */
@@ -190,7 +192,7 @@ export const STATUS_WORD: Record<StripStatus, string> = {
 
 /** "6 beers": what an added photo put in, for the strip and its row. */
 export const addedCount = (entry: StripEntry): string | null =>
-  entry.status !== "added" || !inCellar(entry)
+  entry.status !== "added" || !inCellar(entry) || entry.countUnread === true
     ? null
     : entry.itemType === undefined
       ? `${entry.count ?? 1} ${(entry.count ?? 1) === 1 ? "bottle" : "bottles"}`
@@ -209,6 +211,24 @@ export const rowStatus = (entry: StripEntry): string =>
   [addedCount(entry), statusWord(entry)]
     .filter((part) => part !== null)
     .join(" · ");
+
+/**
+ * A Photos sheet row's two lines: what was read over what became of it. A
+ * look-alike's row names its drink and asks under it, and no row says the
+ * same thing twice (R-401).
+ */
+export const rowLines = (
+  entry: StripEntry,
+): { title: string; status: string | null } => {
+  const line = leadLine(entry);
+  const title =
+    (entry.status === "isthis" ? entry.name || line.name : line.name) ??
+    line.status;
+  const status = [rowStatus(entry), line.status].find(
+    (words) => words !== "" && words !== title,
+  );
+  return { title, status: status ?? null };
+};
 
 /** What the lead line and a sheet row offer, at most one each. */
 export type StripAction = "finish" | "undo" | "retake" | null;

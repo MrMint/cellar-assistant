@@ -275,6 +275,38 @@ export const ItemPageBottlesFragment = graphql(`
 `);
 
 /**
+ * How many of it you have, by cellar, for an item with more bottles than
+ * {@link ItemPageBottlesFragment} reads (R-399): every number the block says is
+ * the server's count, never the length of that page of rows.
+ */
+export const MyBottleCountsQuery = graphql(
+  `
+  query MyBottleCounts($itemId: ID!, $type: ItemType!) {
+    item(type: $type, id: $itemId) {
+      __typename
+      ... on QueryItemSuccess {
+        data {
+          __typename
+          id
+          myBottleCounts(first: 100) {
+            edges {
+              node {
+                cellarId
+                sealed
+                open
+              }
+            }
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * `/{type}s/[itemId]` — the item, its relations, the viewer, and the cellars
  * the viewer can drop a bottle into (the old page's `cellars` prop: own and,
  * now, co-owned). `section: MINE` asks the server for exactly those (X11), so

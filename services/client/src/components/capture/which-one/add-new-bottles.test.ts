@@ -13,7 +13,7 @@ import {
   finishBatchId,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
-import { addNewBottles } from "./add-new";
+import { addNewBottles, finishDraft } from "./add-new";
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
 type Row = Record<string, unknown>;
@@ -292,5 +292,64 @@ describe("Add new into a cellar", () => {
     expect(shelf.size).toBe(1);
     expect(draft.vintageAnswer).toBe("NON_VINTAGE");
     expect(added.chosen?.input.vintageAnswer).toBe("UNANSWERED");
+  });
+
+  const typed = (
+    declined: "ItemOnboardingCandidateResolution" | "NotFoundError",
+  ) =>
+    finishDraft({
+      client,
+      save: (variables) => {
+        said.push("save");
+        return client.mutation(SaveDraftMutation, variables).toPromise();
+      },
+      confirm: async () => {
+        confirms += 1;
+        return {
+          data: {
+            confirmItemOnboarding: {
+              __typename: "ConfirmedItemOnboarding",
+              itemId: "made-2",
+              itemType: "BEER",
+              cellarItemId: "b-0",
+              cellarItemIds: ["b-0", "b-1"],
+            },
+          },
+        };
+      },
+      decline: async (variables) => {
+        said.push(`not ${variables.itemId ?? "any"}`);
+        return {
+          data: { resolveItemOnboardingCandidate: { __typename: declined } },
+        };
+      },
+      draft: {
+        type: "BEER",
+        onboardingId: DRAFT,
+        cellarId: "home",
+        values: { ...emptyDefaults().values, name: "Geuze" },
+        brandName: "Boon",
+        guessed: [],
+        touched: new Set(),
+        quantity: 2,
+      },
+    });
+  const said: string[] = [];
+
+  test("R-397: no to every look-alike is said before the batch looks at names", async () => {
+    said.length = 0;
+    const added = await typed("ItemOnboardingCandidateResolution");
+    expect(said).toEqual(["not any", "save"]);
+    expect(added.batchId).toBe(finishBatchId(DRAFT, 0));
+    expect(shelf.size).toBe(2);
+    expect(confirms).toBe(0);
+  });
+
+  test("R-397: a no that can't be kept never files on the drink said no to", async () => {
+    const added = await typed("NotFoundError");
+    expect(names()).not.toContain("ConfirmDrafts");
+    expect(confirms).toBe(1);
+    expect(added).toMatchObject({ itemId: "made-2", count: 2 });
+    expect(added.batchId).toBeUndefined();
   });
 });
