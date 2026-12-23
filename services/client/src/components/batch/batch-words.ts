@@ -4,6 +4,7 @@
  * touched. Plain functions over the server's counts, no React.
  */
 import { formatCount } from "@/components/cellar/list/model";
+import { type ApiFailure, SIGNED_OUT_MESSAGE } from "@/lib/api/result";
 
 export type BatchAction =
   | "ADD"
@@ -352,3 +353,27 @@ export const undoName = (batch: BatchView): string =>
   verbOf(batch) === PUT_IN
     ? `Undo, take the ${formatCount(batch.bottlesDone)} back out`
     : `Undo, ${resultWords(batch)}`;
+
+/** What a press of Stop, Undo or the go-on button came back with. */
+export const problemWords = (
+  act: "stop" | "undo" | "resume",
+  error: Pick<ApiFailure, "reason">,
+): string => {
+  switch (error.reason) {
+    case "SIGNED_OUT":
+      return SIGNED_OUT_MESSAGE;
+    case "BATCH_RUNNING":
+      // Undo: this one runs. Going on: another confirm or import does.
+      return act === "undo"
+        ? "It’s still going. Stop it first."
+        : "Another one is still going. Try again when it’s done.";
+    case "BATCH_EXPIRED":
+      return "Too late to undo. It’s been over a day.";
+    default:
+      return act === "undo"
+        ? "Couldn’t undo. Try again."
+        : act === "stop"
+          ? "Couldn’t stop. Try again."
+          : "Couldn’t go on. Try again.";
+  }
+};
