@@ -302,6 +302,12 @@ export const wasAllThere = (batch: BatchView): boolean =>
   batch.bottlesDone === 0 &&
   batch.bottlesSkipped > 0;
 
+/** "5 already in": the ones another device had put in, beside what went in. */
+export const alreadyWords = (batch: BatchView): string | null =>
+  verbOf(batch) === PUT_IN && batch.bottlesSkipped > 0
+    ? `${formatCount(batch.bottlesSkipped)} ${PUT_IN.already}`
+    : null;
+
 /** The result: "402 bottles added", "Moved 57 to Lake House Fridge". */
 const resultWords = (batch: BatchView): string => {
   if (draftsAlone(batch)) {

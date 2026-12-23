@@ -10,12 +10,17 @@ import { describe, test } from "node:test";
 mock.module("server-only", () => ({}));
 
 const imageReads: string[] = [];
+/** Every read, as it is asked and as it is answered. */
+const reads: string[] = [];
 mock.module("@/lib/api/urql-server", () => ({
   apiServerQuery: async (
     document: { definitions?: { name?: { value?: string } }[] },
     variables: Record<string, unknown>,
   ) => {
     const name = document.definitions?.[0]?.name?.value ?? "";
+    reads.push(`ask ${name}`);
+    await new Promise((done) => setTimeout(done, 1));
+    reads.push(`got ${name}`);
     if (name === "DraftImage") {
       imageReads.push(String(variables.id));
       return {
@@ -65,6 +70,15 @@ describe("loadNeedsDetails", () => {
     assert.equal(imageReads.length, 0);
     assert.equal(load.drafts[0]?.imageUrl, "u/f-0");
     assert.equal(load.drafts[29]?.imageUrl, "u/f-29");
+  });
+
+  test("R-405: the counts are read after the batch, so an end between them is still to come", async () => {
+    reads.length = 0;
+    await loadNeedsDetails(null);
+    assert.ok(reads.includes("got LastBatch"));
+    assert.ok(
+      reads.indexOf("got LastBatch") < reads.indexOf("ask ToFinishSummary"),
+    );
   });
 
   test("reads the To finish list, its count and each row's reason (MC-tofinish)", async () => {

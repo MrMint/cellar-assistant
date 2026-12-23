@@ -181,6 +181,7 @@ import {
   BATCH_ACTIONS,
   BATCH_UNDO_HOURS,
   BREW_PREF_ITEM_TYPES,
+  CLOSED_ONBOARDING_STATUSES,
   ConflictError,
   DRAFT_FINISH_INDEX,
   ForbiddenError,
@@ -2637,7 +2638,15 @@ export class UserActor
             and (j.status in ('running', 'cancelled') or e.status = 'DONE'
                  or ${mayGoBackNow("e")})
             and (${last}::uuid is null
-                 or j.status in ('running', 'cancelled') and e.status = 'PENDING')
+                 or j.status in ('running', 'cancelled') and e.status = 'PENDING'
+                    -- A draft added some other way since is not left.
+                    and (e.kind <> 'DRAFT' or exists (
+                      select 1 from public.item_onboardings d
+                      where d.id = e.subject_id
+                        and d.status not in (${sql.join(
+                          CLOSED_ONBOARDING_STATUSES.map((s) => sql`${s}`),
+                          sql`, `,
+                        )}))))
             and (${cellarId}::uuid is null
                  or e.from_cellar_id = ${cellarId}::uuid
                  or e.to_cellar_id = ${cellarId}::uuid)

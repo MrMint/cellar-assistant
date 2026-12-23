@@ -170,6 +170,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
         cellarItemId
         cellarItemIds
         alreadyFinished
+        batchId
       }
       ...ActorErrorFields
     }

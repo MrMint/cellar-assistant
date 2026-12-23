@@ -35,6 +35,7 @@ import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { BatchLine } from "@/components/batch/BatchLine";
 import { BatchPanel } from "@/components/batch/BatchPanel";
+import { batchState } from "@/components/batch/batch-words";
 import { captureDrafts } from "@/components/capture/drafts";
 import { useTakeBack } from "@/components/capture/import/take-back";
 import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
@@ -149,6 +150,7 @@ import {
   ReadyPanel,
   ReadyPhotos,
 } from "./ReadyPanel";
+import { RefusedDrafts } from "./RefusedDrafts";
 import { StayedDialog } from "./StayedDialog";
 import { ToFinishPane } from "./ToFinishPane";
 import { useFinishMany } from "./useFinishMany";
@@ -717,6 +719,33 @@ export function NeedsDetailsScreen({
     } else setOpenId(draft.id);
   };
 
+  /** A row's own press on the phone: what it asks, else its sheet. */
+  const openAsked = (row: Row) => {
+    feedback("press");
+    if (row.kind === "which") setWhichId(row.draft.id);
+    else if (row.kind === "failed") retake(row);
+    else if (row.draft.reason === "UNKNOWN_KIND") setKindId(row.draft.id);
+    else setOpenId(row.draft.id);
+  };
+  /** One the batch couldn't add (R-404): ready all the same, or a row here. */
+  const openRefused = (draft: LoadedDraft) => {
+    if (draft.need == null) {
+      openReady(draft);
+      return;
+    }
+    const row = rowWith(draft, draft.imageUrl);
+    setPressed(null);
+    setRows((now) =>
+      now.some(({ draft: { id } }) => id === draft.id)
+        ? now
+        : orderRows([...now, row]),
+    );
+    if (desktop) {
+      setCardOn(false);
+      setFollow(draft.id);
+    } else openAsked(row);
+  };
+
   // A chip's drinks past the page that is loaded are read when it is pressed.
   const [chipPage, setChipPage] = useState<{
     of: string;
@@ -1081,6 +1110,10 @@ export function NeedsDetailsScreen({
         cellarId === null ||
         (cellarItemIds.length === 0 && batchId === undefined)
       ) {
+        // No bottles, but the drink it made goes with the batch.
+        if (batchId !== undefined && (await undoAdd(batchId)) === null) {
+          throw new UndoUnfinished("Not sure it came back out. Try again.");
+        }
         await reopenRow();
         return null;
       }
@@ -1158,8 +1191,11 @@ export function NeedsDetailsScreen({
       row.imageUrl,
     );
     const name = fields.name ?? row.title;
-    takeOff<{ readonly cellarItemIds: readonly string[] }>(row, {
-      said: addedWords(name, into !== null),
+    takeOff<{
+      readonly cellarItemIds: readonly string[];
+      readonly batchId?: string | null;
+    }>(row, {
+      said: addedWords(name, into !== null, row.draft),
       returns,
       write: async (context) => {
         await dropTyped(id);
@@ -1248,8 +1284,15 @@ export function NeedsDetailsScreen({
         }
         return { refused: `Couldn't add ${name}` };
       },
-      reverse: ({ cellarItemIds }, progress) =>
-        comeBack(returns, cellarItemIds, true, into, progress),
+      reverse: ({ cellarItemIds, batchId }, progress) =>
+        comeBack(
+          returns,
+          cellarItemIds,
+          true,
+          into,
+          progress,
+          batchId ?? undefined,
+        ),
     });
   };
 
@@ -1435,7 +1478,10 @@ export function NeedsDetailsScreen({
     const { item, cellarItemId } = filed;
     takeOff(row, {
       // Its bottles can be in without their ids: that read got lost.
-      said: addedWords(item.name, (filed.count ?? 0) > 0),
+      said: addedWords(item.name, (filed.count ?? 0) > 0, {
+        itemType: item.type,
+        quantity: filed.count,
+      }),
       view: finishedHref({
         type: item.type,
         itemId: item.id,
@@ -1542,7 +1588,14 @@ export function NeedsDetailsScreen({
 
   const parent = cellar === null ? "/" : `/cellars/${cellar.id}/items`;
   // What stands over the list: a batch, and what is ready beside it.
-  const { batch, live, state } = finish;
+  const { batch, live, state, refused, stopped } = finish;
+  const refusedList = refused !== null && refused.drafts.length > 0 && (
+    <RefusedDrafts
+      refused={refused}
+      tried={live.batch !== null && "stuck" in live.batch}
+      onOpen={openRefused}
+    />
+  );
   const batchLine =
     batch !== null &&
     (state === "undone" ||
@@ -1557,6 +1610,7 @@ export function NeedsDetailsScreen({
     menuMatches.length === 0 &&
     !showReady &&
     batch === null &&
+    stopped.batch === null &&
     (summary === null || summary.total === 0);
   // Rows added here since are off it too, before the server is read again.
   const total =
@@ -1741,14 +1795,52 @@ export function NeedsDetailsScreen({
                     returned={finish.returned}
                     busy={live.busy}
                     problem={live.problem}
+                    refused={refusedList || undefined}
                     onStop={() => pressBatch(live.stop)}
                     onUndo={() => pressBatch(live.undo)}
-                    onResume={() => pressBatch(live.resume)}
+                    {...(finish.canRetry
+                      ? { onResume: () => pressBatch(live.resume) }
+                      : {})}
                     cellarHref={(id) => `/cellars/${id}/items`}
                   />
                 )}
               </div>
             )}
+            {batchLine && refusedList && (
+              <section
+                aria-label="Not added"
+                className="flex flex-col rounded-md bg-card px-4 py-2"
+              >
+                <h2 className="t-head pt-2 text-ink">These didn’t go in</h2>
+                {refusedList}
+              </section>
+            )}
+            {/* LB26: stopped before the last one, with some left. */}
+            {stopped.batch !== null &&
+              (batchState(stopped.batch) === "done" ||
+              batchState(stopped.batch) === "undone" ? (
+                <BatchLine
+                  batch={stopped.batch}
+                  busy={stopped.busy}
+                  onUndo={() => void stopped.undo()}
+                  onDismiss={stopped.dismiss}
+                  {...(stopped.batch.action === "CONFIRM_DRAFTS"
+                    ? { onSee: () => setSeeing(stopped.batch?.id ?? null) }
+                    : {})}
+                />
+              ) : (
+                <BatchPanel
+                  batch={stopped.batch}
+                  returned
+                  busy={stopped.busy}
+                  problem={stopped.problem}
+                  onStop={() => void stopped.stop()}
+                  onUndo={() => void stopped.undo()}
+                  onResume={() => void stopped.resume()}
+                  onDismiss={stopped.dismiss}
+                  cellarHref={(id) => `/cellars/${id}/items`}
+                />
+              ))}
             {batchLine && live.problem !== null && (
               <p role="alert" className="t-cap m-0 text-danger">
                 {live.problem}
@@ -1915,12 +2007,7 @@ export function NeedsDetailsScreen({
                             sel.openPane(row.draft.id);
                             return;
                           }
-                          feedback("press");
-                          if (row.kind === "which") setWhichId(row.draft.id);
-                          else if (row.kind === "failed") retake(row);
-                          else if (row.draft.reason === "UNKNOWN_KIND") {
-                            setKindId(row.draft.id);
-                          } else setOpenId(row.draft.id);
+                          openAsked(row);
                         }}
                       />
                       {pickOf(row) !== null ? (

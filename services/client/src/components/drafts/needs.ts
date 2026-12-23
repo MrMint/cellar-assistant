@@ -779,6 +779,8 @@ export const confirmInput = (
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   if (vintageAnswer === "NON_VINTAGE") attributes.vintage = null;
   return {
+    // R-402: its label photo is the drink's and its bottles', as in a batch.
+    keepPhoto: true,
     ...(plan.nameTyped ? { name: fields.name } : {}),
     cellarId,
     // VH-11: picked, so its Undo still says so.
@@ -822,6 +824,17 @@ export const draftCellarId = (
     ? draft.cellarId
     : null;
 
-/** "Added" is only said of a bottle (R-1). */
-export const addedWords = (name: string, filed: boolean): string =>
-  filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;
+/** "Added" is only said of a bottle (R-1), and of how many (YC-12). */
+export const addedWords = (
+  name: string,
+  filed: boolean,
+  { itemType, quantity }: { itemType: string; quantity?: number } = {
+    itemType: "",
+  },
+): string => {
+  if (!filed) return `Saved ${name}, not in a cellar`;
+  const count = quantity ?? 1;
+  return count === 1
+    ? `Added ${name}`
+    : `Added ${containerCountLabel(itemType, count)} of ${name}`;
+};

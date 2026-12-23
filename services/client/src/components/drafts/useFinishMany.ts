@@ -10,7 +10,11 @@ import {
 } from "@/components/batch/batch-words";
 import type { Batch } from "@/components/batch/useBatch";
 import { BATCH_POLL_MS } from "@/components/batch/useBatchPolling";
-import { useLastBatch } from "@/components/batch/useLastBatch";
+import {
+  type LastBatch,
+  useLastBatch,
+  useStoppedBatch,
+} from "@/components/batch/useLastBatch";
 import { useReread } from "@/hooks/useReread";
 import {
   BatchEntriesQuery,
@@ -50,6 +54,12 @@ import type { FinishManyLoad, LoadedDraft } from "./load";
 import { draftOf } from "./needs";
 import type { Answer } from "./PickSheets";
 import type { AddNote } from "./ReadyPanel";
+import {
+  asItStands,
+  nothingLeft,
+  type Refused,
+  useRefused,
+} from "./useRefused";
 
 const FRESH = { requestPolicy: "network-only" } as const;
 const PAGE = 100;
@@ -141,6 +151,12 @@ export type FinishMany = {
   readonly chosen: ReadyCount;
   readonly photos: readonly LoadedDraft[];
   readonly showReady: boolean;
+  /** What it couldn't add, by name (R-404). */
+  readonly refused: Refused | null;
+  /** Trying those again can change something. */
+  readonly canRetry: boolean;
+  /** LB26: an earlier one, stopped with some left. */
+  readonly stopped: LastBatch;
   /** Not in yet, as a batch goes on. */
   readonly left: number | null;
   readonly batch: BottleBatch | null;
@@ -206,7 +222,12 @@ export function useFinishMany({
   const [watched, setWatched] = useState<string | null>(null);
   // One cellar's view, and one whose counts failed, is the plain list.
   const batch = many === null && watched === null ? null : live.batch;
-  const state = batch === null ? null : batchState(batch);
+  const stopped = useStoppedBatch({
+    actions: FINISH_BATCHES,
+    start: many?.stopped ?? null,
+    last: live.batch?.id ?? null,
+  });
+  const older = many === null ? null : stopped.batch;
 
   const [mine, setMine] = useState<string | null>(null);
   if (batch !== null && isBatchMoving(batch.status) && watched !== batch.id) {
@@ -226,7 +247,14 @@ export function useFinishMany({
   const [end, setEnd] = useState<{
     status: string | null;
     before: FinishManyLoad | null;
-  }>({ status, before: null });
+  }>({
+    status,
+    // R-405: over already here, but running when the page was read.
+    before:
+      batch !== null && read?.id === batch.id && read.status !== batch.status
+        ? many
+        : null,
+  });
   if (end.status !== status) setEnd({ status, before: many });
   const current = end.status === status && end.before !== many;
 
@@ -242,18 +270,59 @@ export function useFinishMany({
 
   // Only a confirm's drinks are drafts here; an import's rows never were.
   const confirming = batch !== null && batch.action === "CONFIRM_DRAFTS";
-  const rest =
-    !confirming || state === "done" || state === "undone"
-      ? 0
-      : batch.drinksTotal - batch.drinksDone;
   const moving = batch !== null && isBatchMoving(batch.status);
+  const refused = useRefused(batch, many);
+  // What it has left may have gone in some other way since: that is not
+  // offered again, nor called a failure (R-404, R-405).
+  const view =
+    batch === null
+      ? null
+      : confirming &&
+          batch.status === "STOPPED" &&
+          current &&
+          summary?.readyDrinks === 0 &&
+          (refused?.drafts.length ?? 0) === 0
+        ? nothingLeft(batch)
+        : asItStands(batch, refused);
+  const state = view === null ? null : batchState(view);
+  const rest =
+    !confirming ||
+    view === null ||
+    state === "undone" ||
+    (state === "done" && refused === null)
+      ? 0
+      : view.drinksTotal - view.drinksDone;
+  // Of those, the ones it couldn't add that are ready all the same: only its
+  // own Try again adds them. One that needs something isn't ready.
+  const retried =
+    refused === null
+      ? rest
+      : refused.drafts.filter(({ need }) => need == null).length + refused.more;
   // A stopped confirm's rest is ready too: one Add at a time, and its own first.
+  const waiting =
+    state !== "stopped"
+      ? 0
+      : refused === null
+        ? rest
+        : rest - refused.drafts.length - refused.more;
+  const olderRest =
+    older !== null &&
+    older.action === "CONFIRM_DRAFTS" &&
+    batchState(older) === "stopped"
+      ? older.drinksTotal - older.drinksDone
+      : 0;
+  // It goes on, or has: what is ready is read again when it ends.
+  const olderMoved =
+    older?.action === "CONFIRM_DRAFTS" &&
+    many?.stopped?.id === older.id &&
+    many.stopped.status !== older.status;
   const showReady =
     summary !== null &&
     !moving &&
     current &&
-    !(state === "stopped" && rest > 0) &&
-    summary.readyDrinks > rest;
+    !olderMoved &&
+    waiting <= 0 &&
+    summary.readyDrinks > retried + olderRest;
 
   const before = read !== null && read.id === batch?.id ? read.drinksDone : 0;
   const left =
@@ -533,7 +602,10 @@ export function useFinishMany({
     photos: many?.ready ?? [],
     showReady,
     left,
-    batch,
+    batch: view,
+    refused,
+    canRetry: refused === null || waiting > 0 || retried > 0,
+    stopped: { ...stopped, batch: older },
     live,
     state,
     returned: batch !== null && mine !== batch.id,

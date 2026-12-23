@@ -144,7 +144,44 @@ const batches = batchServer({
   take: (ids) =>
     ids.filter((id) => !openedSince.includes(id) && shelf.delete(id)),
   refuses: (cellarId) => closedCellars.includes(cellarId),
+  drafts: {
+    claim: () => finishing,
+    reopen: () => {},
+  },
 });
+/** What the draft being finished puts in, by its batch (R-402). */
+let finishing: {
+  cellarId: string;
+  item: { id: string; type: string };
+  bottleIds: string[];
+} | null = null;
+/** The server finishes a draft as a batch of its own, as it is asked to. */
+let asBatch = false;
+const FINISH_BATCH = "b-finish";
+const finishedAsBatch = (input: {
+  keepPhoto?: boolean;
+  cellarId?: string | null;
+  quantity?: number;
+}) => {
+  if (!asBatch || input.keepPhoto !== true) return {};
+  const bottleIds =
+    input.cellarId == null
+      ? []
+      : Array.from({ length: input.quantity ?? 1 }, (_, n) => `ci-${n + 1}`);
+  finishing = {
+    cellarId: input.cellarId ?? "nowhere",
+    item: { id: "i-1", type: "COFFEE" },
+    bottleIds,
+  };
+  batches.answers.ConfirmDrafts({
+    input: {
+      batchId: FINISH_BATCH,
+      only: ["any"],
+      expectedBottles: bottleIds.length,
+    },
+  });
+  return { batchId: FINISH_BATCH, cellarItemIds: bottleIds };
+};
 
 globalThis.fetch = (async (
   _url: unknown,
@@ -370,6 +407,7 @@ globalThis.fetch = (async (
                                 },
                                 (_, n) => `ci-${n + 1}`,
                               ),
+                              ...finishedAsBatch(input ?? {}),
                             },
                           }
                         : operationName === "WhichOne"
@@ -697,6 +735,7 @@ beforeEach(() => {
   shelf.clear();
   idsLost = false;
   reopens = 0;
+  asBatch = false;
   batches.reset();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -1041,7 +1080,10 @@ describe("NeedsDetailsScreen", () => {
     test("in, but their ids got lost: Undo still takes them all, and Add again leaves one set", async () => {
       idsLost = true;
       await addThree();
-      assert.equal(toasts.at(-1)?.message, "Added Second look-alike");
+      assert.equal(
+        toasts.at(-1)?.message,
+        "Added 3 bottles of Second look-alike",
+      );
       await undo();
       assert.equal(shelf.size, 0);
       assert.equal(ops("ReopenDraft").length, 1);
@@ -1329,7 +1371,7 @@ describe("NeedsDetailsScreen", () => {
   );
   const setCount = async (text: string) => {
     const field = document.querySelector<HTMLInputElement>(
-      '[data-slot="finish-one"] input[type="number"]',
+      '[data-slot="finish-one"] [data-slot="count-row"] input',
     );
     assert.ok(field, "the sheet has its count");
     await act(async () => {
@@ -1362,6 +1404,39 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(rowTitles().length, 3);
   });
 
+  test("R-402: Add keeps the photo, and Undo takes back the batch it went in as", async () => {
+    asBatch = true;
+    await render(screen(null, [], ROSE_X3));
+    await openDraft("Dockside Rosé");
+    await click(button("Add 3 bottles"));
+    await flush(10);
+    assert.equal(
+      (
+        ops("ConfirmNeedsDetailsDraft")[0]?.variables.input as {
+          keepPhoto?: boolean;
+        }
+      ).keepPhoto,
+      true,
+    );
+    assert.equal(shelf.size, 3);
+    openedSince = ["ci-2"];
+    await act(async () => toasts.at(-1)?.undo?.());
+    await flush(20);
+    assert.deepEqual(
+      ops("UndoBatch").map((s) => s.variables),
+      [{ id: FINISH_BATCH }],
+    );
+    assert.equal(ops("TakeBackCellarItems").length, 0);
+    assert.deepEqual([...shelf.keys()], ["ci-2"]);
+    assert.equal(ops("ReopenDraft").length, 1);
+    assert.equal(rowTitles().length, 3);
+    await flush(700);
+    const saved = ops("SaveNeedsDetailsDraft")[0]?.variables.input as {
+      quantity: number;
+    };
+    assert.equal(saved.quantity, 2);
+  });
+
   test("CAPTURE-13: a bottle opened before Undo stays, and the draft comes back for the rest", async () => {
     openedSince = ["ci-2"];
     await render(screen(null, [], ROSE_X3));
@@ -1379,6 +1454,25 @@ describe("NeedsDetailsScreen", () => {
       quantity: number;
     };
     assert.equal(saved.quantity, 2);
+  });
+
+  test("R-407: the count row counts, and blank holds Add off", async () => {
+    await render(screen(null, [], ROSE_X3));
+    await openDraft("Dockside Rosé");
+    await click(document.querySelector('[aria-label="12 bottles"]'));
+    assert.ok(button("Add 12 bottles"));
+    await click(document.querySelector('[aria-label="One fewer"]'));
+    assert.ok(button("Add 11 bottles"));
+    await setCount("");
+    const add = button("Add 11 bottles");
+    assert.equal(add?.getAttribute("aria-disabled"), "true");
+    await click(add);
+    assert.equal(ops("ConfirmNeedsDetailsDraft").length, 0);
+    await setCount("7");
+    await click(button("Add 7 bottles"));
+    await flush(10);
+    // R-410 (YC-12): how many went in.
+    assert.equal(toasts.at(-1)?.message, "Added 7 bottles of Dockside Rosé");
   });
 
   test("CAPTURE-13: a changed count is kept when the draft is left, and Add sends it", async () => {
@@ -1538,7 +1632,8 @@ describe("NeedsDetailsScreen", () => {
     await openDraft("Dockside Pink");
     assert.ok(button("Add 2 bottles"), sheetText());
     assert.equal(
-      document.querySelector<HTMLInputElement>('input[type="number"]')?.value,
+      document.querySelector<HTMLInputElement>('[data-slot="count-row"] input')
+        ?.value,
       "2",
     );
     assert.match(sheetText(), /Add to Home Cellar/);
@@ -1772,7 +1867,7 @@ describe("NeedsDetailsScreen", () => {
       );
       assert.equal(button("Add a bottle"), undefined);
       const sheet = document.querySelector('[data-slot="finish-one"]');
-      assert.doesNotMatch(sheet?.textContent ?? "", /Bottles/);
+      assert.equal(sheet?.querySelector('[data-slot="count-row"]'), null);
       await click(button("Add to catalog"));
       await flush(20);
       assert.deepEqual(confirmed(), [null]);

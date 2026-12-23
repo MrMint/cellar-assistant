@@ -48,6 +48,7 @@ import {
   friendRequests,
   friends,
   itemFavorites,
+  itemOnboardings,
   jobs,
   outbox,
   places,
@@ -3209,6 +3210,29 @@ describe.skipIf(skip)("lastBatch", () => {
       await now("running");
       expect(await both()).toEqual([newer, stopped]);
       await now("completed");
+      expect(await both()).toEqual([newer, null]);
+
+      // Its drafts, once added some other way, are not left either.
+      const [draft] = await db
+        .insert(itemOnboardings)
+        .values({ userId: me, itemType: "WINE", status: "NEEDS_DETAILS" })
+        .returning({ id: itemOnboardings.id });
+      const drafts = await seedBatch(db, me, 12, [], {
+        action: "CONFIRM_DRAFTS",
+        status: "cancelled",
+      });
+      await db.insert(batchEntries).values({
+        batchId: drafts,
+        seq: 0,
+        kind: "DRAFT",
+        status: "PENDING",
+        subjectId: draft?.id,
+      });
+      expect(await both()).toEqual([newer, drafts]);
+      await db
+        .update(itemOnboardings)
+        .set({ status: "CONFIRMED" })
+        .where(eq(itemOnboardings.id, draft?.id ?? ""));
       expect(await both()).toEqual([newer, null]);
     });
   });
