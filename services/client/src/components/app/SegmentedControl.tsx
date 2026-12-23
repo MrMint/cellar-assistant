@@ -5,6 +5,9 @@ import type { ReactNode } from "react";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 
+/** 1022 as "1,022": one locale, so the server and the browser agree. */
+const COUNT = new Intl.NumberFormat("en-US");
+
 export type SegmentedOption<V extends string> = {
   value: V;
   /** Always shown: a segment is never a bare glyph. */
@@ -111,7 +114,7 @@ export function SegmentedControl<V extends string>({
                     counted && "text-[17px] leading-5",
                   )}
                 >
-                  {option.count.toLocaleString("en-US")}
+                  {COUNT.format(option.count)}
                 </span>
               </>
             )}
