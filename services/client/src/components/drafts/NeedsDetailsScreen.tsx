@@ -52,6 +52,7 @@ import {
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import {
   bringDraftBack,
+  neverADraft,
   type UndoProgress,
   UndoUnfinished,
 } from "@/components/common/OnboardingWizard/undo-file";
@@ -645,8 +646,10 @@ export function NeedsDetailsScreen({
   };
 
   const reopen = async (onboardingId: string): Promise<boolean> => {
-    const result = await runReopen({ onboardingId });
-    return unwrapResult(result.data?.reopenDraft, "ItemOnboarding").ok;
+    const { data } = await runReopen({ onboardingId });
+    const reopened = unwrapResult(data?.reopenDraft, "ItemOnboarding");
+    // R-308: a read whose close never landed is still on the list.
+    return reopened.ok || neverADraft(reopened);
   };
 
   /**

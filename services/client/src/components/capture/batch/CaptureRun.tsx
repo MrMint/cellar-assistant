@@ -14,6 +14,7 @@ import {
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { TO_FINISH_HREF } from "@/components/common/OnboardingWizard/draft-save";
+import { UndoUnfinished } from "@/components/common/OnboardingWizard/undo-file";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import { useDraftWrite } from "@/components/common/OnboardingWizard/useDraftWrite";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
@@ -251,7 +252,12 @@ export function CaptureRun({
       feedback("refuse");
       notify(
         error instanceof Error ? error.message : "That bottle stayed in.",
-        { tone: "error" },
+        {
+          tone: "error",
+          ...(error instanceof UndoUnfinished
+            ? { actionLabel: "Try again", undo: () => void undo(row) }
+            : {}),
+        },
       );
     }
   };

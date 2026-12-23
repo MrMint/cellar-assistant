@@ -196,11 +196,11 @@ const suggestibleKeys = (type: ApiItemType): string[] =>
 export const ItemForm = ({
   id,
   type,
-  defaultValues,
+  defaultValues: current,
   onSavedHref,
   onSaved,
   surface = "page",
-  brand,
+  brand: currentBrand,
   correction,
   unconfirmed,
 }: ItemFormProps) => {
@@ -208,6 +208,10 @@ export const ItemForm = ({
   const navigate = useNavigate();
   const [, updateItem] = useMutation(UpdateItemMutation);
   const brands = useBrandChange(type, id);
+  // What it opened on, or last saved: a newer read of the item behind the
+  // form is not the person's edit (R-311).
+  const [defaultValues, setDefaultValues] = useState(current);
+  const [brand, setBrand] = useState(currentBrand);
   const withBrand = brand !== undefined;
   // The surface's rows; no Maker row for a caller that does not know the
   // item's brands.
@@ -230,10 +234,11 @@ export const ItemForm = ({
     }
   }
 
-  const opened: ItemFormValues = {
+  /** The same as the fields show it: years for dates. */
+  const [opened, setOpened] = useState<ItemFormValues>({
     ...defaultValues,
     attributes: { ...defaultValues.attributes, ...yearDefaults },
-  };
+  });
   const {
     control,
     handleSubmit,
@@ -269,10 +274,9 @@ export const ItemForm = ({
   const initialAt = (path: string): string => {
     if (path === "brandName") return shownBrand?.name ?? "";
     if (path.startsWith("attributes.")) {
-      const key = path.slice("attributes.".length);
-      return yearDefaults[key] ?? defaultValues.attributes[key] ?? "";
+      return opened.attributes[path.slice("attributes.".length)] ?? "";
     }
-    return defaultValues[path as "name" | "description" | "country"] ?? "";
+    return opened[path as "name" | "description" | "country"] ?? "";
   };
 
   // XC-2 (L7): only what was changed is kept, by path, so an item changed
@@ -596,6 +600,9 @@ export const ItemForm = ({
       });
       return;
     }
+    // Saved is no longer typed, however the server tidied it (R-312).
+    setDefaultValues({ ...values, attributes });
+    setOpened(values);
     if (withBrand) {
       const changed = await brands.change(shownBrand, brandName);
       if (!changed.ok) {
@@ -605,6 +612,9 @@ export const ItemForm = ({
         });
         return;
       }
+      const now = changed.changed ? changed.to : shownBrand;
+      setBrand(now);
+      setBrandName(now?.name ?? "");
     }
     forget();
     if (onSaved !== undefined) {

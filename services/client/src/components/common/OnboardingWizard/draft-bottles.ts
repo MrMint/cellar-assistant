@@ -40,9 +40,40 @@ export type DraftNow = {
   /** VH-11: "Don't add to a cellar", chosen. */
   noCellar: boolean;
   quantity: number;
+  /** What a save wrote, as the API answers it. */
+  draftFields?: unknown;
+  confirmedFields?: readonly string[];
+  vintageAnswer?: string;
   frontLabelImageId: string | null;
   updatedAt: string;
 };
+
+/** What a save of a draft writes, as text: the same twice is no save between. */
+export const savedAs = (
+  draft: Pick<
+    DraftNow,
+    | "status"
+    | "reopenCount"
+    | "itemType"
+    | "cellarId"
+    | "noCellar"
+    | "quantity"
+    | "draftFields"
+    | "confirmedFields"
+    | "vintageAnswer"
+  >,
+): string =>
+  JSON.stringify([
+    draft.status,
+    draft.reopenCount,
+    draft.itemType,
+    draft.cellarId,
+    draft.noCellar === true,
+    draft.quantity,
+    draft.draftFields,
+    draft.confirmedFields,
+    draft.vintageAnswer,
+  ]);
 
 /** One read of what the server has now, never the cache's. */
 const readOnce = <Data, Variables extends AnyVariables>(

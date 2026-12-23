@@ -33,6 +33,7 @@ import {
 } from "@/components/common/OnboardingWizard/queries";
 import {
   type TakeBack,
+  type UndoProgress,
   undoFinish,
 } from "@/components/common/OnboardingWizard/undo-file";
 import {
@@ -183,6 +184,8 @@ export function captureDepsFor(
     match?: CatalogMatch | null;
   };
   const unanswered = new Map<string, Held>();
+  /** H-165: how far each bottle's Undo got, so trying again finishes it. */
+  const undone = new Map<string, UndoProgress>();
   const settleRow = async (
     rowId: string,
     held: Held,
@@ -285,6 +288,8 @@ export function captureDepsFor(
       return settleRow(rowId, { file, fileId, read }, cellarId);
     },
     undo: async (bottle) => {
+      const progress = undone.get(bottle.cellarItemId) ?? {};
+      undone.set(bottle.cellarItemId, progress);
       await undoFinish(
         {
           remove: (variables) =>
@@ -299,7 +304,9 @@ export function captureDepsFor(
           closeSettled,
         },
         bottle,
+        progress,
       );
+      undone.delete(bottle.cellarItemId);
     },
     preview: (file) =>
       typeof URL.createObjectURL === "function"

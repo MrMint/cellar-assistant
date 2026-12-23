@@ -253,7 +253,7 @@ function LevelField({
  * row, and the cellar row follows it.
  */
 export function ThisBottleForm({
-  bottle,
+  bottle: current,
   itemType,
   cellarId,
   cellarItemId,
@@ -272,6 +272,8 @@ export function ThisBottleForm({
   onSaved: () => void;
   onPending: (pending: boolean) => void;
 }) {
+  // What it opened on: a newer read behind the form is not the person's edit.
+  const [bottle] = useState(current);
   const [opened] = useState<FreshnessDraft>(() =>
     draftOf(bottle, usualCurrency()),
   );
@@ -327,6 +329,7 @@ export function ThisBottleForm({
       return;
     }
     if (Object.keys(result.patch).length === 0) {
+      forget();
       onSaved();
       return;
     }

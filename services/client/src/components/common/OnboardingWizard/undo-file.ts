@@ -144,10 +144,27 @@ export type UndoProgress = {
   out?: TakenBack;
   /** Taking them out was asked, and nobody heard the answer. */
   unsure?: boolean;
+  /** R-308: done, with no draft put back: it was never on To finish. */
+  noDraft?: boolean;
 };
 
 /** Undo stopped halfway: the same Undo again finishes it. */
 export class UndoUnfinished extends Error {}
+
+const NOT_SURE = "Not sure it came back out. Try again.";
+
+/** Asked again after an answer nobody heard: what is gone came out then. */
+const heardLate = (
+  answer: TakenBack,
+  progress: UndoProgress | undefined,
+): TakenBack =>
+  progress?.unsure === true
+    ? {
+        removed: answer.removed + answer.missing,
+        kept: answer.kept,
+        missing: 0,
+      }
+    : answer;
 
 /**
  * Undo on a finished To finish draft, however it was finished (To finish's
@@ -181,27 +198,32 @@ export const bringDraftBack = async ({
         throw new Error("Nothing was taken back. Try again.");
       }
       progress.unsure = true;
-      throw new UndoUnfinished("Not sure it came back out. Try again.");
+      throw new UndoUnfinished(NOT_SURE);
     }
-    // Gone since we asked without hearing: that is when they came out.
-    out =
-      progress?.unsure === true
-        ? {
-            removed: answer.removed + answer.missing,
-            kept: answer.kept,
-            missing: 0,
-          }
-        : answer;
+    out = heardLate(answer, progress);
     if (out.removed === 0) throw new Error(takenBackWords(out));
     if (progress !== undefined) progress.out = out;
   }
   await reopen();
+  // R-307: this Undo is over. The same bottles filed again have their own.
+  if (progress !== undefined) {
+    progress.out = undefined;
+    progress.unsure = undefined;
+  }
   if (out.kept + out.missing === 0) return null;
   const words = takenBackWords(out);
   return (await keepCount(out.removed))
     ? words
     : `${words} The draft’s count may be wrong. Check it before you add it.`;
 };
+
+/**
+ * R-308: `reopenDraft` refuses a session that neither ended nor was set aside.
+ * It was never a draft on To finish, so there is none to put back there.
+ */
+export const neverADraft = (
+  reopened: ReturnType<typeof unwrapResult>,
+): boolean => !reopened.ok && reopened.error.code === "CONFLICT";
 
 /** What was on the form, when the draft is to have it again. */
 const toPutBack = (
@@ -224,14 +246,19 @@ const undoFinishedOnly = async (
     closeSettled: (onboardingId: string) => Promise<void>;
   },
   { draftId, chosen }: FinishedOnly,
+  progress: UndoProgress | undefined,
 ): Promise<string | null> => {
   await closeSettled(draftId).catch(() => undefined);
   const reopened = unwrapResult(
     (await reopen({ onboardingId: draftId })).data?.reopenDraft,
     "ItemOnboarding",
   );
+  if (neverADraft(reopened)) {
+    if (progress !== undefined) progress.noDraft = true;
+    return "Undone";
+  }
   if (!reopened.ok) {
-    throw new Error("The draft isn’t back on To finish. Try again.");
+    throw new UndoUnfinished("The draft isn’t back on To finish. Try again.");
   }
   const back = toPutBack(reopened.data, chosen);
   // WN-5: its form may still name the cellar that refused it, before "Don't
@@ -275,19 +302,21 @@ export const undoFinish = async (
   progress?: UndoProgress,
 ): Promise<string | null> => {
   if (filed.cellarId === null) {
-    return undoFinishedOnly({ reopen, save, closeSettled }, filed);
+    return undoFinishedOnly({ reopen, save, closeSettled }, filed, progress);
   }
   const { draftId, cellarId, cellarItemId, cellarItemIds, chosen } = filed;
   if (draftId === undefined) {
-    await undoFiled(remove, takeBack, filed);
+    await undoFiled(remove, takeBack, filed, progress);
     return null;
   }
   let draft: ReopenedDraft | undefined;
+  let noDraft = false;
   // R-97: the draft comes back in the cellar it was filed in, which the form
   // files itself (the finish names none). Not a `Which one?`: saving that
   // answers it, so only what was typed on its form does (VH-1).
   const typed = (back: ReopenedDraft) => toPutBack(back, chosen);
   const keep = async (quantity?: number): Promise<boolean> => {
+    if (noDraft) return true;
     if (draft === undefined) return false;
     const was = typed(draft);
     const saved = await save({
@@ -324,6 +353,10 @@ export const undoFinish = async (
         (await reopen({ onboardingId: draftId })).data?.reopenDraft,
         "ItemOnboarding",
       );
+      if (neverADraft(reopened)) {
+        noDraft = true;
+        return;
+      }
       if (!reopened.ok) {
         throw new UndoUnfinished(
           `${cellarItemIds === undefined ? "The bottle is" : "The bottles are"} out, but the draft isn’t back on To finish. Try again.`,
@@ -334,6 +367,10 @@ export const undoFinish = async (
     keepCount: keep,
     ...(progress === undefined ? {} : { progress }),
   });
+  if (noDraft) {
+    if (progress !== undefined) progress.noDraft = true;
+    return words ?? "Taken back out";
+  }
   const back = draft;
   if (
     words !== null ||
@@ -362,6 +399,7 @@ export const undoFiledBottle = async (
   remove: RemoveFromCellar,
   takeBack: TakeBack,
   filed: ShelvedBottle,
+  progress?: UndoProgress,
 ): Promise<void> => {
   const result = unwrapResult(
     (
@@ -373,13 +411,25 @@ export const undoFiledBottle = async (
     "RemovedCellarItem",
   );
   if (!result.ok) {
+    // H-165: no answer isn't "it stayed in".
+    if (result.error.code === "TRANSPORT" && progress !== undefined) {
+      progress.unsure = true;
+      throw new UndoUnfinished(NOT_SURE);
+    }
     if (result.error.code !== "NOT_FOUND") {
       throw new Error("That bottle stayed in. Try again.");
     }
-    const out = await takeBack(filed.cellarId, [filed.cellarItemId], {
+    const answer = await takeBack(filed.cellarId, [filed.cellarItemId], {
       awaitFiling: true,
     });
-    if (out === null) throw new Error("That bottle stayed in. Try again.");
+    if (answer === null) {
+      if (progress === undefined) {
+        throw new Error("That bottle stayed in. Try again.");
+      }
+      progress.unsure = true;
+      throw new UndoUnfinished(NOT_SURE);
+    }
+    const out = heardLate(answer, progress);
     if (out.removed === 0) throw new Error(takenBackWords(out));
     return;
   }
@@ -397,13 +447,19 @@ export const undoFiled = async (
   remove: RemoveFromCellar,
   takeBack: TakeBack,
   filed: ShelvedBottle,
+  progress?: UndoProgress,
 ): Promise<void> => {
   if (filed.cellarItemIds === undefined) {
-    return undoFiledBottle(remove, takeBack, filed);
+    return undoFiledBottle(remove, takeBack, filed, progress);
   }
-  const out = await takeBack(filed.cellarId, filed.cellarItemIds, {
+  const answer = await takeBack(filed.cellarId, filed.cellarItemIds, {
     awaitFiling: true,
   });
-  if (out === null) throw new Error("Those bottles stayed in.");
+  if (answer === null) {
+    if (progress === undefined) throw new Error("Those bottles stayed in.");
+    progress.unsure = true;
+    throw new UndoUnfinished("Not sure they came back out. Try again.");
+  }
+  const out = heardLate(answer, progress);
   if (out.kept + out.missing > 0) throw new Error(takenBackWords(out));
 };
