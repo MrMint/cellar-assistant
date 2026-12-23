@@ -917,7 +917,14 @@ function Columns({
   menu: (field: Field, column: number) => ReactNode;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(mustOpen || guessed.length > 0);
+  const opens = mustOpen || guessed.length > 0;
+  const [open, setOpen] = useState(opens);
+  // R-515: another file is asked about anew.
+  const [of, setOf] = useState(sheet);
+  if (of !== sheet) {
+    setOf(sheet);
+    setOpen(opens);
+  }
   const used = FIELDS.filter(
     (field) => field !== "skip" && map.includes(field),
   );

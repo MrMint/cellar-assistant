@@ -654,3 +654,148 @@ describe("headers in six languages (R-459)", () => {
       expect([other, guessMap(["Name", other])[1]]).toEqual([other, "skip"]);
   });
 });
+
+describe("what is left, cases, titles and totals (LB45)", () => {
+  const readFile = (text: string) => {
+    const outcome = parseSheet(text, "list.csv");
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const { map, guessed } = readColumns(outcome.sheet);
+    return {
+      map: map.join(", "),
+      checked: [...guessed].map((at) => outcome.sheet.headers[at]),
+      rows: rowsOf(outcome.sheet, map).map(({ name, quantity }) => [
+        name,
+        quantity,
+      ]),
+      numbers: outcome.sheet.numbers,
+    };
+  };
+
+  it.each([
+    ["Bottles Purchased", "Bottles Remaining"],
+    ["Bought", "Left"],
+    ["Qty Bought", "Qty In Cellar"],
+    ["Quantity", "Remaining"],
+    ["Gekauft", "Bestand"],
+    ["Flaschen gekauft", "Flaschen übrig"],
+    ["Bouteilles achetées", "Bouteilles restantes"],
+    ["Botellas compradas", "Botellas restantes"],
+    ["Bottiglie acquistate", "Bottiglie rimaste"],
+    ["Garrafas compradas", "Garrafas restantes"],
+  ])(
+    "R-517: of %s and %s the second is the count, to be checked",
+    (bought, left) => {
+      for (const [headers, rows] of [
+        [`Wine,${bought},${left}`, "Alpha,6,5\nBeta,3,2"],
+        [`Wine,${left},${bought}`, "Alpha,5,6\nBeta,2,3"],
+      ])
+        expect(readFile(`${headers}\n${rows}`)).toMatchObject({
+          checked: [left],
+          rows: [
+            ["Alpha", 5],
+            ["Beta", 2],
+          ],
+        });
+    },
+  );
+
+  it("R-517: what was bought is the count where nothing says what is left", () => {
+    expect(readFile("Wine,Qty Bought\nAlpha,6\nBeta,3")).toMatchObject({
+      map: "name, bottles",
+      checked: ["Qty Bought"],
+    });
+    expect(readFile("Wine,Bottles left\nAlpha,6\nBeta,3")).toMatchObject({
+      map: "name, bottles",
+      checked: [],
+    });
+    expect(readFile("Wine,Qty Bought,Qty\nAlpha,6,4\nBeta,3,9").map).toBe(
+      "name, skip, bottles",
+    );
+  });
+
+  it("R-517: a day, a price, a place or the row's number is no count", () => {
+    for (const [header, one, two, three] of [
+      ["Purchased", "2023-05-01", "2022-01-09", "2022-01-10"],
+      ["Bought", "12.50", "30.00", "9.95"],
+      ["In cellar", "Yes", "No", "Yes"],
+      ["Left", "1", "2", "3"],
+      ["Purchase date", "1", "5", "9"],
+      ["Bottles drunk", "1", "5", "9"],
+    ])
+      expect([
+        header,
+        readFile(`Wine,${header}\nAlpha,${one}\nBeta,${two}\nGamma,${three}`)
+          .map,
+      ]).toEqual([header, "name, skip"]);
+  });
+
+  it("R-518: a count in cases asks", () => {
+    for (const cell of [
+      ...["1 case", "2 cases", "2cs", "1 Kiste", "2 caisses", "1 caja"],
+      ...["2 casse", "1 caixa", "1 dozen", "12er Karton"],
+    ])
+      expect([cell, bottlesOf(cell).sure]).toEqual([cell, false]);
+    for (const cell of ["6", "x6", "6 bottles", "6 Flaschen"])
+      expect([cell, bottlesOf(cell)]).toEqual([
+        cell,
+        { quantity: 6, sure: true },
+      ]);
+  });
+
+  const TABLE = "Wine;Year;Qty\nAlpha;2015;3\nBeta;2016;6";
+  const AS_IT_IS = {
+    map: "name, year, bottles",
+    checked: [],
+    rows: [
+      ["Alpha", 3],
+      ["Beta", 6],
+    ],
+  };
+  it.each([
+    ["Excel’s sep line", `sep=;\n${TABLE}`, 2],
+    ["one with a byte-order mark", `\uFEFFsep=;\r\n${TABLE}`, 2],
+    ["one with another mark", `sep=|\n${TABLE.replaceAll(";", "|")}`, 2],
+    ["a title", `My cellar\n${TABLE}`, 2],
+    ["a padded title", `My cellar;;\n\n${TABLE}`, 3],
+    ["a title with commas", `Wines, beers and more\n${TABLE}`, 2],
+    ["two titles", `My cellar\nExported 2026-12-01\n${TABLE}`, 3],
+    ["all of it", `sep=;\nMy cellar;;\n${TABLE}\nTotal;;9`, 3],
+  ])("R-519: the header is found under %s", (_, text, header) => {
+    expect(readFile(text)).toEqual({
+      ...AS_IT_IS,
+      numbers: [header + 1, header + 2],
+    });
+  });
+
+  it("R-519: a Total row is no drink", () => {
+    for (const total of [
+      ...["Total;;9", ";Total;9", "Total: 9 bottles", "Grand total;;9"],
+      ...["Summe;;9", "Total général;;9 bouteilles", "Subtotal;;€9.00"],
+    ])
+      expect([total, readFile(`${TABLE}\n${total}`)]).toMatchObject([
+        total,
+        AS_IT_IS,
+      ]);
+    // A drink called so has a maker, or a longer name.
+    expect(
+      readFile("Wine,Maker,Qty\nTotal,Ridge,2\nTotal Eclipse,,1").rows,
+    ).toEqual([
+      ["Total", 2],
+      ["Total Eclipse", 1],
+    ]);
+  });
+
+  it("R-519: a title over one column, and a first row that is a header", () => {
+    expect(readFile("My wines in Spain\nWine\nAlpha\nBeta").rows).toEqual([
+      ["Alpha", 1],
+      ["Beta", 1],
+    ]);
+    // No known word, but no title either: the rows under it stay.
+    expect(
+      readFile("Foo,Bar,Baz\nAlpha,Wine,Bottle\nBeta,Wine,Can").rows,
+    ).toEqual([
+      ["Alpha", 1],
+      ["Beta", 1],
+    ]);
+  });
+});

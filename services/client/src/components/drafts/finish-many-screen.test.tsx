@@ -265,7 +265,7 @@ const summaryAnswer = (over: Partial<ToFinishSummary>) => {
 import type { BottleBatch } from "@/lib/api/batch";
 import type { ToFinishSummary } from "@/lib/api/to-finish";
 import type { FinishManyLoad } from "./load";
-import type { DraftNeed } from "./needs";
+import type { DraftNeed, MenuMatch } from "./needs";
 
 const React = await import("react");
 const { act } = React;
@@ -296,7 +296,9 @@ const show = async ({
   drafts = ASKING,
   many = {},
   endCursor = null,
+  menuMatches = [],
 }: {
+  menuMatches?: readonly MenuMatch[];
   drafts?: typeof ASKING;
   endCursor?: string | null;
   many?: Partial<FinishManyLoad>;
@@ -319,6 +321,7 @@ const show = async ({
           count={load.summary.total}
           drafts={drafts}
           endCursor={endCursor}
+          menuMatches={menuMatches}
           failed={false}
           many={load}
         />
@@ -390,6 +393,21 @@ describe("to-finish", () => {
     assert.deepEqual(rows(), ["Dune Red", "Elm White", "Fern"]);
     assert.deepEqual(chips(), ["No year2", "No kind1"]);
     assert.ok(named("Add new") === undefined);
+  });
+
+  test("R-524: with a menu's matches the count is Home's", async () => {
+    await show({
+      menuMatches: [
+        {
+          menuScanId: "m1",
+          placeName: "Old Mill",
+          count: 3,
+          latestAt: "2026-12-07T09:00:00Z",
+        },
+      ],
+    });
+    assert.match(text(), /7 to finish/);
+    assert.doesNotMatch(text(), /6 drinks/);
   });
 
   test("Add sends the button's own numbers, once, and shows it going", async () => {
@@ -1004,6 +1022,121 @@ describe("a batch the page opens on", () => {
         await readAgain(null);
         assert.match(older() ?? "", /2 of 8 added/);
       });
+    });
+
+    describe("R-520, R-521: a stopped Add behind another batch", () => {
+      const pending = (...ids: string[]) => {
+        const { bottleBatch } = failedEntries(...ids);
+        return {
+          bottleBatch: {
+            ...bottleBatch,
+            entries: {
+              ...bottleBatch.entries,
+              edges: bottleBatch.entries.edges.map(({ node }) => ({
+                node: { ...node, status: "PENDING", code: null },
+              })),
+            },
+          },
+        };
+      };
+      const add = {
+        ...left,
+        action: "CONFIRM_DRAFTS",
+        bottlesTotal: 8,
+        bottlesDone: 2,
+        drinksTotal: 3,
+        drinksDone: 1,
+      };
+      const open = async (
+        last: Batch,
+        entries: Record<string, ReturnType<typeof pending>>,
+      ) => {
+        localStorage.clear();
+        const viewer = (batches: Record<string, unknown>) => [
+          { me: { __typename: "Viewer", id: "u", ...batches } },
+        ];
+        answers = {
+          BottleBatch: [{ bottleBatch: last }],
+          LastBatch: viewer({ lastBatch: last }),
+          StoppedBatch: viewer({ stoppedBatch: add }),
+          BatchEntries: [
+            ({ id }) => entries[String(id)] ?? { bottleBatch: null },
+          ],
+        };
+        await show({ many: { batch: asBatch(last), stopped: asBatch(add) } });
+        await flush(20);
+      };
+      const done = batchOf({
+        action: "IMPORT",
+        status: "COMPLETED",
+        bottlesDone: 8,
+        drinksDone: 3,
+      });
+
+      test("the others are Add's, and only they", async () => {
+        await open(done, { "batch-0": pending("r1", "r2") });
+        assert.ok(named("Add the other 6"));
+        assert.match(slot("ready-panel")?.textContent ?? "", /1 of 3 drinks/);
+        assert.ok(named("Add 2 bottles"));
+      });
+
+      test("its button counts only what it has left", async () => {
+        await open(done, { "batch-0": pending("r1", "x9") });
+        assert.match(older() ?? "", /2 of 7 added/);
+        assert.ok(named("Add the other 5"));
+        assert.ok(named("Add 3 bottles"));
+      });
+
+      test("some of its rest is the last one's too: only the last one offers it", async () => {
+        const stopped = batchOf({
+          status: "STOPPED",
+          bottlesTotal: 2,
+          bottlesDone: 1,
+          drinksTotal: 2,
+        });
+        await open(stopped, {
+          "batch-1": pending("r2"),
+          "batch-0": pending("r1", "r2"),
+        });
+        assert.ok(named("Add the other 1"));
+        assert.match(older() ?? "", /2 of 8 added/);
+        assert.ok(named("Add the other 6") === undefined);
+        assert.ok(named("Add 7 bottles"));
+        // The last one put away, it is the earlier one's again.
+        await click(
+          document.querySelector(
+            '[aria-label="Last batch"] [aria-label="Close"]',
+          ),
+        );
+        assert.ok(named("Add the other 1") === undefined);
+        assert.ok(named("Add the other 6"));
+        assert.ok(named("Add 2 bottles"));
+        localStorage.clear();
+      });
+    });
+
+    test("R-516: the last one, stopped, is put away too, and for good", async () => {
+      localStorage.clear();
+      const last = { ...left, id: "batch-9" };
+      answers = {
+        BottleBatch: [{ bottleBatch: last }],
+        LastBatch: [{ me: { __typename: "Viewer", id: "u", lastBatch: last } }],
+      };
+      await show({ many: { batch: asBatch(last) } });
+      assert.ok(named("Add the other 220"));
+      await click(
+        document.querySelector(
+          '[aria-label="Last batch"] [aria-label="Close"]',
+        ),
+      );
+      assert.equal(slot("batch-panel"), null);
+      assert.ok(named("Add 8 bottles"), "what is ready stays");
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await show({ many: { batch: asBatch(last) } });
+      await flush(20);
+      assert.equal(slot("batch-panel"), null);
+      localStorage.clear();
     });
 
     test("✕ puts it away, for the next visit too", async () => {
