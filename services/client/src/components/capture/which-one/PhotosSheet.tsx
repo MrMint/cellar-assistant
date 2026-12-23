@@ -145,13 +145,18 @@ export function PhotosSheet({
             const body = (
               <>
                 <StripThumb entry={entry} className="size-14" />
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span
+                  className={cn(
+                    "flex min-w-0 flex-1 flex-col gap-0.5",
+                    entry.status === "failed" && "py-2",
+                  )}
+                >
                   <span
                     className={cn(
                       "text-[16.5px] leading-[22px] text-ink",
                       // R-473: why it failed is read whole.
                       entry.status === "failed"
-                        ? "wrap-break-word py-1"
+                        ? "wrap-break-word"
                         : "truncate",
                     )}
                   >

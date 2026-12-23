@@ -1228,7 +1228,7 @@ export function LogDrinkSheet({
             written && (
               <Button
                 variant="outline"
-                className="px-3"
+                className="px-3 max-[374px]:px-2"
                 disabled={saving}
                 onClick={clear}
               >

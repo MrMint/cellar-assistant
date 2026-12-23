@@ -215,7 +215,7 @@ function ShareCard({
         <span className="t-micro text-ink-2">
           {itemTypeTokens[itemType].label}
         </span>
-        <span className="t-title wrap-break-word text-ink">{name}</span>
+        <span className="t-head wrap-break-word text-ink">{name}</span>
         {maker !== null && <span className="t-body text-ink-2">{maker}</span>}
         {facts !== "" && <span className="t-cap text-ink-2">{facts}</span>}
         {average !== null && count > 0 && (
