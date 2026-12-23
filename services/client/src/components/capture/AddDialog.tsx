@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
 import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
+import { useLeftRun } from "./batch/left-run";
 import { photosOnly } from "./batch/photos-only";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
@@ -167,6 +168,7 @@ export function AddDialog({
   // (MC-captures) into the title's cellar, drawn inline in the dialog.
   const { queue } = useCaptures();
   const startCaptures = useStartCaptures();
+  useLeftRun(open);
   const running =
     tab === "label" &&
     queue !== null &&

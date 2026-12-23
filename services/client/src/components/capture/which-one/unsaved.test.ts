@@ -33,7 +33,7 @@ const draft = (more: object = {}) => ({
     draftFields: {
       name: "Ferryman Amber",
       description: "Gift from a friend",
-      attributes: { ibu: 40, vintage: "2019" },
+      attributes: { internationalBitternessUnit: 40, vintage: "2019" },
     },
     confirmedFields: ["name", "vintage"],
     ...more,
@@ -69,7 +69,7 @@ test("R-511: a draft put away says which of its typed details were lost", async 
       { onboardingId: "o1", item: beer },
     );
   expect(await of(["name", "description"])).toEqual([DETAILS]);
-  expect(await of(["ibu"])).toEqual([DETAILS]);
+  expect(await of(["internationalBitternessUnit"])).toEqual([DETAILS]);
   // Read off the label, and what the two were matched by: nobody's loss.
   expect(await of(["name", "vintage"])).toEqual([]);
   expect(await of([])).toEqual([]);
@@ -79,8 +79,13 @@ test("R-511: a detail the drink has is not lost, however it is written", async (
   expect(
     await saidBy(
       {
-        DraftNow: draft({ confirmedFields: ["description", "ibu"] }),
-        ItemSummary: drink({ description: "Gift from a friend", ibu: 40.0 }),
+        DraftNow: draft({
+          confirmedFields: ["description", "internationalBitternessUnit"],
+        }),
+        ItemSummary: drink({
+          description: "Gift from a friend",
+          internationalBitternessUnit: 40.0,
+        }),
       },
       { onboardingId: "o1", item: beer },
     ),
