@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { Document } from "@/components/app/icons";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { containerCountLabel } from "@/components/drink-log/type-words";
@@ -38,7 +39,7 @@ export function RowLine({
   itemType: ApiItemType | null;
   name: string;
   facts: readonly string[];
-  /** Said first and bold: what to look at. */
+  /** On a line of its own and bold: what to look at. */
   strong?: readonly string[];
   /** At the end: "New", or a button. */
   side?: ReactNode;
@@ -49,7 +50,9 @@ export function RowLine({
         aria-hidden
         className="flex size-11 shrink-0 items-center justify-center rounded-sm bg-raised"
       >
-        {itemType !== null && (
+        {itemType === null ? (
+          <Document className="size-6 text-glyph" />
+        ) : (
           <TypeGlyph type={itemType} className="size-6 text-glyph" />
         )}
       </span>
@@ -58,14 +61,13 @@ export function RowLine({
           {name}
         </span>
         <span className="t-cap tabular wrap-break-word text-ink-2">
-          {strong.map((word) => (
-            <span key={word}>
-              <b className="font-semibold text-ink">{word}</b>
-              {" · "}
-            </span>
-          ))}
           {facts.join(" · ")}
         </span>
+        {strong.length > 0 && (
+          <b className="t-cap tabular font-semibold wrap-break-word text-ink">
+            {strong.join(" · ")}
+          </b>
+        )}
       </span>
       {side !== undefined && (
         <span className="t-cap shrink-0 text-ink-2">{side}</span>

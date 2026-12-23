@@ -67,14 +67,22 @@ export function ImportFrame({
             md the right padding is the dialog's X (56 px) and a gap (R-122). */}
         <header className="flex min-h-18 shrink-0 items-center gap-1 pt-4 pr-18 pb-2 pl-3 max-md:pr-4">
           <Button
-            variant="ghost"
+            variant={wide ? "outline" : "ghost"}
             size="icon"
+            className={cn(wide && "mr-2 shrink-0 rounded-full")}
             aria-label="Back to Add"
             onClick={() => onClose(true)}
           >
             <ChevronLeft aria-hidden className="size-6" />
           </Button>
-          <h2 className="t-title text-ink max-md:grow md:shrink-0">{title}</h2>
+          <h2
+            className={cn(
+              "text-ink max-md:grow",
+              wide ? "t-screen min-w-0" : "t-title md:shrink-0",
+            )}
+          >
+            {title}
+          </h2>
           {side}
         </header>
         {children}

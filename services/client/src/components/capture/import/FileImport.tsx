@@ -280,7 +280,7 @@ export function FileImport({
               Checking how far it is…
             </p>
           ) : (
-            <section className="flex flex-col gap-3 rounded-md bg-card p-4">
+            <section className="flex flex-col gap-3">
               <div role="alert">
                 <h2 className="t-screen text-ink">
                   {run.started
@@ -320,6 +320,7 @@ export function FileImport({
                 <BatchPanel
                   batch={batch ?? last}
                   returned
+                  surface={false}
                   busy={live.busy}
                   problem={live.problem}
                   onUndo={() => void live.undo()}

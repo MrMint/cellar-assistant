@@ -2,7 +2,12 @@
 
 import { type ReactNode, useEffect, useState } from "react";
 import { useClient, useQuery } from "urql";
-import { ChevronDown, ChevronRight } from "@/components/app/icons";
+import {
+  ChevronDown,
+  ChevronRight,
+  Document,
+  ListView,
+} from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { BatchPanel } from "@/components/batch/BatchPanel";
@@ -199,6 +204,7 @@ export function RunView({
       {batch.bottlesTotal > 0 ? (
         <BatchPanel
           batch={batch}
+          surface={false}
           returned={returned}
           busy={live.busy}
           problem={live.problem}
@@ -215,8 +221,14 @@ export function RunView({
         <Link
           href="/to-finish"
           underline="none"
-          className="flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 active:bg-raised"
+          className="flex min-h-15 items-center gap-3 rounded-md py-2 active:bg-raised"
         >
+          <span
+            aria-hidden
+            className="flex size-14 shrink-0 items-center justify-center rounded-sm bg-raised"
+          >
+            <ListView className="size-6 text-glyph" />
+          </span>
           <span className="flex min-w-0 grow flex-col">
             <span className="t-body tabular text-ink">
               {formatCount(batch.draftsMade)} to finish
@@ -285,10 +297,7 @@ function DraftsPanel({
     batch.undoableUntil !== null &&
     new Date(batch.undoableUntil) > at;
   return (
-    <section
-      aria-label="Last batch"
-      className="flex flex-col gap-3 rounded-md bg-card p-4"
-    >
+    <section aria-label="Last batch" className="flex flex-col gap-3">
       <div role="status" aria-live={moving ? "off" : "polite"}>
         <h2 className="t-screen tabular text-ink">
           {state === "undoing"
@@ -406,13 +415,19 @@ function LeftOut({
   };
 
   return (
-    <section aria-label="Left out" className="rounded-md bg-card px-4">
+    <section aria-label="Left out">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         className="flex min-h-14 w-full items-center gap-3 rounded-md py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
+        <span
+          aria-hidden
+          className="flex size-14 shrink-0 items-center justify-center rounded-sm bg-raised"
+        >
+          <Document className="size-6 text-glyph" />
+        </span>
         <span className="flex min-w-0 grow flex-col">
           <span className="t-body tabular text-ink">
             {formatCount(rows.length)} left out

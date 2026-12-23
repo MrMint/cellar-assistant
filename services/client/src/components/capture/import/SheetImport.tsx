@@ -62,13 +62,13 @@ import { styleWord } from "./style";
 
 /** A column's width in the map, by what it holds (the board's grid). */
 const WIDTH: Readonly<Record<Field, string>> = {
-  name: "w-[27%]",
-  maker: "w-[17%]",
+  name: "w-[26%]",
+  maker: "w-[15%]",
   year: "w-24",
-  kind: "w-35",
-  style: "w-35",
-  bottles: "w-29",
-  skip: "w-[11%]",
+  kind: "w-32",
+  style: "w-32",
+  bottles: "w-28",
+  skip: "w-22",
 };
 
 /** A phone's side gutter, and the desktop dialog's. */
@@ -159,7 +159,7 @@ export function ChooseSheet({
           {problem}
         </p>
       )}
-      <div className="flex justify-end">
+      <div className="flex justify-end *:min-h-11">
         <IntoCellar
           cellars={cellars}
           value={cellarId}
@@ -183,10 +183,10 @@ export function FileChip({
 }) {
   const rows = file.sheet.rows.length;
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-3 rounded-md bg-raised py-2 pr-2 pl-3.5">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-raised py-2 pr-2 pl-3.5">
       <Document aria-hidden className="size-6 shrink-0 text-ink-2" />
-      <span className="flex min-w-0 grow flex-col">
-        <span className="t-head line-clamp-1 wrap-anywhere text-ink">
+      <span className="flex min-w-24 flex-1 flex-col">
+        <span className="t-head line-clamp-2 wrap-anywhere text-ink">
           {file.fileName}
         </span>
         <span className="t-cap tabular text-ink-2">
@@ -381,6 +381,7 @@ export function SheetImport({
         onClick={() => setAsking({ what, rows })}
       >
         {word}
+        {!desktop && <ChevronDown aria-hidden />}
       </Button>
     );
   };
@@ -396,6 +397,7 @@ export function SheetImport({
         onClick={() => setAsking({ what, rows })}
       >
         {what === "kind" ? "Kind for all" : "Year for all"}
+        <ChevronDown aria-hidden />
       </Button>
     );
   };
@@ -744,7 +746,7 @@ function Foot({
       {have.length > 0 && (
         <label
           htmlFor={boxId}
-          className="flex min-h-11 cursor-pointer items-center gap-3"
+          className="flex min-h-11 cursor-pointer items-center gap-3 max-md:flex-row-reverse max-md:justify-between"
         >
           <Checkbox
             id={boxId}
@@ -838,7 +840,7 @@ function Columns({
   const example = (column: number) =>
     sheet.rows.find((row) => (row[column] ?? "").trim() !== "")?.[column] ?? "";
   return (
-    <div className="shrink-0 rounded-md bg-card">
+    <div className="shrink-0 rounded-md border border-edge-2">
       <button
         type="button"
         aria-expanded={open}
@@ -878,7 +880,9 @@ function Columns({
                 {example(column)}
               </span>
             </span>
-            <span className="w-32 shrink-0">{menu(field, column)}</span>
+            <span className="w-32 max-w-3/5 shrink-0">
+              {menu(field, column)}
+            </span>
           </li>
         ))}
       </ul>
