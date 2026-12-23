@@ -84,11 +84,12 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
     page.locator('[data-slot="draft-row"]', { hasText: name }),
   );
   await expect(row).toBeVisible();
-  // Finish many: the reason is the server's, and a wine with no style has no
-  // kind yet. The same word is the chip that shows the group.
-  await expect(row).toContainText("No kind");
+  // Finish many: the reason is the server's. This draft was started as a wine,
+  // so its style is what is missing, not its kind (R-570). Its group's chip says
+  // the same, unless a draft with no kind at all is in the group too.
+  await expect(row).toContainText("No style");
   await expect(
-    visibleOnly(page.getByRole("button", { name: /^No kind/ })),
+    visibleOnly(page.getByRole("button", { name: /^No (style|kind)/ })),
   ).toBeVisible();
 
   const viewport = page.viewportSize();
@@ -124,7 +125,9 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
   await expect(page.getByRole("button", { name: "Looks right" })).toHaveCount(
     0,
   );
-  await page.getByLabel("Style").click();
+  // From its start: the list behind this page is hidden, not gone, and its rows
+  // say "No style".
+  await page.getByLabel(/^Style/).click();
   // The first option is "None", which clears the field (V2-5).
   await page
     .getByRole("option")
