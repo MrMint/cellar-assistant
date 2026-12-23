@@ -8,6 +8,11 @@ import {
   notBuilt,
 } from "./errors.ts";
 import { JOB_STATUSES } from "./jobs.ts";
+import {
+  draftBatchIds,
+  draftBottleId,
+  ONBOARDING_QUANTITY_MAX,
+} from "./onboarding.ts";
 
 describe("batchStatusOf", () => {
   it("tells a run from an undo, and a stop from an end", () => {
@@ -36,5 +41,21 @@ describe("notBuilt", () => {
     expect(isNotBuilt(wired)).toBe(true);
     expect(isNotBuilt(new ConflictError("already there"))).toBe(false);
     expect(isNotBuilt(new Error("X.y is not built yet"))).toBe(false);
+  });
+});
+
+describe("draftBatchIds (WM-1)", () => {
+  it("are 21 ids no bottle of the draft has, and move on after an Undo", () => {
+    const draft = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
+    const ids = [0, 1].flatMap((reopened) => draftBatchIds(draft, reopened));
+    const bottles = [0, 1].flatMap((reopened) =>
+      Array.from({ length: ONBOARDING_QUANTITY_MAX }, (_, n) =>
+        draftBottleId(draft, reopened, n),
+      ),
+    );
+    expect(new Set([...ids, ...bottles]).size).toBe(42 + bottles.length);
+    // The order a client tries them in, which it and the server must share.
+    expect(draftBatchIds(draft, 0)[0]).toBe(draftBottleId(draft, 0, 127));
+    expect(draftBatchIds(draft, 0)[20]).toBe(draftBottleId(draft, 0, 107));
   });
 });

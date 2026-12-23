@@ -110,6 +110,7 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  batchEntries,
   beers,
   brands as brandsTable,
   checkInTrash,
@@ -122,6 +123,7 @@ import {
   itemOnboardings,
   itemReviews,
   itemVectors,
+  jobs,
   sakes,
   spirits,
   teas,
@@ -947,7 +949,8 @@ export class ItemActor
         .where(eq(table.id, ref.id))
         .for("update");
       if (row === undefined) return "gone" as const;
-      if (row.edited || (await isItemNamed(tx, ref))) return "kept" as const;
+      if (row.edited || (await isItemNamed(tx, ref, input.actorUserId)))
+        return "kept" as const;
       await tx.delete(itemVectors).where(VECTORS.where(ref));
       await tx.delete(itemBrands).where(BRANDS.where(ref));
       // One arm per table, as in `create`: the single-writer scan.
@@ -2376,9 +2379,17 @@ const parseReviewText = (text: string | null | undefined): unknown => {
  * that can still be put back, an Undo step of a list, a skip. The database
  * would let two more go silently, a scan's suggestion and a menu line's drink.
  *
+ * A removed log does not count where it is the one the drink was made for: a
+ * `CHECK_IN_NEW` of `actorUserId`'s takes out both, and putting that log back
+ * by itself is refused from then on, as for any drink that has gone.
+ *
  * `batch_entries` is left out: the batch that made the item is asking.
  */
-const isItemNamed = async (tx: DbOrTx, ref: ItemRef): Promise<boolean> => {
+const isItemNamed = async (
+  tx: DbOrTx,
+  ref: ItemRef,
+  actorUserId: string,
+): Promise<boolean> => {
   const named = (
     [
       "cellarItems",
@@ -2400,7 +2411,16 @@ const isItemNamed = async (tx: DbOrTx, ref: ItemRef): Promise<boolean> => {
   const { rows } = await tx.execute<{ readonly named: boolean }>(sql`
     select ${sql.join(named, sql` or `)}
       or exists (select 1 from ${checkInTrash}
-                 where ${checkInTrash.row}::text like ${`%${ref.id}%`})
+                 where ${checkInTrash.row}::text like ${`%${ref.id}%`}
+                   and ${checkInTrash.removalId}::text not in (
+                     select coalesce(lower(${jobs.payload} ->> 'checkInId'), '')
+                     from ${jobs}
+                     join ${batchEntries} on ${batchEntries.batchId} = ${jobs.id}
+                     where ${jobs.kind} = 'bottle-batch'
+                       and ${jobs.createdBy} = ${actorUserId}
+                       and ${jobs.payload} ->> 'action' = 'CHECK_IN_NEW'
+                       and ${batchEntries.createdItemId} = ${ref.id}
+                   ))
       or exists (select 1 from ${tierListHistory}
                  where ${tierListHistory.change}::text like ${`%${ref.id}%`})
       or exists (select 1 from ${drinkTonightSkips}
