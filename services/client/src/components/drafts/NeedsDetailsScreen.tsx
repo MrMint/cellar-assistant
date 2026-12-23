@@ -118,8 +118,8 @@ import { MenuGlyph } from "./glyphs";
 import type { FinishManyLoad, LoadedDraft } from "./load";
 import { NeedChips, NeedHead } from "./NeedChips";
 import {
-  asksKind,
   addedWords,
+  asksKind,
   changedInput,
   confirmInput,
   countLine,

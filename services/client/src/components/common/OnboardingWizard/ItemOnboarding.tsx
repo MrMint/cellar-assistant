@@ -517,6 +517,7 @@ const ADD_PAGE =
   /^\/(add(\/(?!import|unavailable)[^/]+)?|cellars\/[^/]+\/[^/]+\/add)\/?$/;
 
 export const ItemOnboarding = (props: ItemOnboardingProps) => {
+  const { barcode: searched } = props;
   const navigate = useNavigate();
   const pathname = usePathname();
   const [run, setRun] = useState(0);
@@ -797,7 +798,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         if (progress.noDraft === true && showing.current === undefined) {
           // R-308: To finish has nothing of it, so the camera is next.
           if (latestRun.current === run) {
-            setSpentBarcode(props.barcode);
+            setSpentBarcode(searched);
             spendAddressBarcode();
             setRun(run + 1);
           }
@@ -830,6 +831,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       props.want,
       progressOf,
       run,
+      searched,
     ],
   );
   const latestUndo = useRef(undoAdded);
@@ -1208,11 +1210,11 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const restart = useCallback(() => {
     // H-78: the barcode in hand went with the drink this run put away.
     if (latestRun.current === run) {
-      setSpentBarcode(props.barcode);
+      setSpentBarcode(searched);
       spendAddressBarcode();
     }
     nextRun();
-  }, [run, nextRun, props.barcode]);
+  }, [run, nextRun, searched]);
   // Check in, from the strip, a Photos row or whatever asked: one sheet.
   const latestEntries = useRef(entries);
   latestEntries.current = entries;
@@ -1439,7 +1441,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         resumeId={resumeId}
         resumePhoto={resumePhoto}
         pickedCellarId={picked}
-        barcode={props.barcode === spentBarcode ? undefined : props.barcode}
+        barcode={searched === spentBarcode ? undefined : searched}
         onPickCellar={pickCellar}
         refusedCellar={refused}
         onCellarRefused={onCellarRefused}
@@ -2886,6 +2888,7 @@ const ItemOnboardingRun = ({
     context.itemName,
     context.cellarId,
     context.cellarItemId,
+    context.itemType,
     context.cellarItemIds,
     context.batchId,
     context.filedCount,
