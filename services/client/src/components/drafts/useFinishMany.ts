@@ -482,8 +482,8 @@ export function useFinishMany({
   // It goes on, or has: what is ready is read again when it ends.
   const olderMoved =
     older?.action === "CONFIRM_DRAFTS" &&
-    many?.stopped?.id === older.id &&
-    many.stopped.status !== older.status;
+    (isBatchMoving(older.status) ||
+      (many?.stopped?.id === older.id && many.stopped.status !== older.status));
   const showReady =
     summary !== null &&
     !moving &&

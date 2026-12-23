@@ -1050,6 +1050,7 @@ describe("a batch the page opens on", () => {
       const open = async (
         last: Batch,
         entries: Record<string, ReturnType<typeof pending>>,
+        earlier: Batch = add,
       ) => {
         localStorage.clear();
         const viewer = (batches: Record<string, unknown>) => [
@@ -1058,12 +1059,14 @@ describe("a batch the page opens on", () => {
         answers = {
           BottleBatch: [{ bottleBatch: last }],
           LastBatch: viewer({ lastBatch: last }),
-          StoppedBatch: viewer({ stoppedBatch: add }),
+          StoppedBatch: viewer({ stoppedBatch: earlier }),
           BatchEntries: [
             ({ id }) => entries[String(id)] ?? { bottleBatch: null },
           ],
         };
-        await show({ many: { batch: asBatch(last), stopped: asBatch(add) } });
+        await show({
+          many: { batch: asBatch(last), stopped: asBatch(earlier) },
+        });
         await flush(20);
       };
       const done = batchOf({
@@ -1071,6 +1074,12 @@ describe("a batch the page opens on", () => {
         status: "COMPLETED",
         bottlesDone: 8,
         drinksDone: 3,
+      });
+
+      test("it is going again as the page opens: its rest is not Add's", async () => {
+        await open(done, {}, { ...add, status: "RUNNING" });
+        assert.match(older() ?? "", /Adding 2 of 8 bottles/);
+        assert.equal(slot("ready-panel"), null);
       });
 
       test("the others are Add's, and only they", async () => {
