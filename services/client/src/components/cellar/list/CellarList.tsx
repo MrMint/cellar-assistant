@@ -900,6 +900,7 @@ export function CellarList({
   // time.
   const { selecting, picked } = picks;
   const { act } = acts;
+  const narrowed = searching || filtered;
   const finished = useFinishedPicks({
     view: JSON.stringify([status, search, typesParam, openParam, styleParam]),
     diary,
@@ -908,7 +909,7 @@ export function CellarList({
     putBack,
     only,
     rest: act?.picks ?? NO_PICKS,
-    narrowed: searching || filtered,
+    narrowed,
   });
   const onShow = finishedView ? finished.total : bottlesIn(pickTiles).length;
   const here = finishedView ? finished.here : picks.here;
@@ -941,12 +942,18 @@ export function CellarList({
   // What a search or a filter hides keeps its ticks, unless it is all there is.
   const clearPicks = () => {
     setOnly(null);
-    if (here === 0 || here === picked.length) picks.drop();
-    else
-      picks.drop(
-        (finishedView ? finished.ids : null) ??
-          new Set(bottlesIn(pickTiles).map((b) => b.id)),
-      );
+    if (here === 0 || here === picked.length) {
+      picks.drop();
+      return;
+    }
+    // The diary draws a page at a time: its ticks go by what they are on.
+    const finishedOnes = narrowed
+      ? finished.ids
+      : new Set(picked.filter((p) => p.finished).map((p) => p.id));
+    picks.drop(
+      (finishedView ? finishedOnes : null) ??
+        new Set(bottlesIn(pickTiles).map((b) => b.id)),
+    );
   };
   const seeStayed = (batchId: string) => {
     feedback("press");

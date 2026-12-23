@@ -19,6 +19,7 @@ import {
   goneWords,
   isStopped,
   refusedWords,
+  untakenWords,
 } from "./select-words";
 import type { ListLine } from "./useListAdd";
 import type { SelectActs } from "./useSelectActs";
@@ -105,33 +106,45 @@ export function SelectResult({
     );
   }
   const { act, own, last } = acts;
+  const untaken =
+    acts.untaken === null ? null : (
+      <Problem words={untakenWords(acts.untaken)} />
+    );
   if (act?.phase === "refused" || act?.phase === "lost") {
     const refused = act.phase === "refused";
     return (
-      <PlainLine
-        title={refused ? refusedWords(act) : "Couldn’t reach the server"}
-        sub={refused ? (act.why ?? "Nothing has changed") : checkingWords(act)}
-        failed
-      >
-        <TryAgain acts={acts} />
-        {/* A lost one closes itself: what became of it is being asked. */}
-        {refused && (
-          <IconButton aria-label="Close" onClick={acts.dismiss}>
-            <Close aria-hidden />
-          </IconButton>
-        )}
-      </PlainLine>
+      <>
+        <PlainLine
+          title={refused ? refusedWords(act) : "Couldn’t reach the server"}
+          sub={
+            refused ? (act.why ?? "Nothing has changed") : checkingWords(act)
+          }
+          failed
+        >
+          <TryAgain acts={acts} />
+          {/* A lost one closes itself: what became of it is being asked. */}
+          {refused && (
+            <IconButton aria-label="Close" onClick={acts.dismiss}>
+              <Close aria-hidden />
+            </IconButton>
+          )}
+        </PlainLine>
+        {untaken}
+      </>
     );
   }
   if (own === null) return null;
   // Nothing went, and nothing can: the batch's own line has no words for it.
   if (own.stuck === true && own.bottlesDone === 0) {
     return (
-      <PlainLine title={failedWords(own) ?? goneWords(acts.gone)} failed>
-        <IconButton aria-label="Close" onClick={last.dismiss}>
-          <Close aria-hidden />
-        </IconButton>
-      </PlainLine>
+      <>
+        <PlainLine title={failedWords(own) ?? goneWords(acts.gone)} failed>
+          <IconButton aria-label="Close" onClick={last.dismiss}>
+            <Close aria-hidden />
+          </IconButton>
+        </PlainLine>
+        {untaken}
+      </>
     );
   }
   return (
@@ -151,6 +164,7 @@ export function SelectResult({
         <Problem words={goneWords(acts.gone)} />
       )}
       {last.problem !== null && <Problem words={last.problem} />}
+      {untaken}
     </>
   );
 }
