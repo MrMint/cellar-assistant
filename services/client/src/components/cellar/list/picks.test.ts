@@ -65,17 +65,14 @@ describe("what the head says", () => {
     assert.deepEqual(at(3, 3), {
       title: "3 selected",
       sub: "Home",
-      facts: false,
     });
     assert.deepEqual(at(3, 1), {
       title: "3 selected",
       sub: "1 shown here",
-      facts: true,
     });
     assert.deepEqual(at(3, 0), {
       title: "3 selected",
       sub: "none shown here",
-      facts: true,
     });
   });
   test("more than one act takes is said", () => {
