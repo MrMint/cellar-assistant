@@ -168,6 +168,8 @@ export const keepLeftPhoto = async (
       tone: "error",
       description: "Try again before you close this page.",
       actionLabel: "Try again",
+      // Its next words come under this id (R-590).
+      keepOnAction: true,
       undo: () =>
         void keepLeftPhoto(
           client,

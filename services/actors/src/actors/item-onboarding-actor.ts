@@ -1250,8 +1250,9 @@ type DraftAnswers = {
 /**
  * LB42: only the person answers a match, so a save leaves it as it is.
  * `none` is their "Not this"; a drink is the one the page told them it is.
+ * `dropped` is 1.12.0's save: no longer asked, and nothing refused (LB54).
  */
-type MatchAnswer = "kept" | "none" | OnboardingCandidateDto["item"];
+type MatchAnswer = "kept" | "none" | "dropped" | OnboardingCandidateDto["item"];
 
 /**
  * It comes among a save's or a check-in's fields, which are JSON:
@@ -1268,12 +1269,13 @@ const matchAnswerOf = (fields: unknown, stored: unknown): MatchAnswer => {
   if (named !== undefined) return named.item;
   return said.noneOfThese === false || storedCandidatesOf(stored) === null
     ? "kept"
-    : "none";
+    : "dropped";
 };
 
 /** A draft's stored lookup, as that answer leaves it. */
 const lookupAs = (match: MatchAnswer, stored: unknown) => {
   if (match === "kept") return {};
+  if (match === "dropped") return { [CATALOG_CANDIDATES_KEY]: [] };
   const before = isPlainObject(stored) ? stored[REFUSED_ITEMS_KEY] : undefined;
   const refused: unknown[] = Array.isArray(before) ? before : [];
   if (match === "none") {

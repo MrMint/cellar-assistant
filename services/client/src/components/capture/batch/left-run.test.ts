@@ -122,7 +122,9 @@ test("one that wasn't sent says so, and never that it was kept", async () => {
 test("a stopped run is sent again from the toast", async () => {
   const run = left(["a"]);
   await run.answer("a", { kind: "stop", title: "Daily limit", detail: "x" });
-  expect(words().at(-1)).toBe("1 photo not sent");
+  expect(words().at(-1)).toBe("1 photo wasn’t read");
+  // R-590: else the toast closes over the words that follow.
+  expect(said.at(-1)?.options.keepOnAction).toBe(true);
   said.at(-1)?.options.undo?.();
   expect(words().at(-1)).toBe("Saving the photo");
   run.sent("a");
@@ -133,7 +135,7 @@ test("a stopped run is sent again from the toast", async () => {
 test("shown again, the run says it itself; settled, there is nothing to say", async () => {
   const run = left(["a"]);
   run.stop();
-  expect(gone).toEqual(["left-run-home"]);
+  expect(gone).toEqual([`left-run-${run.queue.id}`]);
   run.sent("a");
   await run.answer("a", isNew);
   expect(words()).toEqual(["Saving the photo"]);

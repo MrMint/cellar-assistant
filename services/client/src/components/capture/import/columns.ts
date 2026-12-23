@@ -85,8 +85,9 @@ const LESS_SURE: Readonly<
  * and what was bought less so than a plain one (LB45), but surer than a number.
  */
 const doubtOf = (header: string, field: Named): number => {
-  // Any count of bottles is surer than one of cases.
-  if (field === "bottles" && countsCases(header)) return 1.75;
+  // Any count of bottles is surer than one of cases, however weak its word
+  // (LB54).
+  if (field === "bottles" && countsCases(header)) return 2.5;
   const part = field === "bottles" ? partOf(headerKey(header)) : null;
   if (part !== null) return part.of === "left" ? -1 : 1.5;
   return (
@@ -340,8 +341,10 @@ const couldBe = (
   const bare =
     partOf(headerKey(header))?.bare === true &&
     !headerNames(headerKey(header), field);
+  // "Cases" can only be a count, so it is never skipped in silence (LB52).
+  const isSure = doubtOf(header, field) < 2 || countsCases(header);
   return (
-    (doubtOf(header, field) < 2 && !bare) ||
+    (isSure && !bare) ||
     (!numbersRows(header, cells) &&
       most(cells, (cell) => /\d/.test(cell) && !isPartial(cell)))
   );

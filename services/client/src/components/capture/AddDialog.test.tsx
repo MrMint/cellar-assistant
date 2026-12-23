@@ -96,8 +96,11 @@ mock.module("./sure-place", () => ({
     return null;
   },
 }));
+/** The cellar visited last, before the list says it is the viewer's. */
+let lastCellar: string | null = null;
 mock.module("./where", () => ({
-  useWhere: () => page,
+  lastCellarNow: () => lastCellar,
+  useWhereOf: () => page,
   useWhereCellarsRead: () => {
     readCalls += 1;
     return listed;
@@ -144,6 +147,7 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { AddDialog, defaultAddCellar, importHref } = await import("./AddDialog");
+const { endCaptures, startCaptures } = await import("./batch/registry");
 
 ({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
 const { resetLayers } = await import("@/components/app/overlays/layers");
@@ -197,6 +201,7 @@ describe("AddDialog", () => {
     toasts.length = 0;
     page = { cellarId: "friends-cellar" };
     sureOf = undefined;
+    lastCellar = null;
     started.length = 0;
     added.length = 0;
     running = null;
@@ -489,6 +494,73 @@ describe("AddDialog", () => {
       );
     });
 
+    describe("R-587 (LB53): for the cellar Add stood for when chosen", () => {
+      const basement = [{ files: ["a.jpg"], cellarId: "basement" }];
+
+      test("a carried one, though closing Add drops it", async () => {
+        page = {};
+        await show({}, { cellar: "basement" });
+        await choose([jpg("a.jpg")]);
+        await show({}, { open: false });
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("the page's, though the person has walked to another", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        page = { cellarId: "home" };
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("the last one visited, not known to be theirs until then", async () => {
+        page = {};
+        lastCellar = "basement";
+        await show({});
+        await choose([jpg("a.jpg")]);
+        lastCellar = "home";
+        page = { cellarId: "home" };
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("Add open by then shows that run, not the page's cellar", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({}, { open: false });
+        page = { cellarId: "home" };
+        await show({}, { open: true });
+        await show({ cellars: MINE });
+        assert.deepEqual(started, basement);
+        assert.match(text(), /Add to Basement Racks/);
+      });
+
+      test("chosen for two cellars, each goes to its own", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        page = { cellarId: "home" };
+        await show({});
+        await choose([jpg("b.jpg"), jpg("c.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [
+          ...basement,
+          { files: ["b.jpg", "c.jpg"], cellarId: "home" },
+        ]);
+      });
+
+      test("one that turns out not to be theirs is the home cellar", async () => {
+        page = { cellarId: "friends-cellar" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+      });
+    });
+
     test("on another tab, the run starts and the tab stays", async () => {
       await show({});
       await choose([jpg("a.jpg")]);
@@ -500,7 +572,6 @@ describe("AddDialog", () => {
   });
 
   test("R-512: closed with a photo still going, it says so; shown again, not", async () => {
-    const { startCaptures, endCaptures } = await import("./batch/registry");
     await render({});
     startCaptures([new File(["x"], "a.jpg", { type: "image/jpeg" })], "home", {
       capture: () => new Promise(() => {}),
@@ -669,6 +740,56 @@ describe("AddDialog", () => {
     await render({});
     assert.match(text(), /Add to Basement Racks/);
     assert.ok(seen.findLast((s) => s.name === "run"));
+  });
+
+  /** A run for Basement Racks, stopped with its photo unsent. */
+  const stopped = async () => {
+    const file = new File(["x"], "a.jpg", { type: "image/jpeg" });
+    const run = startCaptures([file], "basement", {
+      capture: async () => ({
+        kind: "stop",
+        title: "The label reader isn't answering",
+        detail: "The rest wait here.",
+      }),
+      undo: async () => {},
+    });
+    await run.idle();
+    running = run as unknown as typeof running;
+    return run;
+  };
+  test("R-595: Add shows a run stopped with photos unsent, whatever cellar was visited last", async () => {
+    const run = await stopped();
+    page = { cellarId: "home" };
+    await render({});
+    assert.match(text(), /Add to Basement Racks/);
+    assert.ok(seen.findLast((s) => s.name === "run"));
+    run.drop();
+    endCaptures(run);
+  });
+
+  test("R-595: a run just started is shown before one that stopped", async () => {
+    const run = await stopped();
+    const next = startCaptures(
+      [new File(["x"], "b.jpg", { type: "image/jpeg" })],
+      "home",
+      { capture: () => new Promise(() => {}), undo: async () => {} },
+    );
+    running = next as unknown as typeof running;
+    page = { cellarId: "home" };
+    await render({});
+    assert.match(text(), /Add to Home Cellar/);
+    for (const one of [run, next]) {
+      one.drop();
+      endCaptures(one);
+    }
+  });
+
+  test("R-595: opened for a named cellar, Add stands for that one", async () => {
+    const run = await stopped();
+    await render({ cellar: "home" });
+    assert.match(text(), /Add to Home Cellar/);
+    run.drop();
+    endCaptures(run);
   });
 
   /** The dialog as the shell holds it: closing really closes it. */
