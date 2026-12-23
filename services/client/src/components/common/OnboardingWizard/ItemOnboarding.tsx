@@ -161,7 +161,7 @@ import {
 } from "./draft-save";
 import { type OnboardingResult, OnboardingWizard } from "./index";
 import { type Adding, sayLeftAdd } from "./left-add";
-import { holdPage, keepLeftPhoto } from "./left-photo";
+import { holdPage, keepLeftPhoto, readOfRun } from "./left-photo";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
 import {
@@ -1897,22 +1897,7 @@ const ItemOnboardingRun = ({
       urqlClient,
       {
         photo,
-        read: {
-          itemType,
-          itemOnboardingId: id,
-          kindGiven: context.kindGiven,
-          noCellar: context.noCellar,
-          ...(context.barcode === undefined
-            ? {}
-            : { barcode: context.barcode }),
-          ...(context.cellarId === undefined
-            ? {}
-            : { cellarId: context.cellarId }),
-          ...(context.routedItemType === undefined
-            ? {}
-            : { routedItemType: context.routedItemType }),
-          ...(context.shot === undefined ? {} : { shot: context.shot }),
-        },
+        read: readOfRun(context),
         resumeHref: resumeHref(id, itemType, context.cellarId),
         sending: sent.then(({ frontLabelFileId }) => ({
           fileId: frontLabelFileId,

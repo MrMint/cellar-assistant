@@ -32,6 +32,27 @@ export type LeftPhoto = {
   }>;
 };
 
+/** What a run still sending its photo would have read it with. */
+export const readOfRun = ({
+  itemType,
+  itemOnboardingId,
+  kindGiven,
+  noCellar,
+  barcode,
+  cellarId,
+  routedItemType,
+  shot,
+}: LeftPhoto["read"]): LeftPhoto["read"] => ({
+  itemType,
+  itemOnboardingId,
+  kindGiven,
+  noCellar,
+  barcode,
+  cellarId,
+  routedItemType,
+  shot,
+});
+
 /**
  * Closing the page itself would end the upload, so the browser asks first.
  * Returns the release.
