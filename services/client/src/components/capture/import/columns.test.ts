@@ -8,6 +8,7 @@ import {
   bottlesOf,
   guessMap,
   kindOf,
+  readColumns,
   rowsOf,
   yearOf,
   yearReadOf,
@@ -150,36 +151,58 @@ describe("cells", () => {
     }
   });
 
-  it("drops rows with no name and keeps each row's place in the file", () => {
+  it("keeps every row, one with no name too, and its place in the file", () => {
     const sheet = {
       headers: ["Wine", "Type", "Qty"],
       rows: [
         ["A", "Red", "2"],
         ["", "Red", "1"],
-        ["C", "", ""],
       ],
-      numbers: [2, 3, 4],
+      numbers: [2, 3],
       over: 0,
     };
+    const row = {
+      maker: "",
+      itemType: "WINE" as const,
+      vintage: null,
+      checkBottles: false,
+      styleWords: ["Red"],
+    };
     expect(rowsOf(sheet, ["name", "kind", "bottles"])).toEqual([
-      {
-        rowIndex: 0,
-        name: "A",
-        maker: "",
-        itemType: "WINE",
-        vintage: null,
-        quantity: 2,
-        checkBottles: false,
-      },
-      {
-        rowIndex: 2,
-        name: "C",
-        maker: "",
-        itemType: null,
-        vintage: null,
-        quantity: 1,
-        checkBottles: false,
-      },
+      { ...row, rowIndex: 0, name: "A", quantity: 2 },
+      { ...row, rowIndex: 1, name: "", quantity: 1 },
     ]);
+  });
+
+  it("a style of its own column gives the kind when no other does, and NV is an answer", () => {
+    const sheet = {
+      headers: ["Name", "Style", "Year"],
+      rows: [["A", "Riesling", "NV"]],
+      numbers: [2],
+      over: 0,
+    };
+    expect(rowsOf(sheet, guessMap(sheet.headers))[0]).toMatchObject({
+      itemType: "WINE",
+      styleWords: ["Riesling"],
+      nonVintage: true,
+    });
+  });
+
+  it("a column no header explains is guessed from its cells, and says so", () => {
+    const sheet = {
+      headers: ["Wine", "When", "Sort", "Price"],
+      rows: [
+        ["A", "2006", "Wine", "20"],
+        ["B", "", "beer", "2010"],
+      ],
+      numbers: [2, 3],
+      over: 0,
+    };
+    const { map, guessed } = readColumns(sheet);
+    expect(map).toEqual(["name", "year", "kind", "skip"]);
+    expect([...guessed]).toEqual([1, 2]);
+    expect([
+      ...readColumns({ ...sheet, headers: ["Notes", "x", "y", "z"] }).guessed,
+    ]).toContain(0);
   });
 });
