@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useClient } from "urql";
+import { type Client, useClient } from "urql";
 import { notify } from "@/components/app/notify";
 import { useWhereCellars, useWherePick } from "@/components/capture/where";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
@@ -33,11 +33,19 @@ type Tonight = {
   /** The cellar the picks are for; null for all of yours. */
   readonly cellarId: string | null;
   /** The last "Not tonight", while its line and Undo stand. */
-  readonly was: {
-    readonly bottle: TonightBottle;
-    readonly picks: readonly TonightBottle[];
-  } | null;
+  readonly was: ({ readonly bottle: TonightBottle } & Shown) | null;
 };
+
+/** The three up, and what they were picked from. */
+type Shown = Pick<Tonight, "picks" | "pool" | "cellarId">;
+
+/** Back to `was`: its picks, and its cellar's list if that has been left. */
+const back = (held: Tonight, was: Shown): Tonight => ({
+  ...held,
+  picks: was.picks,
+  pool: held.cellarId === was.cellarId ? held.pool : was.pool,
+  cellarId: was.cellarId,
+});
 
 const served = ({ bottles, skipped }: TonightAnswer): Tonight => ({
   picks: bottles.slice(0, 3),
@@ -46,6 +54,20 @@ const served = ({ bottles, skipped }: TonightAnswer): Tonight => ({
   cellarId: null,
   was: null,
 });
+
+/** What fits here and now, by this browser's zone; null when nothing answered. */
+export const askTonight = async (
+  client: Client,
+  cellarId: string | null,
+): Promise<TonightAnswer | null> => {
+  const timeZone = browserTimeZone() ?? "UTC";
+  const { data } = await client.query(
+    DrinkTonightQuery,
+    { timeZone, cellarId },
+    { requestPolicy: "network-only" },
+  );
+  return tonightAnswer(data, now(), timeZone);
+};
 
 /**
  * Drink tonight's state, for the row on Home and the sheet over it. The
@@ -64,6 +86,8 @@ export function useTonight(first: TonightAnswer) {
   const [tonight, setTonight] = useState(() => served(first));
   const [open, setOpenState] = useState(false);
   const [busy, setBusy] = useState(false);
+  /** The picked cellar ran out in the sheet: the others are being read. */
+  const [widening, setWidening] = useState(false);
   /** The picked cellar the last read was for, answered or not. */
   const [readFor, setReadFor] = useState<string | null>(null);
   const openNow = useRef(false);
@@ -80,30 +104,18 @@ export function useTonight(first: TonightAnswer) {
     [],
   );
 
-  const ask = useCallback(
-    async (id: string | null): Promise<TonightAnswer | null> => {
-      const timeZone = browserTimeZone() ?? "UTC";
-      const { data } = await client.query(
-        DrinkTonightQuery,
-        { timeZone, cellarId: id },
-        { requestPolicy: "network-only" },
-      );
-      return tonightAnswer(data, now(), timeZone);
-    },
-    [client],
-  );
-
   /** Reads again; whether it answered. Nothing it can't answer changes. */
   const read = useCallback(
     async (id: string | null, fresh = false): Promise<boolean> => {
       reads.current += 1;
       const mine = reads.current;
       let from = id;
-      let answer = await ask(id).catch(() => null);
-      // Nothing fits at that cellar: every cellar's picks stand (T2).
-      if (id !== null && answer?.bottles.length === 0 && answer.skipped === 0) {
+      let answer = await askTonight(client, id).catch(() => null);
+      // Nothing left at that cellar, put away or not: every cellar's picks
+      // stand (T2). Skips are counted over them all, so they say nothing of it.
+      if (id !== null && answer !== null && fits(answer.bottles).length === 0) {
         from = null;
-        answer = await ask(null).catch(() => null);
+        answer = await askTonight(client, null).catch(() => null);
       }
       if (mine !== reads.current) return true;
       setReadFor(id);
@@ -117,11 +129,11 @@ export function useTonight(first: TonightAnswer) {
         pool,
         skipped: Math.max(skipped, gone.current.size),
         cellarId: from,
-        was: held.cellarId === from && !fresh ? held.was : null,
+        was: fresh ? null : held.was,
       }));
       return true;
     },
-    [ask, fits],
+    [client, fits],
   );
 
   // The server's answer is new (Home came back, or was refreshed): it stands,
@@ -190,24 +202,29 @@ export function useTonight(first: TonightAnswer) {
     const slot = tonight.picks.findIndex((up) => up.itemId === bottle.itemId);
     if (slot === -1) return;
     gone.current.add(bottle.itemId);
-    const before = tonight.picks;
+    const { picks: before, pool, cellarId: from } = tonight;
+    const picks = swapped(fits(pool ?? before), before, slot);
     setTonight({
       ...tonight,
-      picks: swapped(fits(tonight.pool ?? before), before, slot),
+      picks,
       skipped: tonight.skipped + 1,
-      was: { bottle, picks: before },
+      was: { bottle, picks: before, pool, cellarId: from },
     });
+    // That was the last at the picked cellar; there may be some elsewhere.
+    if (picks.length === 0 && from !== null) {
+      setWidening(true);
+      void read(from).finally(() => setWidening(false));
+    }
     void write(() =>
       skipTonight(client, itemOf(bottle), browserTimeZone() ?? "UTC"),
     ).then((ok) => {
       if (ok) return;
       gone.current.delete(bottle.itemId);
       setTonight((held) => ({
-        ...held,
-        skipped: Math.max(0, held.skipped - 1),
         ...(held.was?.bottle.itemId === bottle.itemId
-          ? { picks: held.was.picks, was: null }
-          : {}),
+          ? { ...back(held, held.was), was: null }
+          : held),
+        skipped: Math.max(0, held.skipped - 1),
       }));
       notify(`Couldn't skip ${bottle.name}. Try again.`, { tone: "error" });
     });
@@ -219,8 +236,7 @@ export function useTonight(first: TonightAnswer) {
     const { bottle } = was;
     gone.current.delete(bottle.itemId);
     setTonight({
-      ...tonight,
-      picks: was.picks,
+      ...back(tonight, was),
       skipped: Math.max(0, tonight.skipped - 1),
       was: null,
     });
@@ -228,8 +244,7 @@ export function useTonight(first: TonightAnswer) {
       if (ok) return;
       gone.current.add(bottle.itemId);
       setTonight((held) => ({
-        ...held,
-        picks: tonight.picks,
+        ...back(held, tonight),
         skipped: held.skipped + 1,
         was: held.was ?? was,
       }));
@@ -265,8 +280,8 @@ export function useTonight(first: TonightAnswer) {
     scope,
     open,
     setOpen,
-    /** The picked cellar's own picks are still on their way. */
-    waiting: cellarId !== null && readFor !== cellarId,
+    /** The picked cellar's own picks, or the others', are on their way. */
+    waiting: widening || (cellarId !== null && readFor !== cellarId),
     busy,
     skip,
     undo,

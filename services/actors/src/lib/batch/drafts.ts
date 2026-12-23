@@ -43,10 +43,12 @@ import {
   NotFoundError,
   parseDrankAt,
   type StoredBatchEntry,
-  userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { DRAFT_KINDS } from "@cellar-assistant/contracts/draft-needs";
+import {
+  DRAFT_KINDS,
+  importNeedOf,
+} from "@cellar-assistant/contracts/draft-needs";
 import {
   batchEntries,
   cellarItems,
@@ -69,22 +71,19 @@ import {
   missingImportItems,
   type ParsedBatchRow,
   parseBatchRows,
+  rowsOfOtherMakers,
 } from "../cellar-import.ts";
-import { correlationId } from "../telemetry.ts";
 import { requireUuid } from "../uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../visibility.ts";
 import { ADD_BEGUN } from "./bottles.ts";
 import type { BatchDeps } from "./index.ts";
+import { takeBackDrink, userOf, withLabel } from "./label.ts";
 
 type Handler = BatchHandler<DraftsPayload, BatchDeps>;
 type ConfirmRun = BatchRun<BatchPayloadOf<"CONFIRM_DRAFTS">>;
 type SetRun = BatchRun<BatchPayloadOf<"SET_DRAFTS">>;
 type ImportRun = BatchRun<BatchPayloadOf<"IMPORT">>;
 type CheckInRun = BatchRun<BatchPayloadOf<"CHECK_IN_NEW">>;
-
-/** The runner as themselves, for a method that acts as its viewer (LB19). */
-const userOf = (ctx: Ctx, actorUserId: string): Ctx =>
-  userCtx(actorUserId, correlationId(ctx));
 
 /** A row's own values as the `jsonb` column will hold them. */
 const jsonOf = (value: object): { readonly [key: string]: BatchJson } =>
@@ -265,17 +264,26 @@ const openImport = async (
       `an import takes at most ${IMPORT_ROWS_MAX} rows`,
     );
   }
-  return fresh.map((row) => ({
+  const missing = new Set(
+    (await missingImportItems(db, fresh)).map(({ id }) => id),
+  );
+  const others = await rowsOfOtherMakers(db, fresh);
+  // R-336: nobody chose another maker's drink, so its draft asks Which one?
+  const kept = fresh.map((row) =>
+    row.itemId !== null &&
+    row.name !== null &&
+    others.has(row.rowIndex) &&
+    !missing.has(row.itemId)
+      ? { ...row, itemId: null, askWhichOne: true }
+      : row,
+  );
+  return kept.map((row) => ({
     kind: "ROW",
     subjectId: null,
     fromCellarId: null,
     toCellarId: cellarId,
-    // What may go in; a row that turns out to be a draft answers 0.
-    bottles:
-      row.itemId !== null ||
-      (row.name !== null && row.itemType !== null && !row.askWhichOne)
-        ? row.quantity
-        : 0,
+    // What goes in: a row sure to stay a draft holds none (R-334).
+    bottles: importNeedOf(row) === null ? row.quantity : 0,
     bottleIds: [],
     input: jsonOf(row),
   }));
@@ -474,12 +482,13 @@ const finishDraft = async (
   const answer = await draft.claimForBatch({ batchId, actorUserId, checkIn });
   if (answer.claimed === null) return failed(answer.code);
   const { claimed } = answer;
-  const { item, exists, cellarId, bottleIds, afterStamp } = claimed;
+  const { item, exists, cellarId, bottleIds, afterStamp, labelFileId } =
+    claimed;
 
   let refusal: { code: BatchEntryCode } | null = null;
   try {
     await makeDrink(deps, run, claimed);
-    const code = await put(claimed);
+    const code = await put(await withLabel(deps, run, claimed));
     if (code !== null) refusal = { code };
   } catch (error) {
     if (!isRefusal(error)) throw error;
@@ -488,13 +497,7 @@ const finishDraft = async (
   if (refusal !== null) {
     // Nothing went in, so nothing is left: no drink nobody has, and the draft
     // on To finish as it was.
-    if (!exists) {
-      await deps
-        .actors(run.ctx)(ItemActorDescriptor, itemActorId(item))
-        .takeBackCreated({
-          actorUserId,
-        });
-    }
+    await takeBackDrink(deps, run, exists ? null : item, labelFileId);
     const reopened = await draft.reopenFromBatch({
       batchId,
       actorUserId,
@@ -631,7 +634,10 @@ const importRow = async (
   const outcome = await finishDraft(deps, run, draftId, {
     keep: true,
     put: (claimed) =>
-      fileBottles(deps, run, { ...claimed, bottle: { sourceType: "import" } }),
+      fileBottles(deps, run, {
+        ...claimed,
+        bottle: { ...claimed.bottle, sourceType: "import" },
+      }),
   });
   return outcome.status === "DONE"
     ? { ...outcome, subjectId: draftId }
@@ -720,7 +726,11 @@ const runSet = async (
         : [
             {
               seq,
-              before: { ...jsonOf(draftBeforeOf(each.row)), stamp: each.stamp },
+              before: {
+                ...jsonOf(draftBeforeOf(each.row)),
+                batchId: each.row.batchId,
+                stamp: each.stamp,
+              },
             },
           ];
     }),
@@ -857,6 +867,7 @@ const undoFinish = async (
     .select({
       status: itemOnboardings.status,
       batchId: itemOnboardings.batchId,
+      labelFileId: itemOnboardings.frontLabelImageId,
     })
     .from(itemOnboardings)
     .where(
@@ -874,12 +885,7 @@ const undoFinish = async (
   }
   const kept = await takeOut();
   if (kept !== null) return stayed(kept);
-  if (entry.created !== null) {
-    // A drink somebody has used since stays in the catalog, quietly (D10).
-    await deps
-      .actors(run.ctx)(ItemActorDescriptor, itemActorId(entry.created))
-      .takeBackCreated({ actorUserId });
-  }
+  await takeBackDrink(deps, run, entry.created, draft.labelFileId);
   return deps
     .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
     .reopenFromBatch({
@@ -889,6 +895,44 @@ const undoFinish = async (
       afterStamp: entry.afterStamp ?? NEVER,
       discard,
     });
+};
+
+/**
+ * The entries with the stamps to undo them by (R-341). A draft a later
+ * `SET_DRAFTS` wrote, and an Undo of that gave back, has this batch's mark
+ * again under a newer stamp: that one is taken for it. A person's write takes
+ * the mark off for good, so what they changed is never among these.
+ */
+const handedBack = async (
+  { db }: BatchDeps,
+  { batchId }: BatchRun,
+  entries: readonly StoredBatchEntry[],
+): Promise<readonly StoredBatchEntry[]> => {
+  const asked = entries.flatMap(({ subjectId, afterStamp }) =>
+    subjectId === null || afterStamp === null
+      ? []
+      : [{ id: subjectId, stamp: afterStamp }],
+  );
+  if (asked.length === 0) return entries;
+  // `batch_entries` has no index on the draft: read once for the page.
+  const { rows } = await db.execute<{ id: string; stamp: string }>(sql`
+    select d.id, d.updated_at::text as stamp
+    from jsonb_to_recordset(${JSON.stringify(asked)}::jsonb)
+      as a(id uuid, stamp timestamptz)
+    join public.item_onboardings d on d.id = a.id
+    where d.batch_id = ${batchId}::uuid and d.updated_at <> a.stamp
+      and (d.id, a.stamp) in (
+        select e.subject_id, (e.before ->> 'stamp')::timestamptz
+        from public.batch_entries e
+        where e.kind = 'DRAFT'
+          and (e.before ->> 'batchId')::uuid = ${batchId}::uuid
+      )
+  `);
+  const now = new Map(rows.map(({ id, stamp }) => [id, stamp]));
+  return entries.map((entry) => ({
+    ...entry,
+    afterStamp: now.get(entry.subjectId ?? "") ?? entry.afterStamp,
+  }));
 };
 
 /** A row's bottles, and its draft with the drink made of it. */
@@ -907,11 +951,8 @@ const undoRow = async (
   return kept === null ? { status: "UNDONE", code: null } : stayed(kept);
 };
 
-export const undoDraftPage: Handler["undoPage"] = async (
-  deps,
-  run,
-  entries,
-) => {
+export const undoDraftPage: Handler["undoPage"] = async (deps, run, page) => {
+  const entries = await handedBack(deps, run, page);
   if (isImport(run)) {
     return eachInTurn(entries, stayed, (entry) => undoRow(deps, run, entry));
   }
@@ -930,14 +971,18 @@ export const undoDraftPage: Handler["undoPage"] = async (
     }
     if (isSet(run)) {
       const { batchId, actorUserId } = run;
-      return deps
+      const { status, code, afterStamp } = await deps
         .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
         .unpatchDraft({
           batchId,
           actorUserId,
-          afterStamp: entry.afterStamp ?? "",
+          afterStamp: entry.afterStamp ?? NEVER,
           before: entry.before,
         });
+      // One that stays keeps its stamp: another Undo may take it back.
+      return status === "STAYED" && code !== null
+        ? stayed(code)
+        : { status, code, afterStamp };
     }
     return unknownAction(run);
   });

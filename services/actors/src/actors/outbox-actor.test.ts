@@ -46,6 +46,7 @@ import {
   backoffMs,
   type ClaimedRow,
   DEFAULT_DELIVERY_TIMEOUT_MS,
+  DRAIN_BATCH_SIZE,
   declaredDeliveryTimeoutMs,
   deliveryArgs,
   deliveryTimeoutMs,
@@ -60,6 +61,8 @@ import {
   outboxBacklog,
   pairDeliveryTimeoutMs,
   RECLAIM_AFTER_MS,
+  WAITED_FOR,
+  WAITED_FOR_PER_CLAIM,
 } from "./outbox-actor.ts";
 
 /**
@@ -278,6 +281,100 @@ describe.skipIf(skip)("outbox (§1.4)", () => {
 
       expect(result.claimed).toBe(targets.length);
       expect(actor.delivered.map((r) => r.targetId)).toEqual(targets);
+    });
+  });
+
+  describe("what a person is waiting for (R-340)", () => {
+    /** `n` model follow-ups, due for a minute, as a bulk add leaves them. */
+    const followUps = async (db: DbOrTx, n: number): Promise<void> => {
+      for (let i = 0; i < n; i += 1) {
+        await enqueueOutbox(db, OUTBOX_TARGETS["ItemActor.regenerateVector"], {
+          targetId: `follow-up-${i}`,
+        });
+      }
+      await db.execute(sql`
+        update outbox set run_after = now() - interval '1 minute'
+        where target_id like 'follow-up-%'
+      `);
+    };
+    const byHandAdd = async (db: DbOrTx, name: string): Promise<void> => {
+      for (const [actor, method] of WAITED_FOR) {
+        await db
+          .insert(outbox)
+          .values({ targetActor: actor, method, targetId: name, payload: {} });
+      }
+    };
+
+    it("goes before a bulk add's follow-ups, in its own order", async () => {
+      await withTestDb(async (db) => {
+        await followUps(db, 120);
+        await byHandAdd(db, "by-hand");
+        const actor = await drainer(db);
+        const result = await actor.drain(adminCtx("admin-1", "waited-for"));
+        expect(result.claimed).toBe(DRAIN_BATCH_SIZE);
+        expect(
+          actor.delivered.slice(0, 4).map((r) => [r.method, r.targetId]),
+        ).toEqual([
+          ["create", "by-hand"],
+          ["linkBrand", "by-hand"],
+          ["addItem", "by-hand"],
+          ["regenerateVector", "follow-up-0"],
+        ]);
+        expect(actor.delivered.slice(3).map((r) => r.targetId)).toEqual(
+          Array.from({ length: 97 }, (_, i) => `follow-up-${i}`),
+        );
+      });
+    });
+
+    it("leaves the oldest rows their share, however many are added by hand", async () => {
+      await withTestDb(async (db) => {
+        await followUps(db, 80);
+        for (let i = 0; i < 40; i += 1) await byHandAdd(db, `by-hand-${i}`);
+        const actor = await drainer(db);
+        await actor.drain(adminCtx("admin-1", "share"));
+        const kinds = actor.delivered.map((r) =>
+          r.method === "regenerateVector" ? "old" : "waited",
+        );
+        expect(kinds).toEqual([
+          ...Array<string>(WAITED_FOR_PER_CLAIM).fill("waited"),
+          ...Array<string>(DRAIN_BATCH_SIZE - WAITED_FOR_PER_CLAIM).fill("old"),
+        ]);
+      });
+    });
+
+    /**
+     * One of these passes whatever else is due at its target, so none of that
+     * may have to come first. As of R-340:
+     *
+     * - `ItemActor`: nothing works before `create`. `regenerateVector`,
+     *   `embedImage` and `generatePlaceholder` read the item as it is when they
+     *   run, and `linkBrand` queues a `regenerateVector` of its own, after it.
+     *   `setBarcode` writes a column `linkBrand` doesn't.
+     * - `CellarActor`: `createStarter` makes a cellar nobody could have named
+     *   to `addItem` yet. A bottle is taken out, moved or undone by a direct
+     *   call, never by a row.
+     *
+     * No pair of either actor has an `onDead`, so no compensation is among them.
+     * A pair that joins these actors has to be thought through here.
+     */
+    it("passes no row of its own target that has to come first", () => {
+      const actors = new Set<string>(WAITED_FOR.map(([actor]) => actor));
+      const pairs = Object.values(OUTBOX_TARGETS).filter(({ actorType }) =>
+        actors.has(actorType),
+      );
+      expect(pairs.map(({ key }) => key).sort()).toEqual([
+        "CellarActor.addItem",
+        "CellarActor.createStarter",
+        "ItemActor.create",
+        "ItemActor.embedImage",
+        "ItemActor.generatePlaceholder",
+        "ItemActor.linkBrand",
+        "ItemActor.regenerateVector",
+        "ItemActor.setBarcode",
+      ]);
+      expect(pairs.filter((pair) => "onDead" in pair && pair.onDead)).toEqual(
+        [],
+      );
     });
   });
 

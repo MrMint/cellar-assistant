@@ -12,7 +12,8 @@ import { type SQL, sql } from "@cellar-assistant/db/orm";
  *   - its old cellar was deleted, and may have been restored (B13);
  *   - a later batch had written its bottles, and was undone. Undoing it gave
  *     them this batch's mark back. A person's write takes the mark off for
- *     good, so what a person changed is never among these.
+ *     good, so what a person changed is never among these;
+ *   - the same of a draft with no bottles, which a later `SET_DRAFTS` wrote.
  *
  * All of a draft's or a row's bottles go back together (D11), and its draft
  * must still be as the batch filed it. A check-in keeps a bottle the batch
@@ -44,6 +45,21 @@ export const mayGoBackNow = (table: string): SQL => {
             select 1 from public.item_onboardings d
             where d.id = ${e}.subject_id and d.batch_id = ${e}.batch_id
           )
+        )
+      )
+      or (
+        ${e}.code = 'CHANGED'
+        and ${e}.kind <> 'BOTTLE'
+        and cardinality(${e}.bottle_ids) = 0
+        and exists (
+          select 1 from public.item_onboardings d
+          where d.id = ${e}.subject_id and d.batch_id = ${e}.batch_id
+        )
+        and exists (
+          select 1 from public.batch_entries later
+          where later.kind = 'DRAFT' and later.subject_id = ${e}.subject_id
+            and later.before ->> 'batchId' = ${e}.batch_id::text
+            and (later.before ->> 'stamp')::timestamptz = ${e}.after_stamp
         )
       )
     )

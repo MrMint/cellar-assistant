@@ -87,6 +87,7 @@ const batchOf = (over: Partial<Batch> = {}): Batch => ({
   drinksTotal: 3,
   drinksDone: 1,
   draftsMade: 0,
+  draftsStayed: 0,
   locationsCleared: 0,
   checkInId: null,
   cellars: { edges: [{ node: { bottles: 8, cellar: HOME } }] },
@@ -496,6 +497,49 @@ describe("a batch the page opens on", () => {
     assert.match(slot("batch-panel")?.textContent ?? "", /2 of 8 added/);
     assert.ok(named("Add the other 6"));
     assert.ok(slot("ready-panel") === null);
+  });
+
+  // R-346: its rows are no drafts of this page's.
+  for (const [how, over] of [
+    ["stopped", { status: "STOPPED", bottlesDone: 10, drinksDone: 10 }],
+    [
+      "part failed",
+      {
+        status: "COMPLETED",
+        bottlesDone: 36,
+        bottlesFailed: 4,
+        drinksDone: 36,
+      },
+    ],
+  ] as const) {
+    test(`an import that ${how} leaves what is ready to add`, async () => {
+      await open({
+        action: "IMPORT",
+        bottlesTotal: 40,
+        drinksTotal: 40,
+        ...over,
+      });
+      assert.ok(slot("batch-panel"), "the import still says so");
+      assert.ok(slot("ready-panel"), "and what is ready can go in");
+      assert.ok(named("Add 8 bottles"));
+      assert.match(text(), /6 drinks/);
+    });
+  }
+
+  test("R-350: an import running takes nothing off the count here", async () => {
+    const importing = (drinksDone: number) =>
+      batchOf({
+        action: "IMPORT",
+        bottlesTotal: 40,
+        drinksTotal: 40,
+        bottlesDone: drinksDone,
+        drinksDone,
+      });
+    answers = { BottleBatch: [{ bottleBatch: importing(4) }] };
+    await show({ many: { batch: asBatch(importing(1)) } });
+    await flush(1200);
+    assert.match(slot("batch-panel")?.textContent ?? "", /4 of 40/);
+    assert.match(text(), /6 drinks/);
   });
 
   test("part failed: Try again tries those", async () => {
@@ -966,5 +1010,250 @@ describe("an old answer that comes after a newer one changes nothing", () => {
     await flush(20);
     assert.match(text(), /The newer/);
     assert.doesNotMatch(text(), /The older/);
+  });
+});
+
+const typeInto = async (input: HTMLInputElement | null, value: string) => {
+  assert.ok(input, "input to type in exists");
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const press = (el: Element | null | undefined, key: string) =>
+  act(async () => {
+    el?.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+  });
+/** `saveDraft`'s answer. */
+const savedAs = (
+  draft: ReturnType<typeof drink>,
+  over: Record<string, unknown>,
+) => ({ saveDraft: { ...node(draft).node, imageUrl: null, ...over } });
+
+describe("R-347: a name being typed in the pane", () => {
+  const NAMELESS = {
+    ...drink("n1", "", "c-home", 1, "NO_NAME"),
+    displayName: null,
+    draftFields: {},
+    confirmedFields: [] as string[],
+    imageId: "f-1",
+  };
+  const drafts = [NAMELESS, ...ASKING] as unknown as typeof ASKING;
+  const summary: ToFinishSummary = {
+    ...SUMMARY,
+    total: 7,
+    needs: [{ need: "NO_NAME", count: 1 }, ...SUMMARY.needs],
+  };
+  const box = () =>
+    document.querySelector<HTMLInputElement>("#to-finish-name-n1");
+  const open = async () => {
+    width = 1440;
+    const draftFields = { name: "Dune" };
+    answers = {
+      SaveNeedsDetailsDraft: [
+        savedAs(NAMELESS as unknown as ReturnType<typeof drink>, {
+          displayName: "Dune",
+          draftFields,
+          need: "CHECK_NAME",
+        }),
+      ],
+    };
+    await show({ drafts, many: { summary } });
+    await click(chip("No name"));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    await act(async () => box()?.focus());
+    await typeInto(box(), "Dune");
+  };
+  const confirmed = () =>
+    inputs("SaveNeedsDetailsDraft").map(({ fields, confirmedFields }) => [
+      (fields as { name?: string } | undefined)?.name,
+      (confirmedFields as string[]).includes("name"),
+    ]);
+
+  test("a pause saves the words, confirms nothing, and leaves the pane as it is", async () => {
+    await open();
+    const typing = box();
+    await flush(700);
+    assert.deepEqual(confirmed(), [["Dune", false]]);
+    assert.ok(slot("desktop-pane"), "still open");
+    assert.ok(box() === typing && document.activeElement === typing);
+    assert.equal(rows().length, 1, "and still in the list");
+  });
+
+  test("leaving the field confirms it, once", async () => {
+    await open();
+    await flush(700);
+    await act(async () => box()?.blur());
+    await flush(20);
+    await act(async () => box()?.focus());
+    await act(async () => box()?.blur());
+    await flush(20);
+    assert.deepEqual(confirmed(), [
+      ["Dune", false],
+      ["Dune", true],
+    ]);
+  });
+
+  test("Enter confirms it", async () => {
+    await open();
+    await press(box(), "Enter");
+    await flush(20);
+    assert.deepEqual(confirmed(), [["Dune", true]]);
+  });
+
+  test("the window losing focus isn't leaving the field", async () => {
+    await open();
+    await flush(700);
+    await act(async () => {
+      // The browser says blur, and the field is still the active element.
+      box()?.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+    });
+    await flush(20);
+    assert.deepEqual(confirmed(), [["Dune", false]]);
+  });
+
+  test("a name only read is not confirmed by passing through its box", async () => {
+    await open();
+    sent.length = 0;
+    await click(chip("No year"));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    const input =
+      document.querySelector<HTMLInputElement>("#to-finish-name-a1");
+    sent.length = 0;
+    await act(async () => input?.focus());
+    await act(async () => input?.blur());
+    await flush(20);
+    assert.deepEqual(confirmed(), []);
+  });
+
+  test("another chip leaves the draft: its name is confirmed and it goes", async () => {
+    await open();
+    await flush(700);
+    await click(chip("No year"));
+    await flush(20);
+    assert.deepEqual(confirmed().at(-1), ["Dune", true]);
+    assert.deepEqual(rows(), ["Dune Red", "Elm White"]);
+  });
+
+  test("leaving the page confirms it", async () => {
+    await open();
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await flush(20);
+    assert.deepEqual(confirmed(), [["Dune", true]]);
+  });
+});
+
+describe("R-348, R-349: the counts are read again after a save", () => {
+  beforeEach(() => {
+    width = 1440;
+  });
+  const countBox = () =>
+    slot("desktop-pane")?.querySelector<HTMLInputElement>(
+      'input:not([id^="to-finish-name"])',
+    ) ?? null;
+  test("a ready draft closed before its save landed", async () => {
+    const saving = late();
+    answers = { SaveNeedsDetailsDraft: [saving.answer as Promise<unknown>] };
+    await show();
+    await click(document.querySelector('[data-slot="ready-row"]'));
+    await flush(20);
+    await typeInto(countBox(), "6");
+    await click(document.querySelectorAll('[data-slot="draft-row"]')[1]);
+    await flush(700);
+    assert.equal(inputs("SaveNeedsDetailsDraft").length, 1);
+    assert.equal(refreshed, 0, "not before the server has it");
+    await act(async () =>
+      saving.send(savedAs(READY[0] as (typeof READY)[number], { quantity: 6 })),
+    );
+    await flush(30);
+    assert.equal(refreshed, 1);
+    assert.ok(!rows().includes("Alder Red"), "the panel's again");
+  });
+
+  test("a ready draft still open", async () => {
+    answers = {
+      SaveNeedsDetailsDraft: [
+        savedAs(READY[0] as (typeof READY)[number], { quantity: 6 }),
+      ],
+    };
+    await show();
+    await click(document.querySelector('[data-slot="ready-row"]'));
+    await flush(20);
+    await typeInto(countBox(), "6");
+    await flush(700);
+    assert.equal(refreshed, 1);
+    assert.ok(
+      /Alder Red/.test(slot("desktop-pane")?.getAttribute("aria-label") ?? ""),
+    );
+  });
+
+  test("None of these, once it is answered; the draft stays in the pane", async () => {
+    const which = {
+      ...drink("w1", "Gale Red", "c-home", 1, "SEVERAL_MATCHES"),
+      reason: "WHICH_ONE",
+    } as unknown as (typeof ASKING)[number];
+    answers = {
+      WhichOne: [
+        {
+          itemOnboarding: {
+            __typename: "ItemOnboarding",
+            id: "w1",
+            status: "COMPLETED",
+            cellarId: "c-home",
+            itemType: "WINE",
+            displayName: "Gale Red",
+            displayMaker: null,
+            imageUrl: null,
+            quantity: 1,
+            candidates: {
+              __typename: "OnboardingCandidateConnection",
+              edges: [],
+            },
+          },
+        },
+      ],
+      DraftNow: [{ itemOnboarding: { ...node(which).node, reopenCount: 0 } }],
+      ResolveOnboardingCandidate: [
+        {
+          resolveItemOnboardingCandidate: {
+            __typename: "ItemOnboardingCandidateResolution",
+            item: null,
+            onboarding: {
+              __typename: "ItemOnboarding",
+              id: "w1",
+              status: "NEEDS_DETAILS",
+              toFinishReason: "UNFINISHED",
+            },
+          },
+        },
+      ],
+      NeedsDetailsDraftNow: [
+        { itemOnboarding: { ...node(which).node, need: null } },
+      ],
+    };
+    await show({
+      drafts: [which, ...ASKING],
+      many: {
+        summary: {
+          ...SUMMARY,
+          total: 7,
+          needs: [{ need: "SEVERAL_MATCHES", count: 1 }, ...SUMMARY.needs],
+        },
+      },
+    });
+    await click(chip("Several matches"));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.equal(refreshed, 0);
+    await click(named("None of these"));
+    await flush(30);
+    assert.equal(refreshed, 1);
+    assert.ok(
+      document.querySelector("#to-finish-name-w1"),
+      "a draft to finish, still in the pane",
+    );
   });
 });

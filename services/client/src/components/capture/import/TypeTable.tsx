@@ -139,6 +139,7 @@ const keptRow = (stored: unknown, key: number): TypedRow | null => {
               itemType: choice.itemType,
               vintage:
                 typeof picked.vintage === "number" ? picked.vintage : null,
+              maker: typeof picked.maker === "string" ? picked.maker : null,
               score: 1,
             },
           }
@@ -179,6 +180,7 @@ const keptTable = (
 /** A candidate's meta line: "2023 · White wine". */
 const candidateMeta = (candidate: Candidate) =>
   [
+    candidate.maker ?? null,
     candidate.vintage === null ? null : String(candidate.vintage),
     itemTypeLabel(candidate.itemType),
   ]

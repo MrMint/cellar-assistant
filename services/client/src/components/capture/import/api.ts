@@ -18,13 +18,19 @@ import {
 } from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
-import { chunk, type ImportSend, type RowMatch } from "./plan";
+import { chunk, type ImportSend, MAKER_MAX, type RowMatch } from "./plan";
 import { ImportCellarItemsMutation, ImportMatchesQuery } from "./queries";
 import { type StyleLists, styleFieldOf } from "./style";
 
 type MatchRow = Pick<
   ImportRow,
-  "rowIndex" | "name" | "itemType" | "vintage" | "nonVintage" | "quantity"
+  | "rowIndex"
+  | "name"
+  | "maker"
+  | "itemType"
+  | "vintage"
+  | "nonVintage"
+  | "quantity"
 >;
 
 const REFUSED = "Couldn’t check these against the catalog.";
@@ -44,7 +50,7 @@ export const refusalWords = (
       ? NOT_YOURS
       : other;
 
-const toInput = (row: MatchRow) => ({
+const toInput = (row: MatchRow, makers: boolean) => ({
   rowIndex: row.rowIndex,
   name: row.name,
   itemType: row.itemType ?? undefined,
@@ -52,6 +58,8 @@ const toInput = (row: MatchRow) => ({
   // Left out where the file didn't say it: a blank year is a question (H-179).
   ...(row.nonVintage === true ? { nonVintage: true } : {}),
   quantity: row.quantity,
+  // A blank cell is sent: only a drink with no maker is then surely this one.
+  ...(makers ? { maker: row.maker.slice(0, MAKER_MAX) } : {}),
 });
 
 type PageInput = ReturnType<typeof toInput>[];
@@ -94,6 +102,7 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
           name: c.name,
           itemType: c.itemType,
           vintage: c.vintage ?? null,
+          maker: c.maker ?? null,
           score: c.score,
         })),
       })),
@@ -127,14 +136,20 @@ export type MatchesState =
   | { state: "error"; message: string; askAgain: () => void }
   | { state: "done"; matches: Map<number, RowMatch> };
 
-/** Every row's verdict, once all of its pages have answered. */
+/**
+ * Every row's verdict, once all of its pages have answered. `makers`: the rows
+ * come from a file that names them, so another maker's drink is no match
+ * (R-336). Without, the catalogue goes by name and year alone.
+ */
 export function useImportMatches(
   cellarId: string | null,
   rows: readonly MatchRow[],
+  makers = false,
 ): MatchesState {
   const pages = useMemo(
-    () => chunk(rows.slice(0, MAX_IMPORT_ROWS).map(toInput)),
-    [rows],
+    () =>
+      chunk(rows.slice(0, MAX_IMPORT_ROWS).map((row) => toInput(row, makers))),
+    [rows, makers],
   );
   // A fixed number of hooks: one per page a file can have (500 / 100).
   const a0 = usePage(cellarId, pages[0]);

@@ -15,6 +15,17 @@ export function browserTimeZone(): string | null {
   }
 }
 
+/** The zone the server was last told, or null: never, or not any more. */
+export function timeZoneCookie(): string | null {
+  const start = `${TIME_ZONE_COOKIE_NAME}=`;
+  return parseTimeZoneCookie(
+    document.cookie
+      .split("; ")
+      .find((pair) => pair.startsWith(start))
+      ?.slice(start.length),
+  );
+}
+
 /**
  * Write the zone (client-side only). `document.cookie` for the reasons
  * `geo-cookie/client.ts` gives.

@@ -205,7 +205,7 @@ type Tab = "all" | "ready" | "have" | "not-ready";
 
 /** What a doubtful cell comes to, so it never passes as read (CAPTURE-14). */
 const doubtsOf = (
-  { row, vintage, lostStyle }: SortedRow,
+  { row, need, vintage, like, lostStyle }: SortedRow,
   file: LoadedFile,
 ): string[] => {
   const cell = (field: Field) =>
@@ -219,6 +219,10 @@ const doubtsOf = (
       : row.checkYear === true && vintage === null
         ? [`“${cell("year")}” isn’t a year`]
         : []),
+    ...(need === "NO_YEAR" && vintage !== null
+      ? [`No drink is from ${vintage}`]
+      : []),
+    ...(like === null ? [] : [`Looks like ${like}`]),
     ...(lostStyle === null ? [] : [`“${lostStyle}” left out`]),
   ];
 };
@@ -282,7 +286,7 @@ export function SheetImport({
     () => named.filter(({ name }) => name !== "" && !nameTooLong(name)),
     [named],
   );
-  const asked = useImportMatches(cellarId, lookedUp);
+  const asked = useImportMatches(cellarId, lookedUp, map.includes("maker"));
   const styles = useStyleLists();
   const hasName = map.includes("name");
   const problemRead =

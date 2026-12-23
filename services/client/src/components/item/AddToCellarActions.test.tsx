@@ -66,6 +66,25 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+/** What the server is sent, and what it answers to each. */
+let writes: { batchId: string; quantity: number }[] = [];
+let answers: unknown[] = [];
+const realBatch = await import("@/components/capture/which-one/add-batch");
+mock.module("@/components/capture/which-one/add-batch", () => ({
+  ...realBatch,
+  addBatch: async (
+    _: unknown,
+    input: { batchId: string; quantity: number },
+  ) => {
+    writes.push({ batchId: input.batchId, quantity: input.quantity });
+    return answers.shift();
+  },
+  makeItCount: async (_: unknown, batchId: string, quantity: number) => {
+    writes.push({ batchId, quantity });
+    return answers.shift();
+  },
+}));
+
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { AddToCellarSheet } = await import("./AddToCellarActions");
@@ -74,6 +93,8 @@ let host: HTMLElement;
 let root: ReturnType<typeof createRoot>;
 beforeEach(() => {
   mutations.length = 0;
+  writes = [];
+  answers = [];
   pushed.length = 0;
   summaryVintage = null;
   host = document.createElement("div");
@@ -259,5 +280,78 @@ describe("the add sheet's vintage strip (F-202)", () => {
     await sheet();
     assert.equal(radios().length, 0);
     assert.ok(named("Add a bottle"));
+  });
+});
+
+/**
+ * R-342: an add refreshes the page under the sheet, which hands it the same
+ * cellars in a new array. What went in, its batch and the number stay.
+ */
+describe("the add sheet while its cellars are read again (R-342)", () => {
+  const list = (...ids: string[]) =>
+    ids.map((id) => ({ id, name: `${id} cellar`, itemCount: 1 }));
+  const draw = (
+    cellars: ReturnType<typeof list> | undefined,
+    { open = true, cellarId = "home" as string | null } = {},
+  ) =>
+    act(async () => {
+      root.render(
+        <AddToCellarSheet
+          open={open}
+          onOpenChange={() => {}}
+          itemId="b1"
+          itemType="BEER"
+          cellars={cellars}
+          cellarId={cellarId}
+        />,
+      );
+    });
+  const press = async (name: string) => {
+    const found = [
+      ...(dialog()?.querySelectorAll<HTMLButtonElement>("button") ?? []),
+    ].find((b) => b.textContent?.trim() === name);
+    assert.ok(found, `no "${name}" in: ${dialog()?.textContent}`);
+    await act(async () => found.click());
+  };
+  const text = () => dialog()?.textContent ?? "";
+
+  test("a lost answer and another number: Make it n, never a second set", async () => {
+    await draw(list("home"));
+    answers = [
+      { ok: false, error: { code: "NETWORK", reason: null } },
+      {
+        ok: true,
+        data: { id: "batch", bottlesDone: 1, cellars: [] },
+      },
+      { ok: true, data: { id: "batch", bottlesDone: 6, cellars: [] } },
+    ];
+    await press("Add a beer");
+    await draw(list("home"));
+    await press("6");
+    await press("Add 6 beers");
+    await draw(list("home"));
+    assert.match(text(), /went into home cellar the first time/);
+    await press("Make it 6");
+    assert.equal(writes.length, 3);
+    assert.equal(writes[1]?.batchId, writes[0]?.batchId);
+    assert.deepEqual(writes[2], { batchId: "batch", quantity: 6 });
+  });
+
+  test("a cellar that is gone can't be added to; opening again starts over", async () => {
+    await draw(list("home", "lake"));
+    await press("6");
+    await draw(list("lake"));
+    assert.match(text(), /lake cellar/);
+    assert.match(text(), /Add 6 beers/);
+    await draw(list("home", "lake"), { open: false });
+    await draw(list("home", "lake"));
+    assert.match(text(), /home cellar/);
+    assert.match(text(), /Add a beer/);
+  });
+
+  test("cellars that come after it opened: the page's is picked", async () => {
+    await draw(undefined);
+    await draw(list("lake", "home"));
+    assert.match(text(), /home cellar/);
   });
 });

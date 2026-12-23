@@ -1025,6 +1025,9 @@ type BottleBatch {
 
   """Rows of an import that became a draft to finish."""
   draftsMade: Int!
+
+  """Of those, the ones an undo left on To finish: changed since."""
+  draftsStayed: Int!
   drinksDone: Int!
 
   """Drafts or rows; 0 for a batch of bottles."""
@@ -3577,6 +3580,9 @@ union ImportBottlesResult = BottleBatch | BudgetExceededError | ConflictError | 
 type ImportCandidate {
   itemId: ID!
   itemType: ItemType!
+
+  """Its own maker; null when it names none."""
+  maker: String
   name: String!
 
   """How alike the names are, 0 to 1."""
@@ -3697,7 +3703,7 @@ type ImportMatchEdge {
 }
 
 """
-MATCH: one catalogue item is this row — its name exactly (case and spacing aside), and its vintage where the row gave one. CHECK: look-alikes, none sure. NEW: nothing in the catalogue looks like it.
+MATCH: one catalogue item is this row — its name exactly (case and spacing aside), its vintage where the row gave one, and its maker where the row gave that. CHECK: look-alikes, none sure. NEW: nothing in the catalogue looks like it.
 """
 enum ImportMatchStatus {
   CHECK
@@ -3735,6 +3741,11 @@ type ImportMatches {
 input ImportRowInput {
   """The kind the file named; omit to search all six."""
   itemType: ItemType
+
+  """
+  The maker the file named, empty for a blank cell: only that maker's drink is a MATCH, and only one with none for a blank. Omit it where the file has no makers, and none are compared.
+  """
+  maker: String
   name: String!
 
   """

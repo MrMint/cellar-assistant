@@ -42,6 +42,9 @@ export type BatchView = {
   /** Drafts and rows, those that hold no bottle included. */
   readonly drinksTotal?: number;
   readonly drinksDone?: number;
+  /** Drafts an import put on To finish, and those its undo left there. */
+  readonly draftsMade?: number;
+  readonly draftsStayed?: number;
   readonly locationsCleared: number;
   /** Where the bottles went; `cellar` is null once it is deleted. */
   readonly cellars: readonly {
@@ -158,17 +161,36 @@ const bottles = (n: number): string =>
 const ofTotal = (n: number, total: number): string =>
   `${formatCount(n)} of ${formatCount(total)}`;
 
+/**
+ * An import none of whose rows was ready (R-335): no bottle goes in, so its
+ * drafts are what it says, sends and takes back.
+ */
+const draftsAlone = (batch: BatchView): boolean =>
+  batch.action === "IMPORT" &&
+  batch.bottlesTotal === 0 &&
+  (batch.drinksTotal ?? 0) > 0;
+
 /** How far it is: what was there already is never counted as to do. */
 export const batchProgress = (
   batch: BatchView,
 ): { done: number; total: number; percent: number } => {
   const undoing = batchState(batch) === "undoing" || undoGaveUp(batch);
   const back = batch.bottlesUndone + batch.bottlesStayed;
-  const done = undoing ? back : batch.bottlesDone;
-  const total = undoing
-    ? // Each bottle taken back leaves the done ones.
-      batch.bottlesDone + back
-    : batch.bottlesTotal - batch.bottlesSkipped;
+  const drafts = batch.drinksTotal ?? 0;
+  const alone = draftsAlone(batch);
+  const done = alone
+    ? undoing
+      ? drafts - (batch.draftsMade ?? 0)
+      : (batch.drinksDone ?? 0)
+    : undoing
+      ? back
+      : batch.bottlesDone;
+  const total = alone
+    ? drafts
+    : undoing
+      ? // Each bottle taken back leaves the done ones.
+        batch.bottlesDone + back
+      : batch.bottlesTotal - batch.bottlesSkipped;
   return {
     done,
     total,
@@ -178,6 +200,11 @@ export const batchProgress = (
 
 /** "26 of 57", or "Moving 26 of 57". */
 export const progressWords = (batch: BatchView, short = false): string => {
+  if (draftsAlone(batch)) {
+    return batchState(batch) === "undoing"
+      ? "Taking them back out"
+      : `Sending ${formatCount(batch.drinksTotal ?? 0)} to To finish`;
+  }
   const { done, total } = batchProgress(batch);
   if (short) return ofTotal(done, total);
   const verb = verbOf(batch);
@@ -204,7 +231,7 @@ const drinksLeft = (batch: BatchView): number =>
 /** Stopped with every bottle in: what is left are drinks that hold none. */
 const onlyDrinksLeft = (batch: BatchView): boolean =>
   batchState(batch) === "stopped" &&
-  batchLeft(batch) <= 0 &&
+  (draftsAlone(batch) || batchLeft(batch) <= 0) &&
   batch.bottlesFailed === 0 &&
   drinksLeft(batch) > 0;
 
@@ -215,7 +242,7 @@ const onlyDrinksLeft = (batch: BatchView): boolean =>
  */
 export const resumeWords = (batch: BatchView): string => {
   if (undoGaveUp(batch)) {
-    const left = batchLeft(batch);
+    const left = draftsAlone(batch) ? 0 : batchLeft(batch);
     return left > 0 ? `Undo the other ${formatCount(left)}` : "Undo the rest";
   }
   if (onlyDrinksLeft(batch)) {
@@ -258,7 +285,8 @@ export const failedWords = (batch: BatchView): string | null => {
         ? batch.bottlesFailed
         : 0;
   if (failed <= 0) return null;
-  const words = `${formatCount(failed)} ${verbOf(batch).didnt}`;
+  const didnt = draftsAlone(batch) ? "didn’t get there" : verbOf(batch).didnt;
+  const words = `${formatCount(failed)} ${didnt}`;
   return batch.stuck === true ? `${words}, no longer there` : words;
 };
 
@@ -276,6 +304,9 @@ export const wasAllThere = (batch: BatchView): boolean =>
 
 /** The result: "402 bottles added", "Moved 57 to Lake House Fridge". */
 const resultWords = (batch: BatchView): string => {
+  if (draftsAlone(batch)) {
+    return `${formatCount(batch.draftsMade ?? 0)} in To finish`;
+  }
   const n = batch.bottlesDone;
   if (wasAllThere(batch)) {
     return `${formatCount(batch.bottlesSkipped)} ${verbOf(batch).already}`;
@@ -299,7 +330,7 @@ export const panelTitle = (batch: BatchView): string => {
   const state = batchState(batch);
   if (state === "running" || state === "undoing") return progressWords(batch);
   if (state === "undone") return undoneWords(batch);
-  if (state === "done") return resultWords(batch);
+  if (state === "done" || draftsAlone(batch)) return resultWords(batch);
   if (undoGaveUp(batch)) {
     const { total } = batchProgress(batch);
     return `${ofTotal(batch.bottlesUndone, total)} ${backWords(batch)}`;
@@ -311,10 +342,32 @@ export const panelTitle = (batch: BatchView): string => {
 const backWords = (batch: BatchView): string =>
   verbOf(batch) === PUT_IN ? "taken out" : "back where they were";
 
-const undoneWords = (batch: BatchView): string =>
-  verbOf(batch) === PUT_IN
+const undoneWords = (batch: BatchView): string => {
+  if (draftsAlone(batch)) {
+    return batch.draftsStayed === batch.drinksTotal
+      ? "Still in To finish"
+      : "Taken out of To finish";
+  }
+  return verbOf(batch) === PUT_IN
     ? `${bottles(batch.bottlesUndone)} ${backWords(batch)}`
     : `${formatCount(batch.bottlesUndone)} ${backWords(batch)}`;
+};
+
+/** What an undo left, and why: bottles, and drafts somebody worked on. */
+const stayedWords = (batch: BatchView): string | null => {
+  const drafts = batch.draftsStayed ?? 0;
+  const stayed = [
+    ...(batch.bottlesStayed > 0
+      ? [`${formatCount(batch.bottlesStayed)} stayed, poured or moved since`]
+      : []),
+    ...(drafts === 0
+      ? []
+      : draftsAlone(batch)
+        ? [`${formatCount(drafts)} stayed, changed since`]
+        : [`${formatCount(drafts)} stayed in To finish, changed since`]),
+  ];
+  return stayed.length === 0 ? null : stayed.join(" · ");
+};
 
 const clock = (iso: string): string =>
   new Intl.DateTimeFormat(undefined, {
@@ -387,13 +440,7 @@ export const lineWords = (
 ): LineWords => {
   const state = batchState(batch);
   if (state === "undone") {
-    return {
-      title: undoneWords(batch),
-      sub:
-        batch.bottlesStayed > 0
-          ? `${formatCount(batch.bottlesStayed)} stayed, poured or moved since`
-          : null,
-    };
+    return { title: undoneWords(batch), sub: stayedWords(batch) };
   }
   const added = verbOf(batch) === PUT_IN;
   const cleared = batch.locationsCleared;
@@ -431,6 +478,10 @@ export const lineWords = (
 const undoCount = (batch: BatchView): number =>
   batchState(batch) === "undone" ? batch.bottlesStayed : batch.bottlesDone;
 
+/** The same of an import's drafts, which hold no bottle. */
+const undoDrafts = (batch: BatchView): number =>
+  (batchState(batch) === "undone" ? batch.draftsStayed : batch.draftsMade) ?? 0;
+
 /**
  * Undo is on offer: something went in, it stands still, the day isn't up. An
  * undone batch has it again where the server says so: what kept its bottles
@@ -439,7 +490,7 @@ const undoCount = (batch: BatchView): number =>
 export const canUndoBatch = (batch: BatchView, now: Date): boolean => {
   return (
     !isBatchMoving(batch.status) &&
-    undoCount(batch) > 0 &&
+    undoCount(batch) + undoDrafts(batch) > 0 &&
     batch.undoableUntil !== null &&
     new Date(batch.undoableUntil) > now
   );
@@ -447,11 +498,13 @@ export const canUndoBatch = (batch: BatchView, now: Date): boolean => {
 
 /** What Undo is called to a screen reader. */
 export const undoName = (batch: BatchView): string =>
-  verbOf(batch) === PUT_IN
-    ? `Undo, take the ${formatCount(undoCount(batch))} back out`
-    : batchState(batch) === "undone"
-      ? `Undo the other ${formatCount(undoCount(batch))}`
-      : `Undo, ${resultWords(batch)}`;
+  undoCount(batch) === 0 && undoDrafts(batch) > 0
+    ? `Undo, take the ${formatCount(undoDrafts(batch))} back out of To finish`
+    : verbOf(batch) === PUT_IN
+      ? `Undo, take the ${formatCount(undoCount(batch))} back out`
+      : batchState(batch) === "undone"
+        ? `Undo the other ${formatCount(undoCount(batch))}`
+        : `Undo, ${resultWords(batch)}`;
 
 /** What a press of Stop, Undo or the go-on button came back with. */
 export const problemWords = (
