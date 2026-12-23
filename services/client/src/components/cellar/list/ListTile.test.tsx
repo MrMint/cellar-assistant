@@ -145,6 +145,17 @@ describe("ListTile verdict foot", () => {
     );
   });
 
+  test("R-475: a quote starts under the ×N in its corner, and only then", async () => {
+    const quoted = { ...bottle, note: "Bready, with a clean finish." };
+    const tile = () =>
+      container.querySelector('[data-slot="cellar-list-tile"]')?.className ??
+      "";
+    await render({ ...quoted, count: 2 }, null);
+    assert.match(tile(), /_\.t-quote\]:pt-6/);
+    await render(quoted, null);
+    assert.doesNotMatch(tile(), /_\.t-quote\]:pt-/);
+  });
+
   test("F-126: a tap on a friend's tile rating opens nothing and writes nothing", async () => {
     await render(bottle, { ownerName: "Sam" });
     const rating = container.querySelector(

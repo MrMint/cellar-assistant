@@ -46,6 +46,11 @@ describe("titles and big figures are light (R-477, LB40)", () => {
     assert.ok(seen >= 7);
   });
 
+  test("a Home section's head is t-section (R-478)", () => {
+    const home = readFileSync(`${SRC}components/home/HomeLayout.tsx`, "utf8");
+    assert.match(home, /<h2 id=\{id\} className="t-section /);
+  });
+
   test("no file gives a title a weight of its own", () => {
     const own = sources.flatMap((path) =>
       titled(path)

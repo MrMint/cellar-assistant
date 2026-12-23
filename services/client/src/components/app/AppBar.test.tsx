@@ -41,6 +41,18 @@ describe("AppBar sticky offset (F-238)", () => {
     assert.doesNotMatch(header, /\stop-0\b/, header);
   });
 
+  test("R-485, R-500: the title and its count sit beside Back", () => {
+    const html = renderToStaticMarkup(
+      <AppBar title="Top rated" meta="190 rated" parent="/tier-lists" sticky />,
+    );
+    assert.match(
+      html,
+      /<h1[^>]*>Top rated<\/h1><p class="[^"]*t-cap[^"]*">190 rated<\/p>/,
+    );
+    // From `md` the desktop header is the bar: this one does not stick.
+    assert.match(headerOf(html), /\bmd:static\b/);
+  });
+
   test("a bar that does not stick takes no offset", () => {
     const header = headerOf(
       renderToStaticMarkup(<AppBar title="Settings" parent="/me" />),

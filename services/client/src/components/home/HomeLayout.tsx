@@ -156,8 +156,8 @@ export function HomeColumns({
 }
 
 /**
- * A Home section's head: its name in t-section (R-478), its count in ink-3, and one
- * trailing action ("See all", "Map") as a 44-tall quiet text button.
+ * A Home section's head: its name in t-section (R-478), its count in ink-3,
+ * and one trailing action ("See all", "Map") as a 44-tall quiet text button.
  */
 export function SectionHead({
   id,
