@@ -13,7 +13,9 @@ import {
   hasBatchWords,
   isBatchMoving,
   lineWords,
+  undoGaveUp,
   undoName,
+  wasAllThere,
 } from "./batch-words";
 import { useViewerNow } from "./useViewerNow";
 
@@ -75,8 +77,14 @@ export function BatchLine({
       />
     ) : null;
   }
-  // Nothing went in: the bar beside it says so.
-  if (!card && batch.bottlesDone + batch.bottlesUndone === 0) return null;
+  // Nothing went in: the bar beside it says so, unless none had to.
+  if (
+    !card &&
+    batch.bottlesDone + batch.bottlesUndone === 0 &&
+    !wasAllThere(batch)
+  ) {
+    return null;
+  }
   const { title, sub } = lineWords(batch, {
     now: local,
     cellarId,
@@ -94,7 +102,8 @@ export function BatchLine({
           <span className="t-cap tabular text-ink-2">{sub}</span>
         )}
       </div>
-      {onUndo && canUndoBatch(batch, at) && (
+      {/* The bar beside it goes on with an undo that gave up. */}
+      {onUndo && canUndoBatch(batch, at) && (card || !undoGaveUp(batch)) && (
         <Button
           variant="outline"
           aria-label={undoName(batch)}
