@@ -12,14 +12,25 @@
  *   The server creates the item and files the bottle; a refusal throws with
  *   words, so the strip never says Added for a bottle that is not there.
  */
+import type { Client } from "urql";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { waitForItem } from "@/components/common/OnboardingWizard/actors/createItem";
 import {
   confirmInputFrom,
   type OnboardingDefaults,
   saveBlocker,
 } from "@/components/common/OnboardingWizard/adapter";
-import { AddConflict } from "@/components/common/OnboardingWizard/draft-bottles";
+import {
+  type AddedToCellar,
+  addDraftBottles,
+} from "@/components/common/OnboardingWizard/draft-batch";
+import {
+  AddConflict,
+  lookBeforeAdding,
+  requireNoneIn,
+} from "@/components/common/OnboardingWizard/draft-bottles";
 import { CONFIDENCE_THRESHOLDS } from "@/constants";
+import { readsSoon } from "./read-soon";
 
 export const isSureNew = ({
   shotHere,
@@ -47,6 +58,42 @@ export const isSureNew = ({
   defaults !== undefined &&
   (confidence ?? 0) >= CONFIDENCE_THRESHOLDS.HIGH &&
   saveBlocker(itemType, defaults.values) === null;
+
+/**
+ * {@link addNew} into a cellar, `quantity` of them: the item first, then its
+ * bottles as one batch, so how many can be put right afterwards (Q1). The
+ * server's own filing would put in one bottle and no batch. Asked again it
+ * goes on where it stopped: the item is made once and the batch is the same.
+ */
+export const addNewBottles = async ({
+  client,
+  quantity,
+  cellarId,
+  ...add
+}: Omit<Parameters<typeof addNew>[0], "cellarId"> & {
+  client: Client;
+  cellarId: string;
+  quantity: number;
+}): Promise<AddedNew & AddedToCellar> => {
+  await requireNoneIn(readsSoon(client), add.onboardingId);
+  const made = await addNew({ ...add, cellarId: null });
+  const item = { id: made.itemId, type: made.itemType };
+  await waitForItem(client, item.id, item.type);
+  const added = await addDraftBottles(client, {
+    add: await lookBeforeAdding(readsSoon(client), add.onboardingId, {
+      itemId: item.id,
+    }),
+    cellarId,
+    item,
+    quantity,
+  });
+  const [cellarItemId] = added.cellarItemIds;
+  return {
+    ...made,
+    ...added,
+    ...(cellarItemId === undefined ? {} : { cellarItemId }),
+  };
+};
 
 type Typename = { __typename: string; message?: string };
 

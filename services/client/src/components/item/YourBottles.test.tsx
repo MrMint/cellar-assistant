@@ -59,7 +59,9 @@ mock.module("urql", () => ({
       return { data: { updateCellarItem: bottle, emptyCellarItem: bottle } };
     },
   ],
-  useClient: () => ({}),
+  useClient: () => ({
+    query: () => ({ toPromise: async () => ({ data: undefined }) }),
+  }),
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -441,5 +443,66 @@ describe("VA-2: when to drink several bottles", () => {
       await draw([sealed("b-1", "2031-06-30"), sealed("b-2", "2031-06-30")]),
       [["block", "Drink by Jun 2031, your date"]],
     );
+  });
+});
+
+/**
+ * T1: Drink tonight's link lands here with `?act=pour` (`drinkHref`). An open
+ * bottle has Pour up at once; a sealed one waits for the tap, which writes.
+ */
+describe("a link that asks for the pour (?act=pour)", () => {
+  const land = async (
+    bottle: Omit<typeof open, "openAt"> & { openAt: string | null },
+    search: string,
+    selectedId: string | null = bottle.id,
+  ) => {
+    window.history.replaceState({ page: 1 }, "", `/teas/t-1${search}`);
+    writes.length = 0;
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemId="t-1"
+            itemType="TEA"
+            itemName="Sencha"
+            bottles={[bottle]}
+            selectedId={selectedId}
+          />
+        </ItemActionsProvider>,
+      );
+    });
+    // The effect runs as `act` ends; what it asks for waits for the history.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+  };
+  const pourUp = () => document.querySelector('[role="dialog"]') !== null;
+
+  test("a sealed bottle: Open one has the focus, and nothing is written", async () => {
+    await land(
+      { ...open, openAt: null, percentageRemaining: 100 },
+      "?act=pour",
+    );
+    assert.ok(!pourUp());
+    assert.equal(document.activeElement?.textContent, "Open one");
+    assert.equal(window.location.search, "");
+    assert.deepEqual(writes, []);
+  });
+
+  test("without the request, or a bottle in the address, nothing opens", async () => {
+    await land(open, "");
+    assert.ok(!pourUp());
+    await land(open, "?act=pour", null);
+    assert.ok(!pourUp());
+  });
+
+  test("an open bottle: Pour is up, and the address no longer asks", async () => {
+    await land(open, "?act=pour&from=home");
+    assert.ok(pourUp());
+    assert.equal(window.location.search, "?from=home");
+    assert.deepEqual(writes, []);
   });
 });

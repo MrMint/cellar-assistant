@@ -13,6 +13,7 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import type { ResultOf } from "@/lib/api/graphql";
 import { type LabelPlateData, labelPlateFrom } from "@/lib/items/label-plate";
+import { ALL_OPEN_HREF } from "@/lib/links";
 import { formatItemVintage } from "@/utilities";
 import { formatDrinkStyle } from "@/utilities/formatters";
 import { displayItemName } from "@/utilities/smart-title-case";
@@ -164,14 +165,14 @@ export const openBottlesFromNodes = (
   });
 
 /**
- * The Open head's "See all" (F-38, Landing: "See all (Open) → Open in
- * Cellars"): the open bottles of the one cellar holding them all, or the
- * Cellars index when they span several (no cross-cellar Open view exists).
+ * The Open head's "See all": every open bottle of yours (All-bottles
+ * `door-home`), or with one cellar that cellar's own. An unknown count is not
+ * taken for one.
  */
-export const openSeeAllHref = (bottles: readonly OpenBottle[]): string => {
-  const only = bottles[0]?.cellarId;
-  return only !== undefined &&
-    bottles.every((bottle) => bottle.cellarId === only)
-    ? `/cellars/${only}/items?open=1`
-    : "/cellars";
+export const openSeeAllHref = (
+  bottles: readonly OpenBottle[],
+  cellarCount: number | undefined,
+): string => {
+  const only = cellarCount === 1 ? bottles[0]?.cellarId : undefined;
+  return only === undefined ? ALL_OPEN_HREF : `/cellars/${only}/items?open=1`;
 };

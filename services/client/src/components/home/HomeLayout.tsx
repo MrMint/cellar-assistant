@@ -28,13 +28,15 @@ import { PressLink } from "./PressLink";
  */
 export const HOME_ORDER = {
   where: "order-1 lg:min-h-22",
-  chips: "order-2",
-  toFinish: "order-3",
-  nearAtPlace: "order-4",
-  open: "order-5",
-  nearAfterOpen: "order-6",
-  start: "order-7",
-  activity: "order-8",
+  // 12 under You're at, whose answer it follows (Drink-tonight `home`).
+  tonight: "order-2 -mt-3 lg:-mt-5",
+  chips: "order-3",
+  toFinish: "order-4",
+  nearAtPlace: "order-5",
+  open: "order-6",
+  nearAfterOpen: "order-7",
+  start: "order-8",
+  activity: "order-9",
 } as const;
 
 /**
@@ -47,28 +49,43 @@ export const HOME_ORDER = {
 const UNDER_NEAR =
   "group-has-[[data-near-hold=on]]/home:hidden [:root:not([data-near-over])[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden";
 
+/**
+ * T3: there may be no Drink tonight row, so until the server says (its
+ * fallback's mark, in the server's HTML only) what comes under it is not
+ * drawn, rather than drawn and moved. `!` over a slot's own `flex`. From `lg`
+ * only the right column is under it.
+ */
+const UNDER_TONIGHT = "group-has-[[data-tonight-pending]]/home:hidden!";
+const UNDER_TONIGHT_PHONE =
+  "max-lg:group-has-[[data-tonight-pending]]/home:hidden!";
+
 /** Each slot's own rules, past its place. */
 const SLOT_RULES: Partial<Record<keyof typeof HOME_ORDER, string>> = {
   // R-232: nothing to finish leaves its box (a link's target) and no gap.
-  toFinish: "has-[>#waiting:empty]:hidden",
+  toFinish: cn("has-[>#waiting:empty]:hidden", UNDER_TONIGHT_PHONE),
+  chips: UNDER_TONIGHT_PHONE,
   // A hold the page's script has not called for takes no gap either (nor
   // does the `template` a streaming boundary leaves). "Not at a place" has no
   // Near here, whatever the server answered from where you stand.
   nearAtPlace: cn(
+    UNDER_TONIGHT,
     "[&:not(:has(>:not([data-near-hold=marked],[data-near-pending],template)))]:hidden [[data-where=none]_&]:has-[>[data-near-pending=nowhere]]:hidden [[data-where=place]_&]:has-[>[data-near-hold=marked]]:flex",
     // VL-2: past the limit, a Near with no room held goes under what is drawn.
     "[:root[data-near-over=all]:not([data-where=place])_&]:order-last",
   ),
-  open: UNDER_NEAR,
+  open: cn(UNDER_NEAR, UNDER_TONIGHT),
   nearAfterOpen: cn(
     UNDER_NEAR,
+    UNDER_TONIGHT,
     "max-lg:[&:not(:has(>:not([data-near-pending],template)))]:hidden",
     // VL-2: a Near that comes once Activity is drawn goes under it.
-    "max-lg:has-[[data-near-late]]:order-9 max-lg:[[data-near-over=all]_&]:order-9",
+    "max-lg:has-[[data-near-late]]:order-10 max-lg:[[data-near-over=all]_&]:order-10",
   ),
   // Under Near on a phone only; from `lg` it is the other column's.
-  activity:
+  activity: cn(
+    UNDER_TONIGHT_PHONE,
     "max-lg:group-has-[[data-near-hold=on]]/home:hidden max-lg:[:root:not([data-near-over])[data-where=place]_&]:group-has-[[data-near-hold=marked]]/home:hidden [:root:not([data-near-over])_&]:max-lg:group-has-[[data-near-pending=always]]/home:hidden max-lg:[:root:not([data-near-over])[data-where=none]_&]:group-has-[[data-near-pending=nowhere]]/home:hidden",
+  ),
 };
 
 /**

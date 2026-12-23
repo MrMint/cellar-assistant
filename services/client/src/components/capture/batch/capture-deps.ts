@@ -32,6 +32,7 @@ import {
   SaveDraftMutation,
 } from "@/components/common/OnboardingWizard/queries";
 import {
+  SomeStayed,
   type TakeBack,
   type UndoProgress,
   undoFinish,
@@ -50,6 +51,7 @@ import {
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { captureDrafts } from "../drafts";
+import { takeBackBatch } from "../which-one/add-batch";
 import type { CaptureDeps, CaptureOutcome } from "./captures";
 import { LostAnswer, type SettleDeps, settleRead } from "./settle";
 
@@ -288,15 +290,17 @@ export function captureDepsFor(
       return settleRow(rowId, { file, fileId, read }, cellarId);
     },
     undo: async (bottle) => {
-      const progress = undone.get(bottle.cellarItemId) ?? {};
-      undone.set(bottle.cellarItemId, progress);
-      await undoFinish(
+      const key = bottle.batchId ?? bottle.cellarItemId ?? "";
+      const progress = undone.get(key) ?? {};
+      undone.set(key, progress);
+      const words = await undoFinish(
         {
           remove: (variables) =>
             client
               .mutation(RemoveItemFromCellarMutation, variables)
               .toPromise(),
           takeBack,
+          undoAdd: (batchId) => takeBackBatch(client, batchId),
           reopen: (variables) =>
             client.mutation(ReopenDraftMutation, variables).toPromise(),
           save: (variables) =>
@@ -306,7 +310,8 @@ export function captureDepsFor(
         bottle,
         progress,
       );
-      undone.delete(bottle.cellarItemId);
+      undone.delete(key);
+      if (progress.stayed === true) throw new SomeStayed(words ?? "");
     },
     preview: (file) =>
       typeof URL.createObjectURL === "function"

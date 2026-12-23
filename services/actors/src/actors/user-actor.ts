@@ -232,6 +232,7 @@ import {
 } from "../auth/display-name.ts";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
 import { aiCapabilities } from "../lib/ai/capabilities.ts";
+import { mayGoBackNow } from "../lib/batch/again.ts";
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
@@ -2576,9 +2577,8 @@ export class UserActor
 
   /**
    * B11: the newest batch that is running or stopped, or that an undo still
-   * has something to do for: an entry it did, or one that stayed because its
-   * old cellar is deleted (B13; one that stayed because somebody changed the
-   * bottle stays for good). An undo's day is counted as `undo` itself counts
+   * has something to do for: an entry it did, or one that stayed and may go
+   * back now (`mayGoBackNow`; what a person changed stays for good). An undo's day is counted as `undo` itself counts
    * it, from when the run ended (H-176). `BottleBatchJobActor` writes both tables; its
    * key is the batch, so finding one by person is a read from here.
    */
@@ -2613,7 +2613,7 @@ export class UserActor
           select 1 from public.batch_entries e
           where e.batch_id = j.id
             and (j.status in ('running', 'cancelled') or e.status = 'DONE'
-                 or (e.status = 'STAYED' and e.code = 'CELLAR_GONE'))
+                 or ${mayGoBackNow("e")})
             and (${cellarId}::uuid is null
                  or e.from_cellar_id = ${cellarId}::uuid
                  or e.to_cellar_id = ${cellarId}::uuid)

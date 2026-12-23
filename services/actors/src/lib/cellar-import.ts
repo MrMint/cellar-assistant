@@ -58,6 +58,11 @@ export const IMPORT_NAME_MAX = 500;
  * row's own vintage reads first (F-4), so the cut never drops the asked one.
  */
 const LOOK_ALIKES_READ = 24;
+/**
+ * The lookup has no such order for "NV", so a row that says it reads enough to
+ * hold every year of one name.
+ */
+const LOOK_ALIKES_READ_NV = 240;
 
 const ITEM_NAMESPACE = "CellarActor.importItems:cellar-item";
 const DRAFT_NAMESPACE = "CellarActor.importItems:draft";
@@ -142,6 +147,18 @@ const vintageYearOf = (
   return value;
 };
 
+const requireOneYear = (
+  vintage: number | null,
+  nonVintage: boolean,
+  rowIndex: number,
+): void => {
+  if (nonVintage && vintage !== null) {
+    throw new ValidationError(
+      `row ${rowIndex}: a year is a vintage or nonVintage, not both`,
+    );
+  }
+};
+
 const itemTypeOf = (value: unknown, rowIndex: number): ItemType => {
   if (typeof value !== "string" || !isItemType(value)) {
     throw new ValidationError(
@@ -168,8 +185,9 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
 
 /**
  * One row's verdict from its look-alikes. The vintage rule applies only when
- * the file gave a vintage: a sheet with no vintage column is not evidence the
- * bottle is the NV one. `MATCH` is MC-whichone's sure path — exactly one
+ * the file gave a vintage, or said there is none (`NON_VINTAGE`, which agrees
+ * with any drink that has no year): a sheet with no vintage column is not
+ * evidence the bottle is the NV one. `MATCH` is MC-whichone's sure path — exactly one
  * look-alike has the row's name (case and spacing aside), and its vintage
  * agrees by capture's `sameVintage` — and it leads the candidates. A row
  * with no vintage is therefore never `MATCH` to a wine, nor to a dated beer,
@@ -178,12 +196,16 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
 export const verdictOf = (
   rowIndex: number,
   name: string,
-  vintage: number | null,
+  vintage: number | typeof NON_VINTAGE | null,
   rows: readonly LookAlikeRow[],
 ): ImportMatchDto => {
   const agrees = (row: LookAlikeRow): boolean => {
     const type = row.item_type as ItemType;
     const key = VINTAGE_READ_KEY[type];
+    // A beer, spirit or sake keeps no NV of its own: its blank is one.
+    if (vintage === NON_VINTAGE) {
+      return yearText(vintageOf(row.vintage)) === "";
+    }
     return (
       key === null ||
       sameVintage(
@@ -234,15 +256,23 @@ export const matchImportRows = async (
 ): Promise<readonly ImportMatchDto[]> => {
   requireRowCount(rows);
   requireRowIndexes(rows);
-  const parsed = rows.map((row) => ({
-    rowIndex: row.rowIndex,
-    name: nameOf(row.name, row.rowIndex),
-    types:
-      row.itemType === undefined || row.itemType === null
-        ? ITEM_TYPES
-        : [itemTypeOf(row.itemType, row.rowIndex)],
-    vintage: vintageYearOf(row.vintage, row.rowIndex),
-  }));
+  const parsed = rows.map((row) => {
+    const vintage = vintageYearOf(row.vintage, row.rowIndex);
+    const nonVintage = row.nonVintage === true;
+    requireOneYear(vintage, nonVintage, row.rowIndex);
+    const year: number | typeof NON_VINTAGE | null = nonVintage
+      ? NON_VINTAGE
+      : vintage;
+    return {
+      rowIndex: row.rowIndex,
+      name: nameOf(row.name, row.rowIndex),
+      types:
+        row.itemType === undefined || row.itemType === null
+          ? ITEM_TYPES
+          : [itemTypeOf(row.itemType, row.rowIndex)],
+      vintage: year,
+    };
+  });
   const looked = new Map<string, readonly LookAlikeRow[]>();
   const out: ImportMatchDto[] = [];
   for (const row of parsed) {
@@ -253,9 +283,12 @@ export const matchImportRows = async (
     const key = `${row.types.join(",")}\0${row.vintage ?? ""}\0${normalisedName(row.name)}`;
     let found = looked.get(key);
     if (found === undefined) {
-      found = await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ, {
-        vintage: row.vintage,
-      });
+      found =
+        row.vintage === NON_VINTAGE
+          ? await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ_NV)
+          : await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ, {
+              vintage: row.vintage,
+            });
       looked.set(key, found);
     }
     out.push(verdictOf(row.rowIndex, row.name, row.vintage, found));
@@ -391,11 +424,7 @@ export const parseBatchRow = (row: ImportBottleRow): ParsedBatchRow => {
     name: base.name ?? "-",
   });
   const nonVintage = row.nonVintage === true;
-  if (nonVintage && vintage !== null) {
-    throw new ValidationError(
-      `row ${row.rowIndex}: a year is a vintage or nonVintage, not both`,
-    );
-  }
+  requireOneYear(vintage, nonVintage, row.rowIndex);
   const style = row.style?.trim() || null;
   return {
     rowIndex: row.rowIndex,

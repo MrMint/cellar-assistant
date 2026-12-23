@@ -237,6 +237,51 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
       });
     });
 
+    it("H-179: a row that says NV is MATCH on the drink with no year, never on a dated one", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        // More years of one name than an ordinary row reads.
+        for (let year = 1980; year < 2010; year++) {
+          await seedWine(db, owner, "Ashcombe Brut", `${year}-01-01`);
+        }
+        const nv = await seedWine(db, owner, "Ashcombe Brut", null);
+        await seedWine(db, owner, "Dunmere Dated Cuvee", "2015-01-01");
+        const beer = await seedBeer(db, owner, "Thornwick Hollow Porter");
+        const actor = await activate(newCellarActor(cellarId, db));
+
+        const matches = await actor.importMatches(userCtx(owner, "nv"), [
+          { rowIndex: 0, name: "Ashcombe Brut", nonVintage: true },
+          { rowIndex: 1, name: "Dunmere Dated Cuvee", nonVintage: true },
+          { rowIndex: 2, name: "Thornwick Hollow Porter", nonVintage: true },
+          // What an app that never sends it gets: the question, as before.
+          { rowIndex: 3, name: "Ashcombe Brut" },
+          { rowIndex: 4, name: "Ashcombe Brut", nonVintage: false },
+        ]);
+
+        expect(matches.map((m) => m.status)).toEqual([
+          "MATCH",
+          "NEW",
+          "MATCH",
+          "CHECK",
+          "CHECK",
+        ]);
+        expect(matches[0]?.candidates.map((c) => c.itemId)).toEqual([nv]);
+        expect(matches[2]?.candidates[0]?.itemId).toBe(beer);
+
+        await expect(
+          actor.importMatches(userCtx(owner, "both"), [
+            {
+              rowIndex: 7,
+              name: "Ashcombe Brut",
+              vintage: 2001,
+              nonVintage: true,
+            },
+          ]),
+        ).rejects.toThrow("row 7: a year is a vintage or nonVintage, not both");
+      });
+    });
+
     it("F-4: finds the asked vintage among more same-name vintages than it reads", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);

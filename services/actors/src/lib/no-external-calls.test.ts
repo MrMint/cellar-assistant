@@ -272,6 +272,13 @@ const GUARDED: readonly Guarded[] = [
     sidecarTargets: [],
   },
   {
+    // R-332: which entries of an undone batch may go back now, as a SQL
+    // fragment: builds SQL, issues no query. For `UserActor.lastBatch`.
+    file: "../lib/batch/again.ts",
+    imports: ["@cellar-assistant/db/orm"],
+    sidecarTargets: [],
+  },
+  {
     // X18: "cellars this user created or co-owns" as a SQL fragment — builds
     // SQL, issues no query. `UserActor.counts` imports it for the bottles.
     file: "../lib/cellar-ownership.ts",
@@ -325,6 +332,8 @@ const GUARDED: readonly Guarded[] = [
       "../lib/unshared-places.ts",
       // X15: `visibleRecipeIds` — guarded above.
       "../lib/recipe-visibility.ts",
+      // R-332: `mayGoBackNow` for `lastBatch` — guarded above.
+      "../lib/batch/again.ts",
       // X18: `cellarOwnedBySql` for the Me hub's counts — guarded above.
       "../lib/cellar-ownership.ts",
     ],

@@ -40,7 +40,7 @@ const useNow = (serverNow: number): number => {
 /**
  * Open (Landing): the rail of open bottles as cellar tiles, the furthest past
  * its best first with a "Past its best" badge, the rest with their level, and
- * "See all" in the head to the open bottles in Cellars. No action in a tile's
+ * "See all" in the head to every open bottle. No action in a tile's
  * foot (CROSS-LOT): Pour lives on the item's bottle card. Drink soon and
  * "Rate the n" left Home (F-34, RA-17(8), RA-18(4)): Drink soon lives on the
  * Cellars index, where a row goes to the bottle page and nothing opens a
@@ -49,12 +49,15 @@ const useNow = (serverNow: number): number => {
 export function ContinueSection({
   bottles,
   total = bottles.length,
+  cellarCount,
   serverNow,
 }: {
   /** Every open bottle Home read, newest opened first. */
   bottles: readonly OpenBottle[];
   /** How many are open in all (the connection's count). */
   total?: number;
+  /** Your cellars: with one, "See all" stays in it. */
+  cellarCount?: number;
   serverNow: number;
 }) {
   const now = useNow(serverNow);
@@ -73,7 +76,7 @@ export function ContinueSection({
         action={
           <div className="flex items-center gap-2">
             <Link
-              href={openSeeAllHref(bottles)}
+              href={openSeeAllHref(bottles, cellarCount)}
               underline="none"
               className={SEE_ALL_CLASS}
               aria-label="See all open items"

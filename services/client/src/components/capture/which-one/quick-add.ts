@@ -8,8 +8,6 @@ export type QuickAddWords = {
   title: string;
   /** The kit meta line: `year · style · maker`. */
   meta: string;
-  /** "Add one more" in a cellar (L1-13: never "+1"); "Use this" without. */
-  confirmText: string;
 };
 
 export const quickAddWords = ({
@@ -37,6 +35,5 @@ export const quickAddWords = ({
         ? "Is it this one?"
         : `In ${cellarName} already?`,
     meta: parts.join(" · "),
-    confirmText: cellarName === undefined ? "Use this" : "Add one more",
   };
 };

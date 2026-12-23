@@ -317,6 +317,19 @@ export const DraftNowQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** Q1: the batch a draft was added as, and its bottles (99 at most). */
+export const DraftBatchQuery = graphql(`
+  query DraftBatch($id: ID!) {
+    bottleBatch(id: $id) {
+      __typename
+      id
+      status
+      bottlesDone
+      bottleIds
+    }
+  }
+`);
+
 /**
  * WM-1: which of six bottles, by id, are in the person's cellars, and what of.
  * An id that is nowhere, or in a cellar that isn't theirs, answers nothing.

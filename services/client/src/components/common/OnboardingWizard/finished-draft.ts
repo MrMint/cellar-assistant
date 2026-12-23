@@ -13,11 +13,13 @@ import { chunk } from "@/components/capture/import/plan";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { MovedBottleQuery } from "@/components/item/fragments";
 import { unwrapResult } from "@/lib/api/result";
-import { fileBottles } from "./actors/insertCellarItem";
 import { attachDisplayImage } from "./actors/uploadItemImage";
+import { type AddedToCellar, addDraftBottles } from "./draft-batch";
 import {
   addRefusedWords,
   type DraftNow,
+  lookBeforeAdding,
+  readDraftBatch,
   readDraftNow,
   UNREACHED,
 } from "./draft-bottles";
@@ -68,6 +70,17 @@ export const readFinishedDraft = async (
 ): Promise<FinishedDraft> => {
   const now = await readDraftNow(client, onboardingId);
   if (now === null) throw new Error(addRefusedWords(undefined));
+  // Q1: added as a batch, all of it is in: one missing now was drunk, moved
+  // or taken out since.
+  const { held } = await readDraftBatch(client, onboardingId, now.reopenCount);
+  if (held !== null && held.count > 0) {
+    for (const some of chunk(held.bottleIds, AT_ONCE)) {
+      const found = await Promise.all(some.map((id) => findBottle(client, id)));
+      const placed = found.find((bottle) => bottle !== null);
+      if (placed != null) return { ...now, missing: [], placed };
+    }
+    return { ...now, missing: [] };
+  }
   const ids = Array.from({ length: now.quantity }, (_, index) =>
     draftBottleId(onboardingId, now.reopenCount, index),
   );
@@ -126,20 +139,20 @@ const itemOf = async (
 };
 
 /**
- * Files the draft's missing bottles in `cellarId`, looked for again first:
- * one that landed since (a late answer, another device) is never filed twice.
- * Resolves the ids filed. Throws in words (L9).
+ * Adds the draft's missing bottles to `cellarId`, looked for again first: one
+ * that landed since (a late answer, another device) is never added twice.
+ * Resolves what went in. Throws in words (L9).
  */
 export const addMissingBottles = async (
   client: Client,
   onboardingId: string,
   cellarId: string,
-): Promise<string[]> => {
+): Promise<AddedToCellar> => {
   const draft = await readFinishedDraft(client, onboardingId);
   if (draft.status !== CONFIRMED) {
     throw new Error(REOPENED);
   }
-  if (draft.missing.length === 0) return [];
+  if (draft.missing.length === 0) return { count: 0, cellarItemIds: [] };
   const item =
     draft.placed?.item ?? (await itemOf(client, onboardingId, draft));
   // The bottle matters more than its picture.
@@ -150,10 +163,12 @@ export const addMissingBottles = async (
     undefined,
     draft.frontLabelImageId ?? undefined,
   ).catch(() => undefined);
-  return fileBottles(client, {
+  const { batchId } = await lookBeforeAdding(client, onboardingId);
+  return addDraftBottles(client, {
+    add: { batchId, oneByOne: [] },
     cellarId,
     item,
-    cellarItemIds: draft.missing,
+    quantity: draft.missing.length,
     displayImageId,
   });
 };

@@ -9,6 +9,7 @@
  */
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
+import { unitCount } from "@/components/item/add-to-cellar";
 
 export type StripStatus =
   /** C2: a sure match that waits at a bar: Check in, or Add? */
@@ -167,11 +168,25 @@ export const STATUS_WORD: Record<StripStatus, string> = {
   added: "Added",
 };
 
+/** "6 beers": what an added photo put in, for the strip and its row. */
+export const addedCount = (entry: StripEntry): string | null =>
+  entry.status !== "added" || !inCellar(entry)
+    ? null
+    : entry.itemType === undefined
+      ? `${entry.count ?? 1} ${(entry.count ?? 1) === 1 ? "bottle" : "bottles"}`
+      : unitCount(entry.itemType, entry.count ?? 1);
+
 /** The entry's word: one with no bottle was saved, not added (R-38). */
 export const statusWord = (entry: StripEntry): string =>
   entry.status === "added" && !inCellar(entry)
     ? "Saved"
     : STATUS_WORD[entry.status];
+
+/** The Photos sheet's line under a name: `6 beers · Added`. */
+export const rowStatus = (entry: StripEntry): string =>
+  [addedCount(entry), statusWord(entry)]
+    .filter((part) => part !== null)
+    .join(" · ");
 
 /** What the lead line and a sheet row offer, at most one each. */
 export type StripAction = "finish" | "add-new" | "undo" | "retake" | null;
@@ -213,11 +228,9 @@ export const leadLine = (entry: StripEntry): LeadLine => {
       return {
         name: entry.name ?? null,
         status:
-          entry.bottles !== undefined && entry.bottles > 1
-            ? `Added · ${entry.bottles} bottles now`
-            : entry.cellarName === undefined
-              ? "Added"
-              : `Added to ${entry.cellarName}`,
+          entry.cellarName === undefined
+            ? "Added"
+            : `Added to ${entry.cellarName}`,
         action: "undo",
       };
     case "new":
@@ -319,4 +332,4 @@ export const rowLabel = (
   total: number,
   entry: StripEntry,
 ): string =>
-  `Photo ${position} of ${total}, ${statusWord(entry).toLowerCase()}`;
+  `Photo ${position} of ${total}, ${rowStatus(entry).replace(" · ", " ").toLowerCase()}`;

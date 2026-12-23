@@ -39,6 +39,9 @@ export type BatchView = {
   readonly bottlesSkipped: number;
   readonly bottlesUndone: number;
   readonly bottlesStayed: number;
+  /** Drafts and rows, those that hold no bottle included. */
+  readonly drinksTotal?: number;
+  readonly drinksDone?: number;
   readonly locationsCleared: number;
   /** Where the bottles went; `cellar` is null once it is deleted. */
   readonly cellars: readonly {
@@ -189,13 +192,34 @@ export const batchLeft = (batch: BatchView): number => {
     : total - done;
 };
 
+/** The actions whose drinks may hold no bottle: a draft, or one in no cellar. */
+const MAKES_DRINKS: readonly BatchAction[] = ["CONFIRM_DRAFTS", "IMPORT"];
+
+/** Drinks it hasn't made, whether they hold bottles or not. */
+const drinksLeft = (batch: BatchView): number =>
+  MAKES_DRINKS.includes(batch.action)
+    ? (batch.drinksTotal ?? 0) - (batch.drinksDone ?? 0)
+    : 0;
+
+/** Stopped with every bottle in: what is left are drinks that hold none. */
+const onlyDrinksLeft = (batch: BatchView): boolean =>
+  batchState(batch) === "stopped" &&
+  batchLeft(batch) <= 0 &&
+  batch.bottlesFailed === 0 &&
+  drinksLeft(batch) > 0;
+
 /**
  * LB3: "Add the other 154" after a Stop, "Try again" after a failure, "Undo
- * the other 100" after an undo that gave up.
+ * the other 100" after an undo that gave up. With no bottle among what is
+ * left there is no number to say: "Send the rest", to To finish.
  */
 export const resumeWords = (batch: BatchView): string => {
-  if (undoGaveUp(batch) && batchLeft(batch) > 0) {
-    return `Undo the other ${formatCount(batchLeft(batch))}`;
+  if (undoGaveUp(batch)) {
+    const left = batchLeft(batch);
+    return left > 0 ? `Undo the other ${formatCount(left)}` : "Undo the rest";
+  }
+  if (onlyDrinksLeft(batch)) {
+    return batch.action === "IMPORT" ? "Send the rest" : "Add the rest";
   }
   // Stopped with only failures left: there is no rest to add.
   if (batchState(batch) === "stopped" && batchLeft(batch) > 0) {
@@ -206,7 +230,7 @@ export const resumeWords = (batch: BatchView): string => {
 
 /** Whether that press also takes the failed ones (`resumeBatch`). */
 export const resumeRetries = (batch: BatchView): boolean =>
-  resumeWords(batch) === "Try again";
+  resumeWords(batch) === "Try again" || onlyDrinksLeft(batch);
 
 /** Whether that press can change anything: when not, it isn't offered. */
 export const canResumeBatch = (batch: BatchView): boolean => {
@@ -214,7 +238,9 @@ export const canResumeBatch = (batch: BatchView): boolean => {
   return (
     (state === "stopped" || state === "failed") &&
     batch.stuck !== true &&
-    (undoGaveUp(batch) || batchLeft(batch) + batch.bottlesFailed > 0)
+    (undoGaveUp(batch) ||
+      batchLeft(batch) + batch.bottlesFailed > 0 ||
+      drinksLeft(batch) > 0)
   );
 };
 
@@ -401,12 +427,19 @@ export const lineWords = (
   };
 };
 
-/** Undo is on offer: something went in, it stands still, the day isn't up. */
+/** What an Undo would take: all that went in, or what the last one left. */
+const undoCount = (batch: BatchView): number =>
+  batchState(batch) === "undone" ? batch.bottlesStayed : batch.bottlesDone;
+
+/**
+ * Undo is on offer: something went in, it stands still, the day isn't up. An
+ * undone batch has it again where the server says so: what kept its bottles
+ * is over (a later batch, undone since).
+ */
 export const canUndoBatch = (batch: BatchView, now: Date): boolean => {
-  const state = batchState(batch);
   return (
-    (state === "done" || state === "stopped" || state === "failed") &&
-    batch.bottlesDone > 0 &&
+    !isBatchMoving(batch.status) &&
+    undoCount(batch) > 0 &&
     batch.undoableUntil !== null &&
     new Date(batch.undoableUntil) > now
   );
@@ -415,8 +448,10 @@ export const canUndoBatch = (batch: BatchView, now: Date): boolean => {
 /** What Undo is called to a screen reader. */
 export const undoName = (batch: BatchView): string =>
   verbOf(batch) === PUT_IN
-    ? `Undo, take the ${formatCount(batch.bottlesDone)} back out`
-    : `Undo, ${resultWords(batch)}`;
+    ? `Undo, take the ${formatCount(undoCount(batch))} back out`
+    : batchState(batch) === "undone"
+      ? `Undo the other ${formatCount(undoCount(batch))}`
+      : `Undo, ${resultWords(batch)}`;
 
 /** What a press of Stop, Undo or the go-on button came back with. */
 export const problemWords = (

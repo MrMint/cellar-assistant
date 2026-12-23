@@ -6,9 +6,6 @@
 import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 
-/** A case is twelve; more than that at once is a typo, not a haul. */
-export const MAX_BOTTLES_AT_ONCE = 12;
-
 /**
  * What one of the item comes in, as the board counts it (`UNIT`): a beer is
  * "a beer", wine, spirits and sake are bottles, coffee and tea come in bags.
@@ -28,6 +25,24 @@ const article = (word: string): string =>
 /** "2 beers", "1 bottle". */
 export const unitCount = (type: ApiItemType, count: number): string =>
   `${count} ${UNIT[type][count === 1 ? 0 : 1]}`;
+
+/** "beers": what a count row counts, read out. */
+export const unitNoun = (type: ApiItemType): string => UNIT[type][1];
+
+/** "Add a beer", "Add 6 beers"; with no usable number, what to do about it. */
+export const addCountWords = (
+  type: ApiItemType,
+  count: number | null,
+): string =>
+  count === null
+    ? TYPE_A_NUMBER
+    : addButtonLabel({ type, count, vintage: null, busy: false });
+
+export const TYPE_A_NUMBER = "Type a number";
+
+/** A hit's verb, beside its name: "Add", "Add 6". */
+export const hitVerb = (count: number | null): string =>
+  count === null || count === 1 ? "Add" : `Add ${count}`;
 
 /** The stepper's label (ITM-15): the type's own noun, "Beers", "Bottles". */
 export const stepperLabel = (type: ApiItemType): string => {

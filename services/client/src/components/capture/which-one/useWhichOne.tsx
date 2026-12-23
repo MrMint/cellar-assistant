@@ -11,13 +11,13 @@ import {
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
+import { draftAdder } from "@/components/common/OnboardingWizard/draft-batch";
 import {
   AlreadyAddedError,
   addRefusedWords,
   CellarRefused,
   closedDraft,
   DraftClosedError,
-  draftBottleIds,
   readDraftNow,
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
@@ -25,10 +25,11 @@ import { readFinishedDraft } from "@/components/common/OnboardingWizard/finished
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
 import { addedWords, draftCellarId } from "@/components/drafts/needs";
+import { hitVerb } from "@/components/item/add-to-cellar";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Spinner } from "@/components/ui/spinner";
-import { AddItemToCellarFromItemMutation } from "@/lib/api/items";
+import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,6 @@ import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
 import { AskHead, whichOneSub } from "./AskHead";
 import { useDuplicateChecked } from "./checked";
 import {
-  type AddBottle,
   answerNone,
   type CandidateItem,
   type FiledCandidate,
@@ -44,6 +44,7 @@ import {
   type ResolveCandidate,
 } from "./file-candidate";
 import { readSoon, readsSoon } from "./read-soon";
+import { useDraftCount } from "./use-draft-count";
 import { candidateRows, candidateWord } from "./which-one-rows";
 
 export type WhichOneOptions = {
@@ -117,11 +118,11 @@ export function useWhichOne({
     pause: !active,
     requestPolicy: "cache-and-network",
   });
-  const [, addBottle] = useMutation(AddItemToCellarFromItemMutation);
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
+  const refresh = useBackgroundRefresh();
   const alreadyAdded = useAlreadyAdded();
   /** For what is asked before a bottle is filed: a hung read is let go. */
   const soon = useMemo(() => readsSoon(client), [client]);
@@ -142,6 +143,10 @@ export function useWhichOne({
     aimed !== null && refusedBy.has(aimed)
       ? null
       : draftCellarId({ cellarId: aimed }, open);
+  const { count, setCount, stop } = useDraftCount(
+    onboardingId,
+    onboarding?.quantity,
+  );
   const rows = onboarding === null ? [] : candidateRows(onboarding, target);
   const candidates: CandidateItem[] = rows.map((row) => row.item);
   const single = rows.length === 1 ? rows[0] : undefined;
@@ -165,7 +170,6 @@ export function useWhichOne({
       ? { type: readKind, name: readMaker ? readName : undefined }
       : undefined;
 
-  const add: AddBottle = (variables) => addBottle(variables);
   /** The look-alike picked here whose answer never came back. */
   const unheard = useRef<string | null>(null);
   const resolve: ResolveCandidate = async (variables) => {
@@ -244,6 +248,7 @@ export function useWhichOne({
 
   const choose = async (item: CandidateItem) => {
     if (busy !== null || placing !== null || onboarding === null) return;
+    if (count === null) return;
     if (
       target === null &&
       cellars !== undefined &&
@@ -265,6 +270,7 @@ export function useWhichOne({
   };
 
   const file = async (item: CandidateItem, into: string | null) => {
+    const asked = count ?? 1;
     setBusy(item.id);
     setProblem(null);
     try {
@@ -273,29 +279,29 @@ export function useWhichOne({
         sayFinished(`${readName || item.name} was already finished`, finished);
         return;
       }
-      const asked = await stillAsked(item);
-      if (asked === "gone") {
+      const still = await stillAsked(item);
+      if (still === "gone") {
         throw new Error(
           `${item.name} isn't one of the look-alikes any more. Nothing was added.`,
         );
       }
-      if (asked === "answered") {
+      if (still === "answered") {
         feedback("refuse");
         notify("None of these was already picked. Nothing was added.");
         await toDraft();
         return;
       }
       const filed = await fileCandidate({
-        add,
+        add: draftAdder(client, soon, onboardingId, item),
         resolve,
         onboardingId,
         cellarId: into,
         item,
         candidates,
-        quantity: onboarding?.quantity,
-        bottleIds: (count) =>
-          draftBottleIds(soon, onboardingId, count, false, item.id),
+        quantity: asked,
       });
+      stop();
+      refresh();
       feedback("success");
       // The answer first, then the close: a caller can tell a close that
       // answered from Finish later.
@@ -308,7 +314,10 @@ export function useWhichOne({
             ? {}
             : { cellarId: into, cellarItemId: filed.cellarItemId }),
         });
-        notify(addedWords(item.name, into !== null), {
+        // An add that had landed before keeps its own number: say that one.
+        const other = filed.count !== undefined && filed.count !== asked;
+        const words = addedWords(item.name, into !== null);
+        notify(other ? `${words} · ${filed.count} in all` : words, {
           actionLabel: "View",
           undo: () => navigate.push(href),
         });
@@ -376,6 +385,8 @@ export function useWhichOne({
     }
   };
 
+  const bottled =
+    target !== null || (cellars !== undefined && placed.current !== null);
   return {
     title,
     sub,
@@ -386,10 +397,14 @@ export function useWhichOne({
     rows,
     // H-86, R-106: how many each Add lands: the draft's count, in a cellar or
     // in the one Add will ask for.
-    quantity:
-      target !== null || (cellars !== undefined && placed.current !== null)
-        ? (onboarding?.quantity ?? 1)
-        : 1,
+    quantity: bottled ? count : 1,
+    /** What is counted, when the read or a hit says. */
+    type: readKind ?? rows[0]?.item.type,
+    /** Whether there is a cellar for bottles, so a number to pick. */
+    bottled,
+    setCount,
+    /** The one it is, and it is in that cellar already. */
+    held: single?.inCellar === true ? single : undefined,
     ranked,
     loaded: onboarding !== null,
     fetching,
@@ -409,7 +424,7 @@ export type WhichOneState = ReturnType<typeof useWhichOne>;
 
 /**
  * The ask's body: my photo and the read, then the look-alikes ending in
- * `Add` or `Add one more`. `primaryFirst` (A82, Add-desktop `add-which`):
+ * `Add`, or `Add 6` once six are picked. `primaryFirst` (A82, Add-desktop `add-which`):
  * the best match's Add is the one teal primary; the others are outlined.
  */
 export function WhichOneBody({
@@ -471,12 +486,7 @@ export function WhichOneBody({
           className="flex flex-col overflow-hidden rounded-lg bg-card"
         >
           {rows.map((row, index) => {
-            const verb =
-              quantity > 1
-                ? `Add ${quantity}${row.inCellar ? " more" : ""}`
-                : row.inCellar
-                  ? "Add one more"
-                  : "Add";
+            const verb = hitVerb(quantity);
             // Decisions G: one word on the first row, from the duplicate
             // check's order (none when it did not run: closeness is no claim).
             const word =
@@ -522,6 +532,7 @@ export function WhichOneBody({
                 </span>
                 <Button
                   variant={primaryFirst && index === 0 ? "default" : "outline"}
+                  disabled={quantity === null}
                   aria-busy={busy === row.item.id || undefined}
                   aria-label={`${verb}, ${row.item.name}${word === null ? "" : `, ${word.toLowerCase()}`}`}
                   onClick={() => void state.choose(row.item)}

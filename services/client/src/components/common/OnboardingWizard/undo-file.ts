@@ -3,6 +3,8 @@ import {
   type TakenBack,
   takenBackWords,
 } from "@/components/capture/import/take-back";
+import { undoneWords } from "@/components/capture/which-one/add-batch";
+import type { UndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { fieldsOf } from "@/components/drafts/needs";
 import type { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import type { ReopenDraftMutation } from "@/lib/api/items";
@@ -39,7 +41,10 @@ export type TakeBack = (
 /** The one bottle a +1 (or a camera shot) just put in a cellar. */
 export type ShelvedBottle = {
   readonly cellarId: string;
-  readonly cellarItemId: string;
+  /** Absent only when its batch couldn't say which. */
+  readonly cellarItemId?: string;
+  /** Q1: the batch they went in as: Undo takes that back, whole. */
+  readonly batchId?: string;
   /** H-77: every bottle filed, when there was more than one. */
   readonly cellarItemIds?: readonly string[];
   /**
@@ -87,6 +92,7 @@ export const filedBottleOf = (
     cellarId?: string | null;
     cellarItemId?: string | null;
     cellarItemIds?: readonly string[];
+    batchId?: string;
     resumed?: boolean;
     /** The server holds this run's session. */
     sessionOpen?: boolean;
@@ -98,7 +104,8 @@ export const filedBottleOf = (
   },
   chosen?: ChosenDraft,
 ): FiledBottle | undefined => {
-  const { cellarId, cellarItemId, cellarItemIds, itemOnboardingId } = context;
+  const { cellarId, cellarItemId, cellarItemIds, batchId, itemOnboardingId } =
+    context;
   const held = chosen === undefined ? {} : { chosen };
   if (cellarId === undefined || cellarId === null) {
     return itemOnboardingId !== undefined &&
@@ -106,11 +113,12 @@ export const filedBottleOf = (
       ? { cellarId: null, draftId: itemOnboardingId, ...held }
       : undefined;
   }
-  if (cellarItemId === undefined || cellarItemId === null) return undefined;
+  if (cellarItemId == null && batchId === undefined) return undefined;
   if ((context.alreadyIn ?? 0) > 0) return undefined;
   return {
     cellarId,
-    cellarItemId,
+    ...(cellarItemId == null ? {} : { cellarItemId }),
+    ...(batchId === undefined ? {} : { batchId }),
     ...((cellarItemIds?.length ?? 0) > 1 ? { cellarItemIds } : {}),
     ...(itemOnboardingId !== undefined &&
     (context.resumed === true ||
@@ -146,12 +154,20 @@ export type UndoProgress = {
   unsure?: boolean;
   /** R-308: done, with no draft put back: it was never on To finish. */
   noDraft?: boolean;
+  /** Done, with some of its bottles still in. */
+  stayed?: boolean;
 };
 
 /** Undo stopped halfway: the same Undo again finishes it. */
 export class UndoUnfinished extends Error {}
 
 const NOT_SURE = "Not sure it came back out. Try again.";
+
+const outWords = (out: TakenBack, batchId: string | undefined): string =>
+  batchId === undefined ? takenBackWords(out) : undoneWords(out);
+
+/** The Undo is over, but some of its bottles are still in. */
+export class SomeStayed extends Error {}
 
 /** Asked again after an answer nobody heard: what is gone came out then. */
 const heardLate = (
@@ -178,10 +194,13 @@ const heardLate = (
  */
 export const bringDraftBack = async ({
   takeBack,
+  batchId,
   reopen,
   keepCount,
   progress,
 }: {
+  /** `takeBack` takes this batch back, not bottles by id. */
+  batchId?: string;
   takeBack: () => Promise<TakenBack | null>;
   /** Throws, in words, when the draft did not come back. */
   reopen: () => Promise<void>;
@@ -201,7 +220,7 @@ export const bringDraftBack = async ({
       throw new UndoUnfinished(NOT_SURE);
     }
     out = heardLate(answer, progress);
-    if (out.removed === 0) throw new Error(takenBackWords(out));
+    if (out.removed === 0) throw new Error(outWords(out, batchId));
     if (progress !== undefined) progress.out = out;
   }
   await reopen();
@@ -211,7 +230,8 @@ export const bringDraftBack = async ({
     progress.unsure = undefined;
   }
   if (out.kept + out.missing === 0) return null;
-  const words = takenBackWords(out);
+  if (progress !== undefined) progress.stayed = true;
+  const words = outWords(out, batchId);
   return (await keepCount(out.removed))
     ? words
     : `${words} The draft’s count may be wrong. Check it before you add it.`;
@@ -276,6 +296,20 @@ const undoFinishedOnly = async (
     : "Back on To finish. What you changed may be missing. Check it.";
 };
 
+/** How these bottles come back out: their batch, else each by its id. */
+const takeOut =
+  (takeBack: TakeBack, undoAdd: UndoAdd | undefined, filed: ShelvedBottle) =>
+  (): Promise<TakenBack | null> =>
+    filed.batchId !== undefined && undoAdd !== undefined
+      ? undoAdd(filed.batchId)
+      : takeBack(filed.cellarId, idsOf(filed), { awaitFiling: true });
+
+const idsOf = ({
+  cellarItemId,
+  cellarItemIds,
+}: ShelvedBottle): readonly string[] =>
+  cellarItemIds ?? (cellarItemId === undefined ? [] : [cellarItemId]);
+
 /**
  * F-209: Undo from the camera. A finished draft comes back
  * ({@link bringDraftBack}); a fresh capture's bottles just come out.
@@ -288,12 +322,14 @@ export const undoFinish = async (
   {
     remove,
     takeBack,
+    undoAdd,
     reopen,
     save,
     closeSettled = async () => {},
   }: {
     remove: RemoveFromCellar;
     takeBack: TakeBack;
+    undoAdd?: UndoAdd;
     reopen: ReopenDraft;
     save: SaveDraft;
     closeSettled?: (onboardingId: string) => Promise<void>;
@@ -304,9 +340,9 @@ export const undoFinish = async (
   if (filed.cellarId === null) {
     return undoFinishedOnly({ reopen, save, closeSettled }, filed, progress);
   }
-  const { draftId, cellarId, cellarItemId, cellarItemIds, chosen } = filed;
+  const { draftId, cellarId, cellarItemIds, chosen } = filed;
   if (draftId === undefined) {
-    await undoFiled(remove, takeBack, filed, progress);
+    await undoFiled(remove, takeBack, filed, progress, undoAdd);
     return null;
   }
   let draft: ReopenedDraft | undefined;
@@ -343,10 +379,8 @@ export const undoFinish = async (
     return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok;
   };
   const words = await bringDraftBack({
-    takeBack: () =>
-      takeBack(cellarId, cellarItemIds ?? [cellarItemId], {
-        awaitFiling: true,
-      }),
+    takeBack: takeOut(takeBack, undoAdd, filed),
+    ...(filed.batchId === undefined ? {} : { batchId: filed.batchId }),
     reopen: async () => {
       await closeSettled(draftId).catch(() => undefined);
       const reopened = unwrapResult(
@@ -401,13 +435,10 @@ export const undoFiledBottle = async (
   filed: ShelvedBottle,
   progress?: UndoProgress,
 ): Promise<void> => {
+  const { cellarId, cellarItemId } = filed;
+  if (cellarItemId === undefined) throw new Error("That bottle stayed in.");
   const result = unwrapResult(
-    (
-      await remove({
-        cellarId: filed.cellarId,
-        cellarItemId: filed.cellarItemId,
-      })
-    ).data?.removeItemFromCellar,
+    (await remove({ cellarId, cellarItemId })).data?.removeItemFromCellar,
     "RemovedCellarItem",
   );
   if (!result.ok) {
@@ -419,7 +450,7 @@ export const undoFiledBottle = async (
     if (result.error.code !== "NOT_FOUND") {
       throw new Error("That bottle stayed in. Try again.");
     }
-    const answer = await takeBack(filed.cellarId, [filed.cellarItemId], {
+    const answer = await takeBack(cellarId, [cellarItemId], {
       awaitFiling: true,
     });
     if (answer === null) {
@@ -433,7 +464,7 @@ export const undoFiledBottle = async (
     if (out.removed === 0) throw new Error(takenBackWords(out));
     return;
   }
-  if (result.data.id !== filed.cellarItemId) {
+  if (result.data.id !== cellarItemId) {
     throw new Error("A different bottle came back out.");
   }
 };
@@ -448,18 +479,20 @@ export const undoFiled = async (
   takeBack: TakeBack,
   filed: ShelvedBottle,
   progress?: UndoProgress,
+  undoAdd?: UndoAdd,
 ): Promise<void> => {
-  if (filed.cellarItemIds === undefined) {
+  const { batchId } = filed;
+  if (batchId === undefined && filed.cellarItemIds === undefined) {
     return undoFiledBottle(remove, takeBack, filed, progress);
   }
-  const answer = await takeBack(filed.cellarId, filed.cellarItemIds, {
-    awaitFiling: true,
-  });
+  const answer = await takeOut(takeBack, undoAdd, filed)();
   if (answer === null) {
     if (progress === undefined) throw new Error("Those bottles stayed in.");
     progress.unsure = true;
     throw new UndoUnfinished("Not sure they came back out. Try again.");
   }
   const out = heardLate(answer, progress);
-  if (out.kept + out.missing > 0) throw new Error(takenBackWords(out));
+  if (out.kept + out.missing > 0) {
+    throw new SomeStayed(outWords(out, batchId));
+  }
 };

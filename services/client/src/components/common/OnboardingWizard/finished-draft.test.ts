@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { type DocumentNode, getOperationAST } from "graphql";
 import type { Client } from "urql";
+import { batchServer, bottlesIn } from "./batch-server.testing";
 import { addMissingBottles } from "./finished-draft";
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
@@ -29,57 +30,66 @@ const server = (draft: Row, then: Row | null = draft) => {
   const writes: { name: string; variables: Row }[] = [];
   const nameOf = (document: unknown) =>
     getOperationAST(document as DocumentNode)?.name?.value ?? "";
-  const answer = (data: unknown) => ({ toPromise: async () => ({ data }) });
-  let addLost = false;
+  const answer = (data: unknown) => {
+    const result = Promise.resolve({ data });
+    return Object.assign(result, { toPromise: () => result });
+  };
+  let addLost: "ask" | "answer" | null = null;
+  const shelf = new Map<
+    string,
+    { cellarId: string; item: { id: string; type: string } }
+  >();
+  const batches = batchServer({
+    put: (id, item, cellarId) => shelf.set(id, { cellarId, item }),
+    take: (ids) => ids,
+  });
   const client = {
-    query: (document: unknown) => {
+    query: (document: unknown, asked: Row) => {
       const name = nameOf(document);
       if (name === "DraftNow") return answer({ itemOnboarding: draft });
       if (name === "DraftItem") {
         return answer(then === null ? undefined : { itemOnboarding: then });
       }
-      return answer({
-        myCellars: { __typename: "CellarConnection", edges: [] },
-      });
+      if (name === "DraftBatch")
+        return answer(batches.answers.DraftBatch(asked));
+      return answer(bottlesIn(shelf, asked));
     },
     mutation: (document: unknown, variables: Row) => {
       const name = nameOf(document);
       writes.push({ name, variables });
-      const input = variables.input as { cellarItemId?: string };
-      if (input.cellarItemId === undefined) {
-        return answer({
-          attachItemImage: { __typename: "ItemImage", id: "photo" },
-        });
+      if (name === "AddBottles") {
+        if (addLost === "ask") return answer(undefined);
+        const added = batches.answers.AddBottles(variables);
+        return answer(addLost === "answer" ? undefined : added);
       }
-      return answer(
-        addLost
-          ? undefined
-          : {
-              addItemToCellar: {
-                __typename: "CellarItem",
-                id: input.cellarItemId,
-              },
-            },
-      );
+      return answer({
+        attachItemImage: { __typename: "ItemImage", id: "photo" },
+      });
     },
   } as unknown as Client;
   return {
     client,
     writes,
-    loseAdds: (lost: boolean) => {
+    shelf,
+    loseAdds: (lost: typeof addLost) => {
       addLost = lost;
     },
   };
 };
 
-test("a finished draft's bottle goes in the cellar picked, under its own id", async () => {
-  const { client, writes } = server({ ...confirmed, reopenCount: 2 });
-  const id = draftBottleId(DRAFT, 2);
-  expect(await addMissingBottles(client, DRAFT, "cabin")).toEqual([id]);
+test("a finished draft's bottle goes in the cellar picked, as its own batch", async () => {
+  const { client, writes, shelf } = server({ ...confirmed, reopenCount: 2 });
+  const added = await addMissingBottles(client, DRAFT, "cabin");
+  expect([...shelf]).toEqual([
+    [
+      String(added.cellarItemIds[0]),
+      { cellarId: "cabin", item: { id: WINE, type: "WINE" } },
+    ],
+  ]);
+  expect(added.count).toBe(1);
   expect(writes).toHaveLength(1);
   expect(writes[0]?.variables).toMatchObject({
-    cellarId: "cabin",
-    input: { cellarItemId: id, item: { id: WINE, type: "WINE" } },
+    input: { batchId: draftBottleId(DRAFT, 2, 127), quantity: 1 },
   });
 });
 
@@ -119,14 +129,14 @@ test("its item not known (an older API, or not written yet): it says so, and add
   }
 });
 
-test("sent again after a lost answer, the label photo asks for the same image row", async () => {
-  const { client, writes, loseAdds } = server({
+test("sent again after an add that got lost, the label photo asks for the same image row", async () => {
+  const { client, writes, shelf, loseAdds } = server({
     ...confirmed,
     frontLabelImageId: PHOTO,
   });
-  loseAdds(true);
+  loseAdds("ask");
   await expect(addMissingBottles(client, DRAFT, "home")).rejects.toThrow();
-  loseAdds(false);
+  loseAdds(null);
   await addMissingBottles(client, DRAFT, "home");
   const photos = writes
     .filter((write) => write.name.includes("Image"))
@@ -134,4 +144,18 @@ test("sent again after a lost answer, the label photo asks for the same image ro
   expect(photos).toHaveLength(2);
   expect(photos[0]).toMatch(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   expect(photos[1]).toBe(photos[0]);
+  expect(shelf.size).toBe(1);
+});
+
+test("an add whose answer got lost is in: again adds nothing", async () => {
+  const { client, writes, shelf, loseAdds } = server(confirmed);
+  loseAdds("answer");
+  await expect(addMissingBottles(client, DRAFT, "home")).rejects.toThrow();
+  loseAdds(null);
+  expect(await addMissingBottles(client, DRAFT, "home")).toEqual({
+    count: 0,
+    cellarItemIds: [],
+  });
+  expect(shelf.size).toBe(1);
+  expect(writes).toHaveLength(1);
 });

@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { type DocumentNode, getOperationAST } from "graphql";
 import type { Client } from "urql";
-import { UndoUnfinished } from "@/components/common/OnboardingWizard/undo-file";
+import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
+import {
+  SomeStayed,
+  UndoUnfinished,
+} from "@/components/common/OnboardingWizard/undo-file";
 import { captureDepsFor, draftHref } from "./capture-deps";
 
 const decoder = globalThis.createImageBitmap;
@@ -86,6 +91,71 @@ test("Undo of an Add new puts its draft back on To finish", async () => {
     stuck({ cellarId: "c1", cellarItemId: "b1", draftId: "ob-1" }),
   ).rejects.toThrow("Not sure it came back out. Try again.");
   expect(sent).toHaveLength(1);
+});
+
+describe("Undo of a look-alike of 3 goes by its batch", () => {
+  const run = async (opened: number) => {
+    const shelf = new Set<string>();
+    const batches = batchServer({
+      put: (id) => shelf.add(id),
+      take: (ids) => ids.slice(opened).filter((id) => shelf.delete(id)),
+    });
+    batches.answers.AddBottles({
+      input: {
+        batchId: "batch-1",
+        cellarId: "c1",
+        item: { id: "w1", type: "WINE" },
+        quantity: 3,
+      },
+    });
+    const saved: unknown[] = [];
+    const client = {
+      mutation: (document: DocumentNode, variables: { input?: unknown }) => {
+        const name = getOperationAST(document)?.name?.value;
+        if (variables.input !== undefined) saved.push(variables.input);
+        const data =
+          name === "UndoBatch"
+            ? batches.answers.UndoBatch(variables)
+            : {
+                reopenDraft: { __typename: "ItemOnboarding", cellarId: "c1" },
+                saveDraft: { __typename: "ItemOnboarding" },
+              };
+        const result = Promise.resolve({ data });
+        return Object.assign(result, { toPromise: () => result });
+      },
+    } as unknown as Client;
+    const byId: unknown[] = [];
+    const { undo } = captureDepsFor(client, "WINE", async (...ask) => {
+      byId.push(ask);
+      return null;
+    });
+    const answer = undo({
+      cellarId: "c1",
+      cellarItemId: "b1",
+      batchId: "batch-1",
+      draftId: "ob-1",
+    });
+    return { answer, shelf, byId, saved };
+  };
+
+  test("all three come out, and none is asked for by its id", async () => {
+    const { answer, shelf, byId } = await run(0);
+    await answer;
+    expect(shelf.size).toBe(0);
+    expect(byId).toEqual([]);
+  });
+
+  test("one opened since stays, and it says so; the draft counts the two", async () => {
+    const { answer, shelf, byId, saved } = await run(1);
+    const failure = await answer.catch((error: unknown) => error);
+    expect(failure).toBeInstanceOf(SomeStayed);
+    expect((failure as Error).message).toBe(
+      "Took back 2. 1 was opened, logged or moved, so it stayed.",
+    );
+    expect(shelf.size).toBe(1);
+    expect(byId).toEqual([]);
+    expect(saved).toEqual([expect.objectContaining({ quantity: 2 })]);
+  });
 });
 
 describe("H-165: the batch camera's Undo with an answer lost", () => {

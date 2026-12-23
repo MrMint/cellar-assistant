@@ -3,6 +3,7 @@
 import {
   Add,
   AI,
+  ChevronDown,
   ChevronUp,
   ErrorIcon,
   Help,
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { Bang } from "../add/camera-glyphs";
 import { useNoCamera } from "../add/no-camera";
 import {
+  addedCount,
   FAILED_HINT,
   FAILED_HINT_NO_CAMERA,
   isToFinish,
@@ -38,13 +40,19 @@ export type CaptureStripProps = {
   onAddNew: (entry: StripEntry) => void;
   /** The lead line's `Undo`: takes that bottle back out. */
   onUndo: (entry: StripEntry) => void;
+  /** The count button (`1 beer ▾`): that photo's sheet, how many. */
+  onHowMany?: (entry: StripEntry) => void;
+  /** Check in, beside the count: its sheet, and the bottles stay. */
+  onCheckIn?: (entry: StripEntry) => void;
 };
 
 /**
  * The capture strip (Capture-Camera `.qbar`, ADD-38/39/44/49/56): on the
  * viewfinder's bottom edge from the first photo on. Its lead line names the
  * last result and carries that result's one action; under it, one 36 px
- * thumb per photo and one sum, which open the Photos sheet. There is no
+ * thumb per photo and one sum, which open the Photos sheet, from the second
+ * photo on. A photo that put bottles in says how many on a button that opens
+ * its sheet (Capture-Quantity `one`, `added`). There is no
  * toast while the camera is open: the strip says what a toast said.
  */
 export function CaptureStrip({
@@ -53,6 +61,8 @@ export function CaptureStrip({
   onFinish,
   onAddNew,
   onUndo,
+  onHowMany,
+  onCheckIn,
 }: CaptureStripProps) {
   const noCamera = useNoCamera().reason !== null;
   const last = entries.at(-1);
@@ -64,6 +74,15 @@ export function CaptureStrip({
     last.status === "what" ||
     last.status === "isthis";
   const sum = stripSum(entries);
+  const several = entries.length > 1;
+  const count = addedCount(last);
+  // The body opens what the line is about: an ask its sheet, one that is in
+  // its own, and the Photos sheet once there is a rail.
+  const openBody = asks
+    ? () => onFinish(last)
+    : several || onHowMany === undefined || count === null
+      ? onOpenPhotos
+      : () => onHowMany(last);
 
   return (
     <div
@@ -74,12 +93,9 @@ export function CaptureStrip({
       <div role="status" className="flex min-h-11 items-center gap-1">
         <button
           type="button"
-          // The lead line's body opens what it is about: an ask opens its
-          // sheet, anything else the Photos sheet.
           onClick={() => {
             feedback("press");
-            if (asks) onFinish(last);
-            else onOpenPhotos();
+            openBody();
           }}
           className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
         >
@@ -151,6 +167,12 @@ export function CaptureStrip({
         ) : line.action === "undo" || line.action === "finish" ? (
           <button
             type="button"
+            aria-label={
+              line.action === "undo" && count !== null
+                ? `Undo, take ${count} back out`
+                : undefined
+            }
+            aria-busy={last.busy || undefined}
             onClick={() => {
               feedback("press");
               if (line.action === "undo") onUndo(last);
@@ -173,33 +195,64 @@ export function CaptureStrip({
           <span className="block h-full w-2/5 animate-pulse rounded-full bg-ink-2" />
         </span>
       )}
-      <button
-        type="button"
-        data-slot="strip-rail"
-        aria-label={`Photos, ${sum}`}
-        onClick={() => {
-          feedback("press");
-          onOpenPhotos();
-        }}
-        className="flex min-h-11 items-center gap-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
-      >
-        <span aria-hidden className="flex min-w-0 flex-1 gap-1 overflow-hidden">
-          {stripOrder(entries).map((entry) => (
-            <StripThumb key={entry.id} entry={entry} />
-          ))}
-        </span>
-        {/* FI1-4: one photo has no sum; the chevron always says the rail
-            opens the Photos sheet. */}
-        {entries.length > 1 && (
+      {count !== null && (onHowMany ?? onCheckIn) !== undefined && (
+        <div data-slot="strip-offers" className="flex gap-2">
+          {onCheckIn !== undefined && (
+            <Button
+              variant="outline"
+              className="h-11 flex-1"
+              aria-label={`Check in ${last.name ?? "it"}`}
+              onClick={() => onCheckIn(last)}
+            >
+              Check in
+            </Button>
+          )}
+          {onHowMany !== undefined && last.batchId !== undefined && (
+            <Button
+              variant="outline"
+              className="tabular h-11 flex-1"
+              aria-haspopup="dialog"
+              aria-label={`${count} added. Change how many`}
+              disabled={last.busy}
+              onClick={() => {
+                feedback("press");
+                onHowMany(last);
+              }}
+            >
+              {count}
+              <ChevronDown aria-hidden />
+            </Button>
+          )}
+        </div>
+      )}
+      {several && (
+        <button
+          type="button"
+          data-slot="strip-rail"
+          aria-label={`Your photos, ${sum}`}
+          onClick={() => {
+            feedback("press");
+            onOpenPhotos();
+          }}
+          className="flex min-h-11 items-center gap-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+        >
+          <span
+            aria-hidden
+            className="flex min-w-0 flex-1 gap-1 overflow-hidden"
+          >
+            {stripOrder(entries).map((entry) => (
+              <StripThumb key={entry.id} entry={entry} />
+            ))}
+          </span>
           <span
             data-slot="strip-sum"
             className="t-cap tabular-nums shrink-0 text-ink"
           >
             {sum}
           </span>
-        )}
-        <ChevronUp aria-hidden className="size-5 shrink-0 text-ink-2" />
-      </button>
+          <ChevronUp aria-hidden className="size-5 shrink-0 text-ink-2" />
+        </button>
+      )}
     </div>
   );
 }

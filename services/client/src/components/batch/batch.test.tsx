@@ -106,6 +106,7 @@ describe("BatchLine", () => {
       status: "UNDONE",
       bottlesDone: 0,
       bottlesUndone: 398,
+      undoableUntil: null,
     } as const;
     await render(
       <BatchLine

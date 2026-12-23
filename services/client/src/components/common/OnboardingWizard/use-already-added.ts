@@ -4,7 +4,9 @@ import {
   takenBackWords,
   useTakeBack,
 } from "@/components/capture/import/take-back";
+import { undoneWords } from "@/components/capture/which-one/add-batch";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
+import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import {
   type AlreadyAddedError,
   closedDraft,
@@ -21,9 +23,10 @@ import {
  */
 export function useAlreadyAdded() {
   const takeBack = useTakeBack();
+  const undoAdd = useUndoAdd();
   const client = useClient();
   const undo = async (error: AlreadyAddedError): Promise<void> => {
-    const { draftId, item, cellars } = error.added;
+    const { draftId, item, cellars, batchId } = error.added;
     const again = (words: string) =>
       notify(words, {
         tone: "error",
@@ -44,6 +47,18 @@ export function useAlreadyAdded() {
       notify(
         `${item.name} was added somewhere else, so nothing was taken back.`,
       );
+      return;
+    }
+    if (batchId !== undefined) {
+      try {
+        const back = await undoAdd(batchId);
+        if (back === null) again(`Not sure ${item.name} came back out.`);
+        else notify(undoneWords(back));
+      } catch (cause) {
+        notify(cause instanceof Error ? cause.message : UNREACHED, {
+          tone: "error",
+        });
+      }
       return;
     }
     const total = { removed: 0, kept: 0, missing: 0 };

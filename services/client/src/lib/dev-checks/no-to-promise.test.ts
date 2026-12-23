@@ -77,11 +77,26 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "the is-it-yours place read for its nearest few (F-13).",
   },
   "drafts/NeedsDetailsScreen.tsx": {
-    calls: 1,
+    calls: 3,
     reason:
       "R-101: one network-only read of the draft None of these left, awaited " +
       "before its pane opens as a form. One object, taken into its own row " +
-      "by id, and the pane's answers are held while it is on its way.",
+      "by id, and the pane's answers are held while it is on its way. A " +
+      "chip's page is read on the press and merged by id, each chip keeping " +
+      "its own place. An open draft that left the list is read again by id.",
+  },
+  "drafts/StayedDialog.tsx": {
+    calls: 2,
+    reason:
+      "What an Undo left in, read once per opening: a counter drops the " +
+      "answer of a batch opened before this one, and each draft is read by id.",
+  },
+  "drafts/useFinishMany.ts": {
+    calls: 4,
+    reason:
+      "The summary after READY_CHANGED, the chooser's pages (a counter drops " +
+      "an older answer, rows merge by id), and a set's batch until it settles " +
+      "with what its Undo left in: both outlive the page, so no hook can.",
   },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
@@ -155,6 +170,13 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "bookkeeping whose answer nothing reads — there is no list, and no " +
       "newer request for it to race.",
   },
+  "capture/which-one/add-batch.ts": {
+    calls: 1,
+    reason:
+      'Q1: one add, undo or "Make it 6" of a batch asks for that batch by id, ' +
+      "network-only and bounded, until it stands still. A loop over one " +
+      "object, awaited inside the press that wrote it, not a list to page.",
+  },
   "common/OnboardingWizard/actors/createItem.ts": {
     calls: 4,
     reason:
@@ -188,13 +210,6 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "an actor whose state has been left, which is the gate. X05 tracks it " +
       "by session id in `captureDrafts`, so a remount or a resume adopts the " +
       "read in flight instead of sending a second one.",
-  },
-  "common/OnboardingWizard/actors/insertCellarItem.ts": {
-    calls: 1,
-    reason:
-      "An xstate promise actor (`addItemToCellar`): one addItemToCellar with a " +
-      "client-minted cellarItemId after the display photo is attached; the " +
-      "machine discards the answer of an actor it has left.",
   },
   "common/OnboardingWizard/actors/searchByBarcode.ts": {
     calls: 1,

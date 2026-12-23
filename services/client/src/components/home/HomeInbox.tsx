@@ -2,6 +2,8 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
+import { batchState } from "@/components/batch/batch-words";
+import { useLastBatch } from "@/components/batch/useLastBatch";
 import {
   ToFinishRow,
   type ToFinishRowProps,
@@ -57,6 +59,9 @@ export const homeToFinishProps = ({
 
 const noJobs = () => null;
 
+/** The batches To finish speaks for: drafts put in together, and an import. */
+const ADDING = ["CONFIRM_DRAFTS", "IMPORT"] as const;
+
 /**
  * Home's To finish row (HOM-5, H-15, H5-2; Landing `home`): one row, only
  * when something waits, linking to `/to-finish` — `ToFinishRow` (MC-tofinish
@@ -70,6 +75,10 @@ const noJobs = () => null;
  * when a read finishes ("Your wine label is read · View", HOM-12), and it
  * refreshes Home so the count follows. The row reads the store back, so
  * "Reading n" follows the watcher's polls between those refreshes.
+ *
+ * While drinks go in together it says "Adding 311 of 402" (Finish-many
+ * `back`). The batch is asked for once the row is up, so Home never waits for
+ * it, and again only while it runs; Home is refreshed when it ends.
  *
  * `id="waiting"`: where `/discoveries` and `/map/scans` still land (D1).
  */
@@ -98,6 +107,8 @@ export function HomeInbox({
     noJobs,
   );
   const online = useOnline();
+  const { batch } = useLastBatch({ actions: ADDING });
+  const adding = batch !== null && batchState(batch) === "running";
 
   return (
     <div id="waiting" className="scroll-mt-4 empty:hidden">
@@ -108,6 +119,11 @@ export function HomeInbox({
           menuMatches,
           online,
         })}
+        batch={
+          adding
+            ? { done: batch.drinksDone, total: batch.drinksTotal }
+            : undefined
+        }
       />
     </div>
   );

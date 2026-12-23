@@ -8,6 +8,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars/c1/items/add" });
 (
@@ -41,6 +42,7 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
   },
 });
 
+const batches = batchServer({ put: () => {}, take: (ids) => ids });
 const sent: { operationName: string; variables: Record<string, unknown> }[] =
   [];
 globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
@@ -80,14 +82,10 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
             },
           },
         }
-      : body.operationName === "AddItemToCellarFromItem"
-        ? {
-            addItemToCellar: {
-              __typename: "CellarItem",
-              id: (body.variables.input as { cellarItemId: string })
-                .cellarItemId,
-            },
-          }
+      : body.operationName in batches.answers
+        ? batches.answers[body.operationName as keyof typeof batches.answers](
+            body.variables,
+          )
         : {
             myCellars: { __typename: "CellarConnection", edges: [] },
             resolveItemOnboardingCandidate: {
@@ -155,7 +153,7 @@ describe("WhichOneInline (add-which)", () => {
   test("the best match is the one primary; the rest are outlined", async () => {
     await render({ onBack: () => {} });
     const best = button("Add, Corralejo Reposado");
-    const other = button("Add one more, Corralejo Blanco");
+    const other = button("Add, Corralejo Blanco");
     assert.equal(best.getAttribute("data-variant"), "default");
     assert.equal(other.getAttribute("data-variant"), "outline");
     button("Back to the photos");
@@ -178,15 +176,11 @@ describe("WhichOneInline (add-which)", () => {
       button("Add, Corralejo Reposado").click();
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
-    const add = sent.find(
-      (op) => op.operationName === "AddItemToCellarFromItem",
-    );
-    assert.equal(add?.variables.cellarId, "c1");
-    const input = add?.variables.input as { item: unknown } | undefined;
-    assert.deepEqual(input?.item, {
-      id: "i-rep",
-      type: "SPIRIT",
-    });
+    const adds = [...batches.batches.values()];
+    assert.equal(adds.length, 1);
+    assert.equal(adds[0]?.cellarId, "c1");
+    assert.equal(adds[0]?.entries.length, 1);
+    assert.deepEqual(adds[0]?.item, { id: "i-rep", type: "SPIRIT" });
     assert.equal(added, "i-rep");
     assert.equal(backs, 1);
   });

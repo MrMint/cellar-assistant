@@ -46,6 +46,8 @@ const { ContinueSection } = await import("./ContinueShelf");
 const { ActivityFeed, ActivityLoadError, ActivityLoading, FriendsFeed } =
   await import("./FriendsFeed");
 const { NearbySection, HOME_LOCATION_COPY } = await import("./NearbySection");
+const { CountDoor } = await import("./CountDoor");
+const { DrinkTonightPending } = await import("./DrinkTonight");
 const { TodayHeader } = await import("./TodayHeader");
 const { HomeColumns, HomeSlot, NewPersonHero, ShortcutChips } =
   await import("./HomeLayout");
@@ -306,27 +308,23 @@ describe("ContinueSection", () => {
     }
   });
 
-  test("the Open head has See all: the one cellar's open bottles, else Cellars (F-38)", () => {
-    const one = render(
-      <ContinueSection bottles={[bottle("a", null, 1)]} serverNow={NOW} />,
-    );
-    assert.match(
-      one,
-      /<a[^>]*href="\/cellars\/c1\/items\?open=1"[^>]*aria-label="See all open items"|<a[^>]*aria-label="See all open items"[^>]*href="\/cellars\/c1\/items\?open=1"/,
-    );
-    const two = render(
-      <ContinueSection
-        bottles={[
-          bottle("a", null, 1),
-          { ...bottle("b", null, 1), cellarId: "c2" },
-        ]}
-        serverNow={NOW}
-      />,
-    );
-    assert.match(
-      two,
-      /href="\/cellars"[^>]*>See all|href="\/cellars"[^>]*aria-label="See all open items"/,
-    );
+  test("the Open head's See all: every open bottle, or your one cellar's (All-bottles door-home)", () => {
+    const hrefOf = (cellarCount?: number) =>
+      /<a[^>]*aria-label="See all open items"[^>]*>/
+        .exec(
+          render(
+            <ContinueSection
+              bottles={[bottle("a", null, 1)]}
+              cellarCount={cellarCount}
+              serverNow={NOW}
+            />,
+          ),
+        )?.[0]
+        .match(/href="([^"]*)"/)?.[1];
+    assert.equal(hrefOf(1), "/cellars/c1/items?open=1");
+    // One cellar holds them all, but it is not your only one.
+    assert.equal(hrefOf(2), "/cellars/all?open=1");
+    assert.equal(hrefOf(undefined), "/cellars/all?open=1");
   });
 
   test("an Open tile carries the heart, pressed when a favorite (HOM-55)", () => {
@@ -827,9 +825,54 @@ describe("Home-desktop (homea: DSA-6, DSA-14, DSA-17, WALK-34)", () => {
     assert.match(html, /data-slot="home-slot-where" class="[^"]*\border-1\b/);
     assert.match(
       html,
-      /data-slot="home-slot-activity" class="[^"]*\border-8\b/,
+      /data-slot="home-slot-activity" class="[^"]*\border-9\b/,
     );
     assert.match(html, /data-slot="home-main" class="contents lg:flex/);
+  });
+
+  test("Drink tonight sits under You're at, before the doors, and holds back what is under it until it is known (T3)", () => {
+    const html = render(
+      <HomeColumns
+        left={<HomeSlot at="chips">chips</HomeSlot>}
+        right={
+          <>
+            <HomeSlot at="tonight">
+              <DrinkTonightPending />
+            </HomeSlot>
+            <HomeSlot at="open">open</HomeSlot>
+          </>
+        }
+      />,
+    );
+    const slot = (at: string) =>
+      new RegExp(`data-slot="home-slot-${at}" class="([^"]*)"`)
+        .exec(html)?.[1]
+        ?.split(" ") ?? [];
+    assert.ok(slot("tonight").includes("order-2"));
+    assert.ok(slot("chips").includes("order-3"));
+    // The server draws no skeleton: there may be no row.
+    assert.match(html, /<span hidden="" data-tonight-pending="true"><\/span>/);
+    assert.ok(
+      slot("chips").includes(
+        "max-lg:group-has-[[data-tonight-pending]]/home:hidden!",
+      ),
+    );
+    assert.ok(
+      slot("open").includes("group-has-[[data-tonight-pending]]/home:hidden!"),
+    );
+    assert.ok(!slot("where").some((name) => name.includes("tonight")));
+  });
+
+  test("the count is a door to all your bottles, 36 drawn and 44 to tap", () => {
+    const html = render(
+      <CountDoor href="/cellars/all" inline={false}>
+        225 bottles
+      </CountDoor>,
+    );
+    assert.match(html, /href="\/cellars\/all"/);
+    assert.match(html, /\bh-9\b/);
+    assert.match(html, /after:-inset-1\.5/);
+    assert.equal(text(html).trim(), "225 bottles");
   });
 
   test("at a bar the right column keeps Open, under Near <bar> (HOME-22, L14)", () => {

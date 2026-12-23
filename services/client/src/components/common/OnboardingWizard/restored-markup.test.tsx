@@ -145,6 +145,8 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
         defaultValues={emptyDefaults()}
         onCreated={noop}
         cellarId="c1"
+        quantity={1}
+        onQuantity={noop}
       />,
     );
     const marks = html.match(/data-slot="floor-mark"/g) ?? [];
@@ -163,6 +165,8 @@ describe("OnboardingItemForm (the old {T}Form in create mode)", () => {
         defaultValues={wine}
         onCreated={noop}
         cellarId="c1"
+        quantity={1}
+        onQuantity={noop}
       />,
     );
     assert.match(text(html), /Add a bottle/);

@@ -141,8 +141,17 @@ test("a sealed bottle: Open one, then Steep…, and Undo takes the pour back", a
   page,
   noise,
 }) => {
-  await page.goto(`/cellars/${cellarId}/teas/${bottleId}`);
+  // Drink tonight's link: a sealed bottle's Open one waits, focused, for the
+  // tap, and the address drops the request.
+  await page.goto(`/cellars/${cellarId}/teas/${bottleId}?act=pour`);
   await expect(page.getByRole("heading", { name: teaName })).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "In your cellar" })
+      .getByRole("button", { name: "Open one" }),
+  ).toBeFocused({ timeout: 20_000 });
+  await expect(page).toHaveURL(new RegExp(`/teas/${bottleId}$`));
+  expect((await bottleState()).openAt).toBeNull();
 
   // The bottle block (RA-14, Cellars-Pour): a sealed bottle's row offers
   // Open one; once open, its ghost act is Steep… (Pour… for a bottle).

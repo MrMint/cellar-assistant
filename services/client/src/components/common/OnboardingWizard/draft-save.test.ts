@@ -12,10 +12,12 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { formLayout } from "@/components/item/itemFormLayout";
+import { emptyDefaults, formDefaultsFromDraft } from "./adapter";
 import {
   asksVintage,
   confirmedFieldsFrom,
   differsFrom,
+  draftInputFrom,
   finishLaterToast,
   isDuplicateOfDeclined,
   openFloorPaths,
@@ -138,12 +140,60 @@ describe("confirmedFieldsFrom", () => {
       confirmedFieldsFrom(
         ["name", "attributes.vintage", "brandName"],
         new Set(["attributes.vintage"]),
+        "Tempier",
       ),
       ["vintage"],
     );
   });
   test("touching a field the read did not fill confirms nothing", () => {
-    assert.deepEqual(confirmedFieldsFrom(["name"], new Set(["country"])), []);
+    assert.deepEqual(
+      confirmedFieldsFrom(["name"], new Set(["country"]), "Tempier"),
+      [],
+    );
+  });
+
+  // R-324: `draftNeedOf` asks for the name until somebody stood behind it.
+  test("a name typed where the read left none is confirmed", () => {
+    assert.deepEqual(
+      confirmedFieldsFrom(["brandName"], new Set(["name"]), "Aero"),
+      ["name"],
+    );
+  });
+  test("a name typed over one the read was sure of is confirmed", () => {
+    // A sure field is in no `guessed`.
+    assert.deepEqual(confirmedFieldsFrom([], new Set(["name"]), "Aero"), [
+      "name",
+    ]);
+  });
+  test("a name nobody touched is not, nor one typed and cleared again", () => {
+    assert.deepEqual(confirmedFieldsFrom([], new Set(), "Aero"), []);
+    assert.deepEqual(confirmedFieldsFrom([], new Set(["name"]), " "), []);
+  });
+  test("the strip saves the read unconfirmed; the form over it confirms the name", () => {
+    const draft = {
+      type: "WINE" as const,
+      onboardingId: "onb-1",
+      cellarId: null,
+      values: { ...wine("2019"), name: "Aero" },
+      brandName: "Boon",
+      guessed: [],
+    };
+    const strip = draftInputFrom({ ...draft, touched: new Set() });
+    assert.deepEqual(strip.confirmedFields, []);
+    // Opened again, that saved read is no answer of the person's.
+    const reopened = formDefaultsFromDraft(
+      "WINE",
+      { ...emptyDefaults(), values: draft.values, brandName: "Boon" },
+      strip.fields,
+      strip.confirmedFields ?? [],
+    );
+    assert.ok(!reopened.settled?.includes("name"));
+    const form = draftInputFrom({
+      ...draft,
+      values: { ...draft.values, name: "Aero Pilsner" },
+      touched: new Set(["name"]),
+    });
+    assert.deepEqual(form.confirmedFields, ["name"]);
   });
 });
 
