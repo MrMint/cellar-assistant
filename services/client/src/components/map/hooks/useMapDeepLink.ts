@@ -8,7 +8,7 @@ import {
 } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
 import { usePlaceActions } from "../actions";
-import { paneCameraFor } from "../maplibre/pane-camera";
+import { paneCameraFor, paneViewOf } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
 import {
   chromePadding,
@@ -108,7 +108,7 @@ export function useMapDeepLink({
           center: [lng, lat],
           zoom: camera.zoom,
           duration: 800,
-          offset: getDrawerOffset(isDesktop, hasSidebar, insetsRef.current),
+          offset: [paneViewOf(map, DETAIL_PANEL_WIDTH).paneWidth / 2, 0],
         });
         return;
       }

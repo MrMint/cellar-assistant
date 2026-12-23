@@ -40,7 +40,11 @@ describe("desktop item sections", () => {
         wide
       />,
     );
-    assert.match(page, /md:grid-cols-5/);
+    // R-531: five where 120 each fits, fewer in a narrow window.
+    assert.match(
+      page,
+      /md:grid-cols-\[repeat\(auto-fill,minmax\(7\.5rem,1fr\)\)\]/,
+    );
     assert.match(
       page,
       /data-slot="fact-maker"[^>]*>.*?Maker<\/dt><dd[^>]*>Some Maker</,
@@ -57,7 +61,7 @@ describe("desktop item sections", () => {
         editHref="/edit"
       />,
     );
-    assert.doesNotMatch(pane, /md:grid-cols-5|fact-maker|md:hidden/);
+    assert.doesNotMatch(pane, /md:grid-cols-|fact-maker|md:hidden/);
   });
 
   test("V1-26: with only the phone's rows, no empty card from md on the page", () => {

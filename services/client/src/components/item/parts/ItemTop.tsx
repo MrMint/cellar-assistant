@@ -36,7 +36,6 @@ export function ItemTop({
       <DesktopHeaderContent
         back={
           <DesktopBack
-            history
             href={parent}
             label={cellarName === undefined ? "Back" : `Back to ${cellarName}`}
           />

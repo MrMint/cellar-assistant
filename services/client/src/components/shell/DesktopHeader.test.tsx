@@ -16,7 +16,7 @@ if (typeof document === "undefined")
 mock.module("@/components/search/HeaderSearch", () => ({
   HEADER_SEARCH_LABEL: "Search items, places, lists",
   HEADER_SEARCH_SCOPES: [],
-  HeaderSearch: () => null,
+  HeaderSearch: () => <input type="search" />,
   HeaderSearchFrame: () => null,
 }));
 
@@ -32,7 +32,7 @@ afterEach(async () => {
   document.body.replaceChildren();
 });
 
-async function header(heading?: boolean) {
+async function header(heading?: boolean, search?: null) {
   const container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -40,7 +40,11 @@ async function header(heading?: boolean) {
     root?.render(
       <DesktopHeaderProvider>
         <DesktopHeader scrollerRef={{ current: null }} />
-        <DesktopHeaderContent title="Home Cellar" heading={heading} />
+        <DesktopHeaderContent
+          title="Home Cellar"
+          heading={heading}
+          search={search}
+        />
       </DesktopHeaderProvider>,
     );
   });
@@ -60,4 +64,13 @@ describe("DesktopHeaderContent title (F-34)", () => {
     assert.equal(lead.querySelector("h1"), null);
     assert.equal(lead.querySelector("p")?.textContent, "Home Cellar");
   });
+});
+
+test("a page with its own search field takes the header's away (R-534)", async () => {
+  const field = () => document.querySelector('input[type="search"]');
+  await header();
+  assert.ok(field());
+  await act(async () => root?.unmount());
+  await header(true, null);
+  assert.equal(field(), null);
 });

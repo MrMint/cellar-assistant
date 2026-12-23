@@ -32,7 +32,7 @@ function InertNewRecipe() {
 export function RecipesShell() {
   return (
     <LoadingShell label="recipes">
-      <Page wide className="gap-4">
+      <Page wide className="gap-4 md:mx-0 md:max-w-none md:px-4">
         <CellarsDesktopHeader current="bar" actions={<InertNewRecipe />} />
         <div className="flex min-h-11 items-center gap-3 md:hidden">
           <p className="t-large m-0 min-w-0 flex-1 text-ink">Recipes</p>
