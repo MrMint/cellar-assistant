@@ -21,6 +21,7 @@ import {
   lookBeforeAdding,
   readDraftBatch,
   readDraftNow,
+  readFinishBatch,
   UNREACHED,
 } from "./draft-bottles";
 import { DraftItemQuery } from "./queries";
@@ -41,7 +42,8 @@ export type FinishedDraft = DraftNow & {
   missing: readonly string[];
 };
 
-const findBottle = async (
+/** The cellar a bottle is in, and its drink. Throws, in words, unread. */
+export const findBottle = async (
   client: Client,
   bottleId: string,
 ): Promise<Placed | null> => {
@@ -72,7 +74,10 @@ export const readFinishedDraft = async (
   if (now === null) throw new Error(addRefusedWords(undefined));
   // Q1: added as a batch, all of it is in: one missing now was drunk, moved
   // or taken out since.
-  const { held } = await readDraftBatch(client, onboardingId, now.reopenCount);
+  const { reopenCount } = now;
+  const held =
+    (await readDraftBatch(client, onboardingId, reopenCount)).held ??
+    (await readFinishBatch(client, onboardingId, reopenCount));
   if (held !== null && held.count > 0) {
     for (const some of chunk(held.bottleIds, AT_ONCE)) {
       const found = await Promise.all(some.map((id) => findBottle(client, id)));

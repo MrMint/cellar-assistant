@@ -169,6 +169,7 @@ export const SaveDraftMutation = graphql(
       ... on ItemOnboarding {
         id
         status
+        reopenCount
         cellarId
         confirmedFields
         vintageAnswer

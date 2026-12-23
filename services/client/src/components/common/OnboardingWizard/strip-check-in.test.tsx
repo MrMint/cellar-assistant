@@ -6,6 +6,7 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { batchServer } from "./batch-server.testing";
 
@@ -113,6 +114,27 @@ const wine = (id: string, name: string) => ({
 const batches = batchServer({
   put: (id) => shelf.add(id),
   take: (ids) => ids.filter((id) => shelf.delete(id)),
+  drafts: {
+    claim: (id) => {
+      const { status, quantity, reopenCount } = session(id) as Variables;
+      if (status !== "NEEDS_DETAILS") return null;
+      draft = { ...draft, status: "CONFIRMED" };
+      return {
+        cellarId: "home",
+        item: { id: "made-1", type: "WINE" },
+        bottleIds: Array.from({ length: Number(quantity) }, (_, n) =>
+          draftBottleId(id, Number(reopenCount), n),
+        ),
+      };
+    },
+    reopen: () => {
+      draft = {
+        ...draft,
+        status: "NEEDS_DETAILS",
+        reopenCount: Number(draft.reopenCount ?? 0) + 1,
+      };
+    },
+  },
 });
 const newBatch = (id: string, done: boolean) => ({
   ...batches.answers.AddBottles({
@@ -154,6 +176,26 @@ const base: Record<string, (v: Variables) => unknown> = {
   DraftItem: (v) => ({
     itemOnboarding: { ...session(v.onboardingId), itemId: "made-1" },
   }),
+  MovedBottle: (v) => ({
+    myCellars: {
+      __typename: "CellarConnection",
+      edges: [
+        {
+          node: {
+            __typename: "Cellar",
+            id: "home",
+            item: shelf.has(String(v.bottleId))
+              ? {
+                  __typename: "CellarItem",
+                  id: v.bottleId,
+                  item: { __typename: "Wine", id: "made-1", type: "WINE" },
+                }
+              : null,
+          },
+        },
+      ],
+    },
+  }),
   DraftBottles: () => ({
     myCellars: { __typename: "CellarConnection", edges: [] },
   }),
@@ -164,8 +206,9 @@ const base: Record<string, (v: Variables) => unknown> = {
     if (draft.status === "MATCHED" || draft.status === "CONFIRMED") {
       return { saveDraft: refused };
     }
-    draft = { ...draft, status: "NEEDS_DETAILS" };
-    return { saveDraft: session((v.input as Variables).onboardingId) };
+    const { onboardingId, quantity = 1 } = v.input as Variables;
+    draft = { ...draft, status: "NEEDS_DETAILS", quantity };
+    return { saveDraft: session(onboardingId) };
   },
   CloseItemOnboarding: (v) => {
     draft = { ...draft, status: "MATCHED" };
@@ -599,14 +642,46 @@ describe("a drink the catalog lacks", () => {
     assert.equal(of("AddBottles").length, 1);
   });
 
+  test("two taps on Add new put in one bottle, asked for once", async () => {
+    await shoot(atBar);
+    const before = of("SaveOnboardingDraft").length;
+    await act(async () => {
+      const add = button(/^Add new Sotol$/);
+      add?.click();
+      add?.click();
+    });
+    await flush();
+    assert.equal(of("SaveOnboardingDraft").length, before + 1);
+    assert.equal(of("ConfirmDrafts").length, 1);
+    assert.equal(shelf.size, 1);
+  });
+
   test("Add new at a place, then Undo: it asks again", async () => {
     await shoot(atBar);
     await click(/^Add new Sotol$/);
     assert.equal(shelf.size, 1);
+    assert.equal(of("ConfirmDrafts").length, 1);
     await click(/^Undo, take/);
     assert.equal(shelf.size, 0);
     assert.ok(button(/^Check in Sotol$/), page());
     assert.ok(button(/^Add new Sotol$/));
+  });
+});
+
+describe("Add new, then how many", () => {
+  test("R-345: made six, then Undo: the draft is back with six", async () => {
+    unknown();
+    await shoot();
+    await click(/^Add new Sotol$/);
+    await click(/Change how many$/);
+    await click(/^6 bottles$/);
+    await click(/^Make it 6 bottles$/);
+    assert.equal(shelf.size, 6);
+    await click(/^Undo, take/);
+    assert.equal(shelf.size, 0);
+    const saved = of("SaveOnboardingDraft").at(-1) as { input: Variables };
+    assert.equal(saved.input.quantity, 6);
+    assert.equal(draft.quantity, 6);
   });
 });
 
