@@ -513,6 +513,14 @@ export const OnboardingItemForm = ({
     ...flattenFormValues(current),
     brandName,
   };
+  /** R-557: what the read didn't say, typed now or before the draft was kept. */
+  const typedOver = Object.keys(flat).filter((path) => {
+    const value = (flat[path] ?? "").trim();
+    return (
+      value !== "" &&
+      (value !== (baseline[path] ?? "").trim() || settled.includes(path))
+    );
+  });
   const openFloor = openFloorPaths(layout, flat, guessed, touched);
   const formRef = useRef<HTMLFormElement>(null);
   const jumpToOpen = () => {
@@ -555,6 +563,7 @@ export const OnboardingItemForm = ({
     brandName,
     guessed,
     touched,
+    typed: typedOver,
     quantity,
     // R-468: said of a drink of this name; another name is another drink's.
     noneOfThese:
@@ -1098,7 +1107,12 @@ export const OnboardingItemForm = ({
         brandName,
         barcode,
         sessionBarcode,
-        confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
+        confirmedFields: confirmedFieldsFrom(
+          guessed,
+          touched,
+          values.name,
+          typedOver,
+        ),
         quantity,
         noCellar,
         finish: finish.current,

@@ -95,6 +95,7 @@ import {
 } from "@/components/drafts/queries";
 import { typeWords } from "@/components/drink-log/type-words";
 import { addCountWords } from "@/components/item/add-to-cellar";
+import { useShowing } from "@/components/make/leave";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
@@ -1877,6 +1878,9 @@ const ItemOnboardingRun = ({
   const restarted = useRef(false);
   // START-1: left with its draft kept, so the next visit is a new bottle.
   const kept = useRef(false);
+  /** X is on its way out: waiting for the draft to be kept, or gone. */
+  const leaving = useRef(false);
+  const showing = useShowing();
   // R-456: the form's Add while it is on its way.
   const adding = useRef<Adding | null>(null);
   /** Left with it on its way: said over the page they are on then. */
@@ -2034,6 +2038,7 @@ const ItemOnboardingRun = ({
     );
   };
   useOnHide(() => {
+    leaving.current = false;
     if (restarted.current) return;
     if (uploading && unkept && sending.current !== null) {
       leavePhoto(
@@ -3220,19 +3225,32 @@ const ItemOnboardingRun = ({
   const warnedWhile = useRef<"online" | "offline" | null>(null);
   const keepBeforeClose = (event: MouseEvent<HTMLDivElement>) => {
     const form = halfTyped.current;
-    if (passing.current || form === null || !form.typed) return;
-    // R-456: it is going in, and leaving says so.
-    if (adding.current !== null) return;
+    if (passing.current) return;
     const close = (event.target as Element).closest<HTMLElement>("button, a");
     if (close === null) return;
+    // LB49: a second tap leaves without waiting; a third is one too many.
+    if (leaving.current) {
+      if (!showing.leave()) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      return;
+    }
+    if (form === null || !form.typed) return;
+    // R-456: it is going in, and leaving says so.
+    if (adding.current !== null) return;
     const connection = online ? "online" : "offline";
     if (!online && warnedWhile.current === connection) {
       warnedWhile.current = null;
       form.forget();
       return;
     }
+    leaving.current = true;
+    const since = showing.begin();
     const leaveNow = () => {
       warnedWhile.current = null;
+      leaving.current = true;
+      showing.leave();
       passing.current = true;
       close.click();
       passing.current = false;
@@ -3240,9 +3258,13 @@ const ItemOnboardingRun = ({
     event.preventDefault();
     event.stopPropagation();
     void form.keep().then((saved) => {
+      const now = since();
+      if (now === "here") leaving.current = false;
       // VH-4: it ended elsewhere; the page says so in the form's place.
       if (saved === "closed") return;
       if (!saved) {
+        // Left meanwhile, what was typed stays in this tab, as said.
+        if (now !== "here") return;
         if (warnedWhile.current === connection) {
           if (!form.signedOut()) form.forget();
           leaveNow();
@@ -3256,7 +3278,11 @@ const ItemOnboardingRun = ({
         });
         return;
       }
-      kept.current = true;
+      if (now === "gone") {
+        // Hidden before it was kept: the next visit is a new bottle too.
+        if (resumeId === undefined) onVisitOver();
+        else onReread();
+      } else if (now !== "again") kept.current = true;
       const onboardingId = context.itemOnboardingId;
       captureDrafts.release(onboardingId);
       notify(
@@ -3272,7 +3298,7 @@ const ItemOnboardingRun = ({
                 }),
             },
       );
-      leaveNow();
+      if (now === "here") leaveNow();
     });
   };
   const closing =

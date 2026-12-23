@@ -108,6 +108,7 @@ import {
   UpdateDrinkLogMutation,
 } from "./queries";
 import {
+  askDrink,
   askEntry,
   type EntryRead,
   type FoundCheckIn,
@@ -431,7 +432,7 @@ export function LogDrinkSheet({
   /** An earlier try whose fate isn't known. */
   const sentBefore = (person: string | null): KeptSend | null => {
     const send = heldSend(person);
-    return send?.landedAt === undefined ? send : null;
+    return send?.landedAt === undefined && !send?.cleared ? send : null;
   };
   /** When the earlier try found saved was: a press is another check-in. */
   const [landedAt, setLandedAt] = useState<string | null>(null);
@@ -496,7 +497,10 @@ export function LogDrinkSheet({
       // An earlier try goes too: what is sent now is another check-in.
       setLogId(mintId());
     }
+    // The drink an earlier try made stays made: the next goes on it (R-560).
+    const before = item === null ? heldSend(owner) : null;
     forget();
+    if (before !== null) putSend(owner, { ...before, cleared: true });
     setDraft(initial);
     setStartOff(false);
     setClears((times) => times + 1);
@@ -748,7 +752,7 @@ export function LogDrinkSheet({
         onFound?.(earlier);
       }
       if (lost !== null && (earlier === undefined || !lost.landedAt)) {
-        onLost?.(lost, forget);
+        if (!lost.cleared) onLost?.(lost, forget);
       }
       dropFailedPhoto(photoKey);
       dropPhoto(asideKey(owner, REPLACED));
@@ -911,6 +915,7 @@ export function LogDrinkSheet({
    */
   const checkInNew = async (draftSubject: LogDraftSubject) => {
     const person = owner ?? ownerNow.current;
+    const held = heldSend(person);
     const send = sentBefore(person) ?? {
       batchId: mintId(),
       checkInId: logId,
@@ -928,6 +933,8 @@ export function LogDrinkSheet({
         : { itemType: draftSubject.itemType, ...draftSubject.details }),
     });
     if (!result.ok) {
+      // The cleared try may have made it after all: asked again next time.
+      if (held?.cleared && !unanswered(result.error)) putSend(person, held);
       refuse(result.error);
       return;
     }
@@ -1026,20 +1033,41 @@ export function LogDrinkSheet({
     });
   };
 
+  /** A new drink, or the one an earlier try from its draft made. */
+  const saveNew = async (draftSubject: LogDraftSubject) => {
+    const held = heldSend(owner ?? ownerNow.current);
+    let drink: KeptSend["drink"] | null = held?.drink;
+    if (drink === undefined && held?.cleared) {
+      // Cleared before anyone knew whether it was saved.
+      drink = await askDrink(
+        client,
+        draftSubject.draftId,
+        new AbortController().signal,
+      );
+      if (drink === undefined) {
+        refuse({
+          __typename: "TransportError",
+          code: "TRANSPORT",
+          reason: null,
+          retryAt: null,
+          message: "Couldn’t check in. Try again.",
+        });
+        return;
+      }
+    }
+    if (drink == null) return await checkInNew(draftSubject);
+    await checkInKnown(
+      { itemId: drink.id, itemType: drink.type, itemName: name },
+      drink,
+    );
+  };
+
   const save = async () => {
     setError(null);
     if (item === null) {
       if (!isDraftSubject(subject)) return;
-      const drink = heldSend(owner ?? ownerNow.current)?.drink;
       setSending(true);
-      await (
-        drink === undefined
-          ? checkInNew(subject)
-          : checkInKnown(
-              { itemId: drink.id, itemType: drink.type, itemName: name },
-              drink,
-            )
-      ).finally(() => setSending(false));
+      await saveNew(subject).finally(() => setSending(false));
       return;
     }
     if (mode.kind === "edit") {
