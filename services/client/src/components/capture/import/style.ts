@@ -12,7 +12,7 @@ import {
 } from "@/components/item-api/itemFormRules";
 import { formatDrinkStyle } from "@/utilities/formatters";
 import type { ImportRow } from "./columns";
-import { MEANS, plain } from "./words";
+import { MEANS, plain, YIELDS } from "./words";
 
 /** Each kind's style values, as the server lists them. */
 export type StyleLists = Readonly<Record<ApiItemType, readonly string[]>>;
@@ -44,7 +44,8 @@ const namesOf = (type: ApiItemType, value: string): string[] => {
 
 /**
  * The value these words name, the longest name first ("double ipa" before
- * "ipa"); null when none is in them as whole words.
+ * "ipa"), and one that yields ({@link YIELDS}) only when no other is there;
+ * null when none is in them as whole words.
  */
 export function styleIn(
   type: ApiItemType,
@@ -52,26 +53,29 @@ export function styleIn(
   values: readonly string[],
 ): string | null {
   const text = ` ${plain(words)} `;
-  let best: { value: string; length: number } | null = null;
+  let best: { value: string; rank: number } | null = null;
   for (const value of values) {
     for (const name of namesOf(type, value)) {
       if (!text.includes(` ${name} `)) continue;
-      if (best === null || name.length > best.length)
-        best = { value, length: name.length };
+      // No name is a thousand letters long.
+      const rank = name.length + (YIELDS.has(value) ? 0 : 1_000);
+      if (best === null || rank > best.rank) best = { value, rank };
     }
   }
   return best?.value ?? null;
 }
 
-/** A row's style under `type`: its Style cell's, else its Kind cell's. */
+/**
+ * A row's style under `type`: its Style cell's, else its Kind cell's. One that
+ * yields in the first does so to another in the second.
+ */
 export function styleOf(
   row: Pick<ImportRow, "styleWords">,
   type: ApiItemType,
   lists: StyleLists,
 ): string | null {
-  for (const words of row.styleWords ?? []) {
-    const value = styleIn(type, words, lists[type]);
-    if (value !== null) return value;
-  }
-  return null;
+  const values = (row.styleWords ?? []).flatMap(
+    (words) => styleIn(type, words, lists[type]) ?? [],
+  );
+  return values.find((value) => !YIELDS.has(value)) ?? values[0] ?? null;
 }

@@ -16,22 +16,70 @@ export const plain = (text: string): string =>
 export const hasWord = (text: string, word: string): boolean =>
   ` ${plain(text)} `.includes(` ${plain(word)} `);
 
+/** Each kind's own name in the six languages: a kind, and no style of it. */
+const KIND_NAMES = {
+  WINE: [
+    ...["wine", "wines", "vin", "vins", "vino", "vinos", "vini", "vinho"],
+    ...["vinhos", "wein", "weine"],
+  ],
+  BEER: [
+    ...["beer", "beers", "bière", "bières", "cerveza", "cervezas", "birra"],
+    ...["birre", "bier", "cerveja", "cervejas"],
+  ],
+  SPIRIT: [
+    ...["spirit", "spirits", "spiritueux", "spirituose", "spirituosen"],
+    ...["destilado", "destilados", "distillato", "distillati"],
+  ],
+  COFFEE: ["coffee", "coffees", "café", "cafés", "caffè", "kaffee"],
+  SAKE: ["sake", "saquê"],
+  TEA: ["tea", "teas", "tee", "tees", "chá", "chás"],
+} as const satisfies Record<ApiItemType, readonly string[]>;
+
+/** Tea only as a whole cell with its accent: "the" is in too much else. */
+export const TEA_ALONE = ["thé", "té", "tè"] as const;
+
+/** Whether `text` is only a kind's name (`type`'s, when given). */
+export const isKindName = (text: string, type?: ApiItemType): boolean =>
+  (Object.entries(KIND_NAMES) as [ApiItemType, readonly string[]][]).some(
+    ([of, names]) =>
+      (type === undefined || of === type) &&
+      [...names, ...(of === "TEA" ? TEA_ALONE : [])].some(
+        (name) => plain(name) === plain(text),
+      ),
+  );
+
+/** White, of a wine or of a wheat beer: its column tells which (R-438). */
+export const WEISS = ["weiß", "weiße"] as const;
+
 /** Words that say a kind, checked in this order (barley wine before wine). */
 export const KIND_WORDS: readonly (readonly [
   ApiItemType,
   readonly string[],
 ])[] = [
+  // Before what they are made with ("Licor de café").
+  [
+    "SPIRIT",
+    [
+      ...["liqueur", "liqueurs", "likör", "liköre", "licor", "licores"],
+      ...["liquore", "liquori"],
+    ],
+  ],
   [
     "SAKE",
     [
-      ...["sake", "junmai", "ginjo", "daiginjo", "honjozo", "nigori"],
+      ...KIND_NAMES.SAKE,
+      ...["junmai", "ginjo", "daiginjo", "honjozo", "nigori"],
       ...["namazake", "koshu", "nihonshu", "karakuchi", "amakuchi"],
     ],
   ],
   [
     "TEA",
     [
-      ...["tea", "teas", "oolong", "sencha", "matcha", "gyokuro", "puerh"],
+      ...KIND_NAMES.TEA,
+      ...["thé vert", "thé noir", "thé blanc", "té verde", "té negro"],
+      ...["té blanco", "tè verde", "tè nero", "tè bianco", "grüntee"],
+      ...["schwarztee", "kräutertee", "früchtetee"],
+      ...["oolong", "sencha", "matcha", "gyokuro", "puerh"],
       ...["pu-erh", "pu'er", "puer", "darjeeling", "assam", "ceylon"],
       ...["earl grey", "chai", "rooibos", "tisane", "genmaicha", "hojicha"],
       ...["tieguanyin", "longjing", "lapsang souchong", "yerba mate"],
@@ -41,18 +89,28 @@ export const KIND_WORDS: readonly (readonly [
   [
     "COFFEE",
     [
-      ...["coffee", "coffees", "espresso", "arabica", "robusta", "roast"],
+      ...KIND_NAMES.COFFEE,
+      ...["espresso", "arabica", "robusta", "roast"],
       ...["single origin", "decaf", "geisha", "gesha"],
     ],
   ],
   [
     "BEER",
     [
-      ...["beer", "beers", "ale", "ales", "lager", "lagers", "ipa", "neipa"],
+      ...KIND_NAMES.BEER,
+      ...["ale", "ales", "lager", "lagers", "ipa", "neipa"],
       ...["dipa", "tipa", "wcipa", "apa", "esb", "ris", "stout", "porter"],
       ...["pils", "pilsner", "pilsener", "helles", "hell", "bock", "maibock"],
       ...["doppelbock", "eisbock", "dunkel", "dunkelweizen", "schwarzbier"],
-      ...["weiss", "weissbier", "weizen", "weizenbock", "hefe", "hefeweizen"],
+      ...[
+        "weissbier",
+        "weizenbier",
+        "berliner weisse",
+        "weizen",
+        "weizenbock",
+        "hefe",
+        "hefeweizen",
+      ],
       ...["witbier", "wit", "saison", "sour", "gose", "geuze", "gueuze"],
       ...["lambic", "kriek", "tripel", "dubbel", "quadrupel", "quad"],
       ...["kölsch", "bitter", "cider", "märzen", "rauchbier", "roggenbier"],
@@ -63,11 +121,22 @@ export const KIND_WORDS: readonly (readonly [
   [
     "SPIRIT",
     [
-      ...["spirit", "spirits", "whisky", "whiskey", "whiskies", "whiskeys"],
+      ...KIND_NAMES.SPIRIT,
+      ...["whisky", "whiskey", "whiskies", "whiskeys"],
       ...["scotch", "bourbon", "rye", "single malt", "rum", "ron", "rhum"],
       ...["cachaça", "gin", "vodka", "tequila", "mezcal", "brandy", "cognac"],
-      ...["armagnac", "calvados", "grappa", "pisco", "amaro", "liqueur"],
-      ...["liqueurs", "apéritif", "aperitivo", "vermouth", "vermut"],
+      ...["armagnac", "calvados", "grappa", "pisco", "amaro"],
+      ...["ginebra", "wodka", "aguardiente", "aguardente", "acquavite"],
+      ...[
+        "schnaps",
+        "weinbrand",
+        "branntwein",
+        "eaux de vie",
+        "apéritif",
+        "aperitivo",
+        "vermouth",
+        "vermut",
+      ],
       ...["absinthe", "baijiu", "shochu", "soju", "moonshine"],
       ...["eau de vie", "aquavit", "akvavit", "bitters"],
     ],
@@ -75,7 +144,14 @@ export const KIND_WORDS: readonly (readonly [
   [
     "WINE",
     [
-      ...["wine", "wines", "red", "white", "rosé", "sparkling", "bubbles"],
+      ...KIND_NAMES.WINE,
+      ...["rouges", "tintos", "rossi", "rot", "rotwein", "rotweine"],
+      ...["blanc", "blancs", "blanco", "blancos", "bianco", "bianchi"],
+      ...["branco", "brancos", "weißwein", "weißweine", "roséwein"],
+      ...["mousseux", "spumante", "espumoso", "espumante", "frizzante"],
+      ...["schaumwein", "bubbly", "süßwein", "dessertwein", "eiswein"],
+      ...["blanc de blancs", "blanc de noirs", "porto", "jerez"],
+      ...["red", "white", "rosé", "sparkling", "bubbles"],
       ...["champagne", "cava", "prosecco", "crémant", "franciacorta", "sekt"],
       ...["pét-nat", "lambrusco", "port", "sherry", "madeira", "marsala"],
       ...["sauternes", "tokaji", "icewine", "rouge", "tinto", "rosso"],
@@ -98,17 +174,38 @@ export const MEANS: Partial<
   Record<ApiItemType, readonly (readonly [string, readonly string[]])[]>
 > = {
   WINE: [
-    ["RED", ["rouge", "tinto", "rosso", "vin rouge", "vino tinto"]],
-    ["WHITE", ["blanc", "blanco", "bianco", "branco"]],
-    ["ROSE", ["rosado", "rosato"]],
+    [
+      "RED",
+      [
+        ...["rouge", "rouges", "tinto", "tintos", "rosso", "rossi", "rot"],
+        ...["rotwein", "rotweine"],
+      ],
+    ],
+    [
+      "WHITE",
+      [
+        ...["blanc", "blancs", "blanco", "blancos", "bianco", "bianchi"],
+        ...["branco", "brancos", "weißwein", "weißweine", ...WEISS],
+      ],
+    ],
+    ["ROSE", ["rosado", "rosato", "roséwein"]],
     [
       "SPARKLING",
       [
         ...["champagne", "cava", "prosecco", "crémant", "franciacorta"],
         ...["sekt", "pét-nat", "bubbles", "bubbly", "spumante", "espumante"],
+        ...["mousseux", "espumoso", "frizzante", "schaumwein"],
+        ...["blanc de blancs", "blanc de noirs"],
       ],
     ],
-    ["DESSERT", ["sauternes", "tokaji", "icewine", "ice wine", "eiswein"]],
+    [
+      "DESSERT",
+      [
+        ...["sauternes", "tokaji", "icewine", "ice wine", "eiswein"],
+        ...["vin doux", "vino dulce", "vino dolce", "vinho doce", "süßwein"],
+        ...["dessertwein"],
+      ],
+    ],
   ],
   BEER: [
     [
@@ -129,7 +226,7 @@ export const MEANS: Partial<
     ["SCHWARZBIER", ["black lager"]],
     ["SMOKED_BEER", ["rauchbier"]],
     ["ALTBIER", ["alt"]],
-    ["WEISSBIER", ["weiss", "weisse", "weizen"]],
+    ["WEISSBIER", [...WEISS, "weizen", "weizenbier"]],
     ["WITBIER", ["wit"]],
     ["DORTMUNDER_EXPORT", ["dortmunder"]],
     ["STEAM_BEER", ["california common"]],
@@ -143,10 +240,26 @@ export const MEANS: Partial<
     ["WHISKEY", ["whisky", "rye", "single malt"]],
     [
       "BRANDY_COGNAC",
-      ["brandy", "cognac", "armagnac", "calvados", "grappa", "pisco"],
+      [
+        "brandy",
+        "cognac",
+        "armagnac",
+        "calvados",
+        "grappa",
+        "pisco",
+        "weinbrand",
+      ],
     ],
     ["RUM", ["rhum", "ron", "cachaça"]],
-    ["LIQUEURS", ["liqueur"]],
+    [
+      "LIQUEURS",
+      [
+        ...["liqueur", "likör", "liköre", "licor", "licores", "liquore"],
+        ...["liquori"],
+      ],
+    ],
+    ["GIN", ["ginebra"]],
+    ["VODKA", ["wodka"]],
     [
       "AMARO_APERITIF_VERMOUTH",
       ["amaro", "apéritif", "aperitivo", "vermouth", "vermut"],
@@ -161,18 +274,35 @@ export const MEANS: Partial<
   TEA: [
     [
       "green",
-      ["sencha", "matcha", "gyokuro", "genmaicha", "hojicha", "longjing"],
+      [
+        ...["sencha", "matcha", "gyokuro", "genmaicha", "hojicha", "longjing"],
+        ...["thé vert", "té verde", "tè verde", "chá verde", "grüner tee"],
+        ...["grüntee"],
+      ],
     ],
     [
       "black",
       [
         ...["darjeeling", "assam", "ceylon", "earl grey", "english breakfast"],
-        ...["lapsang souchong"],
+        ...["lapsang souchong", "thé noir", "té negro", "tè nero"],
+        ...["chá preto", "schwarzer tee", "schwarztee"],
       ],
     ],
     ["oolong", ["tieguanyin"]],
     ["pu_erh", ["puerh", "pu'er", "puer", "pu-erh"]],
-    ["herbal", ["tisane"]],
+    ["herbal", ["tisane", "kräutertee"]],
     ["mate", ["yerba maté"]],
   ],
 };
+
+/**
+ * Styles that say how a drink was kept or what colour it is, so any other one
+ * in the same words is the style: a barrel-aged stout is a stout (R-439), a
+ * white crémant is sparkling.
+ */
+export const YIELDS: ReadonlySet<string> = new Set([
+  "WOOD_AGED_BEER",
+  "RED",
+  "WHITE",
+  "ROSE",
+]);
