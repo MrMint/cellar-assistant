@@ -209,6 +209,8 @@ export type LogDrinkSheetProps = {
     readonly score?: number | null;
     /** C10: the batch that made the drink with it; Undo names it. */
     readonly batchId?: string;
+    /** Where it was, once sent from ＋. */
+    readonly placeId?: string | null;
   }) => void;
 };
 
@@ -847,6 +849,7 @@ export function LogDrinkSheet({
       kind: "new",
       score: whole.score,
       batchId,
+      placeId: whole.place?.id ?? null,
     });
   };
 
@@ -939,7 +942,9 @@ export function LogDrinkSheet({
       drinkerCount: result.data.drinkerCount,
       kind: "new",
       offers: offersFor(draft.score),
-      ...(fromAdd ? { score: draft.score } : {}),
+      ...(fromAdd
+        ? { score: draft.score, placeId: whole.place?.id ?? null }
+        : {}),
     });
   };
 

@@ -207,6 +207,7 @@ describe("a drink the catalog lacks (C10)", () => {
         kind: "new",
         score: null,
         batchId: input.batchId,
+        placeId: "p1",
       },
     ]);
   });

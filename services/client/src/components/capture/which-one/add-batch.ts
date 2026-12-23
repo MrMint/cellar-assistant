@@ -123,6 +123,28 @@ export const takeBackBatch = async (
 };
 
 /**
+ * C10's Undo: the check-in and the drink it made. Throws in words when they
+ * stay, or when nobody heard; again is safe.
+ */
+export const undoNewCheckIn = async (
+  client: Client,
+  batchId: string,
+): Promise<void> => {
+  const result = await settled(client, await undoBatch(client, batchId));
+  if (!result.ok) {
+    throw new Error(
+      result.error.reason === "BATCH_EXPIRED"
+        ? TOO_LATE
+        : "Couldn’t undo that. You’re still checked in. Try again.",
+    );
+  }
+  // It names its check-in for as long as there is one.
+  if (result.data.checkInId !== null) {
+    throw new Error("It was changed since, so your check-in stays.");
+  }
+};
+
+/**
  * What came back out, in words. A batch keeps what was moved as well as what
  * was opened or logged, so it says so.
  */

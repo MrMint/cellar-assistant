@@ -57,6 +57,8 @@ export type StripEntry = {
   itemType?: ApiItemType;
   /** New's line after the kind: the maker (`New · Geuze · Boon`). */
   maker?: string;
+  /** `2019 · Geuze · Boon`: a match's line, for `answer` and its sheet. */
+  meta?: string;
   /** The cellar its bottle goes into. Absent: none, so no bottle. */
   cellarId?: string;
   /** Added: that cellar's name. */
@@ -248,9 +250,11 @@ export const leadLine = (entry: StripEntry): LeadLine => {
       // Two buttons, not one: `secondRow`.
       return {
         name: entry.name ?? null,
-        status: [newKind(entry), entry.maker]
-          .filter((part) => part !== undefined && part !== "")
-          .join(" · "),
+        status:
+          entry.meta ||
+          [newKind(entry), entry.maker]
+            .filter((part) => part !== undefined && part !== "")
+            .join(" · "),
         action: null,
       };
     case "added":

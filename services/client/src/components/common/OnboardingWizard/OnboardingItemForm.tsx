@@ -88,6 +88,14 @@ import { useDraftWrite } from "./useDraftWrite";
 const NO_IDS: readonly string[] = [];
 
 /** What the page does with a half-filled form before it leaves it. */
+/** C10: what the form says the drink is, once it holds enough to say so. */
+export type HeldDrink = Pick<OnboardingDefaults, "values" | "brandName"> & {
+  details: Pick<
+    ReturnType<typeof draftInputFrom>,
+    "fields" | "confirmedFields" | "vintageAnswer"
+  >;
+};
+
 export type HalfTyped = {
   /** The person changed something that is saved nowhere yet. */
   typed: boolean;
@@ -221,8 +229,8 @@ type OnboardingItemFormProps = {
   onQuantity: (quantity: number) => void;
   /** An account's draft opened again, not one this visit started. */
   resumed?: boolean;
-  /** Check in, over the count row: its sheet, and nothing added. */
-  onCheckIn?: () => void;
+  /** Check in, over the count row: its sheet, and nothing added. Saved. */
+  onCheckIn?: (held: HeldDrink) => void;
   /** At a place Check in is the solid one. */
   checkInLeads?: boolean;
   /** "Finish later" saved the draft (MC-drafts). */
@@ -772,17 +780,18 @@ export const OnboardingItemForm = ({
     ours: () => finish.current.ours,
   }));
 
-  const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
+  /** Whether it can be finished as it stands; says why when it can't. */
+  const ready = async (values: ItemFormValues): Promise<boolean> => {
     if (openFloor.length > 0) {
       jumpToOpen();
-      return;
+      return false;
     }
     const blocker = saveBlocker(type, values);
     if (blocker !== null) {
       setError("root", { type: "custom", message: blocker });
-      return;
+      return false;
     }
-    if (!holds()) return;
+    if (!holds()) return false;
     // R-243: what this drink came with is saved already; one typed here isn't.
     if (
       barcode.trim() !== (sessionBarcode ?? "").trim() &&
@@ -791,13 +800,18 @@ export const OnboardingItemForm = ({
       feedback("refuse");
       setBadBarcode(barcode);
       toBarcode.current = true;
-      return;
+      return false;
     }
     const looked = await look();
     if (looked !== "go") {
       feedback("refuse");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
+    if (!(await ready(values))) return;
     setElsewhere(false);
     if (!resumed) sayTyping(true);
     try {
@@ -834,6 +848,22 @@ export const OnboardingItemForm = ({
       if (message !== SIGNED_OUT_MESSAGE) sayTyping(false);
       setError("root", { type: "custom", message });
     }
+  };
+
+  // Kept first: closing the check-in's sheet loses nothing typed here.
+  const checkIn: SubmitHandler<ItemFormValues> = async (values) => {
+    if (!(await ready(values))) return;
+    const status = await keepDraft();
+    if (status === null || status === "closed") return;
+    const { fields, confirmedFields, vintageAnswer } = draftInputFrom({
+      ...held(),
+      touched: new Set([...Array.from(touched), "name"]),
+    });
+    onCheckIn?.({
+      values: getValues(),
+      brandName,
+      details: { fields, confirmedFields, vintageAnswer },
+    });
   };
 
   // N03: validation stopped the submit — say which fields, beside the button,
@@ -1087,7 +1117,7 @@ export const OnboardingItemForm = ({
                   variant={checkInLeads ? "default" : "outline"}
                   className="flex-1"
                   disabled={busy || openFloor.length > 0}
-                  onClick={onCheckIn}
+                  onClick={() => void handleSubmit(checkIn, onInvalid)()}
                 >
                   Check in
                 </Button>

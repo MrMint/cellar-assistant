@@ -76,6 +76,7 @@ import {
 } from "@/components/capture/which-one/strip";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
+import type { WhichOneRow } from "@/components/capture/which-one/which-one-rows";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -153,8 +154,13 @@ import {
 import { type OnboardingResult, OnboardingWizard } from "./index";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
-import { type HalfTyped, OnboardingItemForm } from "./OnboardingItemForm";
+import {
+  type HalfTyped,
+  type HeldDrink,
+  OnboardingItemForm,
+} from "./OnboardingItemForm";
 import { OwnedBottlesQuery, SaveDraftMutation } from "./queries";
+import { addKnown, afterUndoneBottle, type KnownItem } from "./strip-answers";
 import { stripAskOf } from "./strip-ask";
 import {
   type ChosenDraft,
@@ -168,6 +174,7 @@ import {
 } from "./undo-file";
 import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
+import { useStripCheckIn } from "./useStripCheckIn";
 import { WhereTo } from "./WhereTo";
 
 export type ItemOnboardingProps = {
@@ -222,6 +229,11 @@ export type ItemOnboardingProps = {
    * under the title.
    */
   contextPlace?: { id: string; name: string };
+  /**
+   * C2: at a place, a drink the photo is sure of waits on the strip for Check
+   * in or Add. The first Add of the visit ends it: the rest go in as at home.
+   */
+  waits?: boolean;
   /**
    * H-47: `?cellar=none&want=1` (Want to try's "Add a drink"): starts on
    * "Don't add to a cellar", and what is saved goes on Want to try. Picking
@@ -301,7 +313,7 @@ const countOf = ({
   ...(count === undefined ? {} : { count }),
 });
 
-type VisitEntry = StripEntry & {
+export type VisitEntry = StripEntry & {
   /** Added: the bottle Undo takes back out. */
   bottle?: FiledBottle;
   /** Where its bottle goes (the camera title's cellar when it was shot). */
@@ -343,7 +355,30 @@ type VisitEntry = StripEntry & {
   replaces?: string;
   /** C11: where and when it was shot. */
   shot?: ShotFacts;
+  /** The catalog item it is: a match, or what its add made. */
+  item?: KnownItem;
+  /** C2: it waited for an answer, so Undo asks again and doesn't drop it. */
+  waited?: boolean;
+  /** Its draft is finished: a bottle added now is on top of a check-in. */
+  closed?: boolean;
+  /** Never sent, so no draft of it is open. */
+  noDraft?: boolean;
+  /** New, from its form: what the check-in makes the drink from. */
+  details?: HeldDrink["details"];
+  /** `bottle` before the check-in on it, for the Undo of that. */
+  bottleWas?: FiledBottle;
+  /** After its check-in, from the strip: Undo leaves these as they are. */
+  rated?: boolean;
+  opened?: boolean;
 };
+
+/** A look-alike picked, or checked in: which drink the photo is. */
+const knownAs = (row: WhichOneRow) => ({
+  name: row.item.name,
+  itemType: row.item.type,
+  item: { id: row.item.id, type: row.item.type },
+  meta: row.meta,
+});
 
 const shotFacts = (
   placeId: string | undefined,
@@ -512,6 +547,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     handed.current = true;
     const { photo, itemType } = props.readNow;
     const replaces = takeReplaced(true);
+    const shot = shotFacts(props.contextPlace?.id, undefined);
     setEntries((before) => [
       ...before,
       {
@@ -521,9 +557,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         photo,
         ...(itemType === undefined ? {} : { itemType }),
         ...(replaces === undefined ? {} : { replaces }),
+        ...(shot === undefined ? {} : { shot }),
       },
     ]);
-  }, [props.readNow, takeReplaced]);
+  }, [props.readNow, props.contextPlace?.id, takeReplaced]);
   const routedNext = entries.find((entry) => entry.toRead === true);
   const takeRouted = useCallback(
     (id: string) => {
@@ -664,16 +701,28 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         );
         takenOut.current.add(bottle);
         feedback("success");
-        replaceEntry(entry.id, () => null);
-        if (bottle.draftId !== undefined) {
+        replaceEntry(entry.id, afterUndoneBottle);
+        // Asking again on the strip, only what stayed is news.
+        if (
+          bottle.draftId !== undefined &&
+          (stayed !== null || afterUndoneBottle(entry) === null)
+        ) {
           notify(undoneWords(bottle, stayed, props.want === true));
         }
       } catch (error) {
         feedback("refuse");
         // Undone, with some still in: this photo has no more to undo.
-        replaceEntry(entry.id, (now) =>
-          error instanceof SomeStayed ? null : { ...now, busy: false },
-        );
+        replaceEntry(entry.id, (now) => {
+          if (!(error instanceof SomeStayed)) return { ...now, busy: false };
+          if (now.checkIn === undefined) return null;
+          return {
+            ...now,
+            busy: false,
+            bottle: undefined,
+            bottleWas: undefined,
+            checkIn: { ...now.checkIn, under: false },
+          };
+        });
         notify(
           error instanceof Error ? error.message : "That bottle stayed in.",
           { tone: "error" },
@@ -744,6 +793,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           status: "added",
           busy: false,
           itemType: added.itemType,
+          item: { id: added.itemId, type: added.itemType },
           ...countOf(added),
           href: finishedHref({
             type: added.itemType,
@@ -777,6 +827,70 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     },
     [confirmOnboarding, replaceEntry, wantFiled, urqlClient, refresh],
   );
+  // C2: `Add` on a drink the photo was sure of, or on one checked in.
+  const addKnownEntry = useCallback(
+    async (entry: VisitEntry) => {
+      const { cellarId } = entry;
+      if (entry.busy || cellarId === undefined) return;
+      replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
+      try {
+        await entry.saved?.catch(() => undefined);
+        const { item, ...added } = await addKnown(urqlClient, entry, cellarId);
+        const [cellarItemId] = added.cellarItemIds;
+        refresh();
+        feedback("success");
+        rememberCapturePrefs({ cellarId });
+        const bottle = filedBottleOf({
+          cellarId,
+          cellarItemId,
+          cellarItemIds: added.cellarItemIds,
+          batchId: added.batchId,
+          // Checked in, its draft stays finished whatever becomes of this.
+          ...(entry.closed === true ? {} : draftOf(entry)),
+        });
+        replaceEntry(entry.id, ({ checkIn, ...now }) => ({
+          ...now,
+          status: "added",
+          busy: false,
+          closed: true,
+          item,
+          ...countOf(added),
+          href: finishedHref({
+            type: item.type,
+            itemId: item.id,
+            cellarId,
+            cellarItemId,
+          }),
+          ...(bottle === undefined ? {} : { bottle }),
+          ...(checkIn === undefined
+            ? {}
+            : { checkIn: { ...checkIn, under: true } }),
+        }));
+      } catch (error) {
+        feedback("refuse");
+        replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+        if (error instanceof AlreadyAddedError) {
+          alreadyAdded.current.say(error);
+          return;
+        }
+        notify(error instanceof Error ? error.message : "It wasn't added.", {
+          tone: "error",
+        });
+      }
+    },
+    [replaceEntry, urqlClient, refresh],
+  );
+  const addEntry = useCallback(
+    (entry: VisitEntry) =>
+      entry.status === "new" ? addNewEntry(entry) : addKnownEntry(entry),
+    [addNewEntry, addKnownEntry],
+  );
+  // C2: after one Add the rest of the visit lands as at home.
+  const waitsHere =
+    props.waits === true &&
+    !entries.some(
+      ({ status, cellarId }) => status === "added" && cellarId !== undefined,
+    );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
   const online = useOnlineStatus();
@@ -897,6 +1011,34 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     if (latestRun.current === run) spendAddressBarcode();
     nextRun();
   }, [run, nextRun]);
+  // Check in, from the strip, a Photos row or whatever asked: one sheet.
+  const checks = useStripCheckIn({
+    replaceEntry,
+    ...(props.contextPlace === undefined
+      ? {}
+      : { contextPlace: props.contextPlace }),
+    onCheckedIn: (entry) => {
+      setAsking(null);
+      if (entries.some(({ id }) => id === entry.id)) {
+        replaceEntry(entry.id, () => entry);
+        return;
+      }
+      // From a draft's own page or its form: it is on the strip now, and the
+      // camera is next. What the form held went with the check-in.
+      halfTyped.current?.forget();
+      sayTyping(false);
+      captureDrafts.release(entry.id);
+      setEntries((before) => [...before, entry]);
+      restart();
+    },
+  });
+  const undoLast = useCallback(
+    (entry: VisitEntry) =>
+      entry.checkIn !== undefined && entry.checkIn.under !== true
+        ? checks.undo(entry)
+        : undoEntry(entry),
+    [checks.undo, undoEntry],
+  );
   // A resumed draft put away saved or filed is read afresh when the same
   // address opens again; its `?draft=` stays.
   const reread = useCallback(() => {
@@ -1007,15 +1149,41 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     refresh();
     return null;
   };
+  // At a place the ask only says which drink it is; the strip then asks what
+  // to do with it. With no cellar, its own Add still asks where.
+  const picksOnly = waitsHere && asking?.cellarId !== undefined;
+  const pickRow = (row: WhichOneRow) => {
+    if (asking === null) return;
+    replaceEntry(asking.id, (entry) => ({
+      ...entry,
+      ...knownAs(row),
+      status: "answer",
+      waited: true,
+    }));
+    setAsking(null);
+  };
+  /** The label's own drink, which the catalog lacks. */
+  const readAsNew = (entry: VisitEntry): VisitEntry => ({
+    ...entry,
+    status: "new",
+    name: entry.defaults?.values.name.trim() || entry.name,
+    ...(entry.defaults?.brandName.trim()
+      ? { maker: entry.defaults.brandName.trim() }
+      : {}),
+    ...(waitsHere ? { checkInLeads: true, waited: true } : {}),
+  });
   const strip =
     entries.length === 0 ? undefined : (
       <CaptureStrip
         entries={entries}
         onOpenPhotos={() => setPhotosOpen(true)}
         onFinish={(entry) => finishEntry(entry)}
-        onAddNew={(entry) => void addNewEntry(entry)}
-        onUndo={(entry) => void undoEntry(entry)}
+        onAddNew={(entry) => void addEntry(entry)}
+        onUndo={(entry) => void undoLast(entry)}
         onHowMany={(entry) => setHowManyId(entry.id)}
+        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onOpenIt={checks.openIt}
+        onRate={checks.rate}
       />
     );
   return (
@@ -1038,6 +1206,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onShotSent={onShotSent}
         takeReplaced={takeReplaced}
         onRestart={restart}
+        waitsHere={waitsHere}
+        onCheckIn={(entry) => void checks.checkIn(entry)}
         onVisitOver={() => {
           // R-302: the next bottle's run took this one's place, so the visit
           // goes on, and so does what was picked for it.
@@ -1079,8 +1249,9 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           setPhotosOpen(false);
           finishEntry(entry);
         }}
-        onAddNew={(entry) => void addNewEntry(entry)}
-        onUndo={(entry) => void undoEntry(entry)}
+        onAddNew={(entry) => void addEntry(entry)}
+        onUndo={(entry) => void undoLast(entry)}
+        onCheckIn={(entry) => void checks.checkIn(entry)}
         onOpenAdded={(entry) => {
           setPhotosOpen(false);
           setHowManyId(entry.id);
@@ -1141,6 +1312,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: filed.item.name,
               itemType: filed.item.type,
+              item: { id: filed.item.id, type: filed.item.type },
               ...countOf(filed),
               ...wentTo(into),
               href: finishedHref({
@@ -1162,6 +1334,10 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             replaceEntry(asking.id, () => null);
             resumeDraft(asking.id);
           }}
+          onCheckIn={(row) =>
+            void checks.checkIn({ ...asking, ...knownAs(row) })
+          }
+          {...(picksOnly ? { onPick: pickRow } : {})}
         />
       )}
       {asking !== null && asking.status === "isthis" && (
@@ -1184,6 +1360,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: added.name,
               itemType: added.itemType,
+              item: { id: added.itemId, type: added.itemType },
               ...countOf(added),
               ...wentTo(into),
               href: finishedHref({
@@ -1214,6 +1391,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               status: "added",
               name: filed.item.name,
               itemType: filed.item.type,
+              item: { id: filed.item.id, type: filed.item.type },
               ...countOf(filed),
               ...wentTo(into),
               href: finishedHref({
@@ -1231,17 +1409,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               }),
             }));
           }}
+          {...(picksOnly
+            ? {
+                onPick: (picked) => {
+                  if (picked !== "read") {
+                    pickRow(picked);
+                    return;
+                  }
+                  replaceEntry(asking.id, readAsNew);
+                },
+              }
+            : {})}
           // N22 c: `Not this` makes the read New (`New · Add new`).
-          onNotThis={() =>
-            replaceEntry(asking.id, (entry) => ({
-              ...entry,
-              status: "new",
-              name: entry.defaults?.values.name.trim() || entry.name,
-              ...(entry.defaults?.brandName.trim()
-                ? { maker: entry.defaults.brandName.trim() }
-                : {}),
-            }))
-          }
+          onNotThis={() => replaceEntry(asking.id, readAsNew)}
           onEdit={() => {
             replaceEntry(asking.id, () => null);
             resumeDraft(asking.id, asking.itemType);
@@ -1296,6 +1476,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           resumeDraft(asking.id, picked);
         }}
       />
+      {checks.sheet}
     </>
   );
 };
@@ -1319,6 +1500,8 @@ const ItemOnboardingRun = ({
   onLeave,
   onResult,
   onUndoFiled,
+  waitsHere = false,
+  onCheckIn,
   contextPlace,
   resumePhoto,
   pickedCellarId,
@@ -1392,6 +1575,10 @@ const ItemOnboardingRun = ({
   /** A camera shot's result, for the strip. */
   onResult?: (entry: VisitEntry) => void;
   onUndoFiled?: (filed: Filed) => void;
+  /** `waits`, until the visit's first Add. */
+  waitsHere?: boolean;
+  /** Check in, from what this run shows: its sheet, then the camera. */
+  onCheckIn?: (entry: VisitEntry) => void;
 }) => {
   const urqlClient = useClient();
   const saveDraft = useDraftWrite(SaveDraftMutation);
@@ -2130,7 +2317,11 @@ const ItemOnboardingRun = ({
       status: "added",
       name,
       itemType,
+      item: { id: context.existingItemId, type: itemType },
       href,
+      ...(context.frontLabelFileId === undefined
+        ? {}
+        : { fileId: context.frontLabelFileId }),
       ...(context.displayImageDataUrl === undefined
         ? {}
         : { photo: context.displayImageDataUrl }),
@@ -2163,6 +2354,7 @@ const ItemOnboardingRun = ({
     shotFromCamera,
     context.existingItemId,
     context.itemOnboardingId,
+    context.frontLabelFileId,
     context.itemName,
     context.cellarId,
     context.cellarItemId,
@@ -2181,14 +2373,80 @@ const ItemOnboardingRun = ({
     send,
   ]);
 
+  /** This photo as the strip shows it, once it is a drink the catalog has. */
+  const matched = useCallback((): VisitEntry | null => {
+    const { catalogMatch, cellarId, displayImageDataUrl, shot } = context;
+    if (catalogMatch === undefined) return null;
+    const { item, brandName } = catalogMatch;
+    return {
+      id: context.itemOnboardingId,
+      status: "answer",
+      waited: true,
+      name: item.name,
+      itemType,
+      item: { id: item.itemId, type: itemType },
+      meta: quickAddWords({
+        vintage: item.vintage,
+        style: item.subtitle,
+        maker: brandName,
+      }).meta,
+      ...(displayImageDataUrl === undefined
+        ? {}
+        : { photo: displayImageDataUrl }),
+      ...(context.frontLabelFileId === undefined
+        ? {}
+        : { fileId: context.frontLabelFileId }),
+      ...(cellarId === undefined ? {} : { cellarId, cellarName }),
+      ...(shot === undefined ? {} : { shot }),
+    };
+  }, [context, itemType, cellarName]);
+
   // RA-2: a sure read of an item the catalogue holds lands without a form.
   // Shot from the camera, the quick-add card is not shown: it files at
-  // once, and the strip's Undo takes it back.
+  // once, and the strip's Undo takes it back. C2: at a place it waits there
+  // for its answer instead, kept as a draft until it has one.
+  const settledOnce = useRef(false);
   useEffect(() => {
-    if (state.value === "quickReview" && shotFromCamera && !context.resumed) {
-      send({ type: "CONFIRM" });
+    if (state.value !== "quickReview" || !shotFromCamera || context.resumed) {
+      return;
     }
-  }, [state.value, shotFromCamera, context.resumed, send]);
+    if (settledOnce.current) return;
+    const waiting =
+      waitsHere && context.cellarId !== undefined ? matched() : null;
+    if (waiting === null || onResult === undefined) {
+      send({ type: "CONFIRM" });
+      return;
+    }
+    settledOnce.current = true;
+    const read = context.defaults ?? emptyDefaults();
+    const saved = saveOnboardingDraft({
+      save: (variables) => saveDraft(variables),
+      type: itemType,
+      onboardingId: context.itemOnboardingId,
+      cellarId: context.cellarId ?? null,
+      values: read.values,
+      brandName: read.brandName,
+      guessed: [],
+      touched: new Set(),
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
+    });
+    // Unsaved, it still waits on the strip, and its answer needs no draft.
+    saved.then(refresh, () => undefined);
+    onResult({ ...waiting, saved });
+    onRestart();
+  }, [
+    state.value,
+    shotFromCamera,
+    context,
+    waitsHere,
+    matched,
+    itemType,
+    saveDraft,
+    refresh,
+    onResult,
+    onRestart,
+    send,
+  ]);
 
   // A camera shot that asks (`Which one?`, `What is it?`) or could not be
   // read goes onto the strip, and the camera is back for the next photo.
@@ -2233,6 +2491,9 @@ const ItemOnboardingRun = ({
       ...(reason === undefined ? {} : { reason }),
       ...(name === undefined ? {} : { name }),
       ...(maker === undefined ? {} : { maker }),
+      ...(context.frontLabelFileId === undefined
+        ? {}
+        : { fileId: context.frontLabelFileId }),
       ...(context.displayImageDataUrl === undefined
         ? {}
         : { photo: context.displayImageDataUrl }),
@@ -2274,6 +2535,7 @@ const ItemOnboardingRun = ({
     context.resumed,
     context.defaults,
     context.itemOnboardingId,
+    context.frontLabelFileId,
     context.displayImageDataUrl,
     context.cellarId,
     context.noCellar,
@@ -2342,12 +2604,18 @@ const ItemOnboardingRun = ({
       ...(name === "" ? {} : { name }),
       itemType,
       ...(stripAsk === "new"
-        ? { defaults }
+        ? {
+            defaults,
+            ...(waitsHere ? { checkInLeads: true, waited: true } : {}),
+          }
         : menu
           ? { menu, drafted: true }
           : { opensForm: true }),
       saved,
       ...(maker === undefined ? {} : { maker }),
+      ...(context.frontLabelFileId === undefined
+        ? {}
+        : { fileId: context.frontLabelFileId }),
       ...(context.displayImageDataUrl === undefined
         ? {}
         : { photo: context.displayImageDataUrl }),
@@ -2356,7 +2624,16 @@ const ItemOnboardingRun = ({
         : { cellarId: context.cellarId, cellarName }),
     });
     onRestart();
-  }, [stripAsk, context, itemType, cellarName, saveDraft, onResult, onRestart]);
+  }, [
+    stripAsk,
+    context,
+    itemType,
+    cellarName,
+    waitsHere,
+    saveDraft,
+    onResult,
+    onRestart,
+  ]);
 
   // `Done` (R8 §5, FI1-4): the board's plain text button in the shoot row's
   // last slot, from the first photo on; it leaves for where the bottles went.
@@ -2580,6 +2857,20 @@ const ItemOnboardingRun = ({
     context.displayImageFileId === context.frontLabelFileId
       ? storedPhotoUrl
       : undefined);
+  /** What this run shows, for its Check in. Its photo may be a stored one. */
+  const shown = {
+    id: context.itemOnboardingId,
+    ...(displayPhoto === undefined ? {} : { photo: displayPhoto }),
+    ...(context.frontLabelFileId === undefined
+      ? {}
+      : { fileId: context.frontLabelFileId }),
+    ...(isNotNil(context.cellarId)
+      ? { cellarId: context.cellarId, cellarName }
+      : {}),
+    ...(context.sessionOpen || context.resumed || context.labelSent
+      ? {}
+      : { noDraft: true }),
+  };
 
   // X05/X06: the read said "menu" — Menu mode, with the same photo.
   const scanAsMenu = () => {
@@ -2825,6 +3116,14 @@ const ItemOnboardingRun = ({
           onQuantity={(quantity) => send({ type: "SET_QUANTITY", quantity })}
           onConfirm={() => void handleQuickAddConfirm()}
           onNotThis={handleQuickAddEdit}
+          {...(onCheckIn === undefined
+            ? {}
+            : {
+                onCheckIn: () => {
+                  const drink = matched();
+                  if (drink !== null) onCheckIn({ ...drink, ...shown });
+                },
+              })}
         />
       )}
 
@@ -3010,6 +3309,31 @@ const ItemOnboardingRun = ({
             resumed={context.resumed}
             onQuantity={(quantity) => send({ type: "SET_QUANTITY", quantity })}
             onSavedForLater={finishedLater}
+            checkInLeads={waitsHere}
+            {...(onCheckIn === undefined
+              ? {}
+              : {
+                  onCheckIn: ({ values, brandName, details }) =>
+                    onCheckIn({
+                      ...shown,
+                      noDraft: false,
+                      status: "new",
+                      name: values.name.trim(),
+                      itemType,
+                      defaults: {
+                        ...(context.defaults ?? emptyDefaults()),
+                        values,
+                        brandName,
+                      },
+                      details,
+                      ...(brandName.trim() === ""
+                        ? {}
+                        : { maker: brandName.trim() }),
+                      ...(waitsHere
+                        ? { checkInLeads: true, waited: true }
+                        : {}),
+                    }),
+                })}
             declinedMatch={
               context.declinedMatch === undefined
                 ? undefined
@@ -3072,6 +3396,12 @@ const ItemOnboardingRun = ({
             maker: context.defaults?.brandName.trim() || undefined,
             name: context.defaults?.values.name.trim() || undefined,
           }}
+          {...(onCheckIn === undefined
+            ? {}
+            : {
+                onCheckIn: (row) =>
+                  onCheckIn({ ...shown, status: "answer", ...knownAs(row) }),
+              })}
           onAdded={(filed, into) => {
             answered.current = true;
             const href = finishedHref({
