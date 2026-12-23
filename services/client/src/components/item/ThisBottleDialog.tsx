@@ -7,7 +7,9 @@ import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { blockNoun } from "@/components/cellar/bottle-state";
+import { PourBottleLevelQuery } from "@/components/pour/queries";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   BottleFreshnessFragment,
   BottleFreshnessQuery,
@@ -108,11 +110,22 @@ export function ThisBottleDialog({
   onMoved?: (to: string) => void;
 }) {
   const { id: cellarItemId, cellarId, cellarName } = row;
-  const [{ data, error }] = useQuery({
+  const [freshness] = useQuery({
     query: BottleFreshnessQuery,
     variables: { cellarId, cellarItemId },
     pause: !open,
+    requestPolicy: "network-only",
   });
+  // The level is the row's until this answers (or when it can't).
+  const [levelRead] = useQuery({
+    query: PourBottleLevelQuery,
+    variables: { cellarId, cellarItemId },
+    pause: !open,
+    requestPolicy: "network-only",
+  });
+  const waiting = [freshness, levelRead].some(
+    (asked) => asked.fetching || asked.stale,
+  );
   const [, update] = useMutation(UpdateCellarItemMutation);
   const [pending, setPending] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -127,10 +140,21 @@ export function ThisBottleDialog({
     }
   }
   const formId = `this-bottle-${cellarItemId}`;
+  const { data } = freshness;
   const cellar = data?.cellar?.__typename === "Cellar" ? data.cellar : null;
+  const levelCellar = levelRead.data?.cellar;
+  const level =
+    levelCellar?.__typename === "Cellar" ? levelCellar.item : undefined;
   const node = cellar?.item ?? null;
-  const bottle: FreshnessBottle | null =
-    node === null
+  // H-172: the form mounts on the server's answer to this opening and stays.
+  // `useQuery` keeps its last one through a close and a change of bottle.
+  const opening = `${cellarId}:${cellarItemId}:${opened}`;
+  const [read, setRead] = useState<{
+    opening: string;
+    bottle: FreshnessBottle;
+  } | null>(null);
+  const answer: FreshnessBottle | null =
+    !open || waiting || node === null
       ? null
       : (() => {
           const f = readFragment(BottleFreshnessFragment, node);
@@ -145,9 +169,14 @@ export function ThisBottleDialog({
             priceAmount: f.priceAmount ?? null,
             priceCurrency: f.priceCurrency ?? null,
             location: f.location ?? null,
-            percentageRemaining: row.percentageRemaining ?? null,
+            percentageRemaining:
+              level?.percentageRemaining ?? row.percentageRemaining ?? null,
           };
         })();
+  if (answer !== null && read?.opening !== opening) {
+    setRead({ opening, bottle: answer });
+  }
+  const bottle = read?.opening === opening ? read.bottle : null;
   const noun = blockNoun(itemType);
   const targets = thisBottleMoveTargets(cellars, row);
 
@@ -291,7 +320,7 @@ export function ThisBottleDialog({
     >
       {bottle !== null ? (
         <ThisBottleForm
-          key={opened}
+          key={opening}
           bottle={bottle}
           itemType={itemType}
           cellarId={cellarId}
@@ -304,12 +333,16 @@ export function ThisBottleDialog({
             onSaved?.();
           }}
         />
-      ) : error !== undefined ? (
+      ) : !waiting && (data ?? freshness.error) !== undefined ? (
         <p role="alert" className="t-body pb-4 text-ink-2">
           Couldn’t load this {noun.one}. Close it and try again.
         </p>
       ) : (
-        <div aria-busy className="h-64" />
+        <div aria-busy className="h-64">
+          <p className="t-body m-0 inline-flex items-center gap-2 text-ink-2">
+            <Spinner aria-hidden /> Loading…
+          </p>
+        </div>
       )}
     </ResponsiveDialog>
   );

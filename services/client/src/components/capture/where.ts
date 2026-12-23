@@ -58,7 +58,7 @@ export const WHERE_PLACE_WITHIN_METERS = 150;
 export const LAST_CELLAR_KEY = "ca-where-last-cellar";
 
 /** `/cellars/<id>` segments that are routes, not cellars. */
-const NOT_A_CELLAR = new Set(["add"]);
+const NOT_A_CELLAR = new Set(["add", "all", "drink-soon"]);
 
 /** The cellar a route is in: `/cellars/<id>` and anything under it. */
 export const cellarIdFromPath = (
