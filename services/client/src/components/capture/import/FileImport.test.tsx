@@ -1057,10 +1057,7 @@ describe("importing a file", () => {
         "Numero;Birra;Tipologia;Quantità\n4;Alpha;Birra;3\n2;Beta;Birra;6\n",
       );
       button(/^Add 9/);
-      assert.match(
-        page(),
-        desktop ? /Check this · Quantità/ : /Check this · 3/,
-      );
+      assert.match(page(), desktop ? /Check thisQuantità/ : /Check this · 3/);
       const menu = button(/^Column 1, Numero, is Skip this column$/);
       assert.ok(button(/^Column 4, Quantità, is Bottles, check this$/));
       await act(async () => {
@@ -1075,12 +1072,76 @@ describe("importing a file", () => {
       await act(async () => bottles?.click());
       await settle();
       button(/^Add 6/);
-      assert.doesNotMatch(page(), /Check this ·/);
+      assert.doesNotMatch(page(), /Check this/);
       act(() => root.unmount());
       document.body.innerHTML = "";
       sessionStorage.clear();
     }
     await open();
+  });
+
+  test("R-602: a column to check says its own name whole, on a line of its own", async () => {
+    wide = true;
+    await open();
+    await load("Name,Kind,Cases\nAlpha,Beer,2\nBeta,Beer,5\n");
+    const head = document.body.querySelectorAll("thead tr")[1]?.children[2];
+    assert.match(head?.querySelector("b")?.className ?? "", /\bblock\b/);
+    assert.equal(head?.querySelector("[title]")?.textContent, "Cases");
+    assert.doesNotMatch(head?.className ?? "", /truncate/);
+  });
+
+  test("R-598: name, maker and status keep their width and stay in view; the rest scroll", async () => {
+    wide = true;
+    await open();
+    await load(
+      "Type,Name,Country,Producer,Year,Style,Price,Rack,Bought,Notes,Qty\nWine,Alpha,Italy,Bodega Uno,2016,Red,54,A1,2022,Keep,3\n",
+    );
+    const table = document.body.querySelector("table");
+    assert.ok(table);
+    const widths = [...table.querySelectorAll("col")].map(
+      (col) => col.style.width,
+    );
+    assert.equal(widths.length, 12);
+    // Only the last takes what is left, and the table is never narrower
+    // than its columns.
+    assert.ok(widths.slice(0, -1).every((width) => /rem|var/.test(width)));
+    assert.match(table.style.minWidth, /--w-status/);
+    const isPinned = (cell: Element) =>
+      cell.className.split(" ").includes("sticky");
+    for (const row of table.querySelectorAll("tr")) {
+      assert.deepEqual(
+        [...row.children].flatMap((cell, at) => (isPinned(cell) ? [at] : [])),
+        [1, 3, 11],
+      );
+    }
+    const cells = table.querySelectorAll<HTMLElement>("tbody td");
+    // The maker stands after the name at the left, and before Status.
+    assert.match(cells[3]?.style.left ?? "", /--w-name/);
+    assert.match(cells[1]?.style.right ?? "", /--w-status.*--w-maker/);
+  });
+
+  test("R-598: a header reached by the keyboard is scrolled clear of the pinned columns", async () => {
+    wide = true;
+    await open();
+    await load("Name,Producer,Kind,Qty,Rack\nAlpha,Uno,Beer,2,A1\n");
+    const header = document.body.querySelectorAll<HTMLElement>(
+      "thead tr:first-child button",
+    )[4];
+    assert.ok(header);
+    const asked: unknown[] = [];
+    header.scrollIntoView = (options) => void asked.push(options);
+    act(() => header.focus());
+    assert.deepEqual(asked, [{ block: "nearest", inline: "nearest" }]);
+  });
+
+  test("R-603: coffee and tea are added in bags, a mixed file in bottles", async () => {
+    await open();
+    await load("Name,Kind,Qty\nAlpha,Coffee,2\n");
+    button(/^Add 2 bags to Home Cellar$/);
+    await load("Name,Kind,Qty\nAlpha,Coffee,1\n");
+    button(/^Add 1 bag to Home Cellar$/);
+    await load("Name,Kind,Qty\nAlpha,Coffee,2\nBeta,Beer,2\n");
+    button(/^Add 4 bottles to Home Cellar$/);
   });
 
   test("no bottle count is said, and a column picked for it counts (R-459)", async () => {

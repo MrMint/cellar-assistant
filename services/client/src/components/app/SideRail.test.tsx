@@ -9,7 +9,14 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { renderToString } from "react-dom/server";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+// Before the tooltip loads: it lays nothing out where there was no page.
+GlobalRegistrator.register({ url: "http://localhost/" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+const { renderToString } = await import("react-dom/server");
 
 let pathname = "/rankings";
 
@@ -72,4 +79,35 @@ describe("the rail lights Me on Me's pages (F-59, WALK-B-18)", () => {
     const html = render();
     assert.doesNotMatch(html, /data-slot="rail-me-lit"/);
   });
+});
+
+describe("R-604: a dialog handing focus back opens no tooltip", () => {
+  for (const label of ["Add", "Keys"]) {
+    test(`${label}: only a focus the keyboard gave it`, async () => {
+      const { act } = await import("react");
+      const { createRoot } = await import("react-dom/client");
+      const host = document.body.appendChild(document.createElement("div"));
+      const root = createRoot(host);
+      await act(async () => root.render(<SideRail />));
+      const item = [
+        ...host.querySelectorAll<HTMLElement>("nav a, nav button"),
+      ].find(
+        (one) => (one.getAttribute("aria-label") ?? one.textContent) === label,
+      );
+      assert.ok(item);
+      let isKeyboard = false;
+      const matches = item.matches.bind(item);
+      item.matches = (selector: string) =>
+        selector === ":focus-visible" ? isKeyboard : matches(selector);
+      const tip = () => document.querySelector('[data-slot="key-tooltip"]');
+      await act(async () => item.focus());
+      assert.ok(tip() === null);
+      await act(async () => item.blur());
+      isKeyboard = true;
+      await act(async () => item.focus());
+      assert.ok(tip() !== null);
+      await act(async () => root.unmount());
+      host.remove();
+    });
+  }
 });

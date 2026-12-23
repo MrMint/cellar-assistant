@@ -239,13 +239,13 @@ describe("Done, then the run stops", () => {
       "the allowance",
       spent,
       "3 photos weren’t read · 3 kept in To finish",
-      "You can try again after 2:03 PM. You can open Add and press Done to keep the photos in To finish.",
+      "You've used today's label reads. You can try again after 2:03 PM. You can open Add and press Done to keep the photos in To finish.",
     ],
     [
       "a reader that doesn't answer",
       noReader,
       "6 photos weren’t read",
-      "The rest wait here. Try again in a moment.",
+      "The label reader isn't answering. The rest wait here. Try again in a moment.",
     ],
   ] as const) {
     test(`${why}: what wasn't sent is said, reached, and sent again`, async () => {
@@ -278,6 +278,28 @@ describe("Done, then the run stops", () => {
       assert.equal(asks(), false);
     });
   }
+
+  test("R-600: its numbers add up to the photos chosen, read before Done or not", async () => {
+    const names = Array.from({ length: 12 }, (_, i) => `${i + 1}`);
+    const { queue, read } = start(names);
+    for (const name of ["1", "2", "3"]) {
+      read(name).sent();
+      await read(name).answer(name === "3" ? isAdded(name) : isNew(name));
+    }
+    for (const name of ["4", "5", "6"]) read(name).sent();
+    await done(queue);
+    for (const name of ["4", "5", "6"]) await read(name).answer(spent(name));
+    assert.equal(
+      toast()?.words,
+      "6 photos weren’t read · 5 kept in To finish · 1 added",
+    );
+    await act(async () => toast()?.undo?.());
+    for (const name of names.slice(3)) {
+      read(name).sent();
+      await read(name).answer(isNew(name));
+    }
+    assert.equal(toast()?.words, "11 kept in To finish · 1 added");
+  });
 
   test("R-594: two runs into one cellar are each said, and each sent again", async () => {
     const first = start(SIX);
@@ -321,7 +343,7 @@ describe("Done, then the run stops", () => {
     assert.equal(toast()?.words, "1 photo wasn’t read");
     assert.equal(
       toast()?.description,
-      "Photos wait here and send when you're back.",
+      "You're offline. Photos wait here and send when you're back.",
     );
     assert.equal(asks(), true);
     online = true;

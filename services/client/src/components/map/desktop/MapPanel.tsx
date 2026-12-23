@@ -65,6 +65,7 @@ import type { PlaceResult, UserLocation } from "../types";
 import { keepPlaces, keptPlaces } from "./kept-places";
 import { MapSortPopover } from "./MapSortPopover";
 import {
+  isPicking,
   type MapDesk,
   type MapView,
   refusePick,
@@ -341,7 +342,7 @@ export function MapPanel({
           : inViewRestWords(list.inView, rows.length);
 
   // R-476: offline the count stays what it was online.
-  const picking = desk.picks.length > 0 || desk.pickMode;
+  const picking = isPicking(desk);
   const count = fromCache ? keptCount : list.inView;
   const row = (place: PlaceResult) => {
     const rank = list.ranks.get(place.id) ?? null;

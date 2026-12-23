@@ -27,11 +27,17 @@ export type ListLine = {
   failed: boolean;
 };
 
-type List = { id: string; name: string };
+/** A list to add to. */
+export type ListTo = {
+  id: string;
+  name: string;
+  /** Made in the same step, as this: Undo may take it away too (R-617). */
+  made?: { description: string; privacy: string };
+};
 
 /** One press of Add to list, and how far it has got. */
 type Add = {
-  list: List;
+  list: ListTo;
   kind: KindPicks;
   /** Each with its row's id, so a call sent again adds nothing twice. */
   entries: readonly TierListPick[];
@@ -48,7 +54,7 @@ type Add = {
 /** Why an add ended early. */
 type Failure = { error: string; unanswered?: Unanswered };
 
-const pressKey = (list: List, kind: KindPicks): string =>
+const pressKey = (list: ListTo, kind: KindPicks): string =>
   JSON.stringify([list.id, kind.picks.map((p) => [p.id, p.band]).sort()]);
 
 /**
@@ -66,11 +72,12 @@ export function useListAdd({
 }): {
   line: ListLine | null;
   busy: boolean;
-  add: (list: List, kind: KindPicks) => void;
+  add: (list: ListTo, kind: KindPicks) => void;
   dismiss: () => void;
 } {
   const client = useClient();
-  const { addItemsToTierListAction, undoAction } = useTierListActions();
+  const { addItemsToTierListAction, deleteTierListAction, undoAction } =
+    useTierListActions();
   const [line, setLine] = useState<ListLine | null>(null);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
@@ -104,30 +111,55 @@ export function useListAdd({
     return null;
   };
 
+  /** The list as the server has it now; null when it can't be read. */
+  const readList = async ({ id }: ListTo) => {
+    const { data } = await client
+      .query(TierListRedoQuery, { id }, { requestPolicy: "network-only" })
+      .toPromise();
+    return data?.tierList.__typename === "TierList" ? data.tierList : null;
+  };
+
   /** Whether an edit is taken back, however the answer to that went. */
-  const takeBack = async (list: List, seq: number): Promise<true | Failure> => {
+  const takeBack = async (
+    list: ListTo,
+    seq: number,
+  ): Promise<true | Failure> => {
     let undone = await undoAction(list.id, seq);
     if (!undone.success && undone.unanswered === "lost")
       undone = await undoAction(list.id, seq);
     if (undone.success) return true;
     if (undone.moved === true) {
-      const { data } = await client
-        .query(
-          TierListRedoQuery,
-          { id: list.id },
-          { requestPolicy: "network-only" },
-        )
-        .toPromise();
-      if (
-        data?.tierList.__typename === "TierList" &&
-        data.tierList.editHistory?.redo?.seq === seq
-      )
-        return true;
+      const now = await readList(list);
+      if (now?.editHistory?.redo?.seq === seq) return true;
     }
     return undone;
   };
 
-  const undo = async (list: List, edits: readonly number[]) => {
+  /**
+   * Takes a list made for this add away, its edits undone: only while it is
+   * empty, has had no other edit and still reads as it was made.
+   */
+  const unmake = async (list: ListTo, edits: number): Promise<boolean> => {
+    if (list.made === undefined) return false;
+    const now = await readList(list);
+    if (
+      now === null ||
+      now.itemCount !== 0 ||
+      now.editHistory?.editCount !== edits ||
+      now.name !== list.name ||
+      (now.description ?? "") !== list.made.description ||
+      now.privacy !== list.made.privacy
+    )
+      return false;
+    return (await deleteTierListAction(list.id)).success;
+  };
+
+  const undo = async (
+    list: ListTo,
+    edits: readonly number[],
+    /** How many the add made, when some are taken back already. */
+    all = edits.length,
+  ) => {
     if (!begin()) return;
     // One of this list's pressed again starts over: what it had is coming off.
     for (const [key, add] of Array.from(unanswered.current))
@@ -142,6 +174,7 @@ export function useListAdd({
       }
       left -= 1;
     }
+    const unmade = failure === null && (await unmake(list, all));
     end();
     if (failure !== null) {
       feedback("refuse");
@@ -151,7 +184,7 @@ export function useListAdd({
         sub: lost
           ? `They may still be on ${list.name}`
           : `They are still on ${list.name}`,
-        undo: () => void undo(list, edits.slice(0, left)),
+        undo: () => void undo(list, edits.slice(0, left), all),
         again: null,
         failed: true,
       });
@@ -159,7 +192,7 @@ export function useListAdd({
     }
     feedback("undo");
     setLine({
-      title: `Taken off ${list.name}`,
+      title: unmade ? `Deleted ${list.name}` : `Taken off ${list.name}`,
       sub: null,
       undo: null,
       again: null,

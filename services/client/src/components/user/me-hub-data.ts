@@ -137,14 +137,14 @@ export const badgeText = (count: number): string =>
 export type CountTile = { key: keyof MeCounts; value: number; noun: string };
 
 const NOUNS: Record<keyof MeCounts, readonly [string, string]> = {
-  bottles: ["item", "items"],
+  bottles: ["bottle", "bottles"],
   logs: ["check-in", "check-ins"],
   places: ["place", "places"],
   tierLists: ["list", "lists"],
 };
 
 /**
- * The stat strip (Shell-Home Me, HOM-33): "225 items · 300 check-ins ·
+ * The stat strip (Shell-Home Me, HOM-33): "225 bottles · 300 check-ins ·
  * 49 places · 5 lists", the board's nouns (WALK-13). A count of zero is not
  * shown, so a new account's Me has no row of zeros. Fixed order, so a cell
  * never moves when another one appears.
