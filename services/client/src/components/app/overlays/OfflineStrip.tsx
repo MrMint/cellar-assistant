@@ -79,7 +79,7 @@ export function OfflineStrip({
   /**
    * The page draws the strip itself, where its board puts it (Home: under
    * the search field, FI1-8 / H5-96). The shell's own strip, at the top of
-   * the content, hides while a placed one is on the page.
+   * the content, hides while a placed one is on the page shown.
    */
   placed?: boolean;
 }) {
@@ -122,7 +122,12 @@ export function OfflineStrip({
             transition={reducedMotion ? reduced.transition : tween("short")}
             style={{ overflow: "hidden" }}
           >
-            <OfflineStripView state={state} className="mb-3" />
+            {/* The shell's own keeps 16 clear: a sticky bar under it is pulled up
+                by that much, and is opaque (R-506). */}
+            <OfflineStripView
+              state={state}
+              className={placed ? "mb-3" : "mb-4"}
+            />
           </motion.div>
         )}
       </AnimatePresence>

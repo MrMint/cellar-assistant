@@ -1175,6 +1175,36 @@ describe("LB36: left while the label is being read", () => {
     assert.equal(shelf.size, 1);
     assert.equal(saves().length, 0);
     assert.equal(count("CloseItemOnboarding"), 1);
+    // It had no code, so there is nothing to put on the drink.
+    assert.equal(count("EnsureBarcode"), 0);
+  });
+
+  test("R-504: left as a sure match goes in, its code goes on the drink or is said", async () => {
+    answers.OnboardingCatalogMatches = matches;
+    const now = answers.DraftNow;
+    answers.DraftNow = (v) => ({
+      itemOnboarding: {
+        ...session(v.onboardingId),
+        barcode: "4006381333931",
+        barcodeType: "ean_13",
+      },
+    });
+    try {
+      const added = hold("AddBottles");
+      await shoot(PHOTO, { cellars: TWO_CELLARS, cellarId: HOME });
+      await settle(() => asked.some((one) => one.name === "AddBottles"));
+      await leave();
+      assert.equal(count("EnsureBarcode"), 0, "not before it is in");
+      added();
+      await settle(() =>
+        titles().some((title) => /barcode wasn’t saved/.test(title)),
+      );
+      assert.equal(count("EnsureBarcode"), 1);
+      assert.equal(count("CloseItemOnboarding"), 1);
+      assert.equal(shelf.size, 1);
+    } finally {
+      if (now !== undefined) answers.DraftNow = now;
+    }
   });
 });
 

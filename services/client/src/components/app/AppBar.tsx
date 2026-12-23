@@ -203,6 +203,7 @@ export function AppBar({
     if (!canGoBack() && parent !== undefined) router.prefetch(parent);
   };
 
+  const hasMeta = meta !== undefined && meta !== null;
   const trailing = actions.filter((a): a is AppBarAction => a !== undefined);
 
   return (
@@ -248,7 +249,15 @@ export function AppBar({
         {/* Over a photo the title is for screen readers only, but the spacer
             stays in flow so the ⋯ sits at the right (F-47). */}
         <div className="min-w-0 flex-1">
-          <div className={cn(photo && "sr-only")}>
+          <div
+            className={cn(
+              photo && "sr-only",
+              // R-505: the small title and its count stand as tall as the
+              // large one (20 + 12 for 32). A bar that lost height as it
+              // stuck was given it back by scroll anchoring, unstuck again.
+              stuck && hasMeta && "py-[6px] md:py-0",
+            )}
+          >
             {below ? null : typeof title === "string" ? (
               <>
                 <h1
@@ -264,7 +273,7 @@ export function AppBar({
                 >
                   {title}
                 </h1>
-                {meta !== undefined && meta !== null && (
+                {hasMeta && (
                   <p className="t-cap tabular m-0 truncate text-ink-2">
                     {meta}
                   </p>

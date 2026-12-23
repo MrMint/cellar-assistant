@@ -74,6 +74,7 @@ import {
   type StripEntry,
 } from "@/components/capture/which-one/strip";
 import {
+  keepCode,
   readUnsaved,
   sayUnsaved,
 } from "@/components/capture/which-one/unsaved";
@@ -1908,7 +1909,7 @@ const ItemOnboardingRun = ({
   };
   /** R-461: the same for the bottle of a drink the read was sure of. */
   const leaveLanding = (added: Promise<InsertCellarItemResult>) => {
-    const { itemOnboardingId: id, existingItemId } = context;
+    const { itemOnboardingId: id, existingItemId, matchCode } = context;
     leaveAdding({
       onboardingId: id,
       itemType,
@@ -1918,7 +1919,16 @@ const ItemOnboardingRun = ({
       ...(chosen.current === undefined ? {} : { chosen: chosen.current }),
       outcome: added.then(
         ({ cellarItemIds, batchId, count }): AddOutcome => {
-          // The bottle is in, so its read asks nothing.
+          // The bottle is in, so its read asks nothing; and the code in hand
+          // goes on the drink, or is said not to have (R-504). Left, the
+          // machine does neither (its `closeMatchedOnboarding`).
+          if (existingItemId !== undefined) {
+            void keepCode(urqlClient, {
+              onboardingId: id,
+              item: { id: existingItemId, type: itemType },
+              ...(matchCode === undefined ? {} : { code: matchCode }),
+            });
+          }
           void sendClose(urqlClient, id, context.reopenCount);
           return {
             how: "added",

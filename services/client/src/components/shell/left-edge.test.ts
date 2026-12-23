@@ -23,6 +23,15 @@ for (const [page, file] of [
     "the lists index, loading",
     "components/tier-list/lists/ListsIndexLoading.tsx",
   ],
+  ["a list", "components/tier-list/TierListViewPage.tsx"],
+  [
+    "a list, loading",
+    "app/(authenticated)/tier-lists/[tierListId]/loading.tsx",
+  ],
+  [
+    "a list that didn't load",
+    "app/(authenticated)/tier-lists/[tierListId]/ListLoadError.tsx",
+  ],
 ] as const)
   test(`${page} starts at the header title's edge (R-483)`, () => {
     assert.match(readFileSync(`${SRC}${file}`, "utf8"), /"[^"]*\bmd:px-4\b/);

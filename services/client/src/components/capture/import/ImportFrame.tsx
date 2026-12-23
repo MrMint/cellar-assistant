@@ -40,6 +40,8 @@ export function ImportFrame({
   children: ReactNode;
 }) {
   const desktop = useMediaQuery(breakpointUp("md"));
+  // LB39: from `md` Back is the round one with an outline.
+  const outlined = wide || desktop;
   return (
     <ResponsiveDialog
       open
@@ -69,9 +71,9 @@ export function ImportFrame({
             md the right padding is the dialog's X (56 px) and a gap (R-122). */}
         <header className="flex min-h-18 shrink-0 items-center gap-1 pt-4 pr-18 pb-2 pl-3 max-md:pr-4">
           <Button
-            variant={wide ? "outline" : "ghost"}
+            variant={outlined ? "outline" : "ghost"}
             size="icon"
-            className={cn(wide && "mr-2 shrink-0 rounded-full")}
+            className={cn(outlined && "mr-2 shrink-0 rounded-full")}
             aria-label={backLabel}
             onClick={() => onClose(true)}
           >

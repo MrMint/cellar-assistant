@@ -929,7 +929,8 @@ function BandStep({
             feedback("press");
             onBack();
           }}
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:bg-raised"
+          // LB39: from `md` Back is the round one with an outline.
+          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:bg-raised md:ml-0 md:rounded-full md:border md:border-edge-2"
         >
           <ChevronLeft
             aria-hidden

@@ -221,7 +221,7 @@ describe("LogDrinkSheet from a photo", () => {
     await sheet();
     assert.equal(head(), null);
     assert.equal(document.querySelector(`img[src="${START.url}"]`), null);
-    assert.equal(button("Clear"), undefined);
+    assert.equal(button("Clear all"), undefined);
   });
 
   test("C9: the head shows the photo, the name and its line", async () => {
@@ -236,7 +236,7 @@ describe("LogDrinkSheet from a photo", () => {
     await sheet({ startPhoto: START });
     assert.ok(document.querySelector(`img[src="${START.url}"]`));
     // Nobody wrote it: there is nothing to clear, and none of it is kept.
-    assert.equal(button("Clear"), undefined);
+    assert.equal(button("Clear all"), undefined);
     await press(button("Check in"));
     assert.equal(logged().length, 1);
     assert.match(logged()[0] ?? "", /"photoFileId":"file-1"/);
@@ -263,7 +263,7 @@ describe("LogDrinkSheet from a photo", () => {
       head: {},
       defaultPlace: { id: "p1", name: "Lakeside Tap House" },
     });
-    assert.equal(button("Clear"), undefined);
+    assert.equal(button("Clear all"), undefined);
     await press(button("Where: Lakeside Tap House"));
     await press(button("Remove Lakeside Tap House"));
     await press(button("Not at a place"));
@@ -564,10 +564,22 @@ describe("R-386: opened again after a lost answer", () => {
     await lose("answer", { startPhoto: START });
     await sheet({ startPhoto: START });
     await press(button("Earlier…"));
-    await press(button("Clear"));
+    await press(button("Clear all"));
     await press(button("Check in"));
     assert.notEqual(ids()[0], ids()[1]);
     assert.equal(rows.size, 2);
+  });
+
+  test("Undo after Clear all brings its id back: one check-in (R-507)", async () => {
+    unread = true;
+    await lose("answer");
+    await sheet();
+    await press(button("Earlier…"));
+    await press(button("Clear all"));
+    await press(button("Undo"));
+    await press(button("Check in"));
+    assert.equal(ids()[0], ids()[1]);
+    assert.equal(rows.size, 1);
   });
 
   test("Clear after a try in this opening drops that too", async () => {
@@ -575,7 +587,7 @@ describe("R-386: opened again after a lost answer", () => {
     await sheet();
     await press(button("Earlier…"));
     await press(button("Check in"));
-    await press(button("Clear"));
+    await press(button("Clear all"));
     await press(button("Check in"));
     assert.equal(rows.size, 2);
   });
@@ -657,7 +669,7 @@ describe("R-374: when it was", () => {
 
   test("starts at the photo's time, which can be set to now", async () => {
     await sheet({ head: {}, defaultWhen: TAKEN });
-    assert.equal(button("Clear"), undefined);
+    assert.equal(button("Clear all"), undefined);
     await press(button("Check in"));
     assert.equal(input().drankAt, TAKEN);
     sent.length = 0;

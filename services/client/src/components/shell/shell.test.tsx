@@ -253,6 +253,26 @@ describe("outlines and placement (H5-96, H5-108)", () => {
 });
 
 describe("one offline signal (STATES-1)", () => {
+  test("R-506: the shell's strip ends 16 clear, what a sticky bar pulls up by", async () => {
+    const { MotionGlobalConfig } = await import("motion/react");
+    MotionGlobalConfig.skipAnimations = true;
+    setOnline(false);
+    try {
+      for (const [strip, gap] of [
+        [<OfflineStrip key="shell" />, "mb-4"],
+        [<OfflineStrip key="placed" placed />, "mb-3"],
+      ] as const) {
+        const { host, unmount } = await mount(strip);
+        const drawn = host.querySelector('[data-slot="offline-strip"]');
+        assert.ok(drawn?.classList.contains(gap), drawn?.className);
+        await unmount();
+      }
+    } finally {
+      setOnline(true);
+      MotionGlobalConfig.skipAnimations = false;
+    }
+  });
+
   test("offline, the strip and a failed load say the same thing", async () => {
     // happy-dom's Web Animations reject on cancel; the strip's motion is
     // beside the point here.
