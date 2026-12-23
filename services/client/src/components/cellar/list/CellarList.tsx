@@ -83,6 +83,7 @@ import {
   makerHitOf,
   NO_FILTER,
   OTHERS_KEY,
+  onlyThese,
   openTotal,
   parseArrangement,
   parseListFilter,
@@ -439,9 +440,11 @@ export function CellarList({
     () =>
       narrow === null
         ? filterBottles(bottles, filter)
-        : bottles.filter((b) =>
-            (b.bottleIds ?? [b.key]).some((id) => narrow.has(id)),
-          ),
+        : bottles
+            .filter((b) =>
+              (b.bottleIds ?? [b.key]).some((id) => narrow.has(id)),
+            )
+            .map((b) => onlyThese(b, narrow)),
     [bottles, filter, narrow],
   );
   const counts = useMemo(
@@ -620,8 +623,11 @@ export function CellarList({
   const online = useOnline();
   // The phone's Back ends selecting; at a desk Esc does.
   const stopSelecting = picks.stop;
-  useOverlayLayer(picks.selecting && !desktop, stopSelecting);
-  useKeepQuery(picks.selecting && !desktop);
+  const holdQuery = useKeepQuery(picks.selecting && !desktop);
+  useOverlayLayer(picks.selecting && !desktop, () => {
+    holdQuery();
+    stopSelecting();
+  });
   const { marks, pick: pickTile } = picks;
   const putBack = acts.putBack;
   const diaryPicks = useMemo(
@@ -1155,16 +1161,18 @@ export function CellarList({
                           <>
                             {selectable && selectButton}
                             {manage && cellarEmpty && (
-                              <Button
-                                variant="outline"
-                                data-slot="cellar-edit"
+                              <button
+                                type="button"
                                 onClick={() => {
                                   feedback("press");
                                   setEditOpen(true);
                                 }}
+                                // FR-1 / W2-6: a worded control keeps a 3:1 outline.
+                                data-slot="cellar-edit"
+                                className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
                               >
                                 Edit
-                              </Button>
+                              </button>
                             )}
                             {manage && !cellarEmpty && (
                               <AnchoredSheet
@@ -1186,7 +1194,7 @@ export function CellarList({
                                 <div className="pb-2">
                                   <button
                                     type="button"
-                                    data-slot="cellar-edit"
+                                    data-slot="cellar-more-edit"
                                     onClick={() => {
                                       feedback("press");
                                       openAfterClose(
@@ -1298,7 +1306,7 @@ export function CellarList({
                   )}
                 </header>
 
-                {!selecting && canEdit && (
+                {!selecting && canEdit && listAdd.line === null && (
                   <EarlierBatch
                     acts={acts}
                     cellarId={cellarId}

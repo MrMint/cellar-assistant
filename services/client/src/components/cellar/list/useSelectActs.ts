@@ -43,7 +43,7 @@ const LINE_ACTIONS = [
 ] as const satisfies readonly BatchAction[];
 
 /** The bottles a batch changed: what is left of a stopped one is the rest. */
-const SelectBatchBottlesQuery = graphql(`
+export const SelectBatchBottlesQuery = graphql(`
   query SelectBatchBottles($id: ID!) {
     bottleBatch(id: $id) {
       __typename

@@ -245,7 +245,7 @@ export function DiaryRow({
       data-picked={mark ? "" : undefined}
       className={cn(
         "relative flex min-h-[60px] items-center gap-3 py-2 pr-1 pl-3 has-[a[data-slot=link]:active]:bg-raised [@media(hover:hover)]:hover:bg-raised",
-        picking && "pr-3",
+        picking && "pr-12",
         mark && "bg-sel [@media(hover:hover)]:hover:bg-sel",
       )}
     >

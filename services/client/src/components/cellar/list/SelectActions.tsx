@@ -229,7 +229,7 @@ export function SelectActions({
   const off = disabled || picked.length === 0;
   const look = cn(
     "tabular",
-    phone && "h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-2 py-1",
+    phone && "h-auto min-h-11 min-w-0 flex-1 whitespace-normal px-1.5 py-1",
   );
   const count = (n: number) => (n > 0 ? ` ${formatCount(n)}` : "");
   return (

@@ -21,7 +21,12 @@ const VERBS: Record<
   },
 };
 
-export type HeadWords = { title: string; sub: string | null };
+export type HeadWords = {
+  title: string;
+  sub: string | null;
+  /** `sub` says what the number hides, not only where this is. */
+  facts?: boolean;
+};
 
 /** "Moving 57 to Lake House Fridge", and how many were there already. */
 export const movingWords = (
@@ -36,6 +41,7 @@ export const movingWords = (
       : ` to ${act.to.name ?? own?.cellars[0]?.cellar?.name ?? "your new cellar"}`;
   return {
     title: `${VERBS[act.action].doing} ${formatCount(count)}${to}`,
+    facts: true,
     sub: there > 0 ? `${formatCount(there)} already there` : null,
   };
 };
@@ -71,6 +77,7 @@ export const selectedWords = ({
   return {
     title: `${formatCount(count)} selected`,
     sub: facts.join(" · ") || null,
+    facts: true,
   };
 };
 

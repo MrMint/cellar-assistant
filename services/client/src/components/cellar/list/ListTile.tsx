@@ -230,6 +230,10 @@ export const ListTile = memo(function ListTile({
         // hold to peek (touch audit 12), as the row tile has.
         "touch-none-select relative scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && !flat && "col-span-2",
+        // The box, and ×N under it, stand in the note's corner: the note starts
+        // under them.
+        picking &&
+          (bottle.count > 1 ? "[&_.t-quote]:pt-14" : "[&_.t-quote]:pt-9"),
         picked
           ? "rounded-md outline-2 outline-ink outline-offset-2"
           : selectionClass(selected),
@@ -508,6 +512,8 @@ export const ListRow = memo(function ListRow({
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
         "touch-none-select relative flex min-h-[76px] scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
+        // Clear of the box, which lies over the row's end.
+        picking && "pr-12",
         picked && "bg-sel [@media(hover:hover)]:hover:bg-sel",
         selectionClass(selected),
       )}

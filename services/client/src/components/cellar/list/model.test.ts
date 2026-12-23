@@ -31,6 +31,7 @@ import {
   noMatchTitle,
   OTHER_MAKERS,
   OTHERS,
+  onlyThese,
   openBadge,
   parseArrangement,
   parseListFilter,
@@ -865,6 +866,24 @@ describe("Open and the kinds", () => {
     assert.equal(tile?.percent, 40);
     assert.equal(tile?.href, "/cellars/c1/wines/two");
     assert.deepEqual(tile?.bottleIds, ["two"]);
+  });
+});
+
+describe("Select and See them: a tile of only some of its bottles", () => {
+  test("counts, names and leads to those alone", () => {
+    const tile = bottle({
+      key: "a",
+      href: "/cellars/c1/beers/a",
+      count: 3,
+      bottleIds: ["a", "b", "c"],
+      bottles: ["a", "b", "c"].map((id) => held({ id })),
+    });
+    const one = onlyThese(tile, new Set(["c"]));
+    assert.deepEqual(
+      [one.count, one.bottleIds, one.href],
+      [1, ["c"], "/cellars/c1/beers/c"],
+    );
+    assert.equal(onlyThese(tile, new Set(["a", "b", "c"])), tile);
   });
 });
 

@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
 
@@ -13,16 +13,22 @@ const READ_BY_SERVER = ["search", "status"] as const;
  * its own on the history. A search or a filter chosen meanwhile was written
  * on that entry, and would go with it: once it is off, what was chosen is
  * written on the page's own ("the list, where you were").
+ *
+ * What it returns is called as Back is pressed: the address is already the
+ * page's own by then, and would be read as chosen.
  */
-export function useKeepQuery(selecting: boolean): void {
+export function useKeepQuery(selecting: boolean): () => void {
   const navigate = useNavigate();
   const query = useSearchParams()?.toString() ?? "";
   const kept = useRef({ query, page: "" });
+  const held = useRef(false);
   const was = useRef(false);
   useEffect(() => {
-    if (selecting) kept.current = { query, page: window.location.pathname };
+    if (selecting && !held.current)
+      kept.current = { query, page: window.location.pathname };
     const ended = was.current && !selecting;
     was.current = selecting;
+    if (!selecting) held.current = false;
     if (!ended) return;
     const { query: want, page } = kept.current;
     afterHistorySettles(() => {
@@ -36,4 +42,7 @@ export function useKeepQuery(selecting: boolean): void {
       else window.history.replaceState(window.history.state, "", url);
     });
   }, [selecting, query, navigate]);
+  return useCallback(() => {
+    held.current = true;
+  }, []);
 }

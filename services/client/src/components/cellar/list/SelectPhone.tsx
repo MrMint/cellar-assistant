@@ -57,8 +57,8 @@ export function AllButton({
 
 /**
  * The phone's head while selecting (Select-phone `none`, `some`, `moving`):
- * it takes the title row's place and stays at the top, one line once the page
- * has scrolled. No ✕ while the bottles move: Stop is the way out.
+ * it takes the title row's place and stays at the top, smaller once the page
+ * has scrolled. What the count hides is said at any height. No ✕ while the bottles move: Stop is the way out.
  */
 export function SelectHead({
   words,
@@ -90,7 +90,7 @@ export function SelectHead({
   }, []);
   return (
     <>
-      <div ref={mark} aria-hidden className="-mt-4 h-px md:hidden" />
+      <div ref={mark} aria-hidden className="-mb-4 h-px md:hidden" />
       <div
         data-slot="cellar-select-head"
         data-scrolled={scrolled ? "" : undefined}
@@ -112,12 +112,13 @@ export function SelectHead({
             tabIndex={-1}
             className={cn(
               "m-0 text-ink outline-none",
-              scrolled ? "t-head truncate" : "t-screen leading-6.5",
+              "line-clamp-2",
+              scrolled ? "t-head" : "t-screen leading-6.5 max-[374px]:t-head",
             )}
           >
             {words.title}
           </h1>
-          {!scrolled && words.sub !== null && (
+          {words.sub !== null && (!scrolled || words.facts) && (
             <p className="t-cap tabular m-0 text-ink-2">{words.sub}</p>
           )}
         </div>

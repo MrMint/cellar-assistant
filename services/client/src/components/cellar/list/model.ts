@@ -693,8 +693,20 @@ export const filterBottles = (
  * left and where it leads are theirs. Its key stays, so turning Open on moves
  * neither focus nor the selection.
  */
-export const onlyOpen = (bottle: ListBottle): ListBottle => {
-  const held = (bottle.bottles ?? []).filter((b) => b.open);
+export const onlyOpen = (bottle: ListBottle): ListBottle =>
+  standingFor(bottle, (held) => held.open);
+
+/** Select and See them: a tile stands for those of its bottles alone. */
+export const onlyThese = (
+  bottle: ListBottle,
+  ids: ReadonlySet<string>,
+): ListBottle => standingFor(bottle, (held) => ids.has(held.id));
+
+const standingFor = (
+  bottle: ListBottle,
+  stays: (held: HeldBottle) => boolean,
+): ListBottle => {
+  const held = (bottle.bottles ?? []).filter(stays);
   if (held.length === 0 || held.length === (bottle.bottles ?? []).length)
     return bottle;
   const lead = held.find((b) => b.id === bottle.key) ?? held[0];
@@ -702,8 +714,8 @@ export const onlyOpen = (bottle: ListBottle): ListBottle => {
   return {
     ...bottle,
     href: bottleHref(bottle.href, lead.id),
-    open: true,
-    openCount: held.length,
+    open: lead.open,
+    openCount: held.filter((b) => b.open).length,
     percent: lead.percent,
     count: held.length,
     bottleIds: held.map((b) => b.id),
