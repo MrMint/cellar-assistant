@@ -1109,6 +1109,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // draft just reopened (`resumeDraft`) is dropped for a plain camera.
   const latestRun = useRef(run);
   // R-609: the address may carry it a moment longer, under a closing sheet.
+  // R-618: spent for this visit only; the next may bring the same code.
   const [spentBarcode, setSpentBarcode] = useState<string>();
   latestRun.current = run;
   // V1-2: Next keeps this page mounted, so a second entry (another draft's
@@ -1152,6 +1153,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       follow();
       setResumePhoto(undefined);
       setKind(undefined);
+      setSpentBarcode(undefined);
       setPicked(pickedBefore({ resumeCellarId: askedCellar }));
       setResumeId(askedDraft);
       setEntryRun(latestRun.current + 1);
@@ -1461,6 +1463,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           if (latestRun.current !== run) return;
           setPicked(undefined);
           setRefused(undefined);
+          setSpentBarcode(undefined);
           // Left at the camera: a barcode in the address wasn't used.
           nextRun();
         }}

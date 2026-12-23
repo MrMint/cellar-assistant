@@ -81,6 +81,7 @@ Object.defineProperty(navigator, "onLine", {
 beforeEach(async () => {
   pushed.length = 0;
   said.length = 0;
+  out.length = 0;
   up.clear();
   online = true;
   root = createRoot(document.createElement("div"));
@@ -103,6 +104,8 @@ type Read = {
   answer: (outcome: Outcome) => Promise<void>;
   breaks: () => Promise<void>;
 };
+/** The bottles taken back out. */
+const out: (string | undefined)[] = [];
 const start = (names: string[], cellarId = "c1") => {
   const reads = new Map<string, Read>();
   const queue = startCaptures(
@@ -122,7 +125,9 @@ const start = (names: string[], cellarId = "c1") => {
             breaks: () => after(() => reject(new Error("offline"))),
           });
         }),
-      undo: async () => {},
+      undo: async ({ cellarItemId }) => {
+        out.push(cellarItemId);
+      },
     },
   );
   const read = (name: string): Read => {
@@ -448,4 +453,158 @@ describe("the other ends", () => {
       assert.throws(() => read("4"), /not going/);
     });
   }
+});
+
+describe("R-619: a run left with X, and added to later", () => {
+  type Run = ReturnType<typeof start>;
+  const settle = async (
+    { read }: Run,
+    names: string[],
+    as: (name: string) => Outcome,
+  ) => {
+    for (const name of names) {
+      read(name).sent();
+      await read(name).answer(as(name));
+    }
+  };
+  const FIVE = SIX.slice(0, 5);
+  /** Five photos read with Add open, which is closed with X and opened again. */
+  const sitting = async (as: (name: string) => Outcome) => {
+    const first = start(FIVE);
+    await settle(first, FIVE, as);
+    await show(false);
+    assert.deepEqual(said, []);
+    await show(true);
+    return first;
+  };
+  /** More photos for the same cellar: the same run. */
+  const more = (run: Run, names: string[]) => {
+    // The run keeps the reader it was made with.
+    act(() =>
+      run.queue.add(
+        names.map((name) => new File(["x"], name, { type: "image/jpeg" })),
+      ),
+    );
+  };
+  const undoToast = () =>
+    act(async () => {
+      toast()?.undo?.();
+      await new Promise((r) => setTimeout(r));
+    });
+
+  test("closed: only this sitting's bottle is said, and taken out", async () => {
+    const run = await sitting(isAdded);
+    more(run, ["late"]);
+    await show(false);
+    await settle(run, ["late"], isAdded);
+    assert.equal(toast()?.words, "Added late");
+    await undoToast();
+    assert.deepEqual(out, ["ci-late"]);
+  });
+
+  test("closed: earlier drafts aren't said to be kept again", async () => {
+    const run = await sitting(isNew);
+    more(run, ["6", "7"]);
+    await show(false);
+    await settle(run, ["6"], isNew);
+    await settle(run, ["7"], isAdded);
+    assert.equal(toast()?.words, "1 kept in To finish · 1 added");
+  });
+
+  test("Done: the same, and its Undo leaves the earlier five in", async () => {
+    const run = await sitting(isAdded);
+    more(run, ["6", "7"]);
+    await settle(run, ["6", "7"], isAdded);
+    await done(run.queue);
+    assert.equal(toast()?.words, "Added 2 bottles");
+    await undoToast();
+    assert.deepEqual(out, ["ci-6", "ci-7"]);
+  });
+
+  test("Done while it is read: the same", async () => {
+    const run = await sitting(isAdded);
+    more(run, ["late"]);
+    await done(run.queue);
+    await settle(run, ["late"], isAdded);
+    assert.equal(toast()?.words, "Added late");
+    await undoToast();
+    assert.deepEqual(out, ["ci-late"]);
+  });
+
+  test("Done with nothing new says nothing of what is on the shelf", async () => {
+    const run = await sitting(isAdded);
+    await done(run.queue);
+    assert.deepEqual(said, []);
+    assert.equal(currentCaptures(), null);
+  });
+
+  test("a stop: the numbers are this sitting's photos", async () => {
+    const run = await sitting(isAdded);
+    const names = ["6", "7", "8", "9", "10"];
+    more(run, names);
+    await settle(run, ["6"], isAdded);
+    await show(false);
+    for (const name of ["7", "8", "9"]) {
+      run.read(name).sent();
+      await run.read(name).answer(spent(name));
+    }
+    assert.equal(
+      toast()?.words,
+      "1 photo wasn’t read · 3 kept in To finish · 1 added",
+    );
+    await act(async () => toast()?.undo?.());
+    await settle(run, names.slice(1), isAdded);
+    assert.equal(toast()?.words, "Added 5 bottles");
+    await undoToast();
+    assert.deepEqual(
+      out,
+      names.map((name) => `ci-${name}`),
+    );
+  });
+
+  test("a stop left for a later sitting is still open in it", async () => {
+    const run = start(["1", "2"]);
+    await settle(run, ["1"], isAdded);
+    await run.read("2").answer(noReader("2"));
+    await show(false);
+    assert.equal(toast()?.words, "1 photo wasn’t read · Added 1");
+    await show(true);
+    await show(false);
+    assert.equal(toast()?.words, "1 photo wasn’t read");
+    await act(async () => toast()?.undo?.());
+    await settle(run, ["2"], isAdded);
+    assert.equal(toast()?.words, "Added 2");
+  });
+
+  test("Undo pressed in Add first: neither counted nor taken out again", async () => {
+    const run = await sitting(isAdded);
+    more(run, ["6", "7", "8"]);
+    await settle(run, ["6"], isAdded);
+    const [one, , , , , six] = run.queue.snapshot().rows;
+    await act(async () => run.queue.undo(one?.id ?? ""));
+    await act(async () => run.queue.undo(six?.id ?? ""));
+    assert.deepEqual(out, ["ci-1", "ci-6"]);
+    await show(false);
+    await settle(run, ["7", "8"], isAdded);
+    assert.equal(toast()?.words, "Added 2 bottles");
+    await undoToast();
+    assert.deepEqual(out, ["ci-1", "ci-6", "ci-7", "ci-8"]);
+  });
+
+  test("an earlier photo sent again is this sitting's", async () => {
+    const run = start(["1"]);
+    await run.read("1").answer({ kind: "failed", reason: "blurry" });
+    await show(false);
+    await show(true);
+    const [row] = run.queue.snapshot().rows;
+    act(() =>
+      run.queue.replace(
+        row?.id ?? "",
+        new File(["x"], "again", { type: "image/jpeg" }),
+      ),
+    );
+    await show(false);
+    await settle(run, ["again"], isAdded);
+    assert.equal(toast()?.words, "Added again");
+  });
 });

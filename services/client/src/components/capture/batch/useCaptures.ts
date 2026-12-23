@@ -17,6 +17,7 @@ import {
   hasStopped,
   isGoing,
   isUnsent,
+  sittingRows,
   startCaptures,
   subscribeCaptures,
 } from "./registry";
@@ -121,7 +122,10 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       // V1-10: photos added since the first, too.
       void queue.idle().then(refresh);
       const { rows, stopped } = queue.snapshot();
-      const { href, toast } = landing(queue.cellarId, rows, {
+      const { href } = landing(queue.cellarId, rows);
+      // R-619: the shelf marks the whole run; the toast, and its Undo, are
+      // only of the photos since Add was opened.
+      const { toast } = landing(queue.cellarId, sittingRows(queue), {
         stopped: stopped !== null,
       });
       const say = (said: Landing["toast"], id?: string) => {
@@ -159,7 +163,7 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       navigate.push(href);
       if (stopped === null && rows.some(isGoing)) {
         onceSettled(queue, (id) =>
-          say(landing(queue.cellarId, queue.snapshot().rows).toast, id),
+          say(landing(queue.cellarId, sittingRows(queue)).toast, id),
         );
       } else say(toast);
     },
