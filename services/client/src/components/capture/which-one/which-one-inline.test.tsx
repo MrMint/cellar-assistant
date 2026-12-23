@@ -27,6 +27,16 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+const toasts: string[] = [];
+const realNotify = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...realNotify,
+  notify: (message: string) => {
+    toasts.push(message);
+    return toasts.length;
+  },
+}));
+
 const candidate = (id: string, name: string, cellarId: string | null) => ({
   confidence: 0.9,
   item: {
@@ -44,6 +54,7 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
 });
 
 let lookAlikes = 2;
+let quantity = 1;
 const batches = batchServer({ put: () => {}, take: (ids) => ids });
 const sent: { operationName: string; variables: Record<string, unknown> }[] =
   [];
@@ -72,6 +83,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
             status: "PENDING",
             reopenCount: 0,
             cellarId: "c-other",
+            quantity,
             itemType: "SPIRIT",
             displayName: "Reposado",
             displayMaker: "Corralejo",
@@ -112,7 +124,9 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   sent.length = 0;
+  toasts.length = 0;
   lookAlikes = 2;
+  quantity = 1;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -197,6 +211,19 @@ describe("WhichOneInline (add-which)", () => {
     assert.deepEqual(adds[0]?.item, { id: "i-rep", type: "SPIRIT" });
     assert.equal(added, "i-rep");
     assert.equal(backs, 1);
+  });
+
+  test("R-425 (H-196): the toast says how many went in", async () => {
+    quantity = 3;
+    await render({ onBack: () => {} });
+    const add = [...container.querySelectorAll("button")].find((one) =>
+      /^Add.*Corralejo Reposado/.test(one.getAttribute("aria-label") ?? ""),
+    );
+    await act(async () => {
+      add?.click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.deepEqual(toasts, ["Added 3 bottles of Corralejo Reposado"]);
   });
 
   test("Back and Finish later write nothing", async () => {

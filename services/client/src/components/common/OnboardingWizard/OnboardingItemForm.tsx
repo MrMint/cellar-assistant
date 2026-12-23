@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   type FieldPath,
   type SubmitHandler,
@@ -27,6 +28,7 @@ import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
+import { sayUnsaved } from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
@@ -128,7 +130,13 @@ export type HalfTyped = {
     newKind?: ApiItemType;
     /** Its kind or its cellar changed. */
     moved: boolean;
+    /** R-423: the form only comes back to its own draft: nothing is said. */
+    own?: boolean;
   }) => boolean;
+  /** R-423: what it holds is what was last sent to be saved. */
+  asSent: () => boolean;
+  /** R-423: an untouched form again. */
+  clear: () => void;
   /** It is being added or saved. */
   busy: boolean;
   /** An add from here went through, or lost its answer. */
@@ -137,6 +145,10 @@ export type HalfTyped = {
 
 type KeptBottle = {
   over: string;
+  /** R-423: the session it was typed in, which may be a draft by now. */
+  onboardingId?: string;
+  /** All of it was sent to be saved. */
+  sent?: boolean;
   type: ApiItemType;
   fields: Readonly<Record<string, string>>;
   /** The barcode field, as typed. */
@@ -148,6 +160,20 @@ type KeptBottle = {
 };
 
 const isText = (value: unknown): value is string => typeof value === "string";
+
+/** R-423: a form's text as one string, whatever order its fields came in. */
+const holdingOf = (
+  type: ApiItemType,
+  fields: Readonly<Record<string, string>>,
+  quantity: number,
+): string =>
+  JSON.stringify([
+    type,
+    quantity,
+    Object.entries(fields)
+      .filter(([, value]) => value.trim() !== "")
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  ]);
 
 /** Stored text, read back as a bottle; null when it isn't one. */
 const readKeptBottle = (kept: unknown): KeptBottle | null => {
@@ -169,6 +195,10 @@ const readKeptBottle = (kept: unknown): KeptBottle | null => {
     typedCode: bottle.typedCode,
     quantity: bottle.quantity,
     touched: bottle.touched.filter(isText),
+    ...(isText(bottle.onboardingId)
+      ? { onboardingId: bottle.onboardingId }
+      : {}),
+    sent: bottle.sent === true,
     ...(isText(bottle.cellarId) || bottle.cellarId === null
       ? { cellarId: bottle.cellarId }
       : {}),
@@ -232,6 +262,13 @@ type OnboardingItemFormProps = {
   cellarPicked?: boolean;
   /** The cellar a kept draft was picked for, put back with its text. */
   onKeptCellar?: (cellarId: string | null) => void;
+  /**
+   * R-423: what comes back was typed in this session: it goes on with it, so
+   * a draft it became is not added a second time. Null: with a new one.
+   */
+  onGoOn?: (onboardingId: string | null) => void;
+  /** R-423: a save is on its way, whose answer this page may not see. */
+  onSaving?: () => void;
   /** VN-1: reads the draft again before it is added or kept. */
   lookAgain?: () => Promise<Looked>;
   /** A look-alike's Add is reading it again. */
@@ -320,6 +357,8 @@ export const OnboardingItemForm = ({
   noCellar = false,
   cellarPicked = false,
   onKeptCellar,
+  onGoOn,
+  onSaving,
   lookAgain,
   checking = false,
   onClosed,
@@ -485,8 +524,17 @@ export const OnboardingItemForm = ({
     touched,
     quantity,
   });
+  /** R-423: what was last sent to be saved, its answer seen or not. */
+  const holding = holdingOf(type, flat, quantity);
+  const [sent, setSent] = useState<string | null>(null);
+  const saving = () => {
+    // Kept before the save goes: the page may be gone before its answer.
+    flushSync(() => setSent(holding));
+    onSaving?.();
+  };
   const saveDraft = async () => {
     await openSession?.();
+    saving();
     const saved = await saveOnboardingDraft({
       save: (variables) => executeSaveDraft(variables),
       onConflict: () => throwIfClosed(client, itemOnboardingId),
@@ -638,12 +686,24 @@ export const OnboardingItemForm = ({
   }, [type, getValues, setValue]);
   // L7: a reload opens the form on what was typed. `over` is what it was
   // typed over: a draft saved since, or read differently, opens as it is.
-  const over = JSON.stringify([opened.current, openedQuantity.current]);
+  const blank = useRef({
+    fields: opened.current,
+    quantity: openedQuantity.current,
+  });
+  /** R-423: back on the session it was typed in, whatever that is by now. */
+  const [wentOn, setWentOn] = useState(false);
+  const over = JSON.stringify(
+    wentOn
+      ? [blank.current.fields, blank.current.quantity]
+      : [opened.current, openedQuantity.current],
+  );
+  const asSent = holding === sent || (wentOn && !halfTyped);
   const { restored, forget } = useKeptDraft(
     `add:${keptAs}`,
-    halfTyped
+    halfTyped || wentOn
       ? ({
           over,
+          ...(resumed ? {} : { onboardingId: itemOnboardingId, sent: asSent }),
           type,
           fields: flat,
           typedCode: barcode,
@@ -655,6 +715,18 @@ export const OnboardingItemForm = ({
     (kept) => {
       const bottle = readKeptBottle(kept);
       if (kept !== null && bottle?.over !== over) return false;
+      if (!resumed && bottle?.onboardingId !== undefined) {
+        setWentOn(true);
+        if (bottle.sent === true) {
+          setSent(holdingOf(bottle.type, bottle.fields, bottle.quantity));
+        }
+        onGoOn?.(bottle.onboardingId);
+      } else if (kept === null && (wentOn || sent !== null)) {
+        // Somebody else's form: not the last person's draft.
+        setWentOn(false);
+        setSent(null);
+        onGoOn?.(null);
+      }
       const fields = bottle?.fields ?? opened.current;
       // R-33: the kind it was typed as comes back too, with that kind's
       // details, which this form's layout doesn't have yet.
@@ -701,7 +773,13 @@ export const OnboardingItemForm = ({
     otherKind,
     newKind,
     moved,
+    own = false,
   }) => {
+    // Nothing was typed since it was sent, so what it holds now is newer.
+    if (own && asSent) {
+      opened.current = { ...opened.current, ...flat };
+      openedQuantity.current = quantity;
+    }
     const next: Record<string, string> = {
       ...flattenFormValues(defaults.values),
       brandName: defaults.brandName,
@@ -739,7 +817,7 @@ export const OnboardingItemForm = ({
       (count !== undefined &&
         count !== openedQuantity.current &&
         count !== quantity);
-    if (changed) setElsewhere(true);
+    if (changed && !own) setElsewhere(true);
     const writes: Record<string, string> = {};
     for (const path of followed) {
       const value = next[path] ?? "";
@@ -793,6 +871,26 @@ export const OnboardingItemForm = ({
     forget,
     chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
     follow,
+    asSent: () => asSent,
+    clear: () => {
+      const { fields, quantity: count } = blank.current;
+      opened.current = fields;
+      openedQuantity.current = count;
+      for (const entry of layout) {
+        const path = entryPath(entry);
+        setValue(path as FieldPath<ItemFormValues>, fields[path] ?? "");
+      }
+      setBrandName(fields.brandName ?? "");
+      setBarcode(sessionBarcode ?? "");
+      setTouched(new Set(settled));
+      setBaseline(fields);
+      setElsewhere(false);
+      setSent(null);
+      setWentOn(false);
+      clearErrors();
+      onQuantity(count);
+      forget();
+    },
     busy,
     ours: () => finish.current.ours,
   }));
@@ -833,6 +931,7 @@ export const OnboardingItemForm = ({
     if (!resumed) sayTyping(true);
     try {
       await openSession?.();
+      saving();
       if (cellarId !== null) {
         const added = await addTypedBottles({
           urqlClient: client,
@@ -841,6 +940,13 @@ export const OnboardingItemForm = ({
           draft: { ...held(), cellarId, values },
           barcode,
           sessionBarcode,
+          typedDetails: Object.fromEntries(
+            Object.entries(flat).filter(
+              ([path, value]) =>
+                touched.has(path) ||
+                value.trim() !== (baseline[path] ?? "").trim(),
+            ),
+          ),
           ...(declinedItemIds.length === 0
             ? {}
             : { decline: (variables) => resolveCandidate(variables) }),
@@ -854,6 +960,7 @@ export const OnboardingItemForm = ({
         });
         sayTyping(false);
         forget();
+        sayUnsaved(added.itemType, added.unsaved);
         onCreated(added.itemId, values.name.trim(), added);
         return;
       }

@@ -1202,7 +1202,7 @@ describe("NeedsDetailsScreen", () => {
     await openDraft("Dockside Rosé");
     elsewhere = { name: "Dockside Pink" };
     await setCount("4");
-    await flush(700);
+    await flush(1100);
     assert.deepEqual(ops("SaveNeedsDetailsDraft").at(-1)?.variables.input, {
       onboardingId: ROSE_ID,
       quantity: 4,
@@ -1429,7 +1429,7 @@ describe("NeedsDetailsScreen", () => {
     assert.deepEqual([...shelf.keys()], ["ci-2"]);
     assert.equal(ops("ReopenDraft").length, 1);
     assert.equal(rowTitles().length, 3);
-    await flush(700);
+    await flush(1100);
     const saved = ops("SaveNeedsDetailsDraft")[0]?.variables.input as {
       quantity: number;
     };
@@ -1448,7 +1448,7 @@ describe("NeedsDetailsScreen", () => {
       toasts.at(-1)?.message,
       "Took back 2. 1 has been opened or logged, so it stayed.",
     );
-    await flush(700);
+    await flush(1100);
     const saved = ops("SaveNeedsDetailsDraft")[0]?.variables.input as {
       quantity: number;
     };
@@ -1482,7 +1482,7 @@ describe("NeedsDetailsScreen", () => {
     await setCount("1");
     await setCount("12");
     await click(button("Finish later"));
-    await flush(700);
+    await flush(1100);
     const saves = ops("SaveNeedsDetailsDraft");
     assert.equal(saves.length, 1, "one write, once it settled");
     const saved = saves[0]?.variables.input as {
@@ -1493,7 +1493,7 @@ describe("NeedsDetailsScreen", () => {
     await openDraft("Dockside Rosé");
     await setCount("2");
     await click(button("Add 2 bottles"));
-    await flush(700);
+    await flush(1100);
     assert.equal(
       ops("SaveNeedsDetailsDraft").length,
       1,
@@ -2620,6 +2620,38 @@ describe("NeedsDetailsScreen", () => {
       );
     });
   }
+
+  test("R-421: a double tap on the sheet's button is not a press of the row under it", async () => {
+    const tap = (el: Element | null | undefined) =>
+      act(async () => {
+        assert.ok(el, "element to tap exists");
+        el.dispatchEvent(
+          new MouseEvent("click", {
+            bubbles: true,
+            cancelable: true,
+            detail: 1,
+            clientX: 190,
+            clientY: 700,
+          }),
+        );
+      });
+    const nextRow = () =>
+      [...document.querySelectorAll('[data-slot="draft-row"]')].find((row) =>
+        row.textContent?.includes("Hillside Garnacha"),
+      );
+    await render(screen());
+    await openDraft("Dockside Rosé");
+    await tap(button("Delete draft"));
+    await flush(10);
+    await tap(nextRow());
+    await flush(10);
+    assert.doesNotMatch(sheetText(), /Garnacha/);
+    // A tap that is meant opens it.
+    await flush(1100);
+    await tap(nextRow());
+    await flush(10);
+    assert.match(sheetText(), /Garnacha/);
+  });
 
   test("F-65, F-7: Delete draft takes the row away, discards it at once, and offers Undo", async () => {
     await render(screen());

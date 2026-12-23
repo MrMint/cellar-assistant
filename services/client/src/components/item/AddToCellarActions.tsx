@@ -12,10 +12,9 @@ import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { useNavigate } from "@/components/app/useNavigate";
 import {
   addBatch,
-  makeItCount,
-  makeItProblem,
   undoneWords,
 } from "@/components/capture/which-one/add-batch";
+import { useMakeIt } from "@/components/capture/which-one/use-make-it";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { addRefusedWords } from "@/components/common/OnboardingWizard/draft-bottles";
@@ -174,6 +173,10 @@ export const AddToCellarSheet = ({
   const batchId = useRef<string | null>(null);
   /** Went in before its answer was heard, with another number. */
   const [landed, setLanded] = useState<BottleBatch | null>(null);
+  // R-422: a lost answer leaves nobody knowing how many are in; it is asked
+  // again until it is known, and no number is said meanwhile.
+  const [counting, setCounting] = useState(false);
+  const makeIt = useMakeIt();
 
   // The vintage the primary names (ITM-18); read once the sheet opens, and
   // the plain noun until it lands.
@@ -288,21 +291,23 @@ export const AddToCellarSheet = ({
   const whereIn = (batch: BottleBatch): string =>
     batch.cellars[0]?.cellar?.name ?? cellarName;
 
-  const say = (batch: BottleBatch) => {
+  const say = (batch: BottleBatch, unsure = false) => {
     const into = batch.cellars[0]?.cellar?.id ?? cellarId;
     // Remembered for adds with no page cellar (capture, the plain item
     // page); a page's own cellar still wins next time.
     if (into !== null) rememberCapturePrefs({ cellarId: into });
-    notify(addedMessage(batch.bottlesDone, whereIn(batch), itemType), {
-      tone: "success",
-      undo: () => void undo(batch.id),
-    });
+    notify(
+      unsure
+        ? `Added to ${whereIn(batch)}`
+        : addedMessage(batch.bottlesDone, whereIn(batch), itemType),
+      { tone: "success", undo: () => void undo(batch.id) },
+    );
   };
 
   /** Closing keeps what is in, and says so. */
   const close = () => {
     if (pending) return;
-    if (landed !== null) say(landed);
+    if (landed !== null) say(landed, counting);
     setOpen(false);
   };
 
@@ -310,32 +315,43 @@ export const AddToCellarSheet = ({
     if (cellarId === null || quantity === null) return;
     setPending(true);
     setError(null);
+    if (landed !== null) {
+      const problem = await makeIt(landed.id, quantity, (count) => {
+        setCounting(count === null);
+        if (count === null) return;
+        if (count === quantity) setError(null);
+        setLanded({ ...landed, bottlesDone: count });
+        refresh();
+      });
+      setPending(false);
+      if (problem !== null) {
+        setError(problem);
+        return;
+      }
+      announceSave();
+      say({ ...landed, bottlesDone: quantity });
+      setOpen(false);
+      return;
+    }
     batchId.current ??= crypto.randomUUID();
-    const result =
-      landed === null
-        ? await addBatch(client, {
-            batchId: batchId.current,
-            cellarId,
-            item: { id: itemId, type: itemType },
-            quantity,
-            ...(source === undefined
-              ? {}
-              : {
-                  sourceType: "menu_scan" as const,
-                  sourcePlaceId: source.placeId,
-                  sourceMenuItemId: source.menuItemId,
-                }),
-            // "One is already open": the server opens the first (LB21).
-            ...(alreadyOpen ? { openAt: new Date().toISOString() } : {}),
-          })
-        : await makeItCount(client, landed.id, quantity);
+    const result = await addBatch(client, {
+      batchId: batchId.current,
+      cellarId,
+      item: { id: itemId, type: itemType },
+      quantity,
+      ...(source === undefined
+        ? {}
+        : {
+            sourceType: "menu_scan" as const,
+            sourcePlaceId: source.placeId,
+            sourceMenuItemId: source.menuItemId,
+          }),
+      // "One is already open": the server opens the first (LB21).
+      ...(alreadyOpen ? { openAt: new Date().toISOString() } : {}),
+    });
     setPending(false);
     if (!result.ok) {
-      setError(
-        landed === null
-          ? addRefusedWords(result.error.code)
-          : makeItProblem(result.error.reason),
-      );
+      setError(addRefusedWords(result.error.code));
       return;
     }
     // A bottle saved: the install prompt waits for the first (N15).
@@ -412,7 +428,8 @@ export const AddToCellarSheet = ({
   const openWords =
     quantity !== null && quantity > 1 ? "One is already open" : "Already open";
   const countLine = itemsLine(chosen?.itemCount);
-  const settled = landed !== null && landed.bottlesDone === quantity;
+  const settled =
+    landed !== null && !counting && landed.bottlesDone === quantity;
   const primaryLabel = elsewhere
     ? pick === "nv"
       ? "Find the NV"
@@ -446,8 +463,9 @@ export const AddToCellarSheet = ({
           )}
           {landed !== null && (
             <p role="status" className="t-cap text-ink-2">
-              {unitCount(itemType, landed.bottlesDone)} went into{" "}
-              {whereIn(landed)} the first time.
+              {counting
+                ? `Checking how many are in ${whereIn(landed)}.`
+                : `${unitCount(itemType, landed.bottlesDone)} went into ${whereIn(landed)} the first time.`}
             </p>
           )}
           {!elsewhere && (

@@ -1124,6 +1124,48 @@ export const drinkOfDraft = async (
 };
 
 /**
+ * Kept in `item_onboardings.defaults`: the drink this draft's finish gave its
+ * code to. Undo takes the code off that one, and off none that had it before.
+ */
+const CODE_GIVEN_KEY = "codeGivenTo";
+
+export const codeGivenTo = (defaults: unknown): string | null => {
+  const id = (isPlainObject(defaults) ? defaults : {})[CODE_GIVEN_KEY];
+  return typeof id === "string" ? id : null;
+};
+
+const withCodeGiven = (
+  defaults: unknown,
+  itemId: string | null,
+): Record<string, unknown> | null => {
+  const { [CODE_GIVEN_KEY]: _, ...rest } = isPlainObject(defaults)
+    ? defaults
+    : {};
+  if (itemId !== null) return { ...rest, [CODE_GIVEN_KEY]: itemId };
+  return Object.keys(rest).length === 0 ? null : rest;
+};
+
+/** Who made a catalog drink, and the code it has. */
+export const drinkCodeOf = async (db: DbOrTx, { type, id }: ItemRef) => {
+  const table = ITEM_TABLES[type];
+  const [row] = await db
+    .select({ createdById: table.createdById, code: table.barcodeCode })
+    .from(table)
+    .where(eq(table.id, id));
+  return row;
+};
+
+/** Whether the drink is the person's own and has no code yet. */
+const takesCode = async (
+  db: DbOrTx,
+  item: ItemRef,
+  userId: string,
+): Promise<boolean> => {
+  const drink = await drinkCodeOf(db, item);
+  return drink?.createdById === userId && drink.code === null;
+};
+
+/**
  * An undone finish: the draft as it was finished, its derived ids moved on
  * (F-209), so finishing it again makes its drink and bottles anew.
  */
@@ -1135,7 +1177,9 @@ const unfiled = (row: OnboardingRow) => ({
           [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
         },
       }
-    : {}),
+    : codeGivenTo(row.defaults) !== null
+      ? { defaults: withCodeGiven(row.defaults, null) }
+      : {}),
   reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
 });
 
@@ -2696,7 +2740,9 @@ export class ItemOnboardingActor
               [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
             },
           }
-        : {};
+        : codeGivenTo(row.defaults) !== null
+          ? { defaults: withCodeGiven(row.defaults, null) }
+          : {};
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
@@ -2848,21 +2894,37 @@ export class ItemOnboardingActor
           null);
     const status = known === null ? "CONFIRMED" : "MATCHED";
     const brandName = known === null ? words("brandName") : null;
-    if (known === null && barcode !== null) {
+    // LB28: a drink of the person's own that has no code takes this one. The
+    // draft says so, which is what lets an Undo take it off again.
+    const giveCode =
+      known !== null &&
+      barcode !== null &&
+      (await takesCode(this.db, known, row.userId));
+    if (barcode !== null && (known === null || giveCode)) {
       await this.#ensureBarcode(ctx, barcode, row.barcodeType);
     }
+    const given =
+      known !== null && giveCode
+        ? { defaults: withCodeGiven(row.defaults, known.id) }
+        : {};
     const brandId =
       brandName === null ? null : (await this.#resolveBrand(ctx, brandName)).id;
 
     const [written] = await this.tx((tx) =>
-      repeat && status === row.status
+      repeat && status === row.status && !giveCode
         ? tx
             .select(STAMP)
             .from(itemOnboardings)
             .where(eq(itemOnboardings.id, this.key))
         : tx
             .update(itemOnboardings)
-            .set({ ...answers, status, batchId, updatedAt: new Date() })
+            .set({
+              ...answers,
+              ...given,
+              status,
+              batchId,
+              updatedAt: new Date(),
+            })
             .where(eq(itemOnboardings.id, this.key))
             .returning(STAMP),
     );

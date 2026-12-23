@@ -45,6 +45,7 @@ import {
   cellarParam,
   failedDraftDoors,
 } from "@/components/capture/which-one/resume-failed";
+import { SteadyTaps } from "@/components/capture/which-one/SteadyTaps";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -1704,569 +1705,584 @@ export function NeedsDetailsScreen({
     </li>
   );
 
+  // R-421: a second tap where a row, a sheet's Add or the pane's stood is not
+  // the next drink's. (Select's own `useSecondTap` is for a bar that gives way
+  // to controls elsewhere on the page, which nothing here goes around.)
+  const standing = [
+    ...listed.map((row) => row.draft.id),
+    paneRow?.draft.id,
+    openId,
+    whichId,
+    kindId,
+  ].join();
+
   return (
-    <div data-slot="to-finish" className="md:flex md:items-start">
-      <Page data-slot="needs-details" className="md:mx-0 md:ml-4 md:min-w-0">
-        {desktop && (
-          <DesktopHeaderContent
-            back={
-              <Link
-                href={parent}
-                aria-label={cellar === null ? "Home" : cellar.name}
-                className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-              >
-                <ChevronLeft aria-hidden className="size-6" />
-              </Link>
-            }
-            title="To finish"
-            meta={meta}
-            actions={<CellarScope cellar={cellar} cellars={sheetCellars} />}
-            search={{ placeholder: "Search To finish" }}
+    <SteadyTaps layout={standing}>
+      <div data-slot="to-finish" className="md:flex md:items-start">
+        <Page data-slot="needs-details" className="md:mx-0 md:ml-4 md:min-w-0">
+          {desktop && (
+            <DesktopHeaderContent
+              back={
+                <Link
+                  href={parent}
+                  aria-label={cellar === null ? "Home" : cellar.name}
+                  className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                >
+                  <ChevronLeft aria-hidden className="size-6" />
+                </Link>
+              }
+              title="To finish"
+              meta={meta}
+              actions={<CellarScope cellar={cellar} cellars={sheetCellars} />}
+              search={{ placeholder: "Search To finish" }}
+            />
+          )}
+          {!desktop && (
+            <div className="flex flex-col gap-1">
+              <AppBar title="To finish" parent={parent} />
+              {meta !== undefined && (
+                <p className="t-cap tabular m-0 text-ink-2">{meta}</p>
+              )}
+            </div>
+          )}
+
+          {failed ? (
+            <ErrorState
+              title="Couldn't load these"
+              reason="Check your connection."
+              action={
+                <Button variant="ghost" onClick={() => router.refresh()}>
+                  Try again
+                </Button>
+              }
+            />
+          ) : empty ? (
+            <EmptyState
+              illustration={
+                <span className="flex size-24 items-center justify-center rounded-full bg-card">
+                  <Success aria-hidden className="size-12" />
+                </span>
+              }
+              title="Nothing to finish"
+              // DSA-50: the desk board says it in three words and an outlined
+              // Add; the phone keeps its line and the solid Add.
+              {...(desktop
+                ? {}
+                : { description: "Everything you added has landed." })}
+              action={
+                <Button asChild variant={desktop ? "outline" : "default"}>
+                  <Link href={cameraHref(cellar?.id)} underline="none">
+                    {!desktop && <Add aria-hidden />}
+                    Add an item
+                  </Link>
+                </Button>
+              }
+            />
+          ) : (
+            <>
+              {batch !== null && (
+                <div ref={batchBox} tabIndex={-1} className="outline-none">
+                  {batchLine && (
+                    <BatchLine
+                      batch={batch}
+                      busy={live.busy}
+                      onUndo={() => pressBatch(live.undo)}
+                      {...(batch.action === "CONFIRM_DRAFTS"
+                        ? { onSee: () => setSeeing(batch.id) }
+                        : {})}
+                    />
+                  )}
+                  {!batchLine && (
+                    <BatchPanel
+                      batch={batch}
+                      photos={
+                        // The photos are the ready drafts', no import's.
+                        finish.photos.length === 0 ||
+                        batch.action !== "CONFIRM_DRAFTS" ? undefined : (
+                          <ReadyPhotos
+                            drafts={finish.photos}
+                            total={batch.drinksTotal}
+                          />
+                        )
+                      }
+                      returned={finish.returned}
+                      busy={live.busy}
+                      problem={live.problem}
+                      refused={refusedList || undefined}
+                      onStop={() => pressBatch(live.stop)}
+                      onUndo={() => pressBatch(live.undo)}
+                      {...(finish.canRetry
+                        ? { onResume: () => pressBatch(live.resume) }
+                        : {})}
+                      cellarHref={(id) => `/cellars/${id}/items`}
+                    />
+                  )}
+                </div>
+              )}
+              {batchLine && refusedList && (
+                <section
+                  aria-label="Not added"
+                  className="flex flex-col rounded-md bg-card px-4 py-2"
+                >
+                  <h2 className="t-head pt-2 text-ink">These didn’t go in</h2>
+                  {refusedList}
+                </section>
+              )}
+              {/* LB26: stopped before the last one, with some left. */}
+              {stopped.batch !== null &&
+                (batchState(stopped.batch) === "done" ||
+                batchState(stopped.batch) === "undone" ? (
+                  <BatchLine
+                    batch={stopped.batch}
+                    busy={stopped.busy}
+                    onUndo={() => void stopped.undo()}
+                    onDismiss={stopped.dismiss}
+                    {...(stopped.batch.action === "CONFIRM_DRAFTS"
+                      ? { onSee: () => setSeeing(stopped.batch?.id ?? null) }
+                      : {})}
+                  />
+                ) : (
+                  <BatchPanel
+                    batch={stopped.batch}
+                    returned
+                    busy={stopped.busy}
+                    problem={stopped.problem}
+                    onStop={() => void stopped.stop()}
+                    onUndo={() => void stopped.undo()}
+                    onResume={() => void stopped.resume()}
+                    onDismiss={stopped.dismiss}
+                    cellarHref={(id) => `/cellars/${id}/items`}
+                  />
+                ))}
+              {batchLine && live.problem !== null && (
+                <p role="alert" className="t-cap m-0 text-danger">
+                  {live.problem}
+                </p>
+              )}
+              {showReady &&
+                summary !== null &&
+                (desktop ? (
+                  <ReadyCard
+                    summary={summary}
+                    chosen={finish.chosen}
+                    photos={finish.photos}
+                    selected={cardCurrent}
+                    onOpen={openCard}
+                  />
+                ) : (
+                  chip === null && (
+                    <ReadyPanel
+                      summary={summary}
+                      chosen={finish.chosen}
+                      cleared={finish.cleared}
+                      photos={finish.photos}
+                      busy={finish.adding}
+                      offline={!online}
+                      note={finish.note}
+                      onChoose={() => {
+                        feedback("press");
+                        setSheetOpen(true);
+                      }}
+                      onAdd={() => void addReady()}
+                    />
+                  )
+                ))}
+              {chips.length > 0 && (
+                <NeedChips
+                  chips={chips}
+                  pressed={chip?.key ?? null}
+                  onPress={pressChip}
+                />
+              )}
+              {chip !== null && (
+                <NeedHead
+                  chip={chip}
+                  busy={finish.setting}
+                  offline={!online}
+                  onPick={() => {
+                    if (chip.pick !== null) {
+                      setPicking({ pick: chip.pick, which: chip });
+                    }
+                  }}
+                />
+              )}
+              {/* `list-none` drops the list role in WebKit and in the outline;
+                say it, so "To finish" stays a named list. */}
+              {!listEmpty && (
+                <ul
+                  // biome-ignore lint/a11y/noRedundantRoles: see above
+                  role="list"
+                  aria-label="To finish"
+                  className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
+                >
+                  {[...asking, null, ...failedRows].map((row) =>
+                    row === null ? (
+                      (chip === null ? menuMatches : []).map((match) => (
+                        <li
+                          key={`scan-${match.menuScanId}`}
+                          data-kind="menu-matches"
+                          className={ROW_LI}
+                        >
+                          <Link
+                            href={menuMatchHref(match)}
+                            underline="none"
+                            data-slot="draft-row"
+                            aria-label={menuMatchAria(
+                              match,
+                              whenLabel(match.latestAt, now),
+                            )}
+                            onClick={() => feedback("press")}
+                            className={cn(ROW_BODY, "pr-3")}
+                          >
+                            <DraftThumb
+                              glyph={
+                                <MenuGlyph
+                                  aria-hidden
+                                  className="size-6 text-glyph"
+                                />
+                              }
+                              className="size-14 rounded-sm"
+                              sizes="56px"
+                            />
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="t-body line-clamp-2 text-ink">
+                                {menuMatchTitle(match)}
+                              </span>
+                              <span
+                                data-slot="draft-status"
+                                className="t-cap font-semibold text-ink"
+                              >
+                                {statusLine(
+                                  "Menu",
+                                  whenLabel(match.latestAt, now),
+                                )}
+                              </span>
+                            </span>
+                            <span
+                              aria-hidden
+                              className={
+                                desktop
+                                  ? // FR-1: on the desk every row's verb is outlined.
+                                    cn(
+                                      buttonVariants({ variant: "outline" }),
+                                      "h-11 shrink-0 px-3.5",
+                                    )
+                                  : VERB
+                              }
+                            >
+                              Confirm
+                            </span>
+                          </Link>
+                        </li>
+                      ))
+                    ) : (
+                      <li
+                        key={row.draft.id}
+                        data-kind={row.kind}
+                        data-selected={
+                          desktop &&
+                          !cardCurrent &&
+                          sel.selectedId === row.draft.id
+                            ? byKeyboard
+                              ? "keyboard"
+                              : "pointer"
+                            : undefined
+                        }
+                        className={cn(
+                          ROW_LI,
+                          desktop && "hover:bg-raised",
+                          "data-selected:z-10 data-selected:bg-raised data-selected:before:hidden",
+                          // DESK-21: drawn over the row, whose own button fills when focused.
+                          "data-selected:after:pointer-events-none data-selected:after:absolute data-selected:after:inset-0 data-selected:after:rounded-[inherit] data-selected:after:ring-2 data-selected:after:ring-ink data-selected:after:ring-inset data-[selected=keyboard]:after:ring-act-ink",
+                        )}
+                      >
+                        <RowBody
+                          row={row}
+                          now={now}
+                          desktop={desktop}
+                          picked={pickOf(row) !== null}
+                          {...(desktop
+                            ? {
+                                selected:
+                                  !cardCurrent &&
+                                  sel.selectedId === row.draft.id,
+                                rowRef: sel.rowProps(row.draft.id).ref,
+                              }
+                            : {})}
+                          onOpen={(event) => {
+                            if (desktop) {
+                              // DESK-20: J leaves focus on the row, so Enter is
+                              // this button's own click, with no pointer.
+                              if (event.detail === 0) {
+                                intoPane(row.draft.id);
+                                return;
+                              }
+                              pointAt(row.draft.id);
+                              sel.openPane(row.draft.id);
+                              return;
+                            }
+                            openAsked(row);
+                          }}
+                        />
+                        {pickOf(row) !== null ? (
+                          <Button
+                            variant="outline"
+                            data-slot="draft-pick"
+                            aria-haspopup="dialog"
+                            aria-label={`${PICK_WORDS[pickOf(row) ?? "year"]} for ${row.title}`}
+                            disabled={!online || finish.setting}
+                            onClick={() => {
+                              feedback("press");
+                              const pick = pickOf(row);
+                              if (pick !== null)
+                                setPicking({ pick, which: row });
+                            }}
+                            className="my-auto mr-3 px-2.5"
+                          >
+                            {PICK_WORDS[pickOf(row) ?? "year"]}
+                            <ChevronDown aria-hidden />
+                          </Button>
+                        ) : desktop ? (
+                          // Add-desktop `to-finish`: every row carries its verb,
+                          // outlined (FR-1); Replace photo for a failed one (A89).
+                          <Button
+                            variant="outline"
+                            data-slot="draft-verb"
+                            aria-label={deskVerbAria(row)}
+                            onClick={() => {
+                              pointAt(row.draft.id);
+                              doVerb(row);
+                            }}
+                            className="my-auto mr-2 h-11 shrink-0 px-3.5"
+                          >
+                            {deskVerb(row)}
+                          </Button>
+                        ) : (
+                          row.kind === "new" &&
+                          row.verb === "Add new" && (
+                            <button
+                              type="button"
+                              data-slot="draft-verb"
+                              aria-label={verbAria(row)}
+                              onClick={() => add(row, {})}
+                              className={cn(VERB, "mr-3")}
+                            >
+                              Add new
+                            </button>
+                          )
+                        )}
+                      </li>
+                    ),
+                  )}
+                  {!desktop && chip === null && reading.map(readingRow)}
+                </ul>
+              )}
+
+              {chip === null
+                ? cursor !== null && (
+                    <ShowMore pending={loadingMore} onClick={loadMore} />
+                  )
+                : chipMore !== null && (
+                    <ShowMore
+                      pending={chipMore.busy}
+                      onClick={() => {
+                        if (chipMore.busy) return;
+                        feedback("press");
+                        void loadChip(chip, chipMore.next || null);
+                      }}
+                    />
+                  )}
+
+              {/* Add-desktop `to-finish`: the reads in flight, apart. */}
+              {desktop && reading.length > 0 && (
+                <section
+                  aria-labelledby="to-finish-reading"
+                  className="flex flex-col gap-2"
+                >
+                  <h2
+                    id="to-finish-reading"
+                    className="t-cap m-0 flex gap-2 font-semibold text-ink-2"
+                  >
+                    Reading
+                    <span className="tabular">{reading.length}</span>
+                  </h2>
+                  <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0">
+                    {reading.map(readingRow)}
+                  </ul>
+                </section>
+              )}
+            </>
+          )}
+        </Page>
+
+        {desktop && cardCurrent && chooser !== false && !failed && (
+          <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
+            <ChooserPane
+              {...chooser}
+              sub={summary === null ? null : catalogWords(summary)}
+            />
+          </div>
+        )}
+        {!desktop && chooser !== false && (
+          <ChooserSheet
+            {...chooser}
+            open={sheetOpen}
+            onOpenChange={setSheetOpen}
           />
         )}
-        {!desktop && (
-          <div className="flex flex-col gap-1">
-            <AppBar title="To finish" parent={parent} />
-            {meta !== undefined && (
-              <p className="t-cap tabular m-0 text-ink-2">{meta}</p>
-            )}
+        {many !== null && (
+          <PickSheet
+            pick={picking?.pick ?? null}
+            subject={
+              picking === null
+                ? ""
+                : "count" in picking.which
+                  ? drinks(picking.which.count)
+                  : picking.which.title
+            }
+            sureKind={
+              picking === null || "count" in picking.which
+                ? null
+                : sureKind(picking.which.draft)
+            }
+            cellars={addable}
+            onOpenChange={(open) => {
+              if (!open) setPicking(null);
+            }}
+            onAnswer={(answer) => {
+              if (picking === null) return;
+              const { which } = picking;
+              setPicking(null);
+              void answerMany(which, answer);
+            }}
+          />
+        )}
+        <StayedDialog batchId={seeing} onClose={() => setSeeing(null)} />
+
+        {paneRow !== null && (
+          // CAPTURE-49: up over the scroller's padding, which sticky keeps to.
+          <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
+            <ToFinishPane
+              row={paneRow}
+              open={sel.paneOpen}
+              onClose={sel.closePane}
+              saving={saving}
+              error={errorOf(paneRow)}
+              onAdd={(row, edits) => {
+                const target = rows.find((r) => r.draft.id === row.draft.id);
+                if (target !== undefined) add(target, edits);
+              }}
+              onKind={(row, kind, name) => {
+                const target = rows.find((r) => r.draft.id === row.draft.id);
+                if (target !== undefined) void pickKind(target, kind, name);
+              }}
+              onRetake={(row) => retake(row)}
+              onAdded={whichAdded}
+              onFinished={whichFinished}
+              onCellarRefused={refuseCellar}
+              onNoneOfThese={whichNone}
+              cellars={addable}
+              into={intoOf(paneRow)}
+              onCellar={(row, cellarId) => {
+                const target = rows.find((r) => r.draft.id === row.draft.id);
+                if (target !== undefined) void moveTo(target, cellarId);
+              }}
+              onCount={changeCount}
+              onName={(row, name) => {
+                naming.current.set(row.draft.id, name);
+                change(row, { name, nameDone: false });
+              }}
+              onNameDone={(row) => nameDone(row.draft.id)}
+              onDelete={(row) => {
+                const target = rows.find((r) => r.draft.id === row.draft.id);
+                if (target !== undefined) discard(target);
+              }}
+            />
           </div>
         )}
 
-        {failed ? (
-          <ErrorState
-            title="Couldn't load these"
-            reason="Check your connection."
-            action={
-              <Button variant="ghost" onClick={() => router.refresh()}>
-                Try again
-              </Button>
-            }
-          />
-        ) : empty ? (
-          <EmptyState
-            illustration={
-              <span className="flex size-24 items-center justify-center rounded-full bg-card">
-                <Success aria-hidden className="size-12" />
-              </span>
-            }
-            title="Nothing to finish"
-            // DSA-50: the desk board says it in three words and an outlined
-            // Add; the phone keeps its line and the solid Add.
-            {...(desktop
-              ? {}
-              : { description: "Everything you added has landed." })}
-            action={
-              <Button asChild variant={desktop ? "outline" : "default"}>
-                <Link href={cameraHref(cellar?.id)} underline="none">
-                  {!desktop && <Add aria-hidden />}
-                  Add an item
-                </Link>
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            {batch !== null && (
-              <div ref={batchBox} tabIndex={-1} className="outline-none">
-                {batchLine && (
-                  <BatchLine
-                    batch={batch}
-                    busy={live.busy}
-                    onUndo={() => pressBatch(live.undo)}
-                    {...(batch.action === "CONFIRM_DRAFTS"
-                      ? { onSee: () => setSeeing(batch.id) }
-                      : {})}
-                  />
-                )}
-                {!batchLine && (
-                  <BatchPanel
-                    batch={batch}
-                    photos={
-                      // The photos are the ready drafts', no import's.
-                      finish.photos.length === 0 ||
-                      batch.action !== "CONFIRM_DRAFTS" ? undefined : (
-                        <ReadyPhotos
-                          drafts={finish.photos}
-                          total={batch.drinksTotal}
-                        />
-                      )
-                    }
-                    returned={finish.returned}
-                    busy={live.busy}
-                    problem={live.problem}
-                    refused={refusedList || undefined}
-                    onStop={() => pressBatch(live.stop)}
-                    onUndo={() => pressBatch(live.undo)}
-                    {...(finish.canRetry
-                      ? { onResume: () => pressBatch(live.resume) }
-                      : {})}
-                    cellarHref={(id) => `/cellars/${id}/items`}
-                  />
-                )}
-              </div>
-            )}
-            {batchLine && refusedList && (
-              <section
-                aria-label="Not added"
-                className="flex flex-col rounded-md bg-card px-4 py-2"
-              >
-                <h2 className="t-head pt-2 text-ink">These didn’t go in</h2>
-                {refusedList}
-              </section>
-            )}
-            {/* LB26: stopped before the last one, with some left. */}
-            {stopped.batch !== null &&
-              (batchState(stopped.batch) === "done" ||
-              batchState(stopped.batch) === "undone" ? (
-                <BatchLine
-                  batch={stopped.batch}
-                  busy={stopped.busy}
-                  onUndo={() => void stopped.undo()}
-                  onDismiss={stopped.dismiss}
-                  {...(stopped.batch.action === "CONFIRM_DRAFTS"
-                    ? { onSee: () => setSeeing(stopped.batch?.id ?? null) }
-                    : {})}
-                />
-              ) : (
-                <BatchPanel
-                  batch={stopped.batch}
-                  returned
-                  busy={stopped.busy}
-                  problem={stopped.problem}
-                  onStop={() => void stopped.stop()}
-                  onUndo={() => void stopped.undo()}
-                  onResume={() => void stopped.resume()}
-                  onDismiss={stopped.dismiss}
-                  cellarHref={(id) => `/cellars/${id}/items`}
-                />
-              ))}
-            {batchLine && live.problem !== null && (
-              <p role="alert" className="t-cap m-0 text-danger">
-                {live.problem}
-              </p>
-            )}
-            {showReady &&
-              summary !== null &&
-              (desktop ? (
-                <ReadyCard
-                  summary={summary}
-                  chosen={finish.chosen}
-                  photos={finish.photos}
-                  selected={cardCurrent}
-                  onOpen={openCard}
-                />
-              ) : (
-                chip === null && (
-                  <ReadyPanel
-                    summary={summary}
-                    chosen={finish.chosen}
-                    cleared={finish.cleared}
-                    photos={finish.photos}
-                    busy={finish.adding}
-                    offline={!online}
-                    note={finish.note}
-                    onChoose={() => {
-                      feedback("press");
-                      setSheetOpen(true);
-                    }}
-                    onAdd={() => void addReady()}
-                  />
-                )
-              ))}
-            {chips.length > 0 && (
-              <NeedChips
-                chips={chips}
-                pressed={chip?.key ?? null}
-                onPress={pressChip}
-              />
-            )}
-            {chip !== null && (
-              <NeedHead
-                chip={chip}
-                busy={finish.setting}
-                offline={!online}
-                onPick={() => {
-                  if (chip.pick !== null) {
-                    setPicking({ pick: chip.pick, which: chip });
-                  }
-                }}
-              />
-            )}
-            {/* `list-none` drops the list role in WebKit and in the outline;
-                say it, so "To finish" stays a named list. */}
-            {!listEmpty && (
-              <ul
-                // biome-ignore lint/a11y/noRedundantRoles: see above
-                role="list"
-                aria-label="To finish"
-                className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0"
-              >
-                {[...asking, null, ...failedRows].map((row) =>
-                  row === null ? (
-                    (chip === null ? menuMatches : []).map((match) => (
-                      <li
-                        key={`scan-${match.menuScanId}`}
-                        data-kind="menu-matches"
-                        className={ROW_LI}
-                      >
-                        <Link
-                          href={menuMatchHref(match)}
-                          underline="none"
-                          data-slot="draft-row"
-                          aria-label={menuMatchAria(
-                            match,
-                            whenLabel(match.latestAt, now),
-                          )}
-                          onClick={() => feedback("press")}
-                          className={cn(ROW_BODY, "pr-3")}
-                        >
-                          <DraftThumb
-                            glyph={
-                              <MenuGlyph
-                                aria-hidden
-                                className="size-6 text-glyph"
-                              />
-                            }
-                            className="size-14 rounded-sm"
-                            sizes="56px"
-                          />
-                          <span className="flex min-w-0 flex-1 flex-col">
-                            <span className="t-body line-clamp-2 text-ink">
-                              {menuMatchTitle(match)}
-                            </span>
-                            <span
-                              data-slot="draft-status"
-                              className="t-cap font-semibold text-ink"
-                            >
-                              {statusLine(
-                                "Menu",
-                                whenLabel(match.latestAt, now),
-                              )}
-                            </span>
-                          </span>
-                          <span
-                            aria-hidden
-                            className={
-                              desktop
-                                ? // FR-1: on the desk every row's verb is outlined.
-                                  cn(
-                                    buttonVariants({ variant: "outline" }),
-                                    "h-11 shrink-0 px-3.5",
-                                  )
-                                : VERB
-                            }
-                          >
-                            Confirm
-                          </span>
-                        </Link>
-                      </li>
-                    ))
-                  ) : (
-                    <li
-                      key={row.draft.id}
-                      data-kind={row.kind}
-                      data-selected={
-                        desktop &&
-                        !cardCurrent &&
-                        sel.selectedId === row.draft.id
-                          ? byKeyboard
-                            ? "keyboard"
-                            : "pointer"
-                          : undefined
-                      }
-                      className={cn(
-                        ROW_LI,
-                        desktop && "hover:bg-raised",
-                        "data-selected:z-10 data-selected:bg-raised data-selected:before:hidden",
-                        // DESK-21: drawn over the row, whose own button fills when focused.
-                        "data-selected:after:pointer-events-none data-selected:after:absolute data-selected:after:inset-0 data-selected:after:rounded-[inherit] data-selected:after:ring-2 data-selected:after:ring-ink data-selected:after:ring-inset data-[selected=keyboard]:after:ring-act-ink",
-                      )}
-                    >
-                      <RowBody
-                        row={row}
-                        now={now}
-                        desktop={desktop}
-                        picked={pickOf(row) !== null}
-                        {...(desktop
-                          ? {
-                              selected:
-                                !cardCurrent && sel.selectedId === row.draft.id,
-                              rowRef: sel.rowProps(row.draft.id).ref,
-                            }
-                          : {})}
-                        onOpen={(event) => {
-                          if (desktop) {
-                            // DESK-20: J leaves focus on the row, so Enter is
-                            // this button's own click, with no pointer.
-                            if (event.detail === 0) {
-                              intoPane(row.draft.id);
-                              return;
-                            }
-                            pointAt(row.draft.id);
-                            sel.openPane(row.draft.id);
-                            return;
-                          }
-                          openAsked(row);
-                        }}
-                      />
-                      {pickOf(row) !== null ? (
-                        <Button
-                          variant="outline"
-                          data-slot="draft-pick"
-                          aria-haspopup="dialog"
-                          aria-label={`${PICK_WORDS[pickOf(row) ?? "year"]} for ${row.title}`}
-                          disabled={!online || finish.setting}
-                          onClick={() => {
-                            feedback("press");
-                            const pick = pickOf(row);
-                            if (pick !== null) setPicking({ pick, which: row });
-                          }}
-                          className="my-auto mr-3 px-2.5"
-                        >
-                          {PICK_WORDS[pickOf(row) ?? "year"]}
-                          <ChevronDown aria-hidden />
-                        </Button>
-                      ) : desktop ? (
-                        // Add-desktop `to-finish`: every row carries its verb,
-                        // outlined (FR-1); Replace photo for a failed one (A89).
-                        <Button
-                          variant="outline"
-                          data-slot="draft-verb"
-                          aria-label={deskVerbAria(row)}
-                          onClick={() => {
-                            pointAt(row.draft.id);
-                            doVerb(row);
-                          }}
-                          className="my-auto mr-2 h-11 shrink-0 px-3.5"
-                        >
-                          {deskVerb(row)}
-                        </Button>
-                      ) : (
-                        row.kind === "new" &&
-                        row.verb === "Add new" && (
-                          <button
-                            type="button"
-                            data-slot="draft-verb"
-                            aria-label={verbAria(row)}
-                            onClick={() => add(row, {})}
-                            className={cn(VERB, "mr-3")}
-                          >
-                            Add new
-                          </button>
-                        )
-                      )}
-                    </li>
-                  ),
-                )}
-                {!desktop && chip === null && reading.map(readingRow)}
-              </ul>
-            )}
-
-            {chip === null
-              ? cursor !== null && (
-                  <ShowMore pending={loadingMore} onClick={loadMore} />
-                )
-              : chipMore !== null && (
-                  <ShowMore
-                    pending={chipMore.busy}
-                    onClick={() => {
-                      if (chipMore.busy) return;
-                      feedback("press");
-                      void loadChip(chip, chipMore.next || null);
-                    }}
-                  />
-                )}
-
-            {/* Add-desktop `to-finish`: the reads in flight, apart. */}
-            {desktop && reading.length > 0 && (
-              <section
-                aria-labelledby="to-finish-reading"
-                className="flex flex-col gap-2"
-              >
-                <h2
-                  id="to-finish-reading"
-                  className="t-cap m-0 flex gap-2 font-semibold text-ink-2"
-                >
-                  Reading
-                  <span className="tabular">{reading.length}</span>
-                </h2>
-                <ul className="m-0 flex list-none flex-col overflow-hidden rounded-lg bg-card p-0">
-                  {reading.map(readingRow)}
-                </ul>
-              </section>
-            )}
-          </>
-        )}
-      </Page>
-
-      {desktop && cardCurrent && chooser !== false && !failed && (
-        <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
-          <ChooserPane
-            {...chooser}
-            sub={summary === null ? null : catalogWords(summary)}
-          />
-        </div>
-      )}
-      {!desktop && chooser !== false && (
-        <ChooserSheet
-          {...chooser}
-          open={sheetOpen}
-          onOpenChange={setSheetOpen}
-        />
-      )}
-      {many !== null && (
-        <PickSheet
-          pick={picking?.pick ?? null}
-          subject={
-            picking === null
-              ? ""
-              : "count" in picking.which
-                ? drinks(picking.which.count)
-                : picking.which.title
-          }
-          sureKind={
-            picking === null || "count" in picking.which
-              ? null
-              : sureKind(picking.which.draft)
-          }
-          cellars={addable}
-          onOpenChange={(open) => {
-            if (!open) setPicking(null);
-          }}
-          onAnswer={(answer) => {
-            if (picking === null) return;
-            const { which } = picking;
-            setPicking(null);
-            void answerMany(which, answer);
-          }}
-        />
-      )}
-      <StayedDialog batchId={seeing} onClose={() => setSeeing(null)} />
-
-      {paneRow !== null && (
-        // CAPTURE-49: up over the scroller's padding, which sticky keeps to.
-        <div className="sticky -top-4 -my-4 -mr-4 ml-auto h-[calc(100dvh-4.75rem)] shrink-0 pl-4">
-          <ToFinishPane
-            row={paneRow}
-            open={sel.paneOpen}
-            onClose={sel.closePane}
-            saving={saving}
-            error={errorOf(paneRow)}
-            onAdd={(row, edits) => {
-              const target = rows.find((r) => r.draft.id === row.draft.id);
-              if (target !== undefined) add(target, edits);
+        {whichRow !== null && (
+          <WhichOneSheet
+            onboardingId={whichRow.draft.id}
+            open
+            onOpenChange={(open) => {
+              if (!open) setWhichId(null);
             }}
-            onKind={(row, kind, name) => {
-              const target = rows.find((r) => r.draft.id === row.draft.id);
-              if (target !== undefined) void pickKind(target, kind, name);
-            }}
-            onRetake={(row) => retake(row)}
-            onAdded={whichAdded}
-            onFinished={whichFinished}
+            cellarId={whichRow.draft.cellarId}
+            {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
+            // R-197: no cellar, already picked, isn't asked again.
+            {...(whichRow.draft.noCellar === true ? {} : { cellars: addable })}
+            onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
+            onFinished={() => whichFinished(whichRow)}
             onCellarRefused={refuseCellar}
-            onNoneOfThese={whichNone}
-            cellars={addable}
-            into={intoOf(paneRow)}
-            onCellar={(row, cellarId) => {
-              const target = rows.find((r) => r.draft.id === row.draft.id);
-              if (target !== undefined) void moveTo(target, cellarId);
+            onNoneOfThese={() => {
+              // Back from its form finds it here still, as a draft to finish.
+              void whichNone(whichRow);
+              navigate.push(`/add?draft=${whichRow.draft.id}`);
             }}
-            onCount={changeCount}
-            onName={(row, name) => {
-              naming.current.set(row.draft.id, name);
-              change(row, { name, nameDone: false });
-            }}
-            onNameDone={(row) => nameDone(row.draft.id)}
-            onDelete={(row) => {
-              const target = rows.find((r) => r.draft.id === row.draft.id);
-              if (target !== undefined) discard(target);
+            onDelete={() => {
+              setWhichId(null);
+              discard(whichRow);
             }}
           />
-        </div>
-      )}
+        )}
 
-      {whichRow !== null && (
-        <WhichOneSheet
-          onboardingId={whichRow.draft.id}
-          open
+        {kindRow !== null && (
+          <KindSheet
+            open
+            onOpenChange={(open) => {
+              if (!open) setKindId(null);
+            }}
+            {...(kindRow.imageUrl ? { photo: kindRow.imageUrl } : {})}
+            {...(kindRow.fields.name ? { name: kindRow.fields.name } : {})}
+            onPick={(kind) => void pickKind(kindRow, kind)}
+            onDelete={() => {
+              setKindId(null);
+              discard(kindRow);
+            }}
+          />
+        )}
+
+        <AddToSheet
+          open={placing !== null}
           onOpenChange={(open) => {
-            if (!open) setWhichId(null);
+            if (!open) setPlacing(null);
           }}
-          cellarId={whichRow.draft.cellarId}
-          {...(whichRow.imageUrl ? { photo: whichRow.imageUrl } : {})}
-          // R-197: no cellar, already picked, isn't asked again.
-          {...(whichRow.draft.noCellar === true ? {} : { cellars: addable })}
-          onAdded={(filed, into) => whichAdded(whichRow, filed, into)}
-          onFinished={() => whichFinished(whichRow)}
-          onCellarRefused={refuseCellar}
-          onNoneOfThese={() => {
-            // Back from its form finds it here still, as a draft to finish.
-            void whichNone(whichRow);
-            navigate.push(`/add?draft=${whichRow.draft.id}`);
-          }}
-          onDelete={() => {
-            setWhichId(null);
-            discard(whichRow);
+          cellars={cellars.length === 0 ? sheetCellars : addable}
+          value={undefined}
+          onPick={(cellarId) => {
+            setPlacing(null);
+            if (placing !== null) add(placing.row, placing.edits, cellarId);
           }}
         />
-      )}
 
-      {kindRow !== null && (
-        <KindSheet
-          open
-          onOpenChange={(open) => {
-            if (!open) setKindId(null);
+        <FinishOneSheet
+          row={openRow}
+          cellars={addable}
+          into={openRow === null ? undefined : intoOf(openRow)}
+          saving={saving}
+          error={errorOf(openRow)}
+          onAdd={(row, edits, into) => {
+            const target = rows.find((r) => r.draft.id === row.draft.id);
+            if (target !== undefined) add(target, edits, into);
           }}
-          {...(kindRow.imageUrl ? { photo: kindRow.imageUrl } : {})}
-          {...(kindRow.fields.name ? { name: kindRow.fields.name } : {})}
-          onPick={(kind) => void pickKind(kindRow, kind)}
-          onDelete={() => {
-            setKindId(null);
-            discard(kindRow);
+          onLater={later}
+          onDelete={(row) => {
+            const target = rows.find((r) => r.draft.id === row.draft.id);
+            if (target !== undefined) discard(target);
+          }}
+          onKind={(row, kind) => {
+            const target = rows.find((r) => r.draft.id === row.draft.id);
+            if (target !== undefined) void pickKind(target, kind);
+          }}
+          onCount={changeCount}
+          onCellar={(row, cellarId) => {
+            const target = rows.find((r) => r.draft.id === row.draft.id);
+            if (target !== undefined) void moveTo(target, cellarId);
           }}
         />
-      )}
-
-      <AddToSheet
-        open={placing !== null}
-        onOpenChange={(open) => {
-          if (!open) setPlacing(null);
-        }}
-        cellars={cellars.length === 0 ? sheetCellars : addable}
-        value={undefined}
-        onPick={(cellarId) => {
-          setPlacing(null);
-          if (placing !== null) add(placing.row, placing.edits, cellarId);
-        }}
-      />
-
-      <FinishOneSheet
-        row={openRow}
-        cellars={addable}
-        into={openRow === null ? undefined : intoOf(openRow)}
-        saving={saving}
-        error={errorOf(openRow)}
-        onAdd={(row, edits, into) => {
-          const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) add(target, edits, into);
-        }}
-        onLater={later}
-        onDelete={(row) => {
-          const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) discard(target);
-        }}
-        onKind={(row, kind) => {
-          const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) void pickKind(target, kind);
-        }}
-        onCount={changeCount}
-        onCellar={(row, cellarId) => {
-          const target = rows.find((r) => r.draft.id === row.draft.id);
-          if (target !== undefined) void moveTo(target, cellarId);
-        }}
-      />
-    </div>
+      </div>
+    </SteadyTaps>
   );
 }
 
