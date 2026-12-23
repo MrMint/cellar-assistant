@@ -18,7 +18,10 @@ export default function Loading() {
         <TierListShell />
       </div>
       <div className="hidden md:block">
-        <LoadingShell label="the list" className="flex items-start gap-6">
+        <LoadingShell
+          label="the list"
+          className="flex items-start gap-6 md:px-4"
+        >
           <div className="flex min-w-0 flex-1 flex-col gap-4">
             <div className="ml-48 flex max-w-180 items-center gap-2 border-rule border-b pb-3">
               <Skeleton className="h-11 w-28" />

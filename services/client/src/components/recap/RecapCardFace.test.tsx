@@ -16,6 +16,13 @@ const types = (html: string) =>
     (m) => m[1],
   );
 
+test("a card's big number is light (R-508, LB40)", () => {
+  const html = renderToStaticMarkup(
+    <RecapCardFace card={{ ...card, count: 41, chips: [] }} />,
+  );
+  assert.match(html, /class="[^"]*font-light[^"]*text-\[64px\][^"]*">41</);
+});
+
 describe("New to you tiles (H-59)", () => {
   test("each draws its own type's glyph over its name", () => {
     const html = renderToStaticMarkup(

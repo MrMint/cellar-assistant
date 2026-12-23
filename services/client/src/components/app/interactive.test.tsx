@@ -6,6 +6,7 @@
  */
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 
@@ -1139,6 +1140,44 @@ describe("AppBar", () => {
       scroller.dispatchEvent(new Event("scroll"));
     });
     assert.equal(bar.hasAttribute("data-stuck"), true);
+  });
+
+  test("R-505: stuck, a title and its count stand as tall as at rest", async () => {
+    await render(
+      <main data-app-scroller="">
+        <AppBar title="Top rated" meta="190 rated" parent="/" sticky />
+      </main>,
+    );
+    // The heights the classes on the way down add up to: happy-dom has no
+    // layout, and each is a px value here or in `globals.css`.
+    const css = readFileSync(
+      new URL("../../app/globals.css", import.meta.url),
+      "utf8",
+    );
+    const lineOf = (style: string) =>
+      Number(
+        new RegExp(`@utility ${style} \\{[^}]*line-height: (\\d+)px`).exec(
+          css,
+        )?.[1],
+      );
+    const height = () => {
+      const title = container.querySelector("h1");
+      const style = /(?<![\w:-])t-\w+/.exec(title?.className ?? "")?.[0] ?? "";
+      const pad = /(?<![\w:-])py-\[(\d+)px\]/.exec(
+        title?.parentElement?.className ?? "",
+      )?.[1];
+      return lineOf(style) + 2 * Number(pad ?? 0);
+    };
+    const rest = height();
+    const scroller = container.querySelector("main");
+    assert.ok(scroller);
+    await act(async () => {
+      scroller.scrollTop = 40;
+      scroller.dispatchEvent(new Event("scroll"));
+    });
+    assert.match(container.querySelector("h1")?.className ?? "", /\bt-head\b/);
+    assert.equal(rest, 32);
+    assert.equal(height(), rest);
   });
 
   test("overflow on a phone is an action sheet, Delete in danger text", async () => {

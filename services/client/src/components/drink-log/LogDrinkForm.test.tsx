@@ -375,7 +375,7 @@ describe("Check in sheet", () => {
     assert.match(dialog.textContent ?? "", /Check in/);
     assert.doesNotMatch(dialog.textContent ?? "", /Log a drink|Log it/);
     assert.ok(inDoc("Check in"), "its one action is Check in");
-    assert.equal(inDoc("Clear"), undefined, "nothing to clear yet");
+    assert.equal(inDoc("Clear all"), undefined, "nothing to clear yet");
   });
 
   test("a closed sheet keeps its draft until Clear (RSH-18)", async () => {
@@ -394,7 +394,7 @@ describe("Check in sheet", () => {
       "Softer than the last one",
       "reopened on the draft",
     );
-    const clear = inDoc("Clear");
+    const clear = inDoc("Clear all");
     assert.ok(clear, "a kept draft offers Clear");
     assert.ok(
       clear.closest('[data-slot="rating-input"]'),
@@ -402,6 +402,6 @@ describe("Check in sheet", () => {
     );
     await act(async () => clear.click());
     assert.equal(document.querySelector("textarea")?.value, "");
-    assert.equal(inDoc("Clear"), undefined);
+    assert.equal(inDoc("Clear all"), undefined);
   });
 });
