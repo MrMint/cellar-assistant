@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useQuery } from "urql";
+import { useReread } from "@/hooks/useReread";
 import { type BottleBatch, LastBatchQuery, toBatch } from "@/lib/api/batch";
 import { StoppedBatchQuery } from "@/lib/api/to-finish";
-import type { BatchAction } from "./batch-words";
+import { type BatchAction, batchState } from "./batch-words";
 import { type Batch, useBatch } from "./useBatch";
 
 export type LastBatchOptions = {
@@ -108,16 +109,23 @@ const watchAway = (changed: () => void) => {
  * LB26: behind the last batch, one that was stopped with some left. It stays
  * in sight until it is gone on with, undone, or put away with its ✕, which
  * holds for later visits too.
+ *
+ * Its rest can also go in, or be deleted, some other way (R-430). So each time
+ * the page is read it is asked for again, and it goes once the server names it
+ * neither as this nor as the last, which it is when the newer one was undone.
  */
 export function useStoppedBatch({
   actions,
   start = null,
   last,
+  read,
 }: {
   readonly actions: readonly BatchAction[];
   readonly start?: BottleBatch | null;
   /** The one that is shown as the last: never twice. */
   readonly last: string | null;
+  /** The page's read: another object each time it is read again. */
+  readonly read: object | null;
 }): LastBatch {
   const variables = { actions: [...actions] };
   const [{ data, fetching }] = useQuery({
@@ -126,15 +134,47 @@ export function useStoppedBatch({
     requestPolicy: "cache-and-network",
   });
   const found = data?.me?.stoppedBatch;
-  const live = useShown(JSON.stringify(variables), fetching, [
-    start,
-    found == null ? null : toBatch(found),
-  ]);
+  const [gone, setGone] = useState<string | null>(null);
+  const live = useShown(
+    JSON.stringify(variables),
+    fetching,
+    [start, found == null ? null : toBatch(found)].filter(
+      (each) => each?.id !== gone,
+    ),
+  );
   const away = useSyncExternalStore(watchAway, readAway, () => null);
   const id = live.batch?.id ?? null;
+  const stopped = live.batch !== null && batchState(live.batch) === "stopped";
+
+  const askStopped = useReread(StoppedBatchQuery, variables);
+  const askLast = useReread(LastBatchQuery, { cellarId: null, ...variables });
+  const asked = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once for each read of the page.
+  useEffect(() => {
+    asked.current += 1;
+    if (id === null || !stopped) return;
+    const mine = asked.current;
+    void Promise.all([askStopped(), askLast()]).then(([behind, newest]) => {
+      // One that failed says nothing.
+      if (asked.current !== mine || behind?.me == null || newest?.me == null) {
+        return;
+      }
+      const next = behind.me.stoppedBatch;
+      if (next?.id === id || newest.me.lastBatch?.id === id) {
+        setGone(null);
+        return;
+      }
+      setGone(id);
+      // The one behind it, which was not in sight.
+      if (next != null) live.follow(toBatch(next));
+    });
+  }, [read]);
+
+  const hidden =
+    id === null || id === last || id === away || (id === gone && stopped);
   return {
     ...live,
-    batch: id === null || id === last || id === away ? null : live.batch,
+    batch: hidden ? null : live.batch,
     dismiss: () => {
       live.dismiss();
       if (id === null) return;

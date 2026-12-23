@@ -635,7 +635,7 @@ describe("a batch the page opens on", () => {
     assert.doesNotMatch(text(), /didn’t go in/);
   });
 
-  test("R-404: another device put some in: they are in, not failed", async () => {
+  test("R-404, R-431: some went another way: not failed, and not said to be in", async () => {
     const batch = batchOf({ bottlesDone: 0 });
     answers = { BottleBatch: [{ bottleBatch: batch }] };
     await show({ many: { batch: asBatch(batch) } });
@@ -654,7 +654,7 @@ describe("a batch the page opens on", () => {
     await flush(2300);
     const panel = slot("batch-panel")?.textContent ?? "";
     assert.match(panel, /3 bottles added/);
-    assert.match(panel, /5 already in/);
+    assert.doesNotMatch(panel, /already in/, "a deleted one is nowhere");
     assert.ok(named("Try again") === undefined);
   });
 
@@ -733,6 +733,97 @@ describe("a batch the page opens on", () => {
         sent.find((each) => each.operationName === "ResumeBatch")?.variables.id,
         "batch-0",
       );
+    });
+
+    describe("R-430: a stopped Add whose rest went in some other way", () => {
+      const add = {
+        ...left,
+        action: "CONFIRM_DRAFTS",
+        bottlesTotal: 8,
+        bottlesDone: 2,
+        drinksTotal: 3,
+        drinksDone: 1,
+      };
+      const last = batchOf({
+        action: "IMPORT",
+        status: "COMPLETED",
+        bottlesDone: 8,
+        drinksDone: 3,
+      });
+      const viewer = (batches: Record<string, unknown>) => [
+        { me: { __typename: "Viewer", id: "u", ...batches } },
+      ];
+      const ready = (drinks: number) => ({
+        ...SUMMARY,
+        readyDrinks: drinks,
+        readyBottles: drinks,
+      });
+      const shown = async () => {
+        localStorage.clear();
+        answers = {
+          BottleBatch: [{ bottleBatch: last }],
+          LastBatch: viewer({ lastBatch: last }),
+          StoppedBatch: viewer({ stoppedBatch: add }),
+        };
+        await show({
+          many: {
+            summary: ready(2),
+            batch: asBatch(last),
+            stopped: asBatch(add),
+          },
+        });
+        assert.match(older() ?? "", /2 of 8 added/);
+        assert.equal(slot("ready-panel"), null);
+      };
+      const readAgain = async (stopped: typeof add | null) => {
+        await show({
+          many: {
+            summary: ready(2),
+            batch: asBatch(last),
+            stopped: stopped === null ? null : asBatch(stopped),
+          },
+        });
+        await flush(20);
+      };
+
+      test("it goes, and what is ready now can be added", async () => {
+        await shown();
+        answers.StoppedBatch = viewer({ stoppedBatch: null });
+        await readAgain(null);
+        assert.equal(older(), null);
+        assert.ok(slot("ready-panel"));
+        // One of them is a draft again, by its Undo.
+        answers.StoppedBatch = viewer({ stoppedBatch: add });
+        await readAgain(add);
+        assert.match(older() ?? "", /2 of 8 added/);
+      });
+
+      test("one stopped before it comes in sight", async () => {
+        await shown();
+        const first = {
+          ...left,
+          id: "batch-00",
+          createdAt: new Date(Date.now() - 7_200_000).toISOString(),
+        };
+        answers.StoppedBatch = viewer({ stoppedBatch: first });
+        await readAgain(first);
+        assert.match(older() ?? "", /180 of 400 added/);
+      });
+
+      test("it stays when the read fails", async () => {
+        await shown();
+        answers.StoppedBatch = ["lost"];
+        await readAgain(null);
+        assert.match(older() ?? "", /2 of 8 added/);
+      });
+
+      test("it stays when the newer one is undone: it is the last again", async () => {
+        await shown();
+        answers.StoppedBatch = viewer({ stoppedBatch: null });
+        answers.LastBatch = viewer({ lastBatch: add });
+        await readAgain(null);
+        assert.match(older() ?? "", /2 of 8 added/);
+      });
     });
 
     test("✕ puts it away, for the next visit too", async () => {

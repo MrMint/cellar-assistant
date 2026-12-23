@@ -456,6 +456,18 @@ describe("nothing to do, and nothing left that can succeed", () => {
     );
   });
 
+  test("R-431: drafts that all went another way are not said to be in", () => {
+    const batch = batchOf({
+      action: "CONFIRM_DRAFTS",
+      bottlesTotal: 6,
+      bottlesDone: 0,
+      bottlesSkipped: 6,
+      cellars: [],
+    });
+    expect(words(batch).title).toBe("Nothing left to add");
+    expect(panelTitle(batch)).toBe("Nothing left to add");
+  });
+
   test("a retry that changed nothing says why, and isn't offered (R-330)", () => {
     const batch = batchOf({
       action: "MOVE",

@@ -35,7 +35,7 @@ export type BatchView = {
   readonly bottlesTotal: number;
   readonly bottlesDone: number;
   readonly bottlesFailed: number;
-  /** Nothing to do for these: already there. */
+  /** Nothing to do for these: already there, or a draft gone another way. */
   readonly bottlesSkipped: number;
   readonly bottlesUndone: number;
   readonly bottlesStayed: number;
@@ -109,7 +109,7 @@ type Verb = {
   readonly didnt: string;
   readonly undoing: string;
   /** All of them were so already: there was nothing to do. */
-  readonly already: string;
+  readonly already: string | null;
 };
 const PUT_IN: Verb = {
   doing: "Adding",
@@ -117,7 +117,8 @@ const PUT_IN: Verb = {
   rest: "Add",
   didnt: "didn’t go in",
   undoing: "Taking out",
-  already: "already in",
+  // R-431: a draft put in another way and one deleted are counted alike.
+  already: null,
 };
 /** Null: these have words of their own, on the screens that make them. */
 const VERBS: Record<BatchAction, Verb | null> = {
@@ -303,17 +304,11 @@ const movedTo = (batch: BatchView): string | null =>
     ? (batch.cellars[0]?.cellar?.name ?? null)
     : null;
 
-/** It ended and there was nothing to do: every one was there already. */
+/** It ended and there was nothing to do: every one was skipped. */
 export const wasAllThere = (batch: BatchView): boolean =>
   batchState(batch) === "done" &&
   batch.bottlesDone === 0 &&
   batch.bottlesSkipped > 0;
-
-/** "5 already in": the ones another device had put in, beside what went in. */
-export const alreadyWords = (batch: BatchView): string | null =>
-  verbOf(batch) === PUT_IN && batch.bottlesSkipped > 0
-    ? `${formatCount(batch.bottlesSkipped)} ${PUT_IN.already}`
-    : null;
 
 /** The result: "402 bottles added", "Moved 57 to Lake House Fridge". */
 const resultWords = (batch: BatchView): string => {
@@ -322,7 +317,10 @@ const resultWords = (batch: BatchView): string => {
   }
   const n = batch.bottlesDone;
   if (wasAllThere(batch)) {
-    return `${formatCount(batch.bottlesSkipped)} ${verbOf(batch).already}`;
+    const { already } = verbOf(batch);
+    return already === null
+      ? "Nothing left to add"
+      : `${formatCount(batch.bottlesSkipped)} ${already}`;
   }
   switch (batch.action) {
     case "MOVE": {
