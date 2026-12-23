@@ -785,6 +785,95 @@ describe("what is left, cases, titles and totals (LB45)", () => {
     ]);
   });
 
+  const headersOf = (text: string) => {
+    const outcome = parseSheet(text, "list.csv");
+    if (!outcome.ok) throw new Error(outcome.reason);
+    return [outcome.sheet.headers.join("|"), outcome.sheet.rows.length];
+  };
+  const REGIONS = "Barolo,Piedmont,40\nRioja,Rioja,18\nChablis,Burgundy,25";
+  const COUNTS = "Barolo,2\nRioja,3";
+  it.each([
+    ["one known column", `My wines\nWine,Region,Price\n${REGIONS}`],
+    ["a padded title", `My wines,,\nWine,Region,Price\n${REGIONS}`],
+    ["a bare word", `Wines\nWine,Region,Price\n${REGIONS}`],
+    ["two titles", `Cellar list\nJared,2026\nWine,Region,Price\n${REGIONS}`],
+    ["a maker’s column", `My beers\nBrewery,Region,Price\n${REGIONS}`],
+    ["semicolons", `My wines\nWein;Region;Preis\nBarolo;Piemont;12,50`],
+    ["as wide", `My cellar,December 2026\nWine,Qty\n${COUNTS}`],
+    ["as wide, a name", `Cellar,Jared\nWine,Qty\n${COUNTS}`],
+    ["as wide, known", `Vinos,Diciembre 2026\nVino,Cantidad\n${COUNTS}`],
+    ["as wide, one", `My cellar,12/2026\nWine,Region\nBarolo,Piedmont`],
+    ["wider", `My cellar,Home,May 2026\nWine,Qty,\n${COUNTS}`],
+  ])("R-549: the header is found under a title: %s", (_, text) => {
+    const at = text
+      .split("\n")
+      .findIndex((line) => /^(Wine|Wein|Brewery|Vino)[,;]/.test(line));
+    const lines = text.split("\n");
+    expect(headersOf(text)).toEqual([
+      (lines[at] ?? "").replaceAll(/[,;]/g, "|"),
+      lines.length - at - 1,
+    ]);
+  });
+
+  it.each([
+    [
+      "one known word",
+      "Wine,Region,Notes\nBarolo,Piedmont,Estate\nRioja,Rioja,House",
+    ],
+    [
+      "no known word",
+      "Naam,Merk,Soort\nHouse,Ridge,Coffee\nAlpha,Ridge,Coffee",
+    ],
+    [
+      "no known word, and a kind",
+      "Naam,Soort,Prijs\nBarolo,Wine,40\nRioja,Wine,18",
+    ],
+    ["one column, and a stray comma", "Wine\nBarolo, Estate\nRioja"],
+    [
+      "tabs, and commas in notes",
+      "Wine\tRegion\tNotes\nBarolo\tPiedmont\tgood, estate\nRioja\tRioja\tfine, house",
+    ],
+    ["a year of prices", "Wine,2025,2026\nBarolo,30,40"],
+  ])("R-549: a first row that is the header stays it: %s", (_, text) => {
+    const lines = text.split("\n");
+    expect(headersOf(text)).toEqual([
+      (lines[0] ?? "").replaceAll(/[,\t]/g, "|"),
+      lines.length - 1,
+    ]);
+  });
+
+  const PRICED =
+    "Wine,Region,Year,Qty,Price\nBarolo,Piedmont,2015,1,40\nRioja,Rioja,2016,3,18";
+  it("R-550: a Total row by its other names is no drink", () => {
+    for (const total of [
+      ...["Total wines,,,4", "Total btls,,,4,", "Total value,,,,$400"],
+      ...["Total cost,,,,120", "Total bottles in cellar,,,4,", "TOTAL:,,,4,94"],
+      ...["Total value: $400", "Bottles total,,,4,", "Cellar total,,,4,$94.00"],
+      ...['Grand total value (USD),,,,"1,094.00"', "Total,,,4 btls,94 USD"],
+      ...["Total bottles,4,Total value,,$94", 'Gesamtwert,,,,"94,00 €"'],
+      ...["Wert gesamt,,,,94", "Valeur totale,,,,94", "Total de vinos,,,4,"],
+      ...["Valor total,,,,94", "Valore totale,,,,94", "Total des vins,,,4,"],
+    ])
+      expect([total, readFile(`${PRICED}\n${total}`).rows]).toEqual([
+        total,
+        [
+          ["Barolo", 1],
+          ["Rioja", 3],
+        ],
+      ]);
+  });
+
+  it("R-550: a drink called Total has a year, a maker or a price of its own", () => {
+    for (const drink of [
+      ...["Total,,2019,2,", "Total Value,,2019,1,12", "Total Wine,,,1,12"],
+      ...["Total,Piedmont,,1,", "Total Eclipse,,,1,", "Total Recall,,,,12"],
+    ])
+      expect([drink, readFile(`${PRICED}\n${drink}`).rows.length]).toEqual([
+        drink,
+        3,
+      ]);
+  });
+
   it("R-519: a title over one column, and a first row that is a header", () => {
     expect(readFile("My wines in Spain\nWine\nAlpha\nBeta").rows).toEqual([
       ["Alpha", 1],

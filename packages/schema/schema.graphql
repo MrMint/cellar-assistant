@@ -12345,6 +12345,11 @@ type Viewer {
 
     """Only one that touched this cellar."""
     cellarId: ID
+
+    """
+    LB47: never one of these, the ones put away on this device: the newest of the others is named. At most 100.
+    """
+    except: [ID!]
   ): BottleBatch
 
   """

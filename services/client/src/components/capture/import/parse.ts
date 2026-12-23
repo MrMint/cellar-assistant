@@ -3,7 +3,7 @@
  * XLSX parser is in the workspace, and adding one is a dependency change
  * this stream does not own (the PR says so).
  */
-import { fieldsNamed, namesTheName } from "./columns";
+import { fieldNamed, fieldsNamed, namesTheName } from "./columns";
 import { plain } from "./words";
 
 /** At most this many rows per file (L7, MC-import's cap). */
@@ -245,15 +245,61 @@ const filled = (cells: readonly string[]) =>
   cells.filter((cell) => cell.trim() !== "");
 
 /**
- * The first of the top rows that names known columns (LB45), -1 when none
- * does. What stands over it has to be a title, narrower than the columns.
+ * Whether the row reads as a header and not as a drink: no cell is a number or
+ * holds another separator, most rows under it are as much of a table, and no
+ * word that names a field comes back in its column, as a kind or maker does.
  */
-const headerAt = (lines: readonly Line[]): number => {
+const readsAsHeader = (
+  lines: readonly Line[],
+  at: number,
+  mark: string,
+): boolean => {
+  const head = lines[at]?.cells ?? [];
+  const under = lines.slice(at + 1);
+  return (
+    !filled(head).some(
+      (cell) =>
+        !/\p{L}|#/u.test(cell) ||
+        [",", ";", "\t"].some(
+          (other) => other !== mark && cell.includes(other),
+        ),
+    ) &&
+    under.filter(({ cells }) => cells.length > 1).length * 2 > under.length &&
+    !head.some(
+      (cell, column) =>
+        fieldNamed(cell) !== null &&
+        under.some(({ cells }) => plain(cells[column] ?? "") === plain(cell)),
+    )
+  );
+};
+
+/**
+ * The first of the top rows that names known columns (LB45), -1 when none
+ * does. What stands over it has to be a title: narrower than the columns, or
+ * else dated or naming none of them (R-549).
+ */
+const headerAt = (lines: readonly Line[], mark: string): number => {
   const top = lines.slice(0, TOP_ROWS).map(({ cells }) => filled(cells));
-  const at = top.findIndex((cells) => fieldsNamed(cells) > 1);
-  const width = top[at]?.length ?? 0;
-  if (at >= 0 && top.slice(0, at).every(({ length }) => length < width))
-    return at;
+  const at = top.findIndex((cells, row) => {
+    const known = fieldsNamed(cells);
+    const over = top.slice(0, row);
+    const narrower = (title: readonly string[]) => title.length < cells.length;
+    const dated = (title: readonly string[]) => /\d/.test(title.join(" "));
+    if (known > 1 && over.every(narrower)) return true;
+    if (known === 0 || row === 0 || !readsAsHeader(lines, row, mark))
+      return false;
+    return over.every((title) => {
+      const bare = fieldsNamed(title) === 0;
+      if (known > 1) return narrower(title) || dated(title) || bare;
+      // One known column only: "Vins" over "Vin, Région, Prix" is a title
+      // still, "Wine" over "Barolo, Estate" the header.
+      return (
+        (narrower(title) || dated(title)) &&
+        (bare || (title.length === 1 && cells.some(namesTheName)))
+      );
+    });
+  });
+  if (at >= 0) return at;
   // One column: "My wines in Spain", then "Wine".
   const [title, head] = top;
   return top.every(({ length }) => length === 1) &&
@@ -279,28 +325,113 @@ const tableOf = (text: string, fileName: string): Line[] => {
   const before = named === null ? 0 : 1;
   const first = named?.[1] ?? delimiterFor(source, fileName);
   const lines = linesOf(source, first, before);
-  const at = headerAt(lines);
+  const at = headerAt(lines, first);
   if (at >= 0) return lines.slice(at);
   for (const mark of [",", ";", "\t"]) {
     if (mark === first || !source.includes(mark)) continue;
     const other = linesOf(source, mark, before);
-    const found = headerAt(other);
+    const found = headerAt(other, mark);
     if (found > 0) return other.slice(found);
   }
   return lines;
 };
 
-const TOTAL =
-  /^(?:(?:grand|sub) ?)?(?:totals?|totale|totaux|totales|totais|summe|gesamt|gesamtsumme|zwischensumme|insgesamt|suma|somme|soma|sum)(?: (?:general|generale|geral|of|de|di|bottles?|flaschen|bouteilles|botellas|bottiglie|garrafas|\d+))*$/;
-/** A number, with the word for what it counts at most. */
-const SUM_CELL =
-  /^[^\p{L}]*(?:(?:bottles?|btls?|flaschen|bouteilles|botellas|bottiglie|garrafas|eur|usd|gbp|chf|cad|aud)[^\p{L}]*)?$/iu;
+const wordsOf = (text: string): string[] =>
+  text.split(/\s+/).filter((word) => word !== "");
 
-/** "Total, , , 45" adds the rows up; it is no drink (LB45). */
-const isTotal = ({ cells }: Line): boolean => {
-  const said = filled(cells);
-  const [label, ...more] = said.filter((cell) => !SUM_CELL.test(cell.trim()));
-  return label !== undefined && more.length === 0 && TOTAL.test(plain(label));
+/** What a row that adds the others up is called, in the six languages. */
+const TOTAL_WORDS = new Set(
+  wordsOf(`
+    total totals subtotal totale totali totaux totales totais summe gesamt
+    gesamtsumme gesamtwert gesamtzahl gesamtpreis gesamtkosten gesamtbestand
+    zwischensumme insgesamt suma somme soma sum`),
+);
+/** What the bottles are called, and money. */
+const UNIT_WORDS = wordsOf(`
+  bottle bottles btl btls wine wines beers spirits drinks cases
+  flaschen weine bouteilles vins botellas vinos bottiglie vini garrafas vinhos
+  eur usd gbp chf cad aud`);
+/** What may stand beside a total's word and still say no drink (R-550). */
+const BESIDE_TOTAL = new Set([
+  ...UNIT_WORDS,
+  ...wordsOf(`
+    grand sub general generale geral overall of in all my the and
+    de des du di dei del da do dos der
+    value cost costs price amount paid spent quantity qty count number stock
+    inventory cellar collection items rows entries
+    wert preis kosten anzahl menge bestand keller
+    valeur prix cout quantite nombre cave stock
+    valor precio coste costo cantidad numero bodega
+    valore prezzo quantita cantina
+    preco custo quantidade adega`),
+]);
+/** A number, with the word for what it counts at most. */
+const SUM_CELL = new RegExp(
+  `^[^\\p{L}]*(?:(?:${UNIT_WORDS.join("|")})[^\\p{L}]*)?$`,
+  "iu",
+);
+
+const isTotalLabel = (cell: string): boolean => {
+  const words = plain(cell).split(" ");
+  return (
+    words.some((word) => TOTAL_WORDS.has(word)) &&
+    words.every(
+      (word) =>
+        TOTAL_WORDS.has(word) || BESIDE_TOTAL.has(word) || /^\d+$/.test(word),
+    )
+  );
+};
+
+/** "Total, , , 45": it says nothing but that, and numbers. */
+const readsAsTotal = ({ cells }: Line): boolean => {
+  const said = filled(cells).filter((cell) => !SUM_CELL.test(cell.trim()));
+  return said.length > 0 && said.every(isTotalLabel);
+};
+
+const PRICE_HEADER =
+  /price|cost|value|paid|preis|wert|prix|cout|valeur|precio|valor|prezzo|preco|custo/;
+const YEAR = /^(?:1[89]|20)\d\d$/;
+
+/** "$1,200.00" and "1.200,00 €" are 1200; null: no number. */
+const amountOf = (cell: string): number | null => {
+  const [said] = /\d[\d.,\s'’]*/.exec(cell) ?? [];
+  if (said === undefined) return null;
+  const [, whole = said, part = ""] = /^(.*)[.,](\d{1,2})\s*$/.exec(said) ?? [];
+  return Number(`${whole.replace(/\D/g, "")}.${part}`);
+};
+
+/**
+ * The rows but those that add the others up, which are no drinks (LB45). A
+ * drink called "Total" has a maker or a name that says more, a year, or a
+ * price that can't be a sum, being less than another's (R-550).
+ */
+const withoutTotals = (
+  head: readonly string[],
+  rows: readonly Line[],
+): readonly Line[] => {
+  const totals = new Set(rows.filter(readsAsTotal));
+  if (totals.size === 0) return rows;
+  const drinks = rows.filter((row) => !totals.has(row));
+  const columns = (are: (header: string) => boolean) =>
+    head.flatMap((header, column) => (are(header) ? [column] : []));
+  const years = columns((header) => fieldNamed(header) === "year");
+  const prices = columns((header) => PRICE_HEADER.test(plain(header))).map(
+    (column) => ({
+      column,
+      dearest: Math.max(
+        0,
+        ...drinks.map(({ cells }) => amountOf(cells[column] ?? "") ?? 0),
+      ),
+    }),
+  );
+  const isDrink = ({ cells }: Line): boolean =>
+    years.some((column) => YEAR.test(cells[column]?.trim() ?? "")) ||
+    prices.some(({ column, dearest }) => {
+      const price = amountOf(cells[column] ?? "");
+      // As many as there are rows, it counts them.
+      return price !== null && price < dearest && price !== drinks.length;
+    });
+  return rows.filter((row) => !totals.has(row) || isDrink(row));
 };
 
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
@@ -312,8 +443,8 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
   // A null byte is never in a text file.
   if (text.includes("\u0000")) return { ok: false, reason: "format" };
   const [first, ...under] = tableOf(text, fileName);
-  const body = under.filter((line) => !isTotal(line));
   const head = first?.cells;
+  const body = withoutTotals(head ?? [], under);
   if (head === undefined || body.length === 0) {
     return { ok: false, reason: "empty" };
   }
