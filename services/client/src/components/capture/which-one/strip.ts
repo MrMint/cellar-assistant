@@ -5,7 +5,7 @@
  *
  * One vocabulary with To finish (Capture-Camera § Rules sibling boards keep):
  * status words `Which one?`, `What is it?`, `New`, `Failed`, `Reading`,
- * `Added`; actions `Finish`, `Add new`, `Retake`, `Undo`.
+ * `Added`, `Checked in`; actions `Finish`, `Add new`, `Retake`, `Undo`.
  */
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
@@ -24,7 +24,26 @@ export type StripStatus =
   /** Decisions I: the router has the photo (`Reading the photo`). */
   | "routing"
   | "waiting"
-  | "added";
+  | "added"
+  /** Checked in, and in no cellar: at a bar, or a new drink. */
+  | "checked";
+
+/** The check-in an entry's photo made, and what it still offers. */
+export type StripCheckIn = {
+  entryId: string;
+  /** The glass's stars, when it has some. */
+  score: number | null;
+  /** A new drink's: the batch that made both, which Undo takes back. */
+  batchId?: string;
+  /** `Rate it 4`: null when there is nothing to rate, or it is rated. */
+  rating: { itemId: string; type: ApiItemType; score: number } | null;
+  /** `Open it`: the sealed bottle just drunk from; null once open. */
+  sealed: { id: string; cellarId: string } | null;
+  /** Checked in at the place ＋ names. */
+  placed?: boolean;
+  /** Added after it: the bottle is the last thing done, so Undo's first. */
+  under?: boolean;
+};
 
 export type StripEntry = {
   /** The onboarding session's id, or a local one for a photo never sent. */
@@ -64,6 +83,9 @@ export type StripEntry = {
    * reader that failed or was unreachable says "Couldn't read the label".
    */
   reason?: string;
+  checkIn?: StripCheckIn;
+  /** New, at a place where drinks wait: Check in is the filled one. */
+  checkInLeads?: boolean;
   /** VF-9: the label read says this is a menu: its sheet offers Menu. */
   menu?: boolean;
 };
@@ -73,6 +95,10 @@ const inCellar = (entry: StripEntry): boolean =>
   entry.cellarId !== undefined ||
   entry.cellarName !== undefined ||
   entry.bottles !== undefined;
+
+/** The check-in, when it is the last thing done to this photo. */
+const checkedLast = (entry: StripEntry): StripCheckIn | undefined =>
+  entry.checkIn?.under === true ? undefined : entry.checkIn;
 
 /** What is unanswered, asks, reading, added: strip, thumbs and sheet agree. */
 const RANK: Record<StripStatus, number> = {
@@ -86,6 +112,7 @@ const RANK: Record<StripStatus, number> = {
   routing: 1,
   waiting: 1,
   added: 2,
+  checked: 2,
 };
 
 /**
@@ -121,38 +148,28 @@ const counted = (entries: readonly StripEntry[]) => ({
   ).length,
   waiting: entries.filter((entry) => entry.status === "waiting").length,
   added: bottlesAdded(entries),
-  saved: entries.filter((e) => e.status === "added" && !inCellar(e)).length,
+  saved: entries.filter(
+    (e) => e.status === "added" && !inCellar(e) && e.checkIn === undefined,
+  ).length,
+  checked: entries.filter(({ checkIn }) => checkIn !== undefined).length,
 });
 
 /**
  * The strip's one sum: `2 to answer`, else `2 to finish`, else `n waiting`
- * (offline, ADD-53), else `n reading`, else `n added`. A photo still reading or waiting to send
- * is never counted as to finish.
+ * (offline, ADD-53), else `n reading`, else `n added`, else `n saved`, else
+ * `n checked in`. A photo still reading or waiting to send is never counted
+ * as to finish.
  */
 export const stripSum = (entries: readonly StripEntry[]): string => {
-  const { toAnswer, toFinish, reading, waiting, added, saved } =
+  const { toAnswer, toFinish, reading, waiting, added, saved, checked } =
     counted(entries);
   if (toAnswer > 0) return `${toAnswer} to answer`;
   if (toFinish > 0) return `${toFinish} to finish`;
   if (waiting > 0) return `${waiting} waiting`;
   if (reading > 0) return `${reading} reading`;
-  return added === 0 && saved > 0 ? `${saved} saved` : `${added} added`;
-};
-
-/** The Photos sheet's count line: `2 to finish · 2 reading · 2 added`. */
-export const countLine = (entries: readonly StripEntry[]): string => {
-  const { toAnswer, toFinish, reading, waiting, added, saved } =
-    counted(entries);
-  return [
-    toAnswer > 0 ? `${toAnswer} to answer` : null,
-    toFinish > 0 ? `${toFinish} to finish` : null,
-    waiting > 0 ? `${waiting} waiting` : null,
-    reading > 0 ? `${reading} reading` : null,
-    added > 0 ? `${added} added` : null,
-    saved > 0 ? `${saved} saved` : null,
-  ]
-    .filter((part): part is string => part !== null)
-    .join(" · ");
+  if (added > 0) return `${added} added`;
+  if (saved > 0) return `${saved} saved`;
+  return checked > 0 ? `${checked} checked in` : `${added} added`;
 };
 
 export const STATUS_WORD: Record<StripStatus, string> = {
@@ -166,6 +183,7 @@ export const STATUS_WORD: Record<StripStatus, string> = {
   routing: "Reading",
   waiting: "Waiting",
   added: "Added",
+  checked: "Checked in",
 };
 
 /** "6 beers": what an added photo put in, for the strip and its row. */
@@ -178,9 +196,11 @@ export const addedCount = (entry: StripEntry): string | null =>
 
 /** The entry's word: one with no bottle was saved, not added (R-38). */
 export const statusWord = (entry: StripEntry): string =>
-  entry.status === "added" && !inCellar(entry)
-    ? "Saved"
-    : STATUS_WORD[entry.status];
+  checkedLast(entry) !== undefined
+    ? STATUS_WORD.checked
+    : entry.status === "added" && !inCellar(entry)
+      ? "Saved"
+      : STATUS_WORD[entry.status];
 
 /** The Photos sheet's line under a name: `6 beers · Added`. */
 export const rowStatus = (entry: StripEntry): string =>
@@ -189,13 +209,17 @@ export const rowStatus = (entry: StripEntry): string =>
     .join(" · ");
 
 /** What the lead line and a sheet row offer, at most one each. */
-export type StripAction = "finish" | "add-new" | "undo" | "retake" | null;
+export type StripAction = "finish" | "undo" | "retake" | null;
 
 export type LeadLine = {
   /** The name line; absent for a photo with nothing read. */
   name: string | null;
   status: string;
   action: StripAction;
+  /** The glass's stars, beside `Checked in`. */
+  score?: number;
+  /** One more button, before Undo: what the check-in offers. */
+  offer?: "open" | "rate";
   /** The status is the AI's claim (`✦ Couldn’t tell`): drawn with the sparkle. */
   fromAi?: boolean;
 };
@@ -205,9 +229,23 @@ export type LeadLine = {
  * The shutter is the retake, so a failed photo's line has no action.
  */
 export const leadLine = (entry: StripEntry): LeadLine => {
+  const checkIn = checkedLast(entry);
+  if (checkIn !== undefined) {
+    return {
+      name: entry.name ?? null,
+      status: STATUS_WORD.checked,
+      ...(checkIn.score === null ? {} : { score: checkIn.score }),
+      ...(checkIn.sealed !== null
+        ? { offer: "open" as const }
+        : checkIn.rating !== null
+          ? { offer: "rate" as const }
+          : {}),
+      action: "undo",
+    };
+  }
   switch (entry.status) {
     case "answer":
-      // Two buttons, not one: `offers`.
+      // Two buttons, not one: `secondRow`.
       return {
         name: entry.name ?? null,
         status: [newKind(entry), entry.maker]
@@ -239,7 +277,8 @@ export const leadLine = (entry: StripEntry): LeadLine => {
         status: ["New", newKind(entry), entry.maker]
           .filter((part) => part !== undefined && part !== "")
           .join(" · "),
-        action: "add-new",
+        // Its two are under it: `secondRow`.
+        action: null,
       };
     case "which":
       return {
@@ -292,7 +331,13 @@ export const leadLine = (entry: StripEntry): LeadLine => {
     case "routing":
       return { name: null, status: "Reading the photo", action: null };
     case "waiting":
-      return { name: null, status: "Waiting to send · Offline", action: null };
+      return { name: "Waiting to send", status: "Offline", action: null };
+    case "checked":
+      return {
+        name: entry.name ?? null,
+        status: STATUS_WORD.checked,
+        action: null,
+      };
   }
 };
 
@@ -315,16 +360,60 @@ export const FAILED_HINT_NO_CAMERA = "Choose another photo or type it";
 export const rowAction = (entry: StripEntry): StripAction =>
   entry.status === "failed" ? "retake" : leadLine(entry).action;
 
-/** A button of the second row (Check-in-from-add): more than one a photo. */
-export type StripOffer = "check-in" | "add" | "add-new";
+/**
+ * The second row (Check-in-from-add): Check in left, Add right, always. Only
+ * the fill moves. `spent`: checked in, so its place stays empty and nothing
+ * slides under the thumb.
+ */
+export type SecondRow = {
+  checkIn: "solid" | "outline" | "spent";
+  /** Absent: there is no cellar for it to go in, or it is in one. */
+  add?: { word: "Add" | "Add new"; solid: boolean };
+  /** `1 beer ▾`: how many went in. */
+  counts: boolean;
+};
 
-/** Check in left, Add right, always; which one is filled is the caller's. */
-export const offers = (entry: StripEntry): readonly StripOffer[] =>
-  entry.status === "answer"
-    ? ["check-in", "add"]
-    : entry.status === "new"
-      ? ["check-in", "add-new"]
-      : [];
+export const secondRow = (entry: StripEntry): SecondRow | null => {
+  const checkIn = entry.checkIn === undefined ? "outline" : "spent";
+  switch (entry.status) {
+    case "answer":
+      return {
+        checkIn: "solid",
+        ...(inCellar(entry) ? { add: { word: "Add", solid: false } } : {}),
+        counts: false,
+      };
+    case "new": {
+      const leads = entry.checkInLeads === true || !inCellar(entry);
+      return {
+        checkIn: leads ? "solid" : "outline",
+        add: { word: "Add new", solid: !leads },
+        counts: false,
+      };
+    }
+    case "checked":
+      return inCellar(entry)
+        ? { checkIn, add: { word: "Add", solid: false }, counts: false }
+        : null;
+    case "added":
+      if (inCellar(entry)) return { checkIn, counts: true };
+      return entry.checkIn === undefined
+        ? { checkIn: "solid", counts: false }
+        : null;
+    default:
+      return null;
+  }
+};
+
+/** Its two buttons are its answer: a Photos sheet row that opens in place. */
+export const answersInPlace = (entry: StripEntry): boolean =>
+  entry.status === "answer" || entry.status === "new";
+
+/** What Undo takes back, for who can't see the line beside it. */
+export const undoLabel = (entry: StripEntry): string | undefined => {
+  if (checkedLast(entry) !== undefined) return "Undo the check-in";
+  const count = addedCount(entry);
+  return count === null ? undefined : `Undo, take ${count} back out`;
+};
 
 /** L4-13: a Photos sheet row's name, "Photo 3 of 6, reading". */
 export const rowLabel = (

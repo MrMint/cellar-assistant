@@ -7,8 +7,8 @@ import {
   isNonVintageText,
 } from "@/components/item-api/itemFormRules";
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
-import { confirmInputFrom } from "./adapter";
 import type { ShotFacts } from "./actors/types";
+import { confirmInputFrom } from "./adapter";
 import type { SaveDraftMutation } from "./queries";
 
 /** `enum VintageAnswer` (MC-drafts). */

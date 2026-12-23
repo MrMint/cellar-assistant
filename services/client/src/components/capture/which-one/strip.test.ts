@@ -1,14 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
-  countLine,
   isToFinish,
   leadLine,
-  offers,
   rowAction,
   rowLabel,
+  rowStatus,
+  type StripCheckIn,
   type StripEntry,
+  secondRow,
   stripOrder,
   stripSum,
+  undoLabel,
 } from "./strip";
 
 const e = (
@@ -43,9 +45,7 @@ describe("strip model (ADD-38/39/44/49)", () => {
 
   test("a photo still reading is never counted as to finish", () => {
     expect(isToFinish(e("r", "reading"))).toBe(false);
-    expect(
-      countLine([e("r", "reading"), e("w", "what"), e("a", "added")]),
-    ).toBe("1 to finish · 1 reading · 1 added");
+    expect(stripSum([e("r", "reading"), e("a", "added")])).toBe("1 reading");
   });
 
   test("R-38: with no cellar it is saved, never Added, with nothing to undo", () => {
@@ -58,7 +58,6 @@ describe("strip model (ADD-38/39/44/49)", () => {
     expect(rowAction(loose)).toBeNull();
     expect(rowLabel(1, 2, loose)).toBe("Photo 1 of 2, saved");
     expect(stripSum([loose])).toBe("1 saved");
-    expect(countLine([loose, e("a", "added")])).toBe("1 added · 1 saved");
   });
 
   test("an added line names the cellar and offers Undo", () => {
@@ -96,12 +95,12 @@ describe("strip model (ADD-38/39/44/49)", () => {
     ).toBe("Couldn't read the label");
   });
 
-  test("New reads New · kind · maker and offers Add new", () => {
+  test("New reads New · kind · maker; its two buttons are under it", () => {
     const line = leadLine(
       e("n", "new", { name: "Thing", itemType: "BEER", maker: "Maker" }),
     );
     expect(line.status).toBe("New · Beer · Maker");
-    expect(line.action).toBe("add-new");
+    expect(line.action).toBeNull();
   });
 
   test("a sheet row is named by its place and status", () => {
@@ -112,17 +111,14 @@ describe("strip model (ADD-38/39/44/49)", () => {
     const waiting = e("q", "waiting");
     expect(isToFinish(waiting)).toBe(false);
     expect(leadLine(waiting)).toEqual({
-      name: null,
-      status: "Waiting to send · Offline",
+      name: "Waiting to send",
+      status: "Offline",
       action: null,
     });
     expect(
       stripSum([e("q", "waiting"), e("p", "waiting"), e("a", "added")]),
     ).toBe("2 waiting");
     expect(stripSum([e("q", "waiting"), e("w", "which")])).toBe("1 to finish");
-    expect(countLine([e("q", "waiting"), e("r", "reading")])).toBe(
-      "1 waiting · 1 reading",
-    );
     expect(rowLabel(1, 2, waiting)).toBe("Photo 1 of 2, waiting");
   });
 });
@@ -170,7 +166,6 @@ describe("a match to answer, and counted adds (C2, Q1)", () => {
     const all = [e("w", "which"), e("a", "added"), answer];
     expect(stripOrder(all).map(({ id }) => id)).toEqual(["m", "w", "a"]);
     expect(stripSum(all)).toBe("1 to answer");
-    expect(countLine(all)).toBe("1 to answer · 1 to finish · 1 added");
     expect(isToFinish(answer)).toBe(true);
   });
 
@@ -182,14 +177,92 @@ describe("a match to answer, and counted adds (C2, Q1)", () => {
     });
     expect(rowAction(answer)).toBeNull();
     expect(rowLabel(1, 3, answer)).toContain("not saved yet");
-    expect(offers(answer)).toEqual(["check-in", "add"]);
-    expect(offers(e("n", "new"))).toEqual(["check-in", "add-new"]);
-    expect(offers(e("a", "added"))).toEqual([]);
   });
 
   test("an add of six counts six", () => {
     expect(stripSum([e("a", "added", { count: 6 }), e("b", "added")])).toBe(
       "7 added",
     );
+  });
+});
+
+describe("Check in and Add under a photo (Check-in-from-add)", () => {
+  const glass: StripCheckIn = {
+    entryId: "log",
+    score: 4,
+    rating: { itemId: "i", type: "BEER", score: 4 },
+    sealed: null,
+    placed: true,
+  };
+  const at = { cellarId: "home", name: "Geuze" };
+
+  test("only the fill moves: at a bar Check in is solid, at home Add is", () => {
+    expect(secondRow(e("m", "answer", at))).toEqual({
+      checkIn: "solid",
+      add: { word: "Add", solid: false },
+      counts: false,
+    });
+    expect(secondRow(e("n", "new", { ...at, checkInLeads: true }))).toEqual({
+      checkIn: "solid",
+      add: { word: "Add new", solid: false },
+      counts: false,
+    });
+    expect(secondRow(e("n", "new", at))).toEqual({
+      checkIn: "outline",
+      add: { word: "Add new", solid: true },
+      counts: false,
+    });
+    expect(secondRow(e("a", "added"))).toEqual({
+      checkIn: "outline",
+      counts: true,
+    });
+  });
+
+  test("with no cellar there is Check in, and Add new for a new drink", () => {
+    const loose = { cellarId: undefined };
+    expect(secondRow(e("a", "added", loose))).toEqual({
+      checkIn: "solid",
+      counts: false,
+    });
+    expect(secondRow(e("n", "new", loose))?.add?.word).toBe("Add new");
+    expect(
+      secondRow(e("c", "checked", { ...loose, checkIn: glass })),
+    ).toBeNull();
+  });
+
+  test("checked in: its place stays empty, and Undo is of the check-in", () => {
+    const done = e("c", "checked", { ...at, checkIn: glass });
+    expect(leadLine(done)).toEqual({
+      name: "Geuze",
+      status: "Checked in",
+      score: 4,
+      offer: "rate",
+      action: "undo",
+    });
+    expect(secondRow(done)).toEqual({
+      checkIn: "spent",
+      add: { word: "Add", solid: false },
+      counts: false,
+    });
+    expect(undoLabel(done)).toBe("Undo the check-in");
+    expect(isToFinish(done)).toBe(false);
+    expect(stripSum([done, done])).toBe("2 checked in");
+  });
+
+  test("a sealed bottle offers Open it before the rating", () => {
+    const checkIn = { ...glass, sealed: { id: "b", cellarId: "home" } };
+    const done = e("a", "added", { ...at, itemType: "BEER", checkIn });
+    expect(leadLine(done).offer).toBe("open");
+    expect(rowStatus(done)).toBe("1 beer · Checked in");
+    expect(secondRow(done)).toEqual({ checkIn: "spent", counts: true });
+  });
+
+  test("added after it: the bottle is what Undo takes back first", () => {
+    const checkIn = { ...glass, under: true };
+    const both = e("a", "added", { ...at, itemType: "BEER", checkIn });
+    expect(leadLine(both).status).toBe("Added");
+    expect(leadLine(both).offer).toBeUndefined();
+    expect(undoLabel(both)).toBe("Undo, take 1 beer back out");
+    expect(secondRow(both)).toEqual({ checkIn: "spent", counts: true });
   });
 });
