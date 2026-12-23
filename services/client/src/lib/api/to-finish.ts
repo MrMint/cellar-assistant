@@ -4,6 +4,7 @@
  * `setDrafts` in `batch.ts`. One draft's are `components/drafts/queries.ts`.
  */
 import { NeedsDetailsDraftFragment } from "@/components/drafts/queries";
+import { BottleBatchFragment } from "./batch.ts";
 import { ActorErrorFieldsFragment } from "./errors.ts";
 import { graphql, type ResultOf } from "./graphql.ts";
 
@@ -38,6 +39,22 @@ export const ToFinishSummaryQuery = graphql(`
     }
   }
 `);
+
+/** LB26: a batch stopped with some left, behind the last one. */
+export const StoppedBatchQuery = graphql(
+  `
+  query StoppedBatch($actions: [BatchAction!]) {
+    me {
+      __typename
+      id
+      stoppedBatch(actions: $actions) {
+        ...BottleBatchFields
+      }
+    }
+  }
+`,
+  [BottleBatchFragment],
+);
 
 type SummaryFields = ResultOf<typeof ToFinishSummaryQuery>["toFinishSummary"];
 type NodesOf<C extends { edges: { node: unknown }[] }> =

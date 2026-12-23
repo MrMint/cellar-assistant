@@ -359,6 +359,7 @@ export function Cellars({
   const [adding, setAdding] = useState(false);
   const openNew = () => setAdding(true);
   useIndexKeys(openNew);
+  const mine = uniqueCellarCards(sections.MINE.page.rows, userId);
   return (
     <div className="flex flex-col gap-4">
       <CellarsDesktopHeader
@@ -378,7 +379,8 @@ export function Cellars({
       {allBottles !== null && (
         <AllBottlesRow
           {...allBottles}
-          cells={doorCells(uniqueCellarCards(sections.MINE.page.rows, userId))}
+          finished={mine.some((card) => card.finished > 0)}
+          cells={doorCells(mine)}
         />
       )}
       {drinkSoon}

@@ -2,6 +2,7 @@ import "server-only";
 import { type BottleBatch, LastBatchQuery, toBatch } from "@/lib/api/batch";
 import { unwrapResult } from "@/lib/api/result";
 import {
+  StoppedBatchQuery,
   ToFinishDraftsQuery,
   type ToFinishSummary,
   ToFinishSummaryQuery,
@@ -29,6 +30,8 @@ export type FinishManyLoad = {
   readonly ready: readonly LoadedDraft[];
   /** The newest of the day, on any device: running, or still to undo. */
   readonly batch: BottleBatch | null;
+  /** LB26: an earlier one, stopped with some left. */
+  readonly stopped?: BottleBatch | null;
 };
 
 export type NeedsDetailsLoad = {
@@ -48,17 +51,27 @@ export type NeedsDetailsLoad = {
 
 const loadMany = async (): Promise<FinishManyLoad | null> => {
   try {
-    const [counts, ready, last] = await Promise.all([
+    // R-405: the batch first. One that ends between the two reads is then
+    // still running here, and its end reads the counts again; the other way
+    // round it is over beside counts from before it was.
+    const actions = [...FINISH_BATCHES];
+    const [last, stopped] = await Promise.all([
+      apiServerQuery(LastBatchQuery, { actions }),
+      // The list does without it.
+      apiServerQuery(StoppedBatchQuery, { actions }).catch(() => null),
+    ]);
+    const [counts, ready] = await Promise.all([
       apiServerQuery(ToFinishSummaryQuery, {}),
       apiServerQuery(ToFinishDraftsQuery, { ready: true, first: READY_PHOTOS }),
-      apiServerQuery(LastBatchQuery, { actions: [...FINISH_BATCHES] }),
     ]);
+    const older = stopped?.me?.stoppedBatch ?? null;
     const page = unwrapResult(ready.toFinish, "ToFinishConnection");
     const batch = last.me?.lastBatch ?? null;
     return {
       summary: toSummary(counts.toFinishSummary),
       ready: page.ok ? page.data.edges.map(({ node }) => draftOf(node)) : [],
       batch: batch === null ? null : toBatch(batch),
+      stopped: older === null ? null : toBatch(older),
     };
   } catch {
     return null;

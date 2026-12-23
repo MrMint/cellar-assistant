@@ -31,6 +31,7 @@ test("the counts, and no zero open", () => {
   assert.equal(doorLine(1225, 34), "1,225 bottles · 34 open");
   assert.equal(doorLine(1, 0), "1 bottle");
   assert.equal(doorLine(0, 0), "No bottles yet");
+  assert.equal(doorLine(0, 0, true), "No bottles left");
 });
 
 test("the whole row is one link, its pictures unread", () => {

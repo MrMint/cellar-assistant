@@ -34,9 +34,15 @@ export const doorCells = (
 };
 
 /** "225 bottles · 34 open"; no "0 open" (D18). */
-export const doorLine = (bottles: number, open: number): string =>
+export const doorLine = (
+  bottles: number,
+  open: number,
+  finished = false,
+): string =>
   bottles === 0
-    ? "No bottles yet"
+    ? finished
+      ? "No bottles left"
+      : "No bottles yet"
     : [
         `${formatCount(bottles)} ${bottles === 1 ? "bottle" : "bottles"}`,
         open > 0 ? `${formatCount(open)} open` : null,
@@ -48,10 +54,13 @@ export const doorLine = (bottles: number, open: number): string =>
 export function AllBottlesRow({
   bottles,
   open,
+  finished = false,
   cells,
 }: {
   bottles: number;
   open: number;
+  /** Some are finished (YB-8). */
+  finished?: boolean;
   cells: readonly MosaicCell[];
 }) {
   return (
@@ -94,7 +103,7 @@ export function AllBottlesRow({
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-head text-ink">All bottles</span>
         <span className="t-cap tabular text-ink-2">
-          {doorLine(bottles, open)}
+          {doorLine(bottles, open, finished)}
         </span>
       </span>
       <ChevronRight

@@ -42,6 +42,7 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
   },
 });
 
+let lookAlikes = 2;
 const batches = batchServer({ put: () => {}, take: (ids) => ids });
 const sent: { operationName: string; variables: Record<string, unknown> }[] =
   [];
@@ -78,7 +79,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
               edges: [
                 { node: candidate("i-rep", "Corralejo Reposado", null) },
                 { node: candidate("i-bla", "Corralejo Blanco", "c1") },
-              ],
+              ].slice(0, lookAlikes),
             },
           },
         }
@@ -110,6 +111,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   sent.length = 0;
+  lookAlikes = 2;
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -159,6 +161,17 @@ describe("WhichOneInline (add-which)", () => {
     button("Back to the photos");
     button("Finish later");
     button("None of these");
+  });
+
+  test("YC-15: one look-alike asks if this is it", async () => {
+    const title = () =>
+      container.querySelector("#which-one-inline-title")?.textContent;
+    await render({ onBack: () => {} });
+    assert.equal(title(), "Which one?");
+    lookAlikes = 1;
+    await act(async () => root.render(null));
+    await render({ onBack: () => {} });
+    assert.equal(title(), "Is this it?");
   });
 
   test("Add files into the run's cellar, not the one the session named", async () => {

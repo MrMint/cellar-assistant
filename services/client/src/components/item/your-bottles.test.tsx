@@ -473,6 +473,52 @@ describe("Finished it? in the block (ITM-28)", () => {
     assert.deepEqual(dismissed, [raised[0]?.id]);
   });
 
+  const undoIt = async () => {
+    updates.length = 0;
+    await act(async () => {
+      raised[0]?.undo?.();
+      await settle();
+    });
+  };
+  const howWasIt = () =>
+    [...document.querySelectorAll('[role="dialog"]')].find(
+      (el) =>
+        el.getAttribute("data-state") !== "closed" &&
+        /How was it\?/.test(el.textContent ?? ""),
+    );
+
+  test("R-409: Undo closes the How was it? it opened", async () => {
+    await finishThenRefresh();
+    assert.ok(howWasIt());
+    await undoIt();
+    assert.equal(howWasIt() === undefined, true);
+  });
+
+  test("R-409: stars picked keep it open, and Save rates the drink alone", async () => {
+    queryData = {
+      me: { __typename: "UserProfile", id: "u-1" },
+      item: {
+        __typename: "QueryItemSuccess",
+        data: {
+          __typename: "Tea",
+          id: "t-1",
+          myReview: null,
+          tierListEntries: { edges: [] },
+        },
+      },
+    };
+    await finishThenRefresh();
+    await click(howWasIt()?.querySelector<HTMLElement>('input[value="5"]'));
+    await undoIt();
+    assert.ok(howWasIt(), "the picked stars went without a word");
+    updates.length = 0;
+    await click(buttonNamed(/^Save 5/));
+    assert.equal(updates.length, 1);
+    const sent = updates[0] as Record<string, unknown>;
+    assert.equal(sent.itemId, "t-1");
+    assert.equal("cellarItemId" in sent, false);
+  });
+
   test("Finished finishes that bottle, then opens How was it? (FI2-7)", async () => {
     await render([empty]);
     await click(buttonNamed("Finished"));
