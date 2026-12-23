@@ -5,7 +5,6 @@ import {
 } from "@/components/capture/which-one/add-new";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
 import {
-  linkCode,
   readUnsaved,
   type Unsaved,
 } from "@/components/capture/which-one/unsaved";
@@ -14,7 +13,9 @@ import type { ItemFormValues } from "@/components/item/ItemForm";
 import { announceSave } from "@/components/pwa/install-prompt";
 import {
   ConfirmItemOnboardingMutation,
+  EnsureBarcodeMutation,
   ItemSummaryQuery,
+  LinkBarcodeItemMutation,
 } from "@/lib/api/items";
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { barcodeProblem, normalizeBarcode } from "@/lib/items/barcode";
@@ -135,6 +136,29 @@ const requireBarcode = (barcode: string): string => {
     throw new Error(`${problem} Clear the barcode field to save without one.`);
   }
   return typed;
+};
+
+/**
+ * Whether the code is on the drink now. Only its creator can put one there,
+ * and only once the item can be read.
+ */
+export const linkCode = async (
+  urqlClient: Client,
+  typed: string,
+  item: { id: string; type: ApiItemType },
+): Promise<boolean> => {
+  const ensured = await urqlClient
+    .mutation(EnsureBarcodeMutation, { code: typed, type: null })
+    .toPromise();
+  if (!unwrapResult(ensured.data?.ensureBarcode, "Barcode").ok) return false;
+  const linked = await urqlClient
+    .mutation(LinkBarcodeItemMutation, {
+      code: typed,
+      itemId: item.id,
+      itemType: item.type,
+    })
+    .toPromise();
+  return unwrapResult(linked.data?.linkBarcodeItem, "LinkedBarcodeItem").ok;
 };
 
 /** A code typed here, and not the one scanned, linked to the item there is now. */

@@ -1969,7 +1969,8 @@ const ItemOnboardingRun = ({
   /** The code in hand: typed on the form, or scanned. None: the draft's own. */
   const codeInHand = (): { code?: Barcode } => {
     const typed = halfTyped.current?.code();
-    const code = typed === undefined ? context.barcode : { text: typed };
+    const { barcode: scanned } = context;
+    const code = typed === undefined ? scanned : { text: typed };
     return code === undefined ? {} : { code };
   };
   const addLookAlike = async (

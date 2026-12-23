@@ -3,16 +3,17 @@ import type { Client } from "urql";
 import { notify } from "@/components/app/notify";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
-import { readDraftNow } from "@/components/common/OnboardingWizard/draft-bottles";
-import { DraftItemQuery } from "@/components/common/OnboardingWizard/queries";
+import { linkCode } from "@/components/common/OnboardingWizard/actors/createItem";
+import {
+  readDraftNow,
+  readFiledItem,
+} from "@/components/common/OnboardingWizard/draft-bottles";
 import { attributesFrom } from "@/components/item-api/itemFormRules";
 import { readFragment } from "@/lib/api/graphql";
 import {
-  EnsureBarcodeMutation,
   ItemAttributesFragment,
   ItemCoreFragment,
   ItemSummaryQuery,
-  LinkBarcodeItemMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { readsSoon } from "./read-soon";
@@ -41,26 +42,6 @@ const readItem = async (
     )
     .toPromise();
   return unwrapResult(response.data?.item, "QueryItemSuccess");
-};
-
-/** Whether the code is on the drink now. Only its creator can put one there. */
-export const linkCode = async (
-  client: Client,
-  code: string,
-  item: { id: string; type: ApiItemType },
-): Promise<boolean> => {
-  const ensured = await client
-    .mutation(EnsureBarcodeMutation, { code, type: null })
-    .toPromise();
-  if (!unwrapResult(ensured.data?.ensureBarcode, "Barcode").ok) return false;
-  const linked = await client
-    .mutation(LinkBarcodeItemMutation, {
-      code,
-      itemId: item.id,
-      itemType: item.type,
-    })
-    .toPromise();
-  return unwrapResult(linked.data?.linkBarcodeItem, "LinkedBarcodeItem").ok;
 };
 
 /**
@@ -97,21 +78,10 @@ export const keepCode = async (
     }
     if (barcode === undefined || barcode.text.trim() === "") return;
     if (item === undefined && onboardingId !== undefined) {
-      const { data } = await reads
-        .query(
-          DraftItemQuery,
-          { onboardingId },
-          { requestPolicy: "network-only" },
-        )
-        .toPromise();
-      const draft = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
-      if (
-        draft.ok &&
-        draft.data.itemId != null &&
-        draft.data.itemType != null
-      ) {
-        item = { id: draft.data.itemId, type: draft.data.itemType };
-        isNew = draft.data.status !== "MATCHED";
+      const filed = await readFiledItem(reads, onboardingId);
+      if (filed !== null) {
+        item = { id: filed.id, type: filed.type };
+        isNew = !filed.isMatch;
       }
     }
     if (item === undefined) return;
@@ -134,7 +104,8 @@ export const keepCode = async (
 /**
  * LB28: a new drink was filed onto one the catalog had. The server gave that
  * one the draft's scanned code where it could; one typed on the form is linked
- * here, if the drink is the person's own. What it didn't take is the answer, with whether anything of `typed` isn't on the drink.
+ * here, if the drink is the person's own. What it didn't take is the answer,
+ * with whether anything of `typed` isn't on the drink.
  *
  * `null`: it made a drink of its own, or nothing says it didn't.
  */

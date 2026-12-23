@@ -11,7 +11,12 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { containerCountLabel } from "@/components/drink-log/type-words";
 import { unwrapResult } from "@/lib/api/result";
 import type { ClosedDraft } from "./actors/types";
-import { DraftBatchQuery, DraftBottlesQuery, DraftNowQuery } from "./queries";
+import {
+  DraftBatchQuery,
+  DraftBottlesQuery,
+  DraftItemQuery,
+  DraftNowQuery,
+} from "./queries";
 
 export const UNREACHED =
   "Couldn’t reach the server. Try again when you’re online.";
@@ -101,6 +106,20 @@ export const readDraftNow = async (
   if (found.ok) return found.data;
   if (found.error.code === "NOT_FOUND") return null;
   throw new Error(UNREACHED);
+};
+
+/** The drink a finished draft was filed as; null when it has none yet. */
+export const readFiledItem = async (client: Client, onboardingId: string) => {
+  const { data } = await readOnce(client, DraftItemQuery, { onboardingId });
+  const draft = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
+  if (!draft.ok || draft.data.itemId == null || draft.data.itemType == null) {
+    return null;
+  }
+  return {
+    id: draft.data.itemId,
+    type: draft.data.itemType,
+    isMatch: draft.data.status === "MATCHED",
+  };
 };
 
 /** VN-1: a look at the draft: as it was, changed (and followed), or ended. */
