@@ -96,8 +96,7 @@ const bottle = (over: Partial<Bottle>): Bottle => {
 };
 
 const props = (over: Partial<Props> = {}): Props => ({
-  cellarId: "c1",
-  cellarName: "Home",
+  source: { kind: "cellar", id: "c1", name: "Home" },
   bottles: [
     bottle({ name: "Estate Red", maker: "Alto Estate", makerId: "m1" }),
     bottle({ name: "Other White", maker: "Other House", makerId: "m2" }),
@@ -290,7 +289,7 @@ describe("the kind strip at a desk", () => {
     );
     const strip =
       html.match(
-        /<div[^>]*aria-label="Kind"[^>]*data-slot="count-filters"[^>]*>/,
+        /<div[^>]*aria-label="Kind"[^>]*data-slot="cellar-kinds"[^>]*>/,
       )?.[0] ?? "";
     assert.ok(strip, "the strip renders");
     // H-17: a toolbar wider than its room takes a second line.
@@ -298,7 +297,9 @@ describe("the kind strip at a desk", () => {
       html,
       /data-slot="cellar-list-toolbar" class="[^"]*md:flex-wrap/,
     );
-    assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
+    const cells = html.match(/<button[^>]*data-kind="[^"]*"[^>]*>/g) ?? [];
+    assert.equal(cells.length, 5);
+    for (const cell of cells) assert.match(cell, /md:min-w-14\.5/);
   });
 });
 

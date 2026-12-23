@@ -1,35 +1,56 @@
 "use client";
 
-import type { ReactNode, RefObject } from "react";
+import type { MouseEvent, ReactNode, RefObject } from "react";
 import { AppBar } from "@/components/app/AppBar";
 import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft, Search } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { canGoBack } from "@/components/app/nav-history";
+import { useNavigate } from "@/components/app/useNavigate";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { cn } from "@/lib/utils";
+
+/**
+ * All bottles opens from Home and from Cellars, so its Back returns to the
+ * one you came from; the link's own /cellars is for a first page, a new tab.
+ */
+const backClick =
+  (back: boolean | undefined, goBack: () => void) =>
+  (event: MouseEvent<HTMLElement>) => {
+    if (back !== true || !canGoBack()) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
+      return;
+    event.preventDefault();
+    goBack();
+  };
 
 /**
  * Cellars-desktop `shelf` (DSA-72): back, name and count in the shell's
  * header, the actions outlined beside its search.
  */
 export function ListDeskHeader({
+  back,
   title,
   meta,
   search,
   actions,
 }: {
+  /** Goes back where you came from, else to Cellars (All bottles). */
+  back?: boolean;
   title: string;
   meta?: string;
   search: HeaderSearchConfig;
   actions?: ReactNode;
 }) {
+  const navigate = useNavigate();
   return (
     <DesktopHeaderContent
       back={
         <Link
           href="/cellars"
-          aria-label="Cellars"
+          aria-label={back ? "Back" : "Cellars"}
+          onClick={backClick(back, navigate.back)}
           className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           <ChevronLeft aria-hidden className="size-6" />
@@ -51,17 +72,20 @@ export function ListDeskHeader({
  * the right corner.
  */
 export function ListTitle({
+  back,
   titleRef,
   title,
   long,
   meta,
   action,
 }: {
-  titleRef: RefObject<HTMLDivElement | null>;
+  /** Back goes where you came from (All bottles), so it names no page. */
+  back?: boolean;
+  titleRef?: RefObject<HTMLDivElement | null>;
   title: string;
   /** Too long to sit beside the action, which goes below it (V3-25). */
-  long: boolean;
-  meta: ReactNode;
+  long?: boolean;
+  meta?: ReactNode;
   action?: ReactNode;
 }) {
   return (
@@ -73,7 +97,7 @@ export function ListTitle({
       <div className={cn("flex min-w-0 flex-1 flex-col", long && "basis-full")}>
         <AppBar
           parent="/cellars"
-          backLabel="Back to Cellars"
+          backLabel={back ? "Back" : "Back to Cellars"}
           // CELLAR-38: a long name takes two lines, or three
           // with Edit on the line below (V3-25).
           title={
@@ -99,21 +123,27 @@ export function ListTitle({
  * The shelf's compact bar (Add-bottle `cellar-scrolled`): back, the name and
  * the count on one line, pinned once the header has scrolled away. The name
  * goes to the top and the glass to the search (CELLAR-26). Inert while
- * hidden, so it is never tabbed to or read twice.
+ * hidden, so it is never tabbed to or read twice. On All bottles the line
+ * under the name says what is on show, and Arrange stays in reach.
  */
 export function CompactBar({
   show,
   cellarName,
   countLine,
+  arrange,
   onTop,
   onSearch,
 }: {
   show: boolean;
   cellarName: string;
   countLine: string | null;
+  /** All bottles: the Arrange button, and `countLine` under the name. */
+  arrange?: ReactNode;
   onTop: () => void;
   onSearch?: () => void;
 }) {
+  const navigate = useNavigate();
+  const all = arrange !== undefined;
   return (
     <div className="sticky -top-4 z-20 -mx-4 -mt-4 -mb-4 h-0">
       <div
@@ -128,7 +158,8 @@ export function CompactBar({
       >
         <Link
           href="/cellars"
-          aria-label="Cellars"
+          aria-label={all ? "Back" : "Cellars"}
+          onClick={backClick(all, navigate.back)}
           className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           <ChevronLeft aria-hidden className="size-6" />
@@ -137,20 +168,29 @@ export function CompactBar({
           type="button"
           aria-label={`${cellarName}, back to the top`}
           onClick={onTop}
-          className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+          className={cn(
+            "flex h-11 min-w-0 flex-1 rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink",
+            all ? "flex-col justify-center" : "items-center gap-2",
+          )}
         >
-          <span className="t-head min-w-24 flex-1 truncate text-ink">
+          <span
+            className={cn(
+              "t-head truncate text-ink",
+              all ? "max-w-full" : "min-w-24 flex-1",
+            )}
+          >
             {cellarName}
           </span>
           {countLine !== null && (
-            <span className="t-cap tabular min-w-0 truncate text-ink-2">
+            <span className="t-cap tabular min-w-0 max-w-full truncate text-ink-2">
               {countLine}
             </span>
           )}
         </button>
+        {arrange}
         {onSearch !== undefined && (
           <IconButton
-            aria-label="Search this cellar"
+            aria-label={all ? "Search and filters" : "Search this cellar"}
             className="-mr-2 shrink-0 text-ink"
             onClick={onSearch}
           >

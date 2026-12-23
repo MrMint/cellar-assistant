@@ -116,7 +116,8 @@ describe("ShelfTable", () => {
   });
 
   test("DESK-6: columns go in order as it narrows; Name and Rating never do", () => {
-    const none = ["drink", "location"] as const;
+    const own = ["cellar"] as const;
+    const none = ["drink", "location", ...own] as const;
     assert.deepEqual(columnsThatFit(1319, none), [
       "name",
       "kind",
@@ -135,17 +136,31 @@ describe("ShelfTable", () => {
       "left",
     ]);
     // The full width at 1440: Added goes before the name is cut short.
-    assert.equal(columnsThatFit(1320).includes("added"), false);
-    assert.equal(columnsThatFit(1320).includes("maker"), true);
-    assert.deepEqual(columnsThatFit(880), [
+    assert.equal(columnsThatFit(1320, own).includes("added"), false);
+    assert.equal(columnsThatFit(1320, own).includes("maker"), true);
+    assert.deepEqual(columnsThatFit(880, own), [
       "name",
       "rating",
       "left",
       "drink",
       "location",
     ]);
-    assert.deepEqual(columnsThatFit(463), ["name", "rating"]);
-    assert.equal(columnsThatFit(null).length, 9);
+    assert.deepEqual(columnsThatFit(463, own), ["name", "rating"]);
+    assert.equal(columnsThatFit(null, own).length, 9);
+    // All bottles: the cellar is after the name and goes last.
+    assert.deepEqual(columnsThatFit(780, ["drink", "location"]), [
+      "name",
+      "cellar",
+      "rating",
+      "left",
+    ]);
+  });
+
+  test("All bottles: a Cellar column after the name, only where rows say it", () => {
+    assert.doesNotMatch(textOf(table(null)), /Cellar/);
+    const text = textOf(table(null, 1, { where: "Lake House" }));
+    assert.match(text, /Name\s*Cellar\s*Kind/);
+    assert.match(text, /Lake House/);
   });
 
   test("CELLAR-41: no cell is a flex box, so every one is centred", () => {

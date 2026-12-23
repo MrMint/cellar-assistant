@@ -5,12 +5,12 @@ import type { ReactNode } from "react";
 import { Close, ListView } from "@/components/app/icons";
 import { CountFilters } from "@/components/app/parts/CountStrip";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
-import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { SearchField } from "@/components/shell/SearchField";
 import { feedback } from "@/lib/feedback";
-import { cn } from "@/lib/utils";
+import { KindStrip, OpenSwitch } from "./KindStrip";
 import type { ListView as View } from "./ListBody";
 import {
+  type CountNoun,
   countedTotal,
   type ListBottle,
   type ListFilter,
@@ -41,6 +41,7 @@ const DESK_VIEWS = [VIEWS[0], { ...VIEWS[1], label: "Table" }] as const;
 export function ListToolbar({
   desktop,
   search,
+  searchLabel,
   pending,
   onSearch,
   select,
@@ -48,11 +49,14 @@ export function ListToolbar({
   view,
   onView,
   statusLabel,
+  whereWords,
   onStatusClear,
   filters,
 }: {
   desktop: boolean;
   search: string;
+  /** The field's name: "Search this cellar". */
+  searchLabel: string;
   /** A read is under way: the field says so. */
   pending: boolean;
   onSearch: (search: string | null) => void;
@@ -64,6 +68,8 @@ export function ListToolbar({
   onView?: (view: View) => void;
   /** "Finished" or "All"; null for what is in the cellar. */
   statusLabel: string | null;
+  /** What clearing it shows: "what is in the cellar". */
+  whereWords: string;
   onStatusClear: () => void;
   filters?: ReactNode;
 }) {
@@ -82,7 +88,7 @@ export function ListToolbar({
           // false, so CSS hides it from md until then.
           <div className="@container min-w-0 flex-1 md:hidden">
             <SearchField
-              aria-label="Search this cellar"
+              aria-label={searchLabel}
               placeholder="Search"
               defaultValue={search}
               debounceTimeout={300}
@@ -113,7 +119,7 @@ export function ListToolbar({
         <button
           type="button"
           aria-pressed="true"
-          aria-label={`${statusLabel}, show what is in the cellar`}
+          aria-label={`${statusLabel}, show ${whereWords}`}
           data-slot="cellar-status-chip"
           onClick={() => {
             feedback("tick");
@@ -136,12 +142,15 @@ export function ListFilters({
   counts,
   wineStyles,
   filter,
+  noun,
   onFilter,
 }: {
   bottles: readonly ListBottle[];
   counts: ReturnType<typeof stripCounts>;
   wineStyles: ReturnType<typeof wineStyleCounts>;
   filter: ListFilter;
+  /** What the list counts in: bottles, or bags. */
+  noun: CountNoun;
   onFilter: (filter: ListFilter) => void;
 }) {
   return (
@@ -152,29 +161,21 @@ export function ListFilters({
         <div
           role="group"
           aria-label="Show only"
-          className="flex min-w-0 gap-2 md:order-1 md:max-w-full"
+          className="flex min-w-0 gap-3 md:order-1 md:max-w-full"
         >
           {/* CELLAR-22: Open and a kind are two choices. */}
-          <CountFilters<"OPEN">
-            aria-label="Open"
-            lead={counts.open}
-            cells={[]}
-            value={filter.open ? "OPEN" : null}
-            onValueChange={(next) =>
-              onFilter({ ...filter, open: next !== null })
-            }
-            className={cn("shrink-0", counts.open.count === 0 && "hidden")}
+          <OpenSwitch
+            on={filter.open}
+            count={counts.open.count}
+            noun={noun}
+            onChange={(open) => onFilter({ ...filter, open })}
           />
-          <CountFilters<ApiItemType>
-            aria-label="Kind"
-            all={counts.all}
-            cells={counts.kinds}
+          <KindStrip
+            all={counts.all.count}
+            kinds={counts.kinds}
             value={filter.type}
-            onValueChange={(type) => onFilter({ ...filter, type, style: null })}
-            // F-66 (W-b-1): each cell keeps its words and a
-            // 44 px target; a strip wider than its line
-            // scrolls.
-            className="min-w-0 flex-1 md:[&_button]:min-w-16 md:[&_button]:px-2"
+            noun={noun}
+            onChange={(type) => onFilter({ ...filter, type, style: null })}
           />
         </div>
       )}

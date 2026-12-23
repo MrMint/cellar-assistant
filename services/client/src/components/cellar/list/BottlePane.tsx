@@ -50,18 +50,15 @@ export function BottlePane({
   onPrevious,
   onNext,
   onExpand,
-  position,
   pageHref,
 }: {
   bottle: ListBottle;
-  cellarId: string;
+  cellarId?: string;
   open: boolean;
   onClose: () => void;
   onPrevious?: () => void;
   onNext?: () => void;
   onExpand: () => void;
-  /** F-256: "n of m" in the head, the bottle's place on the shelf. */
-  position?: string;
   /** F-256: the bottle's page, for the body's "Open the page" row. */
   pageHref?: string;
 }) {
@@ -77,7 +74,6 @@ export function BottlePane({
       onExpand={onExpand}
       // F-274: Open page with its words, as the map and list panes say it.
       expandLabel="Open page"
-      position={position}
       // H5-151: the menu's add opens on the cellar the pane opened from.
       more={<ItemPaneMenu source={source} cellarId={cellarId} />}
     >

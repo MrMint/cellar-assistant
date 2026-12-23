@@ -99,7 +99,7 @@ export function ListShown({
   picked: ReadonlySet<string> | null;
   onPick?: (key: string, range: boolean) => void;
   onPickAll?: (all: boolean) => void;
-  onJump: () => void;
+  onJump?: () => void;
   canEdit: boolean;
   overlay: ListOverlay;
 }) {

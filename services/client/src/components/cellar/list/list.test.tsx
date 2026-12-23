@@ -109,8 +109,7 @@ const bottles = [
 ];
 
 const props = (over: Partial<Props> = {}): Props => ({
-  cellarId: "c1",
-  cellarName: "Home",
+  source: { kind: "cellar", id: "c1", name: "Home" },
   bottles,
   bottleCount: 3,
   capped: false,
@@ -134,13 +133,11 @@ describe("the cellar list", () => {
     assert.doesNotMatch(html, /href="\/cellars\/c1\/edit"/);
     assert.match(html, /aria-label="View"/);
     assert.match(html, /aria-label="Search this cellar"/);
-    // CEL-21: the Open lead, then "3 All", then kinds in the owner's order;
-    // count over label, no glyph; zero kinds hidden.
-    assert.match(text, /1\s*Open\s*3\s*All\s*2\s*Beer\s*1\s*Wine/);
-    assert.match(
-      html,
-      /data-slot="count-filters-all"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*data-slot="count-filters-all"/,
-    );
+    // All-bottles: the Open switch, then "3 All", then kinds in the owner's
+    // order, count over label, no glyph; a kind it never held has no cell.
+    assert.match(text, /Open\s*1\s*3\s*All\s*2\s*Beer\s*1\s*Wine/);
+    assert.match(html, /aria-pressed="false" aria-label="Open only, 1 bottle"/);
+    assert.match(html, /aria-pressed="true" aria-label="All, 3 bottles"/);
     assert.doesNotMatch(text, /Spirit/);
   });
 
@@ -449,5 +446,87 @@ describe("the third look (qa2 cellar-c)", () => {
       /<div[^>]*data-slot="cellar-list-compact"[\s\S]*?class="([^"]*)"[\s\S]*?class="([^"]*)"/,
     );
     assert.match(`${bar?.[1]} ${bar?.[2]}`, /(^| )invisible( |$)/);
+  });
+});
+
+describe("All bottles", () => {
+  const cellars = [
+    { id: "lake", name: "Lake House" },
+    { id: "home", name: "Home Cellar" },
+  ];
+  const at = (index: number, over: Partial<Bottle>) =>
+    bottle({ ...over, cellar: cellars[index], where: cellars[index]?.name });
+  const everywhere = [
+    at(0, { name: "Ridge Pils", maker: "Demo Brewing", style: "Pilsner" }),
+    at(1, { name: "Demo Amber", maker: "Demo Brewing", style: "Amber" }),
+  ];
+  const all = (over: Partial<Props> = {}): Props =>
+    props({
+      source: { kind: "all", cellars },
+      bottles: everywhere,
+      bottleCount: 2,
+      statusCounts: { "in-cellar": 2, finished: 0, all: 2 },
+      kinds: ["BEER", "WINE"],
+      ...over,
+    });
+
+  test("the head counts cellars; there is nothing of one cellar's to edit", () => {
+    const html = render(<CellarList {...all()} />);
+    assert.match(html, /<h1[^>]*>All bottles<\/h1>/);
+    assert.match(textOf(html), /All bottles 2 cellars/);
+    assert.doesNotMatch(html, /cellar-edit|cellar-share|to-finish/);
+    assert.match(html, /aria-label="Search all bottles"/);
+    // A kind you own keeps its place at 0.
+    assert.match(html, /aria-label="Wine, 0 bottles"/);
+  });
+
+  test("a tile says its cellar, and its maker only when the name does not", () => {
+    const html = render(<CellarList {...all()} />);
+    const text = textOf(html);
+    assert.match(text, /Pilsner · Demo Brewing\s*Lake House/);
+    assert.match(text, /Amber\s*Home Cellar/);
+    assert.doesNotMatch(text, /Amber · Demo Brewing/);
+    // The link's name has the cellar too, and names no cellar to page through.
+    assert.match(html, /Ridge Pils<span class="sr-only">, Lake House</);
+    assert.doesNotMatch(html, /[?&;]from=/);
+  });
+
+  test("by cellar, the head is the door and the maker comes back", () => {
+    const html = render(<CellarList {...all()} />, "?sort=cellar");
+    const text = textOf(html);
+    assert.match(
+      html,
+      /href="\/cellars\/lake\/items"[^>]*data-slot="cellar-section-door"|data-slot="cellar-section-door"[^>]*href="\/cellars\/lake\/items"/,
+    );
+    assert.ok(text.indexOf("Lake House") < text.indexOf("Home Cellar"));
+    assert.doesNotMatch(html, /cellar-tile-where|cellar-section-jump/);
+    assert.match(text, /Pilsner\s*Demo Brewing/);
+  });
+
+  test("one cellar's list never groups by cellar, nor all by location", () => {
+    assert.doesNotMatch(
+      render(<CellarList {...props()} />, "?sort=cellar"),
+      /cellar-section-header/,
+    );
+    assert.match(
+      render(<CellarList {...all()} />, "?sort=location"),
+      /aria-label="Arrange: A–Z"/,
+    );
+  });
+
+  test("nothing matching: Clear search alone, no cellar to add it to", () => {
+    const html = render(
+      <CellarList {...all({ bottles: [], search: "guinness" })} />,
+    );
+    assert.match(textOf(html), /No bottle matches “guinness”/);
+    assert.match(html, /Clear search/);
+    assert.doesNotMatch(html, /Add it|\d cellars/);
+  });
+
+  test("a kind with nothing open keeps its strip, and says how back", () => {
+    const html = render(<CellarList {...all()} />, "?types=BEER&open=1");
+    assert.match(textOf(html), /No open beer\s*Clear filters/);
+    assert.match(html, /aria-pressed="true" aria-label="Beer, 0 bottles"/);
+    assert.match(html, /aria-label="Open only, 0 bottles"/);
   });
 });

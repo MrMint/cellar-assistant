@@ -11,7 +11,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import { ChevronRight, Edit, ShareOut } from "@/components/app/icons";
+import { Arrange, ChevronRight, Edit, ShareOut } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { useListSelection } from "@/components/app/overlays/list-selection";
@@ -51,16 +51,20 @@ import { ListFilters, ListToolbar } from "./ListToolbar";
 import {
   type Arrangement,
   addedTodayOf,
+  allCountLine,
   arrange,
+  arrangementOf,
   bottleTotal,
   cellarNoun,
   DEFAULT_ARRANGEMENT,
   filterBottles,
+  formatCount,
   hasDrinkBy,
   hasLocations,
   hasSharedStyle,
   isFiltered,
   type ListBottle,
+  type ListCellar,
   type ListFilter,
   type ListSection,
   letterOf,
@@ -71,10 +75,10 @@ import {
   openTotal,
   parseArrangement,
   parseListFilter,
-  positionLabel,
   shelfCountLine,
   shelfItemHref,
   shelvesOf,
+  shownLine,
   stripCounts,
   wineStyleCounts,
   withOwnerNotes,
@@ -82,6 +86,7 @@ import {
 import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
 import { SelectBar } from "./SelectBar";
 import {
+  ALL_SHELF_KEYS,
   FRIEND_SHELF_KEYS,
   PickEscape,
   SHELF_KEYS,
@@ -95,9 +100,17 @@ import {
 } from "./ShelfTable";
 import { usePicks } from "./usePicks";
 
+/** What the list is of: one cellar, or every cellar of yours. */
+export type ListSource =
+  | { kind: "cellar"; id: string; name: string }
+  | {
+      kind: "all";
+      /** Your cellars in the order Cellars lists them. */
+      cellars: readonly ListCellar[];
+    };
+
 export type CellarListProps = {
-  cellarId: string;
-  cellarName: string;
+  source: ListSource;
   /** Every tile the server read (the cellar, or a search in it). */
   bottles: readonly ListBottle[];
   /** The header's count: bottles in the cellar (In cellar). */
@@ -106,7 +119,7 @@ export type CellarListProps = {
   search: string;
   status: CellarStatus;
   statusCounts: Record<CellarStatus, number>;
-  needsDetails: number;
+  needsDetails?: number;
   /** The owner or a co-owner: the header's Edit. */
   canEdit: boolean;
   /** A friend's shelf: the owner's name, for the subhead (CEL-42). */
@@ -156,17 +169,19 @@ const NAME_BESIDE_EDIT = 30;
 
 /** V3-13: the arrangement last chosen in the sheet, kept as the view is. */
 const SORT_KEY = "ca.cellar.sort";
-const readSort = (): Arrangement | null => {
+/** All bottles keeps its own: By cellar is there alone. */
+const ALL_SORT_KEY = "ca.all.sort";
+const readSort = (key: string): Arrangement | null => {
   try {
-    const kept = window.localStorage.getItem(SORT_KEY);
+    const kept = window.localStorage.getItem(key);
     return kept === null ? null : parseArrangement(kept);
   } catch {
     return null;
   }
 };
-const keepSort = (sort: Arrangement) => {
+const keepSort = (key: string, sort: Arrangement) => {
   try {
-    window.localStorage.setItem(SORT_KEY, sort);
+    window.localStorage.setItem(key, sort);
   } catch {
     // No storage: the address still holds it.
   }
@@ -233,15 +248,14 @@ const splitByMatch = (sections: ListSection[]): ListSection[] =>
  * keys move a selection.
  */
 export function CellarList({
-  cellarId,
-  cellarName,
+  source,
   bottles: given,
   bottleCount,
   capped,
   search,
   status,
   statusCounts,
-  needsDetails,
+  needsDetails = 0,
   canEdit,
   ownerName,
   empty: cellarEmpty = false,
@@ -252,6 +266,9 @@ export function CellarList({
   privacy = null,
   place = null,
 }: CellarListProps) {
+  const all = source.kind === "all";
+  const cellarId = all ? null : source.id;
+  const title = all ? "All bottles" : source.name;
   const desktop = useMediaQuery(breakpointUp("md"));
   const navigate = useNavigate();
   // H5-111: a friend's shelf never shows the viewer's own notes as the
@@ -299,22 +316,28 @@ export function CellarList({
   // locations and dates. V3-12: varieties that no two bottles share.
   const without = useMemo<Arrangement[]>(
     () => [
-      ...(canEdit && hasLocations(bottles) ? [] : (["location"] as const)),
+      // A place in a cellar says nothing across cellars; By cellar sorts by it.
+      ...(!all && canEdit && hasLocations(bottles)
+        ? []
+        : (["location"] as const)),
+      ...(all ? [] : (["cellar"] as const)),
       ...(canEdit && hasDrinkBy(bottles) ? [] : (["drink-by"] as const)),
       ...(hasSharedStyle(bottles) ? [] : (["style"] as const)),
     ],
-    [canEdit, bottles],
+    [all, canEdit, bottles],
   );
   // V3-13: the address, else the arrangement kept on this device, where this
   // shelf offers it. A batch that just landed is shown on the plain shelf.
   const [keptSort, setKeptSort] = useState<Arrangement | null>(null);
-  useLayoutEffect(() => setKeptSort(readSort()), []);
+  const sortKey = all ? ALL_SORT_KEY : SORT_KEY;
+  useLayoutEffect(() => setKeptSort(readSort(sortKey)), [sortKey]);
   const fallback: Arrangement =
     keptSort === null || landed.length > 0 || without.includes(keptSort)
       ? DEFAULT_ARRANGEMENT
       : keptSort;
+  const asked = sortParam === null ? fallback : parseArrangement(sortParam);
   const arrangement =
-    sortParam === null ? fallback : parseArrangement(sortParam);
+    asked === (all ? "location" : "cellar") ? DEFAULT_ARRANGEMENT : asked;
   // Only the server can order by activity, and it reads the address.
   const askActivity = sortParam === null && fallback === "activity";
   useEffect(() => {
@@ -330,7 +353,10 @@ export function CellarList({
       ? viewParam
       : (keptView ?? "tiles");
   const linkOf = useCallback(
-    (href: string) => shelfItemHref(href, cellarId, arrangement),
+    // The item page's Previous and Next walk one cellar, so a link from All
+    // bottles carries none.
+    (href: string) =>
+      cellarId === null ? href : shelfItemHref(href, cellarId, arrangement),
     [cellarId, arrangement],
   );
   const filter = useMemo(
@@ -344,7 +370,7 @@ export function CellarList({
   // `kept`: chosen in the sheet, so remembered; a jump or See all is not.
   const setArrangement = (next: Arrangement, kept = false) => {
     if (kept) {
-      keepSort(next);
+      keepSort(sortKey, next);
       setKeptSort(next);
     }
     // The one in use, chosen again over a column's sort (DESK-41).
@@ -375,8 +401,8 @@ export function CellarList({
     [bottles, filter],
   );
   const counts = useMemo(
-    () => stripCounts(bottles, filter.open),
-    [bottles, filter.open],
+    () => stripCounts(bottles, { type: filter.type, open: filter.open }, kinds),
+    [bottles, filter.type, filter.open, kinds],
   );
   const wineStyles = useMemo(
     () => (filter.type === "WINE" ? wineStyleCounts(bottles, filter.open) : []),
@@ -400,10 +426,15 @@ export function CellarList({
     }
     return now === null ? [] : some(addedTodayOf(bottles, now));
   }, [now, searching, filtered, arrangement, bottles, landed]);
+  const cellars = all ? source.cellars : undefined;
   const sections = useMemo(
     () =>
       splitByMatch(
-        arrange(shown, arrangement === "shelves" ? "a-z" : arrangement),
+        arrange(
+          shown,
+          arrangement === "shelves" ? "a-z" : arrangement,
+          cellars,
+        ),
       ).flatMap((section) => {
         if (filter.open) {
           // Under Open a head counts the open ones, and a place whose own
@@ -419,7 +450,7 @@ export function CellarList({
             : section,
         ];
       }),
-    [shown, arrangement, addedToday.length, filter.open],
+    [shown, arrangement, cellars, addedToday.length, filter.open],
   );
   // Cellars-desktop `table`: the rows view from `md`, sorted by its heads.
   const tableOn = desktop && view === "rows";
@@ -494,7 +525,8 @@ export function CellarList({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [sel.paneOpen]);
 
-  const canPick = desktop && canEdit && !cellarEmpty;
+  // All bottles gets Select once its writes can name several cellars.
+  const canPick = desktop && canEdit && !all && !cellarEmpty;
   const picks = usePicks({ order, canPick, onPick: sel.closePane });
   const [arrangeOpen, setArrangeOpen] = useState(false);
 
@@ -511,6 +543,7 @@ export function CellarList({
   const [jumpOpen, setJumpOpen] = useState(false);
   const grouped =
     arrangement === "maker" ||
+    arrangement === "cellar" ||
     arrangement === "style" ||
     (arrangement === "location" && hasLocations(shown));
   const letters: JumpLetter[] = useMemo(() => {
@@ -541,6 +574,14 @@ export function CellarList({
       target: tileId(entry.firstKey),
     }));
   }, [grouped, arrangement, sections, shown]);
+  const places =
+    arrangement === "cellar"
+      ? sections.map((section) => ({
+          name: section.title ?? "",
+          count: section.count,
+          target: sectionId(section.key),
+        }))
+      : undefined;
   // DESK-41: a column that orders the whole table names the Arrange button.
   // Inside groups it orders each group, and the grouping keeps its name.
   const sortedBy =
@@ -567,6 +608,10 @@ export function CellarList({
     );
   };
 
+  const arrangeWord =
+    status === "finished"
+      ? "Finished"
+      : (sortedBy ?? arrangementOf(arrangement).short);
   const keysOn = desktop && order.length > 0;
 
   const peekItems: QuickLookItem[] = useMemo(
@@ -575,7 +620,9 @@ export function CellarList({
         id: bottle.key,
         title: bottle.name,
         meta:
-          [bottle.maker, bottle.style].filter(Boolean).join(" · ") || undefined,
+          [bottle.maker, bottle.style, bottle.cellar?.name]
+            .filter(Boolean)
+            .join(" · ") || undefined,
         photo: (
           <div className="relative aspect-square w-full overflow-hidden bg-raised">
             <BottlePhoto bottle={bottle} sizes="100vw" />
@@ -588,11 +635,13 @@ export function CellarList({
   );
 
   const empty = order.length === 0;
+  const finishedView = status === "finished";
   const statusLabel =
     CELLAR_STATUSES.find((entry) => entry.value === status)?.label ?? "";
   // F-158: "· N match" while a search or a filter narrows the shelf, in
   // bottles as the strip counts them (CELLAR-23; "Similar" ones are not
   // matches).
+  const noun = cellarNoun(kinds);
   const countShown = filter.open ? openTotal : bottleTotal;
   const matched =
     body !== undefined
@@ -602,7 +651,7 @@ export function CellarList({
         : filtered && countShown(shown) !== bottleTotal(bottles)
           ? countShown(shown)
           : null;
-  const countLine = cellarEmpty
+  const summary = cellarEmpty
     ? // V3-24: somebody else's empty cellar still says whose it is.
       canEdit
       ? null
@@ -610,16 +659,32 @@ export function CellarList({
     : shelfCountLine({
         count: bottleCount,
         // W2-11: a search keeps the cellar's own summary.
-        open: searching ? openCount : counts.open.count,
+        open: searching ? openCount : openTotal(bottles),
         status,
         owner: canEdit ? null : ownerName,
         capped,
-        noun: cellarNoun(kinds),
+        noun,
         match: matched,
       });
+  // All bottles says how many cellars: the strip under it has the counts.
+  const countLine =
+    source.kind === "cellar"
+      ? summary
+      : cellarEmpty
+        ? null
+        : allCountLine({
+            cellars: source.cellars.length,
+            match: searching && body === undefined ? matched : null,
+          });
+  const compactLine = !all
+    ? countLine
+    : finishedView
+      ? `${formatCount(statusCounts.finished)} finished`
+      : shownLine(filter, countShown(shown), noun);
   const access = accessLine({ privacy, place });
   // V3-25: more than two lines beside Edit hold, so Edit goes below the name.
-  const longName = canEdit && cellarName.length > NAME_BESIDE_EDIT;
+  const manage = !all && canEdit;
+  const longName = manage && title.length > NAME_BESIDE_EDIT;
   const phoneMeta = (
     <>
       {countLine !== null && (
@@ -638,7 +703,6 @@ export function CellarList({
     searching && canEdit && arrangement !== "maker" && body === undefined
       ? makerHitOf(bottles, search)
       : null;
-  const finishedView = status === "finished";
   const [editOpen, setEditOpen] = useState(false);
   // The compact bar (Add-bottle cellar-scrolled): once the title row has
   // scrolled away, a one-line bar holds the name and the count.
@@ -690,7 +754,7 @@ export function CellarList({
   const headerSearch = useMemo(
     () => ({
       ...HEADER_SEARCH,
-      placeholder: `Search ${cellarName}`,
+      placeholder: all ? "Search all bottles" : `Search ${title}`,
       onQuery: (query: string) => {
         if (headerTimer.current !== null) clearTimeout(headerTimer.current);
         headerTimer.current = setTimeout(() => {
@@ -699,7 +763,7 @@ export function CellarList({
         }, 300);
       },
     }),
-    [cellarName, setSearch],
+    [all, title, setSearch],
   );
 
   return (
@@ -721,19 +785,22 @@ export function CellarList({
                   the shell's header, Edit outlined beside its search. */}
               {desktop && (
                 <ListDeskHeader
-                  title={cellarName}
+                  back={all}
+                  title={title}
                   meta={
                     [countLine, access].filter(Boolean).join(" · ") || undefined
                   }
                   search={headerSearch}
                   actions={
-                    canEdit ? (
+                    source.kind === "cellar" && canEdit ? (
                       <>
                         {/* F-71: the board's outlined Share, beside Edit. */}
                         <Button
                           variant="outline"
                           data-slot="cellar-share"
-                          onClick={() => void shareCellar(cellarId, cellarName)}
+                          onClick={() =>
+                            void shareCellar(source.id, source.name)
+                          }
                         >
                           <ShareOut aria-hidden />
                           Share
@@ -757,8 +824,22 @@ export function CellarList({
               {!desktop && (
                 <CompactBar
                   show={compact}
-                  cellarName={cellarName}
-                  countLine={countLine}
+                  cellarName={title}
+                  countLine={compactLine}
+                  arrange={
+                    all && !cellarEmpty ? (
+                      <Button
+                        variant="outline"
+                        aria-haspopup="dialog"
+                        aria-label={`Arrange: ${arrangeWord}`}
+                        className="shrink-0 px-3"
+                        onClick={() => setArrangeOpen(true)}
+                      >
+                        <Arrange aria-hidden />
+                        {arrangeWord}
+                      </Button>
+                    ) : undefined
+                  }
                   onTop={toTop}
                   onSearch={
                     cellarEmpty
@@ -782,11 +863,12 @@ export function CellarList({
               >
                 <ListTitle
                   titleRef={titleRef}
-                  title={cellarName}
+                  back={all}
+                  title={title}
                   long={longName}
                   meta={phoneMeta}
                   action={
-                    canEdit &&
+                    manage &&
                     !desktop && (
                       <button
                         type="button"
@@ -803,7 +885,7 @@ export function CellarList({
                     )
                   }
                 />
-                {!cellarEmpty && picks.picking !== null ? (
+                {!cellarEmpty && cellarId !== null && picks.picking !== null ? (
                   <SelectBar
                     cellarId={cellarId}
                     canEdit={canEdit}
@@ -817,6 +899,9 @@ export function CellarList({
                     <ListToolbar
                       desktop={desktop}
                       search={search}
+                      searchLabel={
+                        all ? "Search all bottles" : "Search this cellar"
+                      }
                       pending={pending}
                       onSearch={(next) => void setSearch(next)}
                       select={
@@ -848,6 +933,11 @@ export function CellarList({
                           statusCounts={statusCounts}
                           onJump={openJump}
                           without={without}
+                          jumpLabel={
+                            arrangement === "cellar"
+                              ? "Jump to a cellar"
+                              : undefined
+                          }
                           sortedBy={sortedBy}
                           // F-156/F-157 (W2-10, Q-21): a search keeps the
                           // shelf's sort and its name; it never flips to Match.
@@ -859,6 +949,11 @@ export function CellarList({
                       view={view}
                       onView={finishedView ? undefined : setView}
                       statusLabel={status === "in-cellar" ? null : statusLabel}
+                      whereWords={
+                        all
+                          ? "what is in your cellars"
+                          : "what is in the cellar"
+                      }
                       onStatusClear={() => void setStatus(null)}
                       filters={
                         // Cellars-Shelves `no-match`: a search that finds nothing here
@@ -870,6 +965,7 @@ export function CellarList({
                             counts={counts}
                             wineStyles={wineStyles}
                             filter={filter}
+                            noun={noun}
                             onFilter={setFilter}
                           />
                         )
@@ -881,12 +977,16 @@ export function CellarList({
 
               {/* FI2-23 (Add-bottle `fin.has`: not while filtering): the
                   row is the shelf's, not a search's or the diary's. */}
-              {!searching && !finishedView && !filtered && needsDetails > 0 && (
-                <ToFinishRow
-                  count={needsDetails}
-                  href={`/to-finish?cellar=${cellarId}`}
-                />
-              )}
+              {!searching &&
+                !finishedView &&
+                !filtered &&
+                cellarId !== null &&
+                needsDetails > 0 && (
+                  <ToFinishRow
+                    count={needsDetails}
+                    href={`/to-finish?cellar=${cellarId}`}
+                  />
+                )}
 
               {makerHit !== null && (
                 <Link
@@ -912,8 +1012,7 @@ export function CellarList({
                 body
               ) : empty ? (
                 <ListNothing
-                  cellarId={cellarId}
-                  cellarName={cellarName}
+                  cellar={source.kind === "cellar" ? source : null}
                   canEdit={canEdit}
                   search={search}
                   kinds={kinds}
@@ -953,7 +1052,8 @@ export function CellarList({
                       ? (all) => (all ? picks.pickAll() : picks.clear())
                       : undefined
                   }
-                  onJump={openJump}
+                  // A cellar's head is its door alone; Arrange has the jump.
+                  onJump={arrangement === "cellar" ? undefined : openJump}
                   canEdit={canEdit}
                   overlay={overlay}
                 />
@@ -970,7 +1070,7 @@ export function CellarList({
               >
                 <BottlePane
                   bottle={paneBottle}
-                  cellarId={cellarId}
+                  cellarId={paneBottle.cellar?.id ?? cellarId ?? undefined}
                   open={sel.paneOpen}
                   onClose={sel.closePane}
                   onPrevious={
@@ -985,14 +1085,6 @@ export function CellarList({
                       : undefined
                   }
                   onExpand={() => navigate.push(linkOf(paneBottle.href))}
-                  // F-256 (V3-fid-2): where it is on the shelf, in the
-                  // header's bottles (DESK-27), or the table's rows (VQ-13);
-                  // and the page row at the end.
-                  position={positionLabel(
-                    byKey.get(paneBottle.key)?.index ?? 0,
-                    order,
-                    tableOn ? (rows) => rows.length : countShown,
-                  )}
                   pageHref={linkOf(paneBottle.href)}
                 />
               </div>
@@ -1027,12 +1119,18 @@ export function CellarList({
                   setView(view === "tiles" ? "rows" : "tiles");
                 }}
                 onArrange={() => setArrangeOpen(true)}
-                onEdit={canEdit ? () => setEditOpen(true) : undefined}
+                onEdit={manage ? () => setEditOpen(true) : undefined}
                 onFavourite={() => {
                   if (paneBottle === undefined || !canEdit) return false;
                   keyWrites.favourite(paneBottle);
                 }}
-                group={canEdit ? SHELF_KEYS : FRIEND_SHELF_KEYS}
+                group={
+                  all
+                    ? ALL_SHELF_KEYS
+                    : canEdit
+                      ? SHELF_KEYS
+                      : FRIEND_SHELF_KEYS
+                }
               />
             )}
             {picks.picking !== null && <PickEscape onEscape={picks.clear} />}
@@ -1044,9 +1142,11 @@ export function CellarList({
               }}
               items={peekItems}
               index={peek ?? 0}
+              // It counted tiles, and every number here is bottles.
+              counter={false}
               onIndexChange={setPeek}
             />
-            {canEdit && (
+            {cellarId !== null && canEdit && (
               <EditCellarSheet
                 open={editOpen}
                 onOpenChange={setEditOpen}
@@ -1057,8 +1157,13 @@ export function CellarList({
               open={jumpOpen}
               onOpenChange={setJumpOpen}
               title={
-                arrangement === "maker" ? "Jump to a maker" : "Jump to a letter"
+                arrangement === "maker"
+                  ? "Jump to a maker"
+                  : arrangement === "cellar"
+                    ? "Jump to a cellar"
+                    : "Jump to a letter"
               }
+              places={places}
               letters={letters}
               onJump={jump}
             />
