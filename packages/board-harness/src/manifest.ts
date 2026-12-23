@@ -87,6 +87,8 @@ export interface ManifestEntry {
   readonly step: string;
   /** Null: board only, compared by eye. */
   readonly route: string | null;
+  /** Of a step with no route: why no route can show it. */
+  readonly why?: string;
   readonly viewport: Viewport;
   readonly theme?: Theme;
   readonly prop?: string;
@@ -332,6 +334,7 @@ const FIELDS = new Set([
   "board",
   "step",
   "route",
+  "why",
   "viewport",
   "theme",
   "prop",
@@ -427,6 +430,11 @@ export function parseManifest(
         if (p !== null) bad(p);
       }
     }
+    if (
+      raw.why !== undefined &&
+      (route !== null || typeof raw.why !== "string" || raw.why.trim() === "")
+    )
+      bad("why says what keeps a step at route: null, and goes with no other");
     if (raw.viewport !== "phone" && raw.viewport !== "desktop")
       bad(`viewport is phone or desktop, not "${String(raw.viewport)}"`);
     if (
@@ -493,6 +501,7 @@ export function parseManifest(
       board: raw.board as string,
       step: raw.step as string,
       route: route as string | null,
+      ...(typeof raw.why === "string" ? { why: raw.why } : {}),
       viewport: raw.viewport as Viewport,
       ...(raw.theme !== undefined ? { theme: raw.theme as Theme } : {}),
       ...(raw.prop !== undefined ? { prop: raw.prop as string } : {}),

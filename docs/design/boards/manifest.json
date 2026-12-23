@@ -4675,6 +4675,7 @@
       "board": "All-bottles",
       "step": "loading",
       "route": null,
+      "why": "the server draws the page with its bottles, so no request of the browser's can be held or failed",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
@@ -4684,6 +4685,7 @@
       "board": "All-bottles",
       "step": "error",
       "route": null,
+      "why": "the server draws the page with its bottles, so no request of the browser's can be held or failed",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
@@ -4763,7 +4765,11 @@
       "viewport": "phone",
       "fixture": "tonight-one",
       "prop": "state",
-      "setup": ["cookie user_location = 43.0921,-89.4631"],
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge"
+      ],
       "owner": "across"
     },
     {
@@ -4773,7 +4779,11 @@
       "viewport": "phone",
       "fixture": "tonight-all-skipped",
       "prop": "state",
-      "setup": ["cookie user_location = 43.0921,-89.4631"],
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge"
+      ],
       "owner": "across"
     },
     {
@@ -4785,6 +4795,8 @@
       "prop": "state",
       "setup": [
         "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge",
         "tap ~Drink tonight"
       ],
       "owner": "across"
@@ -4813,6 +4825,8 @@
       "prop": "state",
       "setup": [
         "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge",
         "tap ~Drink tonight"
       ],
       "owner": "across"
@@ -4826,6 +4840,8 @@
       "prop": "state",
       "setup": [
         "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge",
         "tap ~Drink tonight"
       ],
       "owner": "across"
@@ -4853,6 +4869,7 @@
       "board": "Drink-tonight",
       "step": "loading",
       "route": null,
+      "why": "the server draws the page with its bottles, so no request of the browser's can be held or failed",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
@@ -5017,25 +5034,44 @@
     {
       "board": "Select-phone",
       "step": "moving",
-      "route": null,
+      "route": "/cellars/all",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "api hold writes",
+        "tap ~Lake House Fridge"
+      ],
       "owner": "across"
     },
     {
       "board": "Select-phone",
       "step": "moved",
-      "route": null,
+      "route": "/cellars/all",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "tap ~Lake House Fridge",
+        "until ~Moved",
+        "scroll ~Moved"
+      ],
+      "writes": true,
       "owner": "across"
     },
     {
       "board": "Select-phone",
       "step": "stopped",
       "route": null,
+      "why": "the bar is the visit's own that pressed Stop, and where a Stop lands in a move is chance; a batch stopped before is Finish-many's line",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
@@ -5045,6 +5081,7 @@
       "board": "Select-phone",
       "step": "part-failed",
       "route": null,
+      "why": "the bar is the visit's own, and no fixture makes a bottle refuse its move; a batch that failed before is Finish-many's line",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
@@ -5053,19 +5090,40 @@
     {
       "board": "Select-phone",
       "step": "undone",
-      "route": null,
+      "route": "/cellars/all",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "tap ~Lake House Fridge",
+        "until ~Moved",
+        "tap Undo",
+        "until ~back where they were",
+        "scroll ~back where they were"
+      ],
+      "writes": true,
       "owner": "across"
     },
     {
       "board": "Select-phone",
       "step": "moved-racks",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
+      "setup": [
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "tap ~Basement Racks",
+        "until ~Moved",
+        "scroll ~Moved"
+      ],
+      "writes": true,
       "owner": "across"
     },
     {
@@ -5104,19 +5162,39 @@
     {
       "board": "Select-phone",
       "step": "finished",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
+      "setup": [
+        "tap Select",
+        "tap ~Billecart-Salmon Brut Rosé",
+        "tap ~Catena Zapata Malbec Argentino",
+        "tap ~Château Guiraud Sauternes",
+        "tap ~Draught Pils",
+        "tap ~Finish",
+        "until ~Finished 4",
+        "scroll ~Finished 4"
+      ],
+      "writes": true,
       "owner": "across"
     },
     {
       "board": "Select-phone",
       "step": "finished-view",
-      "route": null,
+      "route": "/cellars/all",
       "viewport": "phone",
       "fixture": "full",
       "prop": "state",
+      "setup": [
+        "tap ~Arrange:",
+        "tap Finished",
+        "tap Select",
+        "tap ~Norton Reserva Malbec",
+        "tap ~Bodega Arrieta Ladera Norte",
+        "tap ~Tin Roof Hefeweizen",
+        "tap ~Old Lockworks 8 Year Old"
+      ],
       "owner": "across"
     },
     {
@@ -5215,9 +5293,19 @@
     {
       "board": "Capture-Quantity",
       "step": "adding",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers",
+        "api hold writes",
+        "tap ~Make it 6"
+      ],
+      "writes": true,
       "owner": "qa2"
     },
     {
@@ -5488,65 +5576,71 @@
     {
       "board": "Finish-many",
       "step": "adding",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
       "fixture": "to-finish-many",
+      "setup": ["api hold", "tap /^Add 402/"],
+      "writes": true,
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "back",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
-      "fixture": "to-finish-many",
+      "fixture": "batch-running",
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "stopped",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
-      "fixture": "to-finish-many",
+      "fixture": "batch-stopped",
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "part-failed",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
-      "fixture": "to-finish-many",
+      "fixture": "batch-part-failed",
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "done",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
       "fixture": "to-finish-many",
+      "setup": ["tap /^Add 402/", "wait 45000", "scroll ~402 bottles added"],
+      "writes": true,
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "later",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
-      "fixture": "to-finish-many",
+      "fixture": "batch-done",
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "landed",
-      "route": null,
+      "route": "/cellars/{cellar:me/Home Cellar}",
       "viewport": "phone",
-      "fixture": "to-finish-many",
+      "fixture": "batch-done",
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "undone",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
-      "fixture": "to-finish-many",
+      "fixture": "batch-done",
+      "setup": ["tap ~Undo", "wait 45000", "scroll ~398 bottles taken out"],
+      "writes": true,
       "owner": "qa2"
     },
     {
@@ -5570,9 +5664,11 @@
     {
       "board": "Finish-many",
       "step": "picked",
-      "route": null,
+      "route": "/to-finish",
       "viewport": "phone",
       "fixture": "to-finish-many",
+      "setup": ["tap ~No year", "tap Year for all", "tap ~No vintage"],
+      "writes": true,
       "owner": "qa2"
     },
     {
@@ -5640,25 +5736,39 @@
     {
       "board": "Finish-many",
       "step": "import-adding",
-      "route": null,
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "import-many",
-      "owner": "qa2"
+      "setup": [
+        "choose cellar-200.csv",
+        "tap /^Add 3\\d\\d /",
+        "until /^Adding \\d+ of/",
+        "scroll /^Adding \\d+ of/"
+      ],
+      "owner": "qa2",
+      "writes": true
     },
     {
       "board": "Finish-many",
       "step": "import-part",
-      "route": null,
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
       "viewport": "phone",
-      "fixture": "import-many",
+      "fixture": "batch-import-part",
       "owner": "qa2"
     },
     {
       "board": "Finish-many",
       "step": "import-done",
-      "route": null,
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
       "viewport": "phone",
       "fixture": "import-many",
+      "setup": [
+        "choose cellar-200.csv",
+        "tap /^Add 3\\d\\d /",
+        "wait 45000",
+        "scroll ~bottles added"
+      ],
+      "writes": true,
       "owner": "qa2"
     },
     {

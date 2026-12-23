@@ -16,6 +16,7 @@ describe("stages", () => {
   it("are the ones listed here", () => {
     expect(files.sort()).toEqual(
       [
+        "batch.ts",
         "demo.ts",
         "drafts.ts",
         "empty-cellar.ts",

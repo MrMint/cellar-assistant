@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { Client as MinioClient } from "minio";
 import { Client } from "pg";
 import { exportCast } from "./export-cast.ts";
+import { renewClosing } from "./lib/closing.ts";
 import {
   FIXTURES,
   fixtureUsers,
@@ -283,7 +284,28 @@ async function filesRestore(dir: string): Promise<void> {
     await mc.putObject(o.bucket, o.key, readFileSync(join(dir, o.file)));
   }
   process.stderr.write(`==> restored ${manifest.objects.length} object(s)\n`);
+  await renewRestored(dir);
 }
+
+/** What a snapshot holds that goes out of date (`lib/closing.ts`). */
+async function renewRestored(dir: string): Promise<void> {
+  const { fixture } = JSON.parse(
+    readFileSync(join(dir, "manifest.json"), "utf8"),
+  ) as { fixture: string };
+  if (!renews(fixture)) return;
+  const pg = new Client({ connectionString: need("DATABASE_URL") });
+  await pg.connect();
+  try {
+    const n = await renewClosing((text, values) => pg.query(text, values));
+    process.stderr.write(`==> renewed ${n} canning date(s)\n`);
+  } finally {
+    await pg.end();
+  }
+}
+
+/** Whether `name` has the stage whose canning dates count from today. */
+export const renews = (name: string): boolean =>
+  resolveRuns(name).some((r) => r.stage === "where");
 
 async function main(argv: string[]): Promise<void> {
   const [cmd, a, b] = argv;

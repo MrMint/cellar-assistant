@@ -34,8 +34,10 @@ touches the shared `cellar-stack` lane.
 | `to-finish-many` | `test` with 240 drafts of the cast's drinks: 171 ready, 24 with several matches, 22 with no year, 8 whose name to check, 6 with no kind, 6 with no name, 3 with no cellar (`corpus/many.ts` `MANY_COUNTS`, held by `many.test.ts`) |
 | `to-finish-none-ready` | the same without the 171 ready ones |
 | `import-many` | the catalog and cellar that `packages/board-harness/assets/cellar-200.csv` reads against: 200 rows, some new, some already owned, some not ready (`IMPORT_COUNTS`). The file is generated: `node corpus/many-csv.ts`; a board step picks it with `choose cellar-200.csv` |
-| `cellars-at-places` | `full` with Lake House Fridge at a place of its own (43.0921,-89.4631) and Home Cellar at one about 10 m from Copper Still Cocktail Room (43.0762,-89.3849). The other places the add boards need are on `full` already: Lakeside Tap House, saved with no cellar near (43.0731,-89.391), and Lantern Row Cocktail Bar, somebody else's (43.0749,-89.3816) |
-| `tonight-skips`, `tonight-one`, `tonight-all-skipped` | `cellars-at-places` with all but two, all but one, or all of Lake House Fridge's drinks skipped for Drink tonight |
+| `batch-running`, `batch-stopped`, `batch-part-failed`, `batch-done` | `to-finish-many` after Add all, as a later visit finds it: 311 of 402 bottles in and still going (it stays there: nothing runs it), stopped at 248, over with 55 failed, or all in with four poured since. What went in did so through the API, so Undo, Add the other 154 and Try again work. It began at 3:12 PM on the fixture's day, and its Undo never runs out |
+| `batch-import-part` | `import-many` after its file's import: 214 of 321 bottles in, 107 failed |
+| `cellars-at-places` | `full` with Lake House Fridge at a place of its own (43.0921,-89.4631) and Home Cellar at one about 10 m from Copper Still Cocktail Room (43.0762,-89.3849). The other places the add boards need are on `full` already: Lakeside Tap House, saved with no cellar near (43.0731,-89.391), and Lantern Row Cocktail Bar, somebody else's (43.0749,-89.3816). Drink tonight picks by the server's clock, so the canning dates of Lake House Fridge's beers count back from the day it is applied, and are renewed each time its snapshot is restored (`lib/closing.ts`) |
+| `tonight-skips`, `tonight-one`, `tonight-all-skipped` | `cellars-at-places` with all but two, or all but one, of Lake House Fridge's drinks skipped for Drink tonight, or every cellar's drinks skipped (a cellar with none left shows the other cellars' picks) |
 | `tonight-nothing` | `test` with bottles in Home Cellar, none of which Drink tonight may pick |
 
 The registry is `registry.ts`. A fixture is `dev:seed`, then its `base` fixture's runs, then its
@@ -55,6 +57,9 @@ contract is in `types.ts`).
    the database as a template database `cellar_fx_<key>` in this stack's Postgres and copies the
    objects the `files` rows name, with the stack's MinIO credentials, to
    `.stack/fixture-snapshots/<key>/`, and starts the apps again.
+   On `cellars-at-places` this took 182 s (measured 2026-12-22): 126 s of it is `demo-seed.ts`
+   making its items one at a time and waiting for the outbox after each. A stage that makes many
+   things waits once, at the end, as `scale.ts` does (that took it from 64 s to 12 s).
 3. **Later apply of the same key:** recreates the database from the template, puts the objects
    back, starts the apps and waits.
 4. With `--export-cast <path>`, writes the cast (below).
