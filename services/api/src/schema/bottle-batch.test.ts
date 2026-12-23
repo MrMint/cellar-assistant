@@ -568,6 +568,16 @@ describe("reading a batch", () => {
     );
   });
 
+  it("stoppedBatch passes over the ones put away (LB47)", async () => {
+    const { calls } = await run(
+      `{ me { stoppedBatch(except: ["${CELLAR}"]) { id } } }`,
+      { "UserActor.lastBatch": () => null },
+    );
+    expect(calls.find(({ method }) => method === "lastBatch")?.args[1]).toEqual(
+      { cellarId: null, actions: null, stopped: true, except: [CELLAR] },
+    );
+  });
+
   it("lastBatch reads the id UserActor names, and none when it names none", async () => {
     const document = `{ me { lastBatch(cellarId: "${CELLAR}", actions: [MOVE]) { id } } }`;
     const found = await run(document, {

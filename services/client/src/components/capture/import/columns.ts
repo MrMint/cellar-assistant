@@ -249,14 +249,13 @@ const saidBy = (header: string, cells: readonly string[]): Named | null => {
     : null;
 };
 
+/** The field a header names by itself, its cells unread. */
+export const fieldNamed = (header: string): Field | null =>
+  namesTheName(header) ? "name" : saidBy(header, []);
+
 /** How many of the fields a row's cells name, so that it heads the columns. */
 export const fieldsNamed = (cells: readonly string[]): number =>
-  new Set(
-    cells.flatMap((cell) => {
-      const field = namesTheName(cell) ? "name" : saidBy(cell, []);
-      return field === null ? [] : [field];
-    }),
-  ).size;
+  new Set(cells.map(fieldNamed).filter((field) => field !== null)).size;
 
 /** A kind must be read in one of its cells at least. */
 const weaklySaidBy = (header: string, cells: readonly string[]): Named | null =>

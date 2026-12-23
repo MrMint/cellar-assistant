@@ -71,6 +71,8 @@ function useShown(
   list: string,
   fetching: boolean,
   offered: readonly (BottleBatch | null)[],
+  /** Never this one: an older one may take its place. */
+  passed: (batch: BottleBatch) => boolean = () => false,
 ): LastBatch {
   const [held, setShown] = useState<{
     list: string;
@@ -78,9 +80,13 @@ function useShown(
     away: boolean;
   }>({ list, batch: null, away: false });
   let shown = held.list === list ? held : { list, batch: null, away: false };
+  if (shown.batch !== null && passed(shown.batch)) {
+    shown = { list, batch: null, away: false };
+  }
   for (const next of offered) {
     if (
       next !== null &&
+      !passed(next) &&
       (shown.batch === null ||
         (next.id !== shown.batch.id &&
           Date.parse(next.createdAt) > Date.parse(shown.batch.createdAt)))
@@ -117,13 +123,12 @@ const readAway = (): string => {
     return unstored;
   }
 };
-const isAway = (away: string, id: string): boolean =>
-  away.split(",").includes(id);
+const idsOf = (away: string): string[] =>
+  away.split(",").filter((id) => id !== "");
+const isAway = (away: string, id: string): boolean => idsOf(away).includes(id);
 const addAway = (id: string) => {
-  const ids = [id, ...readAway().split(",")].filter(
-    (each, at, all) => each !== "" && all.indexOf(each) === at,
-  );
-  const away = ids.slice(0, AWAY_MAX).join(",");
+  const ids = new Set([id, ...idsOf(readAway())]);
+  const away = [...ids].slice(0, AWAY_MAX).join(",");
   try {
     localStorage.setItem(AWAY, away);
   } catch {
@@ -139,7 +144,8 @@ const watchAway = (changed: () => void) => {
 /**
  * LB26: behind the last batch, one that was stopped with some left. It stays
  * in sight until it is gone on with, undone, or put away with its ✕, which
- * holds for later visits too.
+ * holds for later visits too. One put away never hides another (LB47): the
+ * server passes over those, and names the newest of the rest.
  *
  * Its rest can also go in, or be deleted, some other way (R-430). So each time
  * the page is read it is asked for again, and it goes once the server names it
@@ -158,7 +164,12 @@ export function useStoppedBatch({
   /** The page's read: another object each time it is read again. */
   readonly read: object | null;
 }): LastBatch {
-  const variables = { actions: [...actions] };
+  const away = useSyncExternalStore(watchAway, readAway, () => "");
+  const asks = { actions: [...actions] };
+  const variables = {
+    ...asks,
+    ...(away === "" ? {} : { except: idsOf(away) }),
+  };
   const [{ data, fetching }] = useQuery({
     query: StoppedBatchQuery,
     variables,
@@ -167,18 +178,18 @@ export function useStoppedBatch({
   const found = data?.me?.stoppedBatch;
   const [gone, setGone] = useState<string | null>(null);
   const live = useShown(
-    JSON.stringify(variables),
+    JSON.stringify(asks),
     fetching,
     [start, found == null ? null : toBatch(found)].filter(
       (each) => each?.id !== gone,
     ),
+    (batch) => isAway(away, batch.id),
   );
-  const away = useSyncExternalStore(watchAway, readAway, () => "");
   const id = live.batch?.id ?? null;
   const stopped = live.batch !== null && batchState(live.batch) === "stopped";
 
   const askStopped = useReread(StoppedBatchQuery, variables);
-  const askLast = useReread(LastBatchQuery, { cellarId: null, ...variables });
+  const askLast = useReread(LastBatchQuery, { cellarId: null, ...asks });
   const asked = useRef(0);
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each read of the page.
   useEffect(() => {
@@ -201,8 +212,7 @@ export function useStoppedBatch({
     });
   }, [read]);
 
-  const hidden =
-    id === null || id === last || isAway(away, id) || (id === gone && stopped);
+  const hidden = id === null || id === last || (id === gone && stopped);
   return {
     ...live,
     batch: hidden ? null : live.batch,

@@ -268,6 +268,12 @@ builder.objectField(Viewer, "stoppedBatch", (t) =>
       "left, or is going on with those: a newer one doesn't put it out of " +
       "sight. Null when there is none, or when it is the last one itself.",
     args: {
+      except: t.arg.idList({
+        required: false,
+        description:
+          "LB47: never one of these, the ones put away on this device: the " +
+          "newest of the others is named. At most 100.",
+      }),
       cellarId: t.arg.id({
         required: false,
         description: "Only one that touched this cellar.",
@@ -279,6 +285,7 @@ builder.objectField(Viewer, "stoppedBatch", (t) =>
         cellarId: present(args.cellarId) ? String(args.cellarId) : null,
         actions: args.actions ?? null,
         stopped: true,
+        ...(present(args.except) ? { except: args.except.map(String) } : {}),
       });
       return id === null ? null : await batchOrNull(id, context);
     },
