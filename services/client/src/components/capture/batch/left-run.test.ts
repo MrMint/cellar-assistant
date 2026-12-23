@@ -135,7 +135,7 @@ test("a stopped run is sent again from the toast", async () => {
 test("shown again, the run says it itself; settled, there is nothing to say", async () => {
   const run = left(["a"]);
   run.stop();
-  expect(gone).toEqual(["left-run-home"]);
+  expect(gone).toEqual([`left-run-${run.queue.id}`]);
   run.sent("a");
   await run.answer("a", isNew);
   expect(words()).toEqual(["Saving the photo"]);

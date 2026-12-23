@@ -87,11 +87,11 @@ export function useStartCaptures(): (
  * photos held only here comes back, and `useLeftRun` says it (LB53).
  */
 const onceSettled = (queue: CaptureQueue, say: (id: string) => void): void => {
-  const id = `done-run-${queue.cellarId}`;
+  const id = `done-run-${queue.id}`;
   const many = queue.snapshot().rows.filter(isGoing).length > 1 ? "s" : "";
   const wait = (words: string) => notify(words, { tone: "loading", id });
-  let isSending = true;
-  wait(`Saving the photo${many}`);
+  let isSending = queue.snapshot().rows.some(isUnsent);
+  wait(isSending ? `Saving the photo${many}` : `Reading the label${many}`);
   const unsubscribe = queue.subscribe(() => {
     const snapshot = queue.snapshot();
     const { rows, over } = snapshot;
@@ -157,7 +157,7 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       if (stopped !== null) queue.drop();
       endCaptures(queue);
       navigate.push(href);
-      if (stopped === null && rows.some(isUnsent)) {
+      if (stopped === null && rows.some(isGoing)) {
         onceSettled(queue, (id) =>
           say(landing(queue.cellarId, queue.snapshot().rows).toast, id),
         );

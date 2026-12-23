@@ -752,6 +752,26 @@ describe("what is left, cases, titles and totals (LB45)", () => {
     }
   });
 
+  it.each([
+    ["Wine,Cases", 3],
+    ["Wein,Kisten", 5],
+  ])("R-596: %s reading 1 to %d is the count, to check", (headers, count) => {
+    const file = Array.from({ length: count }, (_, at) => `W${at},${at + 1}`);
+    const read = readFile([headers, ...file].join("\n"));
+    expect(read.rows.map(([, bottles]) => bottles)).toEqual(
+      file.map((_, at) => at + 1),
+    );
+    expect(read.checked).toEqual([headers.split(",")[1]]);
+  });
+
+  it("R-596: cases that read 1, 2, 3 still lose to a count of bottles", () => {
+    expect(readFile("Wine,Cases,Menge\nA,1,12\nB,2,24\nC,3,36").rows).toEqual([
+      ["A", 12],
+      ["B", 24],
+      ["C", 36],
+    ]);
+  });
+
   it("R-591: beside a size or a row number, cases are the count", () => {
     for (const file of [
       "Wine,Cases,Bottle\nA,2,75 cl\nB,1,75 cl",

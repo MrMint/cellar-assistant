@@ -175,12 +175,22 @@ const boardRun = async () => {
       cellarItemId: "ci-4",
     },
   };
+  /** The two still being read, answered as new drinks. */
+  const reading: (() => void)[] = [];
   const queue = createCaptureQueue("c1", {
     capture: (file, { onSent }) => {
       onSent?.();
       return file.name in outcomes
         ? Promise.resolve(outcomes[file.name] as Outcome)
-        : new Promise(() => {});
+        : new Promise((resolve) => {
+            reading.push(() =>
+              resolve({
+                kind: "new",
+                onboardingId: `ob-${file.name}`,
+                itemType: "WINE",
+              }),
+            );
+          });
     },
     undo: async (bottle) => {
       undos.push(bottle);
@@ -197,7 +207,7 @@ const boardRun = async () => {
   await act(async () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
   });
-  return { queue, undos };
+  return { queue, undos, reading };
 };
 
 const draw = async (
@@ -375,13 +385,21 @@ describe("CaptureRun", () => {
     assert.match(container.textContent ?? "", /Undone, back in To finish/);
   });
 
-  test("Done lands on the shelf with this run's bottles, kept in To finish", async () => {
-    await boardRun();
+  test("Done lands on the shelf with this run's bottles, and says what is kept once all are read", async () => {
+    const { reading } = await boardRun();
     await act(async () => {
       button("Done").click();
     });
     assert.deepEqual(pushed, ["/cellars/c1/items?landed=ci-3,ci-4"]);
-    assert.deepEqual(toasts, [
+    assert.deepEqual(
+      toasts.map(({ message }) => message),
+      ["Reading the labels"],
+    );
+    await act(async () => {
+      for (const answer of reading) answer();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.deepEqual(toasts.slice(1), [
       { message: "4 kept in To finish", actionLabel: "View" },
     ]);
   });

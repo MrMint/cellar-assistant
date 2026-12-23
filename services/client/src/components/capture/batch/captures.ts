@@ -154,6 +154,8 @@ export type CaptureSnapshot = {
 };
 
 export type CaptureQueue = {
+  /** One cellar can have several, once Done has ended the first (R-594). */
+  readonly id: string;
   readonly cellarId: string;
   snapshot: () => CaptureSnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -193,10 +195,14 @@ const OFFLINE = {
 
 const isImage = (file: File): boolean => file.type.startsWith("image/");
 
+let queuesMade = 0;
+
 export function createCaptureQueue(
   cellarId: string,
   deps: CaptureDeps,
 ): CaptureQueue {
+  queuesMade += 1;
+  const made = queuesMade;
   const mintId = deps.mintId ?? (() => crypto.randomUUID());
   const files = new Map<string, File>();
   const listeners = new Set<() => void>();
@@ -405,6 +411,7 @@ export function createCaptureQueue(
   };
 
   return {
+    id: `${cellarId}-${made}`,
     cellarId,
     snapshot: () => snapshot,
     subscribe: (listener) => {

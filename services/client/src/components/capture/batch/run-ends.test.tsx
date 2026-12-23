@@ -203,12 +203,23 @@ describe("Done while photos are still to be sent", () => {
     assert.equal(toast()?.words, "Added 2 bottles");
   });
 
-  test("all sent already: kept, at once", async () => {
+  test("R-597: all sent, still being read: what became of them once read", async () => {
+    const { queue, read } = start(["1", "2"]);
+    for (const name of ["1", "2"]) read(name).sent();
+    await done(queue);
+    assert.deepEqual(said, ["Reading the labels"]);
+    assert.equal(asks(), false);
+    for (const name of ["1", "2"]) await read(name).answer(isAdded(name));
+    assert.deepEqual(said, ["Reading the labels", "Added 2 bottles"]);
+    assert.equal(up.size, 1);
+  });
+
+  test("all read already: said at once", async () => {
     const { queue, read } = start(["1"]);
     read("1").sent();
+    await read("1").answer(isNew("1"));
     await done(queue);
     assert.deepEqual(said, ["1 kept in To finish"]);
-    assert.equal(asks(), false);
   });
 
   test("one that couldn't be sent is said, never counted as kept", async () => {
@@ -268,6 +279,40 @@ describe("Done, then the run stops", () => {
     });
   }
 
+  test("R-594: two runs into one cellar are each said, and each sent again", async () => {
+    const first = start(SIX);
+    await done(first.queue);
+    await show(true);
+    const second = start(["7", "8"]);
+    await done(second.queue);
+    const words = () => [...up.values()].map((one) => one.words).sort();
+    for (const name of ["1", "2", "3"]) {
+      await first.read(name).answer(noReader(name));
+    }
+    assert.deepEqual(words(), ["6 photos weren’t read", "Saving the photos"]);
+    for (const name of ["7", "8"]) {
+      await second.read(name).answer(noReader(name));
+    }
+    assert.deepEqual(words(), [
+      "2 photos weren’t read",
+      "6 photos weren’t read",
+    ]);
+    await act(async () => {
+      for (const one of [...up.values()]) one.undo?.();
+    });
+    for (const [run, names] of [
+      [first, SIX],
+      [second, ["7", "8"]],
+    ] as const) {
+      for (const name of names) {
+        run.read(name).sent();
+        await run.read(name).answer(isNew(name));
+      }
+    }
+    assert.deepEqual(words(), ["2 kept in To finish", "6 kept in To finish"]);
+    assert.equal(asks(), false);
+  });
+
   test("offline: it says so, and goes on by itself once back", async () => {
     const { queue, read } = start(["1"]);
     await done(queue);
@@ -295,7 +340,7 @@ describe("Done, then the run stops", () => {
     for (const name of ["1", "2"]) read(name).sent();
     await done(queue);
     for (const name of ["1", "2"]) await read(name).answer(spent(name));
-    assert.deepEqual(said, ["2 kept in To finish"]);
+    assert.deepEqual(said, ["Reading the labels", "2 kept in To finish"]);
     assert.equal(currentCaptures(), null);
     assert.equal(asks(), false);
   });
