@@ -690,6 +690,34 @@ describe("one answer for many", () => {
     assert.ok(refreshed > 0);
   });
 
+  test("Kind for all: a kind with no style goes on every one at once", async () => {
+    const fern = ASKING.filter(({ need }) => need === "NO_KIND");
+    const two = [...fern, drink("a4", "Gorse", "c-home", 1, "NO_KIND")];
+    const set = batchOf({
+      id: "set-2",
+      action: "SET_DRAFTS",
+      status: "COMPLETED",
+      drinksDone: 2,
+      drinksTotal: 2,
+    });
+    answers = {
+      ToFinishDrafts: [page(two)],
+      SetDrafts: [{ answer: set }],
+    };
+    await show({
+      drafts: two,
+      many: { summary: { ...SUMMARY, needs: [{ need: "NO_KIND", count: 2 }] } },
+    });
+    await click(chip("No kind"));
+    await click(named("Kind for all"));
+    await click(named("Beer"));
+    await flush(20);
+    const [input] = inputs("SetDrafts");
+    assert.deepEqual(input?.draftIds, ["a3", "a4"]);
+    assert.deepEqual(input?.kind, { itemType: "BEER" });
+    assert.equal(toasts.at(-1)?.message, "2 set to Beer");
+  });
+
   test("one row's Year is its own", async () => {
     answers = {
       SetDrafts: [
