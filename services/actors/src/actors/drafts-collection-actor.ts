@@ -11,6 +11,7 @@
 import type {
   ActorCategory,
   Ctx,
+  DraftNeed,
   DraftsCollectionActorInterface,
   ItemOnboardingDto,
   ItemRef,
@@ -23,14 +24,17 @@ import type {
 } from "@cellar-assistant/contracts";
 import {
   CATALOG_CANDIDATES_KEY,
+  DRAFT_NEEDS,
   DraftsCollectionActorDescriptor,
   DUPLICATE_CHECKED_KEY,
   DUPLICATE_SURE,
+  draftNeedOf,
   FIELD_CONFIDENCE_KEY,
   FIELD_CONFIDENCES,
+  fieldsOf,
   ITEM_TYPES,
   isItemType,
-  notBuilt,
+  NON_VINTAGE,
   requireReverseEdgeBatch,
   sanitiseFieldConfidence,
   toFinishReasonOf,
@@ -47,10 +51,18 @@ import {
   type SQL,
   sql,
 } from "@cellar-assistant/db/orm";
+import {
+  type LookAlikeRow,
+  normalisedName,
+  sameVintage,
+  VINTAGE_READ_KEY,
+  vintageOf,
+} from "../lib/catalog-look-alikes.ts";
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
 import { ViewerCollectionActorBase } from "../lib/collection-actor-base.ts";
 import { requireUuidValue } from "../lib/collection-sql.ts";
 import { ARCS } from "../lib/item-arcs.ts";
+import type { DbOrTx } from "../lib/db.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { placeRefVisibleToSql } from "../lib/unshared-places.ts";
 import { onboardingRowToDto } from "./item-onboarding-actor.ts";
@@ -69,6 +81,257 @@ export const guessedFieldsOf = (defaults: unknown): string[] =>
       ).sort()
     : [];
 
+/**
+ * MC-tofinish: every `NEEDS_DETAILS` row of the viewer's (L25), each
+ * `COMPLETED` one whose read matched several items (MC-whichone) or one
+ * the duplicate check is sure of (FR-3, "Is this it?"), and each
+ * `FAILED` one with a front-label photo that no later row of theirs
+ * re-used (L26) — a retry of the same shot supersedes the failure, and so
+ * does any row of that shot whose bottle is in (R-305).
+ */
+const toFinishWhere = (
+  viewer: string,
+  wantedCellar: string | null | undefined,
+): SQL | undefined => {
+  const cellarId =
+    wantedCellar === undefined || wantedCellar === null
+      ? null
+      : requireUuidValue(String(wantedCellar), "cellarId").toLowerCase();
+  return and(
+    eq(itemOnboardings.userId, viewer),
+    or(
+      eq(itemOnboardings.status, "NEEDS_DETAILS"),
+      // MC-whichone (H-44): a read left at "Which one?" blocks landing
+      // without a Finish later; `isWhichOne` is the same test in TS.
+      and(
+        eq(itemOnboardings.status, "COMPLETED"),
+        sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
+        sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) >= 2`,
+      ),
+      // FR-3 (F-1): so is one left at "Is this it?": the duplicate check
+      // ran on this read and is sure of its one candidate (`isSureMatch`).
+      and(
+        eq(itemOnboardings.status, "COMPLETED"),
+        sql`(${itemOnboardings.defaults} -> ${DUPLICATE_CHECKED_KEY}) = 'true'::jsonb`,
+        sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
+        sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 1`,
+        sql`case
+          when jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY} -> 0 -> 'confidence') = 'number'
+          then (${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY} -> 0 ->> 'confidence')::float8 >= ${DUPLICATE_SURE}
+          else false
+        end`,
+      ),
+      and(
+        eq(itemOnboardings.status, "FAILED"),
+        isNotNull(itemOnboardings.frontLabelImageId),
+        sql`not exists (
+          select 1 from public.item_onboardings later
+          where later.user_id = ${itemOnboardings.userId}
+            and later.front_label_image_id = ${itemOnboardings.frontLabelImageId}
+            and later.id <> ${itemOnboardings.id}
+            and (
+              (later.created_at, later.id) > (${itemOnboardings.createdAt}, ${itemOnboardings.id})
+              or later.status in ('CONFIRMED', 'MATCHED', 'NEEDS_DETAILS')
+            )
+        )`,
+      ),
+    ),
+    cellarId === null ? undefined : eq(itemOnboardings.cellarId, cellarId),
+  );
+};
+
+/** A To finish row with what it still needs, `null` when it is ready. */
+export type ToFinishDraft = ToFinishRowDto & {
+  readonly need: DraftNeed | null;
+};
+
+/**
+ * `viewer`'s To finish rows, newest first, each with what it still needs: what
+ * the list shows, the summary counts and `CONFIRM_DRAFTS` takes.
+ *
+ * A draft can outlive its owner's right to its cellar (a co-owner removed
+ * since), and its bottles could not go in there, so it needs a cellar.
+ */
+export const toFinishDrafts = async (
+  db: DbOrTx,
+  viewer: string,
+  cellarId?: string | null,
+): Promise<readonly ToFinishDraft[]> => {
+  const rows = await db
+    .select()
+    .from(itemOnboardings)
+    .where(toFinishWhere(viewer, cellarId))
+    // No limit (F-73): the API pages over this list and the count counts
+    // every row, so a bound here left the oldest drafts unreachable. A
+    // draft is written one Finish later at a time, by its owner alone.
+    .orderBy(desc(itemOnboardings.updatedAt), desc(itemOnboardings.id));
+  const drafts = rows.flatMap((row) => {
+    const dto = onboardingRowToDto(row);
+    // The where clause already applied L26 to every FAILED row it kept.
+    const reason = toFinishReasonOf(dto, true);
+    return reason === null ? [] : [{ ...dto, reason, need: draftNeedOf(dto) }];
+  });
+  const aimedAt = new Set(
+    drafts.flatMap(({ need, cellarId: id }) =>
+      need === null && id !== null ? [id] : [],
+    ),
+  );
+  if (aimedAt.size === 0) return drafts;
+  const { rows: theirs } = await db.execute<{ readonly id: string }>(sql`
+    select c.id from public.cellars c
+    where c.id in (${sql.join(
+      [...aimedAt].map((id) => sql`${id}::uuid`),
+      sql`, `,
+    )})
+      and ${cellarOwnedBySql(viewer, "c")}
+  `);
+  const open = new Set(theirs.map(({ id }) => id));
+  return drafts.map((draft) =>
+    draft.need === null && draft.cellarId !== null && !open.has(draft.cellarId)
+      ? { ...draft, need: "NO_CELLAR" as const }
+      : draft,
+  );
+};
+
+/** A drink as the match compares it: a catalog row, or one a draft will make. */
+type Namesake = Pick<
+  LookAlikeRow,
+  "item_type" | "item_id" | "name" | "vintage"
+>;
+
+type MatchedDraft = Pick<
+  ItemOnboardingDto,
+  "id" | "itemType" | "draftFields" | "vintageAnswer"
+>;
+
+/** What a draft is matched by: its kind, name and year. */
+const drinkOf = (draft: MatchedDraft) => {
+  const { name = "", attributes } = fieldsOf(
+    draft.draftFields === null ? null : JSON.parse(draft.draftFields),
+  );
+  const type = draft.itemType;
+  const key = VINTAGE_READ_KEY[type];
+  const vintage =
+    key === null
+      ? undefined
+      : type === "WINE" && draft.vintageAnswer === "NON_VINTAGE"
+        ? NON_VINTAGE
+        : vintageOf(attributes?.[key]);
+  return { type, name, key, vintage };
+};
+type Drink = ReturnType<typeof drinkOf>;
+
+const namesakeKey = (type: string, name: string): string =>
+  `${type}\0${normalisedName(name)}`;
+
+/**
+ * The one drink a draft already is, by the import's exact match (D9,
+ * `verdictOf`): one of its kind has its name, case, spacing and accents
+ * aside, and its year. Unlike a sheet's blank year, a wine draft's "No
+ * vintage" is an answer, so it finds the wine with no year.
+ */
+const sameDrink = (
+  { type, key, vintage }: Drink,
+  namesakes: readonly Namesake[],
+): Namesake | null => {
+  const agrees = (row: Namesake): boolean =>
+    key === null || sameVintage(type, { [key]: vintage }, row.vintage);
+  const kept =
+    vintage === undefined ? namesakes : namesakes.filter((row) => agrees(row));
+  const [only] = kept;
+  return kept.length === 1 && only !== undefined && agrees(only) ? only : null;
+};
+
+/** The catalog's drinks with these names, by {@link namesakeKey}: one query. */
+const namesakesOf = async (
+  db: DbOrTx,
+  drinks: readonly Drink[],
+): Promise<Map<string, Namesake[]>> => {
+  const out = new Map<string, Namesake[]>();
+  const types = ITEM_TYPES.filter((type) =>
+    drinks.some((d) => d.type === type),
+  );
+  if (types.length === 0) return out;
+  const arms = types.map((type) => {
+    const names = new Set(
+      drinks.filter((d) => d.type === type).map((d) => d.name.trim()),
+    );
+    return sql`
+      select ${type}::text as item_type, t.id::text as item_id, t.name,
+             ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage
+      from ${ITEM_TABLES[type]} t
+      where t.id in (
+        select same.id
+        from jsonb_array_elements_text(${JSON.stringify([...names])}::jsonb) as wanted(name)
+        join ${ITEM_TABLES[type]} same
+          on public.fold_accents(wanted.name) <<% public.fold_accents(same.name)
+         and similarity(public.fold_accents(wanted.name), public.fold_accents(same.name)) = 1
+      )`;
+  });
+  const rows = await db.transaction(async (tx) => {
+    // For this transaction only. Equal names score 1.
+    await tx.execute(sql`
+      select set_config('pg_trgm.strict_word_similarity_threshold', '0.9', true)
+    `);
+    return (await tx.execute<Namesake>(sql.join(arms, sql` union all `))).rows;
+  });
+  for (const row of rows) {
+    const key = namesakeKey(row.item_type, row.name);
+    out.set(key, [...(out.get(key) ?? []), row]);
+  }
+  return out;
+};
+
+/**
+ * The catalog drink each draft already is, by draft id; one the catalog lacks
+ * is left out. `CONFIRM_DRAFTS` asks it before each drink it makes, so the
+ * second draft of a new drink finds the first's, as {@link newDrinksIn} counts.
+ */
+export const catalogDrinksOf = async (
+  db: DbOrTx,
+  drafts: readonly MatchedDraft[],
+): Promise<ReadonlyMap<string, ItemRef>> => {
+  const drinks = drafts.map((draft) => ({ id: draft.id, ...drinkOf(draft) }));
+  const namesakes = await namesakesOf(db, drinks);
+  return new Map(
+    drinks.flatMap((drink) => {
+      const found = sameDrink(
+        drink,
+        namesakes.get(namesakeKey(drink.type, drink.name)) ?? [],
+      );
+      return found === null
+        ? []
+        : [[drink.id, { type: drink.type, id: found.item_id }] as const];
+    }),
+  );
+};
+
+/** How many drinks these ready drafts add to the catalog, added in turn. */
+const newDrinksIn = async (
+  db: DbOrTx,
+  drafts: readonly MatchedDraft[],
+): Promise<number> => {
+  const drinks = drafts.map((draft) => ({ id: draft.id, ...drinkOf(draft) }));
+  const namesakes = await namesakesOf(db, drinks);
+  let made = 0;
+  for (const drink of drinks) {
+    const key = namesakeKey(drink.type, drink.name);
+    const known = namesakes.get(key) ?? [];
+    if (sameDrink(drink, known) !== null) continue;
+    made += 1;
+    namesakes.set(key, [
+      ...known,
+      {
+        item_type: drink.type,
+        item_id: drink.id,
+        name: drink.name,
+        vintage: drink.vintage ?? null,
+      },
+    ]);
+  }
+  return made;
+};
+
 export class DraftsCollectionActor
   extends ViewerCollectionActorBase<null>
   implements DraftsCollectionActorInterface
@@ -80,24 +343,18 @@ export class DraftsCollectionActor
     ctx: Ctx,
     args: ToFinishArgs,
   ): Promise<readonly ToFinishRowDto[]> {
-    if (args.needs != null || args.ready != null) {
-      notBuilt("DraftsCollectionActor.toFinish by need");
-    }
+    const { needs, ready } = args;
     return await this.batch(ctx, null, [], async () => {
-      const rows = await this.db
-        .select()
-        .from(itemOnboardings)
-        .where(this.#toFinishWhere(ctx, args))
-        // No limit (F-73): the API pages over this list and the count counts
-        // every row, so a bound here left the oldest drafts unreachable. A
-        // draft is written one Finish later at a time, by its owner alone.
-        .orderBy(desc(itemOnboardings.updatedAt), desc(itemOnboardings.id));
-      return rows.flatMap((row) => {
-        const dto = onboardingRowToDto(row);
-        // The where clause already applied L26 to every FAILED row it kept.
-        const reason = toFinishReasonOf(dto, true);
-        return reason === null ? [] : [{ ...dto, reason }];
-      });
+      const rows = await toFinishDrafts(
+        this.db,
+        ctx.viewerId ?? this.key,
+        args.cellarId,
+      );
+      return rows.filter(
+        ({ need }) =>
+          (needs == null || (need !== null && needs.includes(need))) &&
+          (ready == null || ready === (need === null)),
+      );
     });
   }
 
@@ -170,7 +427,7 @@ export class DraftsCollectionActor
     const rows = await this.db
       .select({ n: sql<number>`count(*)::int` })
       .from(itemOnboardings)
-      .where(this.#toFinishWhere(ctx, args));
+      .where(toFinishWhere(ctx.viewerId ?? this.key, args.cellarId));
     return rows[0]?.n ?? 0;
   }
 
@@ -316,64 +573,40 @@ export class DraftsCollectionActor
       and s.rejected is null`;
   }
 
-  /**
-   * MC-tofinish: every `NEEDS_DETAILS` row of the viewer's (L25), each
-   * `COMPLETED` one whose read matched several items (MC-whichone) or one
-   * the duplicate check is sure of (FR-3, "Is this it?"), and each
-   * `FAILED` one with a front-label photo that no later row of theirs
-   * re-used (L26) — a retry of the same shot supersedes the failure, and so
-   * does any row of that shot whose bottle is in (R-305).
-   */
-  #toFinishWhere(ctx: Ctx, args: NeedsDetailsArgs): SQL | undefined {
-    const cellarId =
-      args.cellarId === undefined || args.cellarId === null
-        ? null
-        : requireUuidValue(String(args.cellarId), "cellarId").toLowerCase();
-    const viewer = ctx.viewerId ?? this.key;
-    return and(
-      eq(itemOnboardings.userId, viewer),
-      or(
-        eq(itemOnboardings.status, "NEEDS_DETAILS"),
-        // MC-whichone (H-44): a read left at "Which one?" blocks landing
-        // without a Finish later; `isWhichOne` is the same test in TS.
-        and(
-          eq(itemOnboardings.status, "COMPLETED"),
-          sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
-          sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) >= 2`,
-        ),
-        // FR-3 (F-1): so is one left at "Is this it?": the duplicate check
-        // ran on this read and is sure of its one candidate (`isSureMatch`).
-        and(
-          eq(itemOnboardings.status, "COMPLETED"),
-          sql`(${itemOnboardings.defaults} -> ${DUPLICATE_CHECKED_KEY}) = 'true'::jsonb`,
-          sql`jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 'array'`,
-          sql`jsonb_array_length(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY}) = 1`,
-          sql`case
-            when jsonb_typeof(${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY} -> 0 -> 'confidence') = 'number'
-            then (${itemOnboardings.defaults} -> ${CATALOG_CANDIDATES_KEY} -> 0 ->> 'confidence')::float8 >= ${DUPLICATE_SURE}
-            else false
-          end`,
-        ),
-        and(
-          eq(itemOnboardings.status, "FAILED"),
-          isNotNull(itemOnboardings.frontLabelImageId),
-          sql`not exists (
-            select 1 from public.item_onboardings later
-            where later.user_id = ${itemOnboardings.userId}
-              and later.front_label_image_id = ${itemOnboardings.frontLabelImageId}
-              and later.id <> ${itemOnboardings.id}
-              and (
-                (later.created_at, later.id) > (${itemOnboardings.createdAt}, ${itemOnboardings.id})
-                or later.status in ('CONFIRMED', 'MATCHED', 'NEEDS_DETAILS')
-              )
-          )`,
-        ),
-      ),
-      cellarId === null ? undefined : eq(itemOnboardings.cellarId, cellarId),
-    );
-  }
-
-  async toFinishSummary(_ctx: Ctx): Promise<ToFinishSummaryDto> {
-    return notBuilt("DraftsCollectionActor.toFinishSummary");
+  async toFinishSummary(ctx: Ctx): Promise<ToFinishSummaryDto> {
+    const nothing: ToFinishSummaryDto = {
+      total: 0,
+      readyDrinks: 0,
+      readyBottles: 0,
+      newDrinks: 0,
+      cellars: [],
+      needs: [],
+    };
+    return await this.batch(ctx, null, nothing, async () => {
+      const drafts = await toFinishDrafts(this.db, ctx.viewerId ?? this.key);
+      const ready = drafts.filter(({ need }) => need === null);
+      const bottlesIn = new Map<string, number>();
+      for (const { cellarId, quantity } of ready) {
+        if (cellarId === null) continue;
+        bottlesIn.set(cellarId, (bottlesIn.get(cellarId) ?? 0) + quantity);
+      }
+      const cellars = [...bottlesIn]
+        .map(([cellarId, bottles]) => ({ cellarId, bottles }))
+        .sort(
+          (a, b) =>
+            b.bottles - a.bottles || a.cellarId.localeCompare(b.cellarId),
+        );
+      return {
+        total: drafts.length,
+        readyDrinks: ready.length,
+        readyBottles: cellars.reduce((sum, { bottles }) => sum + bottles, 0),
+        newDrinks: await newDrinksIn(this.db, ready),
+        cellars,
+        needs: DRAFT_NEEDS.map((need) => ({
+          need,
+          count: drafts.filter((draft) => draft.need === need).length,
+        })).filter(({ count }) => count > 0),
+      };
+    });
   }
 }

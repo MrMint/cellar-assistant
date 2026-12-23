@@ -26,6 +26,7 @@ import type {
   ToFinishArgs,
   ToFinishMenuMatchDto,
   ToFinishReason,
+  ToFinishRowDto,
   ToFinishSummaryDto,
 } from "@cellar-assistant/contracts";
 import {
@@ -433,7 +434,11 @@ export const ItemOnboardingType = builder
         description:
           "What the draft still needs before it can go in, one at a time. " +
           "Null: it is ready.",
-        resolve: (onboarding) => draftNeedOf(onboarding),
+        // A To finish row carries its own: it knows the cellar is still theirs.
+        resolve: (onboarding: ItemOnboardingDto | ToFinishRowDto) =>
+          "need" in onboarding && onboarding.need !== undefined
+            ? onboarding.need
+            : draftNeedOf(onboarding),
       }),
       place: t.field({
         type: PlaceStubType,

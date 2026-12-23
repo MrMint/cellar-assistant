@@ -104,12 +104,27 @@ export const duplicateCheckedOf = (defaults: unknown): boolean =>
  */
 export const DUPLICATE_SURE = 0.9;
 
+/**
+ * qa2 PR 2 (D13): `true` on an imported row that named no kind. The column
+ * can't be empty, so the row is stored as a wine, and this says nobody chose
+ * that. `draftNeedOf` answers `NO_KIND` from it until a kind is chosen
+ * ({@link CHOSEN_ITEM_TYPE_KEY}); `toFinishReasonOf` stays `UNFINISHED`, a
+ * reason every client has.
+ */
+export const UNKNOWN_KIND_KEY = "unknownKind";
+
+/** Whether this row's kind is only the column's filler (D13). */
+export const isKindUnknown = (defaults: unknown): boolean =>
+  parsedObject(defaults)?.[UNKNOWN_KIND_KEY] === true &&
+  chosenItemTypeOf(defaults) === null;
+
 /** The keys in `defaults` that are not the read's own proposal. */
 const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   CATALOG_CANDIDATES_KEY,
   CHOSEN_ITEM_TYPE_KEY,
   FINISHES_UNDONE_KEY,
   DUPLICATE_CHECKED_KEY,
+  UNKNOWN_KIND_KEY,
 ];
 
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */
@@ -267,6 +282,12 @@ export type ToFinishReason = (typeof TO_FINISH_REASONS)[number];
 /** A To finish row: the viewer's onboarding, and why it blocks landing. */
 export type ToFinishRowDto = ItemOnboardingDto & {
   readonly reason: ToFinishReason;
+  /**
+   * qa2 PR 2: `draftNeedOf`, except that a cellar its owner may no longer add
+   * to counts as no cellar, which the row alone can't say. `toFinish` always
+   * sets it.
+   */
+  readonly need?: DraftNeed | null;
 };
 
 /**
