@@ -757,7 +757,7 @@ const placeId = (place: PlaceResult) => place.id;
  * map's history entry, and puts the list back where Back finds it.
  */
 function useDeskReturn(
-  { picks, pickMode, planOpen, view, sort }: MapDesk,
+  { picks, placeOf, pickMode, planOpen, view, sort }: MapDesk,
   scroller: RefObject<HTMLDivElement | null>,
 ) {
   const query = useSearchParams()?.toString() ?? "";
@@ -773,6 +773,7 @@ function useDeskReturn(
     const keep = () =>
       writeDeskReturn({
         picks,
+        places: picks.flatMap((id) => placeOf(id) ?? []),
         pickMode,
         planOpen,
         view,
@@ -798,7 +799,7 @@ function useDeskReturn(
       el.removeEventListener("scroll", onScroll);
       cancelAnimationFrame(frame);
     };
-  }, [picks, pickMode, planOpen, view, sort, scroller, query]);
+  }, [picks, placeOf, pickMode, planOpen, view, sort, scroller, query]);
 }
 
 function EmptyDisc() {

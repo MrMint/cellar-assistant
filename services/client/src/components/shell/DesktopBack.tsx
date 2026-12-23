@@ -5,13 +5,16 @@ import { type MouseEvent, useEffect, useState } from "react";
 import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { canGoBack, readNavStack } from "@/components/app/nav-history";
+import { type PageBehind, pageBehind } from "@/components/app/nav-history";
+import { overlayEntries } from "@/components/app/overlays/layers";
 import { pathOf } from "@/components/app/transition-kind";
 import { useNavigate } from "@/components/app/useNavigate";
 
-/** Whether `href`'s page is the one right behind this one. */
-const isBehind = (href: string): boolean =>
-  canGoBack() && readNavStack().at(-2) === pathOf(href, "/");
+/** The page behind this one, past any pane open over it (LB46). */
+const behind = (): PageBehind | null => pageBehind(overlayEntries());
+
+const isAt = (page: PageBehind | null, href: string): boolean =>
+  page !== null && page.path === pathOf(href, "/");
 
 /** A plain click: a modified one opens the link's own tab. */
 const isPlain = (event: MouseEvent): boolean =>
@@ -27,9 +30,11 @@ const isPlain = (event: MouseEvent): boolean =>
 export function useUpClick(href: string): (event: MouseEvent) => void {
   const navigate = useNavigate();
   return (event) => {
-    if (!isPlain(event) || !isBehind(href)) return;
+    if (!isPlain(event)) return;
+    const page = behind();
+    if (page === null || !isAt(page, href)) return;
     event.preventDefault();
-    navigate.back();
+    navigate.back({ steps: page.steps });
   };
 }
 
@@ -37,8 +42,9 @@ export function useUpClick(href: string): (event: MouseEvent) => void {
  * The desktop header's Back, one on every page (R-499, LB39): a 44 round
  * outline, its left edge on the page's column. It goes back to the page you
  * came from, with its place kept, as the browser's Back does (R-525, R-526),
- * and to `href` when the page was opened directly. A link, so it opens in a
- * new tab as links do.
+ * and to `href` when the page was opened directly. One press leaves the page,
+ * whatever pane is open beside it; the browser's Back closes the pane first
+ * (LB46). A link, so it opens in a new tab as links do.
  */
 export function DesktopBack({
   href,
@@ -48,8 +54,6 @@ export function DesktopBack({
   href: string;
   /** The parent by name: "Back to Lists". Said only when Back goes there. */
   label: string;
-  /** Every Back goes back; kept while a caller still passes it. */
-  history?: boolean;
 }) {
   const navigate = useNavigate();
   // After mount: the server knows no history. The route's record is made in
@@ -57,10 +61,10 @@ export function DesktopBack({
   const [elsewhere, setElsewhere] = useState(false);
   const pathname = usePathname();
   // biome-ignore lint/correctness/useExhaustiveDependencies: read again on every route change.
-  useEffect(
-    () => setElsewhere(canGoBack() && !isBehind(href)),
-    [href, pathname],
-  );
+  useEffect(() => {
+    const page = behind();
+    setElsewhere(page !== null && !isAt(page, href));
+  }, [href, pathname]);
   return (
     <IconButton
       asChild
@@ -73,9 +77,11 @@ export function DesktopBack({
         href={href}
         underline="none"
         onClick={(event) => {
-          if (!isPlain(event) || !canGoBack()) return;
+          if (!isPlain(event)) return;
+          const page = behind();
+          if (page === null) return;
           event.preventDefault();
-          navigate.back();
+          navigate.back({ steps: page.steps });
         }}
       >
         <ChevronLeft aria-hidden />

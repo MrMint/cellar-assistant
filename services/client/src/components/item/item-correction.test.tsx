@@ -19,10 +19,9 @@ GlobalRegistrator.register({ url: "http://localhost/wines/w1/edit" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const pushed: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
-    push: (href: string) => pushed.push(href),
+    replace: () => {},
     refresh: () => {},
     back: () => {},
   }),

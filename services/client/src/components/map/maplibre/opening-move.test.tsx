@@ -189,6 +189,7 @@ mock.module("../hooks/useMapPlaceSelection", () => ({
     isManualSelectionRef,
   }),
 }));
+mock.module("../desktop/CheckedPicks", () => ({ CheckedPicks: nothing }));
 mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
   useWantToGoPlaceIds: () => new Set(),
 }));
@@ -196,6 +197,9 @@ mock.module("../desktop/map-desk", () => ({
   refusePick: noop,
   useMapDesk: () => ({
     picks: [],
+    remember: noop,
+    placeOf: () => undefined,
+    settlePicks: noop,
     hoveredId: null,
     planOpen: false,
     togglePick: () => true,

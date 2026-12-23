@@ -373,6 +373,25 @@ export const onOverlayEntry = (): boolean =>
   typeof window !== "undefined" &&
   overlayIdOf(window.history.state) !== undefined;
 
+/** How many entries on top of the page's own are open overlays'. */
+export const overlayEntries = (): number =>
+  onOverlayEntry()
+    ? Math.max(1, stack.filter((layer) => layer.pushed).length)
+    : 0;
+
+/**
+ * LB46: goes `steps` back at once, off this page. The overlays open over it
+ * go with the page, so the pop closes none of them itself.
+ */
+export function leavePage(steps: number): void {
+  if (listening) {
+    ownPops += 1;
+    // If it never lands, the person's next Back is not to be taken for it.
+    whenSettled(() => {});
+  }
+  window.history.go(-steps);
+}
+
 /** The layer on top, if any. */
 export const topLayer = (): Layer | undefined => stack.at(-1);
 

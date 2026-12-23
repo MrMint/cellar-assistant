@@ -35,6 +35,8 @@ mock.module("next/navigation", () => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { recordNavigation } = await import("@/components/app/nav-history");
+const { resetLayers, useOverlayLayer } =
+  await import("@/components/app/overlays/layers");
 const { DesktopBack, useUpClick } = await import("./DesktopBack");
 
 function Up() {
@@ -45,10 +47,39 @@ function Up() {
   );
 }
 
-/** Clicks `node`'s link with these pages visited, the last one on screen. */
-async function press(node: React.ReactNode, visited: readonly string[]) {
+let went: number[] = [];
+window.history.go = (steps?: number) => {
+  went.push(steps ?? 0);
+};
+
+function Pane() {
+  useOverlayLayer(true, () => {}, { escape: true });
+  return null;
+}
+
+/**
+ * Clicks `node`'s link with these pages visited, the last one on screen.
+ * `entries` is the browser's own history where it isn't the pages visited;
+ * null is a browser that can't list it.
+ */
+async function press(
+  node: React.ReactNode,
+  visited: readonly string[],
+  entries: readonly string[] | null = visited,
+) {
   window.sessionStorage.clear();
+  resetLayers();
+  window.history.replaceState(null, "", visited.at(-1));
   for (const path of visited) recordNavigation(path);
+  Object.defineProperty(window, "navigation", {
+    configurable: true,
+    value: entries && {
+      canGoBack: entries.length > 1,
+      currentEntry: { index: entries.length - 1 },
+      entries: () =>
+        entries.map((path) => ({ url: `http://localhost${path}` })),
+    },
+  });
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -56,6 +87,7 @@ async function press(node: React.ReactNode, visited: readonly string[]) {
   const link = host.querySelector("a");
   assert.ok(link);
   backs = 0;
+  went = [];
   const event = new MouseEvent("click", { bubbles: true, cancelable: true });
   await act(async () => {
     link.dispatchEvent(event);
@@ -63,6 +95,7 @@ async function press(node: React.ReactNode, visited: readonly string[]) {
   const label = link.getAttribute("aria-label");
   await act(async () => root.unmount());
   host.remove();
+  if (went.length > 0) return { label, went };
   return { label, backs, followed: backs === 0 };
 }
 
@@ -96,6 +129,73 @@ describe("where Back goes (R-525, R-526)", () => {
     const list = "/tier-lists/l1";
     assert.equal((await press(<Up />, [list, "/map"])).backs, 1);
     assert.equal((await press(<Up />, [list, "/", "/map"])).backs, 0);
+  });
+
+  test("one press leaves the page with a pane open over it (R-553, LB46)", async () => {
+    const pages = ["/", "/map", "/places/p1"];
+    const open = [...pages, "/places/p1"];
+    assert.deepEqual(await press(back, pages, open), {
+      label: "Back to Map",
+      went: [-2],
+    });
+    // A pane whose filter wrote a second entry at the page's address.
+    assert.deepEqual(
+      await press(back, pages, [...open, "/places/p1?sort=name"]),
+      { label: "Back to Map", went: [-3] },
+    );
+    const list = "/tier-lists/l1";
+    assert.deepEqual(
+      await press(
+        <Up />,
+        [list, "/map"],
+        [list, "/map?list=l1", "/map?list=l1&placeId=p1"],
+      ),
+      { label: null, went: [-2] },
+    );
+  });
+
+  test("the pane's entry is counted where the browser can't list its history", async () => {
+    const withPane = (
+      <>
+        {back}
+        <Pane />
+      </>
+    );
+    // happy-dom keeps no history state, so the pane's entry is stood in for.
+    let state: unknown = null;
+    const { pushState } = window.history;
+    Object.defineProperty(window.history, "state", {
+      configurable: true,
+      get: () => state,
+    });
+    window.history.pushState = (next: unknown) => {
+      state = next;
+    };
+    try {
+      assert.deepEqual(
+        await press(withPane, ["/", "/map", "/places/p1"], null),
+        { label: "Back", went: [-2] },
+      );
+    } finally {
+      window.history.pushState = pushState;
+      Reflect.deleteProperty(window.history, "state");
+    }
+  });
+
+  test("named for the page behind, not the one the visits add up to (R-554)", async () => {
+    // List, a place on it, then that place's link to the list: the visits
+    // read as a Back to the list, and the browser has the place behind.
+    const visited = ["/map", "/places/p1", "/tier-lists/l1", "/places/p1"];
+    assert.deepEqual(await press(back, visited), {
+      label: "Back",
+      backs: 1,
+      followed: false,
+    });
+    assert.equal(
+      (await press(<Up />, ["/", "/tier-lists/l1", "/", "/tier-lists/l1"]))
+        .backs,
+      0,
+    );
   });
 });
 

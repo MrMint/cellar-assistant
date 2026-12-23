@@ -42,6 +42,7 @@ import {
   NON_VINTAGE,
   staticOptionValues,
 } from "@/components/item-api/itemFormRules";
+import { leaveSaved } from "@/components/make/leave";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
@@ -621,7 +622,10 @@ export const ItemForm = ({
     if (onSaved !== undefined) {
       onSaved();
     } else if (onSavedHref !== undefined) {
-      navigate.push(onSavedHref);
+      // Back, not on to the item again: its Back would reopen this form
+      // (R-544). It refreshes the page behind itself.
+      leaveSaved(navigate, onSavedHref);
+      return;
     }
     router.refresh();
   };

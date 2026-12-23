@@ -6,6 +6,7 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { notify } from "@/components/app/notify";
@@ -54,6 +55,15 @@ export type MapDesk = {
   clearPicks: () => readonly string[];
   /** Puts picks back (Undo of a Clear). */
   restorePicks: (ids: readonly string[]) => void;
+  /**
+   * Notes places the map has listed or shown, so a pick stays a stop (name,
+   * position) after the map moves off it (Map-desktop `plan`).
+   */
+  remember: (places: readonly PlaceResult[]) => void;
+  /** A place the map has noted, this visit or the one it came back to. */
+  placeOf: (id: string) => PlaceResult | undefined;
+  /** The picks asked for again: `found` as they are now, `gone` dropped. */
+  settlePicks: (found: readonly PlaceResult[], gone: readonly string[]) => void;
   /** MAP-21: picking was started from Map options: every row shows its box. */
   pickMode: boolean;
   setPickMode: (on: boolean) => void;
@@ -163,7 +173,10 @@ const sameIds = (a: readonly string[], b: readonly string[]) =>
 
 /** What a map opens with: a test's own, or how this history entry left it. */
 type DeskStart = Partial<
-  Pick<MapDesk, "view" | "sort" | "picks" | "pickMode" | "planOpen">
+  Pick<MapDesk, "view" | "sort" | "picks" | "pickMode" | "planOpen"> & {
+    /** The picks' own places, as they were kept. */
+    places: readonly PlaceResult[];
+  }
 >;
 
 function useDeskState(initial?: DeskStart) {
@@ -171,11 +184,40 @@ function useDeskState(initial?: DeskStart) {
   const [sort, setSort] = useState<MapSort>(initial?.sort ?? "nearest");
   const [hoveredId, setHovered] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly string[]>(initial?.picks ?? []);
+  const picksRef = useRef(picks);
+  picksRef.current = picks;
   const [planOpen, setPlanOpen] = useState(initial?.planOpen ?? false);
   const [pickMode, setPickMode] = useState(initial?.pickMode ?? false);
   const [order, setOrderState] = useState<readonly string[]>([]);
   const [stepper, setStepper] = useState<MapStepper | null>(null);
   const [listLoading, setListLoading] = useState(false);
+  const [seen] = useState(
+    () => new Map((initial?.places ?? []).map((place) => [place.id, place])),
+  );
+  const remember = useCallback(
+    (places: readonly PlaceResult[]) => {
+      for (const place of places) seen.set(place.id, place);
+    },
+    [seen],
+  );
+  const placeOf = useCallback((id: string) => seen.get(id), [seen]);
+  const settlePicks = useCallback(
+    (found: readonly PlaceResult[], gone: readonly string[]) => {
+      for (const place of found)
+        seen.set(place.id, {
+          ...(seen.get(place.id) ?? place),
+          name: place.name,
+          location: place.location,
+        });
+      // A new array even with none gone: the plan reads its stops again.
+      const kept = picksRef.current.filter((id) => !gone.includes(id));
+      // Answers can come together, before the next render.
+      picksRef.current = kept;
+      setPicks(kept);
+      if (kept.length === 0) setPlanOpen(false);
+    },
+    [seen],
+  );
 
   const togglePick = useCallback(
     (id: string) => {
@@ -217,6 +259,9 @@ function useDeskState(initial?: DeskStart) {
       togglePick,
       clearPicks,
       restorePicks,
+      remember,
+      placeOf,
+      settlePicks,
       pickMode,
       setPickMode,
       planOpen,
@@ -237,6 +282,9 @@ function useDeskState(initial?: DeskStart) {
       togglePick,
       clearPicks,
       restorePicks,
+      remember,
+      placeOf,
+      settlePicks,
       pickMode,
       planOpen,
       order,

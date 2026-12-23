@@ -3,7 +3,7 @@
 import { useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useMemo, useRef } from "react";
-import { useLeaveOverlay } from "./overlays/layers";
+import { leavePage, useLeaveOverlay } from "./overlays/layers";
 import {
   inferKind,
   motionEnv,
@@ -24,7 +24,11 @@ export type NavigateOptions = {
 export type Navigate = {
   push: (href: string, opts?: NavigateOptions) => void;
   replace: (href: string, opts?: NavigateOptions) => void;
-  back: (opts?: { readonly kind?: TransitionKind }) => void;
+  back: (opts?: {
+    readonly kind?: TransitionKind;
+    /** How many entries back (`pageBehind`); one when absent. */
+    readonly steps?: number;
+  }) => void;
 };
 
 type RouterOptions = { scroll?: boolean; transitionTypes?: string[] };
@@ -89,7 +93,9 @@ export function useNavigate(): Navigate {
       },
       back: (opts) => {
         expectPop(opts?.kind ?? "back");
-        router.back();
+        const steps = opts?.steps ?? 1;
+        if (steps > 1) leavePage(steps);
+        else router.back();
       },
     }),
     [router, leave],
