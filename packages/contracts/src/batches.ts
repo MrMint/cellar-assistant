@@ -285,7 +285,7 @@ export type BatchEntryResult = {
 /* -------------------------------------------------------------------------- */
 
 /** What the job tells a handler. */
-export type BatchRun<A extends BatchAction = BatchAction> = {
+export type BatchRun<P extends BottleBatchPayload = BottleBatchPayload> = {
   /**
    * `system`: what the actors' batch methods take. A method that acts as its
    * viewer (`CheckInActor.log`) takes `userCtx(actorUserId, ctx.requestId)`.
@@ -294,7 +294,7 @@ export type BatchRun<A extends BatchAction = BatchAction> = {
   readonly batchId: string;
   /** `jobs.created_by`. Pass it on: `system` skips the policy (B3). */
   readonly actorUserId: string;
-  readonly payload: BatchPayloadOf<A>;
+  readonly payload: P;
   /**
    * Commits each entry's `before`, and must resolve before the write it
    * describes is sent (B4). An entry that has a `before` keeps it: on a
@@ -316,7 +316,7 @@ export type BatchRun<A extends BatchAction = BatchAction> = {
  * `Deps` is the actor host's (its database and actor client): this package
  * knows neither.
  */
-export type BatchHandler<A extends BatchAction, Deps> = {
+export type BatchHandler<P extends BottleBatchPayload, Deps> = {
   /**
    * Checks one call and lists its entries, in the order to run them. Throws
    * the caller's error (`ValidationError`, `NotFoundError`, `ConflictError`),
@@ -324,7 +324,7 @@ export type BatchHandler<A extends BatchAction, Deps> = {
    */
   open(
     deps: Deps,
-    run: BatchRun<A>,
+    run: BatchRun<P>,
     call: BatchCall,
   ): Promise<readonly NewBatchEntry[]>;
   /**
@@ -334,21 +334,23 @@ export type BatchHandler<A extends BatchAction, Deps> = {
   pageSize(entries: readonly StoredBatchEntry[]): number;
   runPage(
     deps: Deps,
-    run: BatchRun<A>,
+    run: BatchRun<P>,
     entries: readonly StoredBatchEntry[],
   ): Promise<readonly BatchEntryResult[]>;
   /** `DONE` entries, and `STAYED` ones on a second Undo, newest first. */
   undoPage(
     deps: Deps,
-    run: BatchRun<A>,
+    run: BatchRun<P>,
     entries: readonly StoredBatchEntry[],
   ): Promise<readonly BatchEntryResult[]>;
 };
 
-/** The actions `lib/batch/bottles.ts` handles. */
-export type BottleBatchAction = "ADD" | "MOVE" | "FINISH" | "PUT_BACK";
-/** The actions `lib/batch/drafts.ts` handles. */
-export type DraftBatchAction = Exclude<BatchAction, BottleBatchAction>;
+/** What `lib/batch/bottles.ts` handles. */
+export type BottlesPayload = BatchPayloadOf<
+  "ADD" | "MOVE" | "FINISH" | "PUT_BACK"
+>;
+/** What `lib/batch/drafts.ts` handles. */
+export type DraftsPayload = Exclude<BottleBatchPayload, BottlesPayload>;
 
 /* -------------------------------------------------------------------------- */
 /* What the owning actors take from a batch (`system` only)                    */

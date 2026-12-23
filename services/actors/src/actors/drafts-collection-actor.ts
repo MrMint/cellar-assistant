@@ -16,8 +16,10 @@ import type {
   ItemRef,
   ItemType,
   NeedsDetailsArgs,
+  ToFinishArgs,
   ToFinishMenuMatchDto,
   ToFinishRowDto,
+  ToFinishSummaryDto,
 } from "@cellar-assistant/contracts";
 import {
   CATALOG_CANDIDATES_KEY,
@@ -28,6 +30,7 @@ import {
   FIELD_CONFIDENCES,
   ITEM_TYPES,
   isItemType,
+  notBuilt,
   requireReverseEdgeBatch,
   sanitiseFieldConfidence,
   toFinishReasonOf,
@@ -75,8 +78,11 @@ export class DraftsCollectionActor
 
   async toFinish(
     ctx: Ctx,
-    args: NeedsDetailsArgs,
+    args: ToFinishArgs,
   ): Promise<readonly ToFinishRowDto[]> {
+    if (args.needs != null || args.ready != null) {
+      notBuilt("DraftsCollectionActor.toFinish by need");
+    }
     return await this.batch(ctx, null, [], async () => {
       const rows = await this.db
         .select()
@@ -365,5 +371,9 @@ export class DraftsCollectionActor
       ),
       cellarId === null ? undefined : eq(itemOnboardings.cellarId, cellarId),
     );
+  }
+
+  async toFinishSummary(_ctx: Ctx): Promise<ToFinishSummaryDto> {
+    return notBuilt("DraftsCollectionActor.toFinishSummary");
   }
 }

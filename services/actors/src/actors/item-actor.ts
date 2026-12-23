@@ -47,6 +47,7 @@
  * (`system`), never request-driven, precisely so a multi-second embedding never
  * sits in the turn of an item a user is reading.
  */
+
 import { randomUUID } from "node:crypto";
 import type {
   ActorCategory,
@@ -84,6 +85,7 @@ import type {
   SetItemBarcodeInput,
   SharedAttributeValue,
   SharedItemDto,
+  TakeBackCreatedResult,
   UnlinkedItemBrand,
   UpdateGenericItemInput,
   UpdateItemInput,
@@ -101,6 +103,7 @@ import {
   itemActorId,
   itemAttributeEntries,
   NotFoundError,
+  notBuilt,
   offsetPage,
   parseItemActorKey,
   requireItemAttributes,
@@ -155,7 +158,11 @@ import {
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
-import { requirePrivileged, requireSignedIn } from "../lib/guards.ts";
+import {
+  requirePrivileged,
+  requireSignedIn,
+  requireSystem,
+} from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import {
   anyItemRowToDto,
@@ -903,6 +910,15 @@ export class ItemActor
   /* The item row                                                            */
   /* ---------------------------------------------------------------------- */
 
+  /** qa2 PR 2, `system` only: Undo of a drink a batch made (contract doc). */
+  async takeBackCreated(
+    ctx: Ctx,
+    _input: { readonly actorUserId: string },
+  ): Promise<TakeBackCreatedResult> {
+    requireSystem(ctx, "only a batch takes back a drink it made");
+    return notBuilt("ItemActor.takeBackCreated");
+  }
+
   /**
    * Called by `ItemOnboardingActor.confirm` and `RecipePhotoJobActor` (§2.1).
    * The caller mints the id and addresses `ItemActor(type:id)` before any row
@@ -914,6 +930,9 @@ export class ItemActor
   async create(ctx: Ctx, input: CreateItemInput): Promise<ItemDto> {
     const ref = this.#itemRef();
     requireSignedIn(ctx, "create an item");
+    if (input.followUpDelayMs != null) {
+      notBuilt("ItemActor.create with followUpDelayMs");
+    }
     if (this.aggregate !== null) {
       const existing = this.#requireItem();
       return itemRowToDto(existing.ref.type, existing.row);

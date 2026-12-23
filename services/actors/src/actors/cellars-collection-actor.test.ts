@@ -498,6 +498,18 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
         // A finished bottle is no longer in the cellar: it counts nothing.
         await bottle(db, coOwned, friend, "wine_id", wineB, true);
         await bottle(db, mine, me, "beer_id", beer);
+        // Open is opened or poured from, as `CellarDto.openCount` has it; the
+        // finished bottle is neither, though it was opened.
+        await db.execute(sql`
+          update public.cellar_items set open_at = now()
+          where wine_id = ${wineB}::uuid
+             or id = (select id from public.cellar_items
+                      where wine_id = ${wineA}::uuid limit 1)
+        `);
+        await db.execute(sql`
+          update public.cellar_items set percentage_remaining = 60
+          where beer_id = ${beer}::uuid
+        `);
         // Visible to me, but not mine: must not count.
         const elsewhere = await seedWine(db, friend);
         await bottle(db, friends, friend, "wine_id", elsewhere);
@@ -518,6 +530,10 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
             total: 4,
             byType: { WINE: 3, BEER: 1, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
           },
+          openCounts: {
+            total: 2,
+            byType: { WINE: 1, BEER: 1, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
+          },
         });
 
         // A user with nothing of their own counts nothing — not the public
@@ -526,6 +542,10 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
         expect(await statsOf(db, newcomer)).toEqual({
           cellarCount: 0,
           itemCounts: {
+            total: 0,
+            byType: { WINE: 0, BEER: 0, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
+          },
+          openCounts: {
             total: 0,
             byType: { WINE: 0, BEER: 0, SPIRIT: 0, COFFEE: 0, SAKE: 0, TEA: 0 },
           },

@@ -133,6 +133,7 @@
  * Postgres and the profile store's Postgres. `user-actor.test.ts` asserts that
  * statically against this file's own source.
  */
+
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type {
   AcceptFriendInviteInput,
@@ -152,6 +153,7 @@ import type {
   FriendRequestDirection,
   FriendRequestDto,
   ItemRef,
+  LastBatchArgs,
   OtherSidePayload,
   Page,
   PageArgs,
@@ -164,6 +166,7 @@ import type {
   SetFavoriteResult,
   SetRecipeLoveResult,
   SetWantToTryResult,
+  SkipTonightInput,
   UpdateProfileInput,
   UserActorInterface,
   UserCountsDto,
@@ -185,6 +188,7 @@ import {
   isWantToTryKind,
   itemActorId,
   NotFoundError,
+  notBuilt,
   offsetPage,
   PANTRY_KINDS,
   PERMISSION_TYPES,
@@ -2554,6 +2558,24 @@ export class UserActor
       locale: fields.locale,
       email: isOwner(ctx, fields.id) ? fields.email : null,
     };
+  }
+
+  /* -- batches and Drink tonight (qa2 PR 2) -------------------------------- */
+
+  async lastBatch(_ctx: Ctx, _args: LastBatchArgs): Promise<string | null> {
+    return notBuilt("UserActor.lastBatch");
+  }
+
+  async skipTonight(_ctx: Ctx, _input: SkipTonightInput): Promise<number> {
+    return notBuilt("UserActor.skipTonight");
+  }
+
+  async unskipTonight(_ctx: Ctx, _item: ItemRef): Promise<number> {
+    return notBuilt("UserActor.unskipTonight");
+  }
+
+  async clearTonightSkips(_ctx: Ctx): Promise<number> {
+    return notBuilt("UserActor.clearTonightSkips");
   }
 }
 

@@ -284,6 +284,10 @@ describe("actor errors (§8.3)", () => {
       "LEVEL_CHANGED",
       "BOTTLE_FINISHED",
       "STATEMENT_TIMEOUT",
+      "BATCH_RUNNING",
+      "BATCH_EXPIRED",
+      "BATCH_TOUCHED",
+      "READY_CHANGED",
     ]);
   });
 

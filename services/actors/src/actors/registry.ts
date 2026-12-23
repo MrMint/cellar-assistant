@@ -44,6 +44,7 @@ import {
   AiJobsCollectionActorDescriptor,
   BarActorDescriptor,
   BarcodeActorDescriptor,
+  BottleBatchJobActorDescriptor,
   BrandActorDescriptor,
   BrandLinksCollectionActorDescriptor,
   BrandRegistryActorDescriptor,
@@ -104,6 +105,7 @@ import type { KeepAlive } from "../lib/keep-alive.ts";
 import { AiJobsCollectionActor } from "./ai-jobs-collection-actor.ts";
 import { BarActor } from "./bar-actor.ts";
 import { BarcodeActor } from "./barcode-actor.ts";
+import { BottleBatchJobActor } from "./bottle-batch-job-actor.ts";
 import { BrandActor } from "./brand-actor.ts";
 import { BrandLinksCollectionActor } from "./brand-links-collection-actor.ts";
 import { BrandRegistryActor } from "./brand-registry-actor.ts";
@@ -330,6 +332,8 @@ export const ACTOR_REGISTRY: readonly RegistryEntry[] = [
   // its AI verification run on `job -> entity / registry / search` instead.
   entry(MenuScanActor, MenuScanActorDescriptor),
   entry(MenuMatchJobActor, MenuMatchJobActorDescriptor),
+  // qa2 PR 2: one act over many bottles or drafts, undoable for a day.
+  entry(BottleBatchJobActor, BottleBatchJobActorDescriptor),
   // C4 (§2.6). The three real job actors, replacing A5's `ProbeJobActor` as
   // the example: each writes only its own `jobs` row and reaches every other
   // aggregate through the actor that owns it. `MaintenanceActor` is registered

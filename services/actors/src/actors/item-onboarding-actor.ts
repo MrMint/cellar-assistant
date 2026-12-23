@@ -73,9 +73,13 @@
  * one brand, one cellar item, with no extra bookkeeping table and no
  * `confirmed_item_id` column added to `item_onboardings`.
  */
+
 import { randomUUID } from "node:crypto";
 import type {
   ActorCategory,
+  BatchDraftResult,
+  ClaimDraftInput,
+  ClaimDraftResult,
   CloseAsMatchedInput,
   ConfirmItemFieldsInput,
   ConfirmOnboardingInput,
@@ -90,9 +94,12 @@ import type {
   ItemRef,
   ItemType,
   OnboardingStatus,
+  OpenBatchDraftInput,
   OpenDraftInput,
   OpenImportDraftInput,
+  PatchDraftInput,
   ReadTarget,
+  ReopenDraftInput,
   ReprocessResult,
   RereadLabelInput,
   ReturnToCellarInput,
@@ -102,6 +109,7 @@ import type {
   SuggestItemDetailsInput,
   SuggestNewItemDetailsInput,
   TakenBackDraft,
+  UnpatchDraftInput,
   VintageAnswer,
 } from "@cellar-assistant/contracts";
 import {
@@ -135,6 +143,7 @@ import {
   itemAttributeKeys,
   itemAttributeSpec,
   normalizeBrandName,
+  notBuilt,
   ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_QUANTITY_MAX,
   type OnboardingCandidateDto,
@@ -900,6 +909,8 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   source: isOnboardingSource(row.source) ? row.source : "capture",
   quantity: row.quantity,
   noCellar: row.cellarId === null && row.noCellar === true,
+  placeId: row.placeId,
+  photoTakenAt: row.photoTakenAt?.toISOString() ?? null,
 });
 
 /**
@@ -968,6 +979,16 @@ const quantityOf = (value: number | null | undefined): number | null => {
 /* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
+
+/** qa2 PR 2: neither input is stored yet, so neither is taken in silence. */
+const requireNoPhotoPlace = (
+  input: Pick<SaveDraftInput, "placeId" | "photoTakenAt">,
+  what: string,
+): void => {
+  if (input.placeId !== undefined || input.photoTakenAt !== undefined) {
+    notBuilt(`${what} with a place or a photo time`);
+  }
+};
 
 export class ItemOnboardingActor
   extends EntityActorBase<ItemOnboardingAggregate>
@@ -1302,6 +1323,7 @@ export class ItemOnboardingActor
     if (!isItemType(input.itemType)) {
       throw new ValidationError(`"${input.itemType}" is not an item type`);
     }
+    requireNoPhotoPlace(input, "ItemOnboardingActor.start");
 
     const existing = this.aggregate;
     if (existing !== null) {
@@ -1840,6 +1862,7 @@ export class ItemOnboardingActor
    * filed already. Writes no outbox row: nothing downstream exists yet.
    */
   async saveDraft(ctx: Ctx, input: SaveDraftInput): Promise<ItemOnboardingDto> {
+    requireNoPhotoPlace(input, "ItemOnboardingActor.saveDraft");
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
     const { row } = aggregate;
@@ -2357,6 +2380,48 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /* -- batches (qa2 PR 2): `system` only, from `BottleBatchJobActor` ------- */
+
+  async claimForBatch(
+    ctx: Ctx,
+    _input: ClaimDraftInput,
+  ): Promise<ClaimDraftResult> {
+    requireSystem(ctx, "only a batch calls claimForBatch");
+    return notBuilt("ItemOnboardingActor.claimForBatch");
+  }
+
+  async reopenFromBatch(
+    ctx: Ctx,
+    _input: ReopenDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireSystem(ctx, "only a batch calls reopenFromBatch");
+    return notBuilt("ItemOnboardingActor.reopenFromBatch");
+  }
+
+  async openFromBatch(
+    ctx: Ctx,
+    _input: OpenBatchDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireSystem(ctx, "only a batch calls openFromBatch");
+    return notBuilt("ItemOnboardingActor.openFromBatch");
+  }
+
+  async patchDraft(
+    ctx: Ctx,
+    _input: PatchDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireSystem(ctx, "only a batch calls patchDraft");
+    return notBuilt("ItemOnboardingActor.patchDraft");
+  }
+
+  async unpatchDraft(
+    ctx: Ctx,
+    _input: UnpatchDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireSystem(ctx, "only a batch calls unpatchDraft");
+    return notBuilt("ItemOnboardingActor.unpatchDraft");
   }
 
   /**
