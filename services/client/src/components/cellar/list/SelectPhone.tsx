@@ -113,7 +113,8 @@ export function SelectHead({
             tabIndex={-1}
             className={cn(
               "m-0 text-ink outline-none",
-              "line-clamp-2",
+              // Room for the tails of g and y in the last line (YB-7).
+              "-mb-0.5 line-clamp-2 pb-0.5",
               scrolled ? "t-head" : "t-screen leading-6.5 max-[374px]:t-head",
             )}
           >

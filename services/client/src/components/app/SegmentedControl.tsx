@@ -111,7 +111,7 @@ export function SegmentedControl<V extends string>({
                     counted && "text-[17px] leading-5",
                   )}
                 >
-                  {option.count}
+                  {option.count.toLocaleString("en-US")}
                 </span>
               </>
             )}

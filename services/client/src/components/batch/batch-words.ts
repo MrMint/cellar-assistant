@@ -339,8 +339,14 @@ export const panelTitle = (batch: BatchView): string => {
   return `${ofTotal(done, total)} ${verbOf(batch).done}`;
 };
 
-const backWords = (batch: BatchView): string =>
-  verbOf(batch) === PUT_IN ? "taken out" : "back where they were";
+const backWords = (batch: BatchView): string => {
+  if (verbOf(batch) === PUT_IN) return "taken out";
+  // Put back was undone: they are finished, as before it.
+  if (batch.action === "PUT_BACK") return "finished again";
+  return batch.bottlesUndone === 1
+    ? "back where it was"
+    : "back where they were";
+};
 
 const undoneWords = (batch: BatchView): string => {
   if (draftsAlone(batch)) {
