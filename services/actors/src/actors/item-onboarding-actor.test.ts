@@ -3262,6 +3262,166 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     `);
   };
 
+  describe("LB36: left while its label was being read", () => {
+    const shot = async (db: DbOrTx, read: ItemDefaultsProvider) => {
+      await seedReferenceValues(db);
+      const owner = await seedUser(db);
+      const ctx = userCtx(owner, "lb36");
+      const cellarId = await seedCellar(db, owner);
+      const front = await seedVerifiedFile(db, owner);
+      const id = randomUUID();
+      const actor = await activate(newOnboardingActor(id, db, read));
+      await actor
+        .start(ctx, {
+          itemType: "WINE",
+          frontLabelImageId: front,
+          backLabelImageId: null,
+          cellarId,
+        })
+        .catch(() => null);
+      const listed = async () =>
+        (
+          await (
+            await activate(createActor(DraftsCollectionActor, owner, db))
+          ).toFinish(ctx, {})
+        ).map((row) => [row.id, row.reason, row.need]);
+      return { owner, ctx, cellarId, front, id, actor, listed };
+    };
+
+    it("a clean read becomes a draft with what it read, confirmed by nobody", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, actor, listed, id, front, cellarId } = await shot(
+          db,
+          provider({
+            ...fakeDefaults,
+            defaults: {
+              ...fakeDefaults.defaults,
+              brandName: "Test",
+              fieldConfidence: { name: 0.9 },
+            },
+            raw: '{"labelItemType":"WINE"}',
+          }),
+        );
+        expect(await listed()).toEqual([]);
+        const kept = await actor.saveDraft(ctx, {});
+        expect(kept).toMatchObject({
+          status: "NEEDS_DETAILS",
+          itemType: "WINE",
+          cellarId,
+          displayName: "Château Test",
+          displayMaker: "Test",
+          confirmedFields: [],
+          vintageAnswer: "VINTAGE",
+          imageId: front,
+        });
+        expect(JSON.parse(kept.draftFields ?? "null")).toEqual({
+          name: "Château Test",
+          brandName: "Test",
+          country: null,
+          description: null,
+          attributes: { vintage: "2019-01-01", style: "RED" },
+        });
+        expect(await listed()).toEqual([[id, "UNFINISHED", "CHECK_NAME"]]);
+      });
+    });
+
+    it("in the kind its label says", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, actor } = await shot(
+          db,
+          provider({
+            ...fakeDefaults,
+            defaults: { name: "Orval" },
+            raw: '{"labelItemType":"BEER"}',
+            detectedItemType: "BEER",
+          }),
+        );
+        expect(await actor.saveDraft(ctx, {})).toMatchObject({
+          status: "NEEDS_DETAILS",
+          itemType: "BEER",
+          vintageAnswer: "UNANSWERED",
+        });
+      });
+    });
+
+    it("a photo that couldn't be read stays one", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, actor, listed, id } = await shot(db, async () => {
+          throw new Error("the model fell over");
+        });
+        await actor.saveDraft(ctx, {});
+        expect(await listed()).toEqual([[id, "FAILED_PHOTO", "PHOTO"]]);
+      });
+    });
+
+    it("one that asks Which one? goes on asking", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, actor, listed, id } = await shot(db, provider());
+        await db.execute(sql`
+          update public.item_onboardings set defaults = defaults || ${JSON.stringify(
+            {
+              [CATALOG_CANDIDATES_KEY]: [1, 2].map(() => ({
+                type: "WINE",
+                id: randomUUID(),
+                confidence: 0.6,
+              })),
+            },
+          )}::jsonb where id = ${id}::uuid
+        `);
+        await actor.onActivate();
+        expect(await actor.saveDraft(ctx, {})).toMatchObject({
+          status: "COMPLETED",
+        });
+        expect(await listed()).toEqual([[id, "WHICH_ONE", "SEVERAL_MATCHES"]]);
+      });
+    });
+
+    it("one saved or deleted since is not touched", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, actor } = await shot(db, provider());
+        const saved = await actor.saveDraft(ctx, {
+          fields: { name: "Mine" },
+          confirmedFields: ["name"],
+          vintageAnswer: "UNANSWERED",
+        });
+        expect(await actor.saveDraft(ctx, {})).toEqual(saved);
+        await actor.discardDraft(ctx);
+        expect(await actor.saveDraft(ctx, {})).toMatchObject({
+          status: "DISCARDED",
+        });
+      });
+    });
+
+    it("one whose bottle is in is no draft", async () => {
+      await withOnboardingDb(async (db) => {
+        const { ctx, actor, owner, cellarId, id, listed } = await shot(
+          db,
+          provider(),
+        );
+        await fileBottle(db, {
+          id: draftBottleId(id, 0, 0),
+          cellarId,
+          owner,
+          name: "Château Test",
+        });
+        expect(await actor.saveDraft(ctx, {})).toMatchObject({
+          status: "MATCHED",
+        });
+        expect(await listed()).toEqual([]);
+      });
+    });
+
+    it("someone else's is absent", async () => {
+      await withOnboardingDb(async (db) => {
+        const { actor } = await shot(db, provider());
+        const stranger = await seedUser(db);
+        await expect(
+          actor.saveDraft(userCtx(stranger, "r"), {}),
+        ).rejects.toBeInstanceOf(NotFoundError);
+      });
+    });
+  });
+
   it("WM-1: confirm refuses an open draft that has a bottle in any cellar, and writes nothing", async () => {
     await withOnboardingDb(async (db) => {
       const draft = await openCountedDraft(db);

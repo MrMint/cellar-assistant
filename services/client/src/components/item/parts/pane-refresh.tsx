@@ -27,6 +27,10 @@ export function useRefreshAfterWrite(): () => void {
   }, [refresh, pane]);
 }
 
+/** Whether this is drawn in a pane beside a list, not on the item's page. */
+export const useIsInPane = (): boolean =>
+  useContext(PaneRefreshContext) !== null;
+
 type QueryClient = {
   query: (
     document: never,

@@ -751,7 +751,14 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
  */
 export const typedOf = (
   { confidence }: Pick<Draft, "confidence">,
-  { save: { fields, confirmedFields } }: FinishPlan,
+  {
+    save: { fields, confirmedFields },
+  }: {
+    readonly save: {
+      readonly fields: DraftFields;
+      readonly confirmedFields: readonly string[];
+    };
+  },
 ): Record<string, string> => {
   const confirmed = new Set(confirmedFields);
   const { attributes = {}, ...rest } = fields;

@@ -4,6 +4,7 @@ import type { Barcode } from "@/constants";
 import type { AiOutcome } from "@/lib/ai/outcome";
 import type { DraftMeta } from "@/lib/capture/draft-store";
 import type { OnboardingDefaults } from "../adapter";
+import type { LeftReads } from "../keep-left-read";
 
 /**
  * `82450ad1:…/OnboardingWizard/actors/types.ts`, over the new API. Two
@@ -46,6 +47,8 @@ export type InsertCellarItemInput = {
    * it is rather than uploaded again. Wins over `displayImage`.
    */
   displayImageFileId?: string;
+  /** R-461: the add once it is on its way, for a page left meanwhile. */
+  onAdding?: (adding: Promise<InsertCellarItemResult>) => void;
 };
 
 export type InsertCellarItemResult = {
@@ -111,6 +114,8 @@ export type FetchDefaultsInput = {
    * typed (`draftFields`) and the cellar it was aimed at are read back too.
    */
   resumed?: boolean;
+  /** LB36: a page that goes meanwhile leaves the read on To finish. */
+  leftReads?: LeftReads;
   /**
    * VM-1: `itemType` was said (`?type=`, or `What is it?`'s answer), so it is
    * the kind of a draft that has none of its own. Else it is only a guess.

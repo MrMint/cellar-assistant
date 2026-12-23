@@ -7,7 +7,15 @@ import { randomUUID } from "node:crypto";
 import { systemCtx, userCtx } from "@cellar-assistant/contracts";
 import { sql } from "@cellar-assistant/db/orm";
 import { ActorId, DaprClient } from "@dapr/dapr";
-import { afterAll, afterEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import type { DbOrTx } from "../lib/db.ts";
 import { BUILD_STALE_MS, type RebuildResult } from "../lib/map-index.ts";
 import { seedPlace } from "../lib/search-testing.ts";
@@ -125,7 +133,17 @@ describe("untilNextRebuild", () => {
 
 describe.skipIf(skip)("MapIndexActor", () => {
   afterAll(closeTestDb);
+  /** R-465: the next night is always this far off, also just before 09:00. */
+  const NIGHT_MS = 12 * 60 * 60 * 1000;
+  beforeEach(() => {
+    vi.spyOn(Date.prototype, "setUTCHours").mockImplementation(function (
+      this: Date,
+    ) {
+      return this.setTime(this.getTime() + NIGHT_MS);
+    });
+  });
   afterEach(() => {
+    vi.restoreAllMocks();
     MapIndexActor.runBuild = runBuild;
     MapIndexActor.buildOptions = {};
     builds.length = 0;

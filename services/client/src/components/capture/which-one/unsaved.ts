@@ -110,18 +110,40 @@ export const readUnsaved = async (
   };
 };
 
+const lostWords = (
+  { code, details }: Unsaved,
+  barcode: "barcode" | "barcodes",
+): string =>
+  [...(code ? [barcode] : []), ...(details ? ["details"] : [])].join(" and ");
+
 /** Said once, and only where something was lost. */
 export const sayUnsaved = (
   itemType: ApiItemType,
   unsaved: Unsaved | null,
 ): void => {
   if (unsaved === null || !(unsaved.code || unsaved.details)) return;
-  const lost = [
-    ...(unsaved.code ? ["barcode"] : []),
-    ...(unsaved.details ? ["details"] : []),
-  ].join(" and ");
+  const lost = lostWords(unsaved, "barcode");
   notify(
     `This ${itemTypeLabel(itemType).toLowerCase()} was already in the catalog. Your ${lost} ${
+      lost === "barcode" ? "wasn’t" : "weren’t"
+    } saved.`,
+  );
+};
+
+/** R-463: the same for a run of adds, in one line with how many lost any. */
+export const sayUnsavedOfMany = (each: readonly (Unsaved | null)[]): void => {
+  const some = each.flatMap((one) =>
+    one !== null && (one.code || one.details) ? [one] : [],
+  );
+  if (some.length === 0) return;
+  const all = {
+    code: some.some(({ code }) => code),
+    details: some.some(({ details }) => details),
+  };
+  const one = some.length === 1;
+  const lost = lostWords(all, one ? "barcode" : "barcodes");
+  notify(
+    `${one ? "1 drink was" : `${some.length} drinks were`} already in the catalog. Your ${lost} for ${one ? "it" : "them"} ${
       lost === "barcode" ? "wasn’t" : "weren’t"
     } saved.`,
   );

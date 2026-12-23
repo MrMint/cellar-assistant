@@ -49,6 +49,7 @@ import {
 } from "./adapter";
 import type { CatalogMatch } from "./catalog-match";
 import { CellarRefused, DraftClosedError } from "./draft-bottles";
+import type { LeftReads } from "./keep-left-read";
 
 /**
  * How long `matching` waits for `itemSearch` before showing the form anyway.
@@ -72,6 +73,10 @@ type DraftInput = {
   ) => string;
   /** R-452: `UploadFilesInput.onSending`. */
   readonly onSending?: UploadFilesInput["onSending"];
+  /** LB36: `FetchDefaultsInput.leftReads`. */
+  readonly leftReads?: LeftReads;
+  /** R-461: `InsertCellarItemInput.onAdding`. */
+  readonly onAdding?: InsertCellarItemInput["onAdding"];
 };
 
 /**
@@ -756,6 +761,10 @@ export const OnboardingMachine = createMachine(
             ...(noCellar && !resumed ? { noCellar } : {}),
             ...(routedItemType === undefined ? {} : { routedItemType }),
             ...(shot === undefined ? {} : { shot }),
+            // LB36: a saved draft is on To finish as it is.
+            ...(resumed || draft?.leftReads === undefined
+              ? {}
+              : { leftReads: draft.leftReads }),
             draft:
               draft === undefined
                 ? undefined
@@ -1245,6 +1254,7 @@ export const OnboardingMachine = createMachine(
               urqlClient,
               displayImageDataUrl,
               displayImageFileId,
+              draft,
             },
           }) => ({
             itemId: existingItemId ?? "",
@@ -1256,6 +1266,9 @@ export const OnboardingMachine = createMachine(
             urqlClient,
             displayImage: displayImageDataUrl,
             displayImageFileId,
+            ...(draft?.onAdding === undefined
+              ? {}
+              : { onAdding: draft.onAdding }),
           }),
           onDone: {
             target: "finalPrompt",

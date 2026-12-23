@@ -242,6 +242,34 @@ export const OnboardingStartMutation = graphql(
 );
 
 /**
+ * LB36: the page goes while its label is read. The two run in turn: the start
+ * is the one under way, and ends when it does.
+ */
+export const KeepReadMutation = graphql(
+  `
+  mutation KeepRead(
+    $onboardingId: ID!
+    $start: StartItemOnboardingInput!
+    $save: SaveDraftInput!
+  ) {
+    startItemOnboarding(input: $start, onboardingId: $onboardingId) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * F-9 (FR-2, CC-4): whether the duplicate check answered for this read —
  * only then may Which one say `Sure` or `Likely` (`which-one/checked.ts`).
  */

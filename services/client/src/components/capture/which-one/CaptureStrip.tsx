@@ -31,7 +31,7 @@ import {
 } from "./strip";
 
 const LINE_BUTTON =
-  "t-head min-h-11 shrink-0 rounded-md px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60 disabled:opacity-40";
+  "t-head min-h-[44px] shrink-0 rounded-md px-[10px] text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60 disabled:opacity-40";
 
 export type CaptureStripProps = {
   /** Every photo taken this visit, in the order taken. */
@@ -108,12 +108,12 @@ export function CaptureStrip({
     <div
       data-slot="capture-strip"
       data-status={last.status}
-      className="flex flex-col gap-1 overflow-hidden rounded-lg bg-card px-3 py-2 text-ink shadow-pop"
+      className="flex flex-col gap-[4px] overflow-hidden rounded-lg bg-card px-[12px] py-[8px] text-ink shadow-pop"
     >
       <div
         role="status"
         // Two buttons at 200% text go under the name, not over it.
-        className="flex min-h-11 flex-wrap items-center justify-end gap-x-2 gap-y-1"
+        className="flex min-h-[44px] flex-wrap items-center justify-end gap-x-[8px] gap-y-[4px]"
       >
         <button
           type="button"
@@ -121,7 +121,7 @@ export function CaptureStrip({
             feedback("press");
             openBody();
           }}
-          className="flex min-h-11 min-w-28 flex-1 items-center gap-2.5 text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+          className="flex min-h-[44px] min-w-[112px] flex-1 items-center gap-[10px] text-left text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
         >
           <span
             aria-hidden
@@ -230,14 +230,19 @@ export function CaptureStrip({
             feedback("press");
             onOpenPhotos();
           }}
-          className="flex min-h-11 items-center gap-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
+          className="flex min-h-[44px] flex-wrap items-center justify-end gap-1 outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60"
         >
           <span
             aria-hidden
-            className="flex min-w-0 flex-1 gap-1 overflow-hidden"
+            // R-464: two photos always fit; at large text the sum goes under.
+            className="flex min-w-[76px] flex-1 basis-0 gap-[4px] overflow-hidden"
           >
             {stripOrder(entries).map((entry) => (
-              <StripThumb key={entry.id} entry={entry} />
+              <StripThumb
+                key={entry.id}
+                entry={entry}
+                className="size-[36px]"
+              />
             ))}
           </span>
           <span

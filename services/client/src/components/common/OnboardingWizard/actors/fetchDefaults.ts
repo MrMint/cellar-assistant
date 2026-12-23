@@ -13,6 +13,7 @@ import {
 } from "../adapter";
 import { closedDraft, readDraftNow, savedAs } from "../draft-bottles";
 import { shotInput } from "../draft-save";
+import { dropRead, watchRead } from "../keep-left-read";
 import { OnboardingStartMutation } from "../queries";
 import type {
   DefaultValuesResult,
@@ -113,29 +114,38 @@ export const readDefaults = async (
     routedItemType,
     kindGiven = false,
     shot,
+    leftReads,
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
   /** What the person can do when it can't be read, in its screen's words. */
   fallback = "fill in the details yourself below",
 ): Promise<DefaultValuesResult> => {
+  const input = {
+    itemType,
+    barcode: barcode?.text ?? null,
+    barcodeType: barcode?.type ?? null,
+    frontLabelImageId: frontLabelFileId ?? null,
+    backLabelImageId: backLabelFileId ?? null,
+    ...(cellarId === undefined ? {} : { cellarId }),
+    ...(cellarId === undefined && noCellar ? { noCellar } : {}),
+    // F-6: absent (no router ran) and null (router unsure) differ.
+    ...(routedItemType === undefined ? {} : { routedItemType }),
+    ...shotInput(shot),
+  };
+  const keeps = leftReads === undefined ? {} : { leftReads };
+  const watch =
+    leftReads !== undefined && frontLabelFileId !== undefined
+      ? watchRead(leftReads, { onboardingId: itemOnboardingId, input })
+      : undefined;
   const response = await urqlClient
     .mutation(OnboardingStartMutation, {
       onboardingId: itemOnboardingId,
-      input: {
-        itemType,
-        barcode: barcode?.text ?? null,
-        barcodeType: barcode?.type ?? null,
-        frontLabelImageId: frontLabelFileId ?? null,
-        backLabelImageId: backLabelFileId ?? null,
-        ...(cellarId === undefined ? {} : { cellarId }),
-        ...(cellarId === undefined && noCellar ? { noCellar } : {}),
-        // F-6: absent (no router ran) and null (router unsure) differ.
-        ...(routedItemType === undefined ? {} : { routedItemType }),
-        ...shotInput(shot),
-      },
+      input,
     })
     .toPromise();
+  const pageWent =
+    watch?.end(response.error?.networkError !== undefined) === true;
   const result = unwrapResult(
     response.data?.startItemOnboarding,
     "ItemOnboarding",
@@ -163,6 +173,7 @@ export const readDefaults = async (
           resumed,
           routedItemType,
           kindGiven,
+          ...keeps,
         },
         follow,
         fallback,
@@ -181,6 +192,7 @@ export const readDefaults = async (
           frontLabelFileId,
           backLabelFileId,
           ...(routedItemType === undefined ? {} : { routedItemType }),
+          ...keeps,
         },
         follow,
         fallback,
@@ -266,6 +278,9 @@ export const readDefaults = async (
     };
   }
   if (moves && follow) {
+    if (pageWent && leftReads !== undefined) {
+      dropRead(leftReads, itemOnboardingId);
+    }
     const moved = await readDefaults(
       {
         urqlClient,
@@ -280,6 +295,7 @@ export const readDefaults = async (
         // photo; the read in that kind does not ask (and charge) again.
         routedItemType: detected,
         ...(shot === undefined ? {} : { shot }),
+        ...keeps,
       },
       false,
       fallback,

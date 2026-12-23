@@ -16,6 +16,7 @@ import {
   useLastBatch,
   useStoppedBatch,
 } from "@/components/batch/useLastBatch";
+import { sayUnsavedOfMany } from "@/components/capture/which-one/unsaved";
 import { useReread } from "@/hooks/useReread";
 import {
   BatchEntriesQuery,
@@ -55,6 +56,7 @@ import type { FinishManyLoad, LoadedDraft } from "./load";
 import { draftOf } from "./needs";
 import type { Answer } from "./PickSheets";
 import type { AddNote } from "./ReadyPanel";
+import { readUnsavedOfMany } from "./unsaved-of-many";
 import {
   asItStands,
   nothingLeft,
@@ -171,6 +173,29 @@ const readEntries = async (
     total: totalCount ?? 0,
     next: pageInfo.hasNextPage ? (pageInfo.endCursor ?? null) : null,
   };
+};
+
+/** R-463 (LB28): said once for the run, and only where something was lost. */
+const sayRunUnsaved = async (
+  client: Client,
+  id: string,
+  told: Set<string>,
+): Promise<void> => {
+  const ids: string[] = [];
+  let after: string | null = null;
+  do {
+    const answer: Awaited<ReturnType<typeof readEntries>> = await readEntries(
+      client,
+      { id, status: ["DONE"], first: PAGE, after },
+    );
+    if (answer === null) return;
+    for (const { draftId } of answer.entries) {
+      if (draftId !== null && !told.has(draftId)) ids.push(draftId);
+    }
+    after = answer.next;
+  } while (after !== null);
+  for (const each of ids) told.add(each);
+  sayUnsavedOfMany(await readUnsavedOfMany(client, ids));
 };
 
 /** The batch without what has gone another way since it was stopped. */
@@ -362,11 +387,22 @@ export function useFinishMany({
   // An end `useBatch` never saw coming is one it does not refresh for: over
   // before it was asked for, or in the write's own answer.
   const sawMoving = useRef<string | null>(null);
+  /** The drafts of this page's runs that were looked at (R-463). */
+  const told = useRef(new Set<string>());
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each end.
   useEffect(() => {
     if (batch === null) return;
     if (isBatchMoving(batch.status)) sawMoving.current = batch.id;
-    else if (!current && sawMoving.current !== batch.id) refresh();
+    else {
+      if (!current && sawMoving.current !== batch.id) refresh();
+      if (
+        batch.action === "CONFIRM_DRAFTS" &&
+        batch.status !== "UNDONE" &&
+        (sawMoving.current === batch.id || mine === batch.id)
+      ) {
+        void sayRunUnsaved(client, batch.id, told.current).catch(() => {});
+      }
+    }
   }, [status]);
 
   // Only a confirm's drinks are drafts here; an import's rows never were.

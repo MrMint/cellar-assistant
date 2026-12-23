@@ -15,7 +15,7 @@ import {
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
 import { addNewBottles, finishDraft } from "./add-new";
-import { sayUnsaved, type Unsaved } from "./unsaved";
+import { sayUnsaved, sayUnsavedOfMany, type Unsaved } from "./unsaved";
 
 const toasts: string[] = [];
 const realNotify = await import("@/components/app/notify");
@@ -442,6 +442,23 @@ describe("typed, and the catalog has it already (R-426 to R-428, LB28)", () => {
     ]);
     expect(said(true, true)).toEqual([
       "This beer was already in the catalog. Your barcode and details weren’t saved.",
+    ]);
+  });
+
+  test("R-463: and for a run of them, with how many lost any", () => {
+    const said = (...each: (Unsaved | null)[]) => {
+      toasts.length = 0;
+      sayUnsavedOfMany(each);
+      return toasts;
+    };
+    const code = { code: true, details: false };
+    const details = { code: false, details: true };
+    expect(said(null, { code: false, details: false })).toEqual([]);
+    expect(said(null, code)).toEqual([
+      "1 drink was already in the catalog. Your barcode for it wasn’t saved.",
+    ]);
+    expect(said(code, null, details)).toEqual([
+      "2 drinks were already in the catalog. Your barcodes and details for them weren’t saved.",
     ]);
   });
 

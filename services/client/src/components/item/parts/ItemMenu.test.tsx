@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { MenuBottle } from "./ItemMenu";
 
 GlobalRegistrator.register({ url: "http://localhost/item" });
 (
@@ -43,10 +44,19 @@ mock.module("@/components/app/BottomSheet", () => ({
   },
 }));
 mock.module("@/components/app/useNavigate", () => ({
-  useNavigate: () => ({ push: () => {}, replace: () => {} }),
+  useNavigate: () => ({
+    push: () => {},
+    replace: (href: string) => wentTo.push(href),
+  }),
 }));
+const wentTo: string[] = [];
+let refreshes = 0;
+const pane = await import("./pane-refresh");
 mock.module("./pane-refresh", () => ({
-  useRefreshAfterWrite: () => () => {},
+  ...pane,
+  useRefreshAfterWrite: () => () => {
+    refreshes += 1;
+  },
   paneQuery: () => async () => null,
 }));
 const files = await import("@/lib/api/files");
@@ -135,13 +145,27 @@ mock.module("@/components/shell/DesktopHeader", () => ({
   ),
 }));
 
+const writes = await import("./item-writes");
+mock.module("./item-writes", () => ({
+  ...writes,
+  removeBottle: async () => ({ ok: true, undo: async () => ({ ok: true }) }),
+}));
+
 const { ItemMenu } = await import("./ItemMenu");
 const { ItemTop } = await import("./ItemTop");
 
 let root: ReturnType<typeof createRoot>;
 let container: HTMLElement;
 let setOpen: (open: boolean) => void = () => {};
-function Page() {
+const BOTTLE: MenuBottle = {
+  id: "b-1",
+  cellarId: "c-1",
+  isOwner: true,
+  openAt: null,
+  emptyAt: null,
+  percentageRemaining: 100,
+};
+function Page({ nextUp = null }: { nextUp?: MenuBottle | null }) {
   const [open, set] = React.useState(false);
   setOpen = set;
   return (
@@ -155,6 +179,7 @@ function Page() {
       addableCellars={[]}
       held={1}
       selected={null}
+      nextUp={nextUp}
       myReview={null}
     />
   );
@@ -218,6 +243,36 @@ test("R-50: and the photo sheet, opened again for a second photo", async () => {
   await ends();
   expect(photo.open).toBe(true);
 });
+
+for (const [where, isPane, expected] of [
+  [
+    "the item's page goes to the bottle's cellar",
+    false,
+    ["/cellars/c-1/items"],
+  ],
+  ["R-462: the pane stays in the list it was opened from", true, []],
+] as const) {
+  test(`Remove: ${where}`, async () => {
+    wentTo.length = 0;
+    refreshes = 0;
+    const page = <Page nextUp={BOTTLE} />;
+    await act(async () =>
+      root.render(
+        isPane ? (
+          <pane.PaneRefreshProvider value={() => {}}>
+            {page}
+          </pane.PaneRefreshProvider>
+        ) : (
+          page
+        ),
+      ),
+    );
+    await choose(/^Remove/);
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    expect(wentTo).toEqual([...expected]);
+    expect(refreshes).toBe(1);
+  });
+}
 
 const turn = (to: boolean) =>
   act(async () => {

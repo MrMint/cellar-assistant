@@ -114,11 +114,13 @@ export function CellarPicker({
           setOpen(true);
         }}
         className={cn(
-          "inline-flex h-11 min-w-0 max-w-full items-center gap-1 rounded-lg border border-edge-2 px-3 text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
+          "inline-flex min-h-[44px] min-w-0 max-w-full items-center gap-1 rounded-lg border border-edge-2 px-[12px] text-ink outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100",
           className,
         )}
       >
-        <span className="t-head min-w-0 truncate">{title}</span>
+        <span className="t-head line-clamp-1 min-w-0 break-all @max-[15rem]:line-clamp-2 @max-[15rem]:break-words">
+          {title}
+        </span>
         <ChevronDown aria-hidden className="size-4 shrink-0 text-ink-2" />
       </button>
       <BottomSheet open={open} onOpenChange={setOpen} title="Add to">

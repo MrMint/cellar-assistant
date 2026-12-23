@@ -37,7 +37,7 @@ export function DockSlot({
         onClick();
       }}
       className={cn(
-        "relative flex size-16 flex-col items-center justify-center gap-1 rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100 [&_svg]:size-5",
+        "relative flex min-h-[64px] w-16 max-w-full flex-col items-center justify-center gap-[4px] rounded-md text-ink outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 active:bg-raised motion-reduce:active:scale-100 [&_svg]:size-5",
         className,
       )}
     >

@@ -867,6 +867,22 @@ const readWords = (row: OnboardingRow, key: string): string | null => {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 };
 
+/** A read nobody saved, as the fields of a draft. */
+const unsavedFields = (row: OnboardingRow) => ({
+  name: readWords(row, "name"),
+  description: readWords(row, "description"),
+  country: readWords(row, "country"),
+  brandName: readWords(row, "brandName"),
+  attributes: isPlainObject(row.defaults) ? row.defaults : {},
+});
+
+/** LB36: a save that names its draft and nothing else. */
+const isBareSave = (input: SaveDraftInput): boolean =>
+  Object.values(input).every((part) => part == null) &&
+  input.cellarId === undefined &&
+  input.placeId === undefined &&
+  input.photoTakenAt === undefined;
+
 /**
  * R-95, R-97: what a finish was given, as `saveDraft` stores it, so Undo
  * (`reopenDraft`) puts back everything the person chose, not what the draft
@@ -2240,11 +2256,13 @@ export class ItemOnboardingActor
    * listed until `confirm`.
    * A closed session — `CONFIRMED`, `MATCHED` — is refused: its bottle is
    * filed already. Writes no outbox row: nothing downstream exists yet.
+   * With no input at all it is {@link #keepRead}.
    */
   async saveDraft(ctx: Ctx, input: SaveDraftInput): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
     const { row } = aggregate;
+    if (isBareSave(input)) return await this.#keepRead(row);
     if (row.status === "CONFIRMED" || row.status === "MATCHED") {
       throw new ConflictError(
         `onboarding ${this.key} is closed (${row.status}): its bottle is filed already`,
@@ -2335,6 +2353,69 @@ export class ItemOnboardingActor
           ...aim,
           imageId: row.frontLabelImageId,
         })
+        .where(eq(itemOnboardings.id, this.key));
+    });
+    await this.reload();
+    return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * LB36: the person left while the label was being read, and nobody can say
+   * what came of it: the page may be gone. A read nobody answered becomes a
+   * draft holding what it read, in the kind the label says, none of it
+   * confirmed. One that lists by itself (`Which one?`, a photo that couldn't
+   * be read) or that was saved or closed since stays as it is, and one whose
+   * bottles went in after all is matched, not a draft.
+   */
+  async #keepRead(row: OnboardingRow): Promise<ItemOnboardingDto> {
+    if (isClosed(row)) return onboardingRowToDto(row);
+    const filed = await this.#requireNoBottleYet([]).then(
+      () => false,
+      (error: unknown) => {
+        if (error instanceof ConflictError) return true;
+        throw error;
+      },
+    );
+    if (filed) return await this.#write({ status: "MATCHED", ...byHand() });
+    const dto = onboardingRowToDto(row);
+    if (
+      (row.status !== "COMPLETED" && row.status !== "START") ||
+      toFinishReasonOf(dto, false) !== null
+    ) {
+      return dto;
+    }
+    const itemType: ItemType =
+      detectedItemTypeOf(row.rawDefaults) ??
+      (row.itemType.toUpperCase() as ItemType);
+    const read = unsavedFields(row);
+    const attributes = await attributesAs(this.db, itemType, read.attributes);
+    const year = DRAFT_KINDS[itemType].vintage
+      ? vintageOf(read.attributes.vintage)
+      : undefined;
+    return await this.#write({
+      status: "NEEDS_DETAILS",
+      itemType,
+      draftFields: { ...read, attributes },
+      displayName: read.name,
+      displayMaker: read.brandName,
+      vintageAnswer:
+        year === undefined
+          ? "UNANSWERED"
+          : year === "NV"
+            ? "NON_VINTAGE"
+            : "VINTAGE",
+      imageId: row.frontLabelImageId,
+      ...byHand(),
+    });
+  }
+
+  async #write(
+    columns: Partial<typeof itemOnboardings.$inferInsert>,
+  ): Promise<ItemOnboardingDto> {
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemOnboardings)
+        .set(columns)
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
@@ -3214,13 +3295,7 @@ export class ItemOnboardingActor
     const read = isPlainObject(row.defaults) ? row.defaults : {};
     const saved = isPlainObject(row.draftFields)
       ? row.draftFields
-      : {
-          name: readWords(row, "name"),
-          description: readWords(row, "description"),
-          country: readWords(row, "country"),
-          brandName: readWords(row, "brandName"),
-          attributes: read,
-        };
+      : unsavedFields(row);
     const had = isPlainObject(saved.attributes) ? saved.attributes : {};
     const attributes =
       type === was && row.draftFields !== null
