@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useMutation } from "urql";
 import { ChevronRight, Home, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
@@ -27,6 +27,7 @@ import {
   moveTargets,
   type UndoableResult,
 } from "./parts/item-writes";
+import { useServerAnswer } from "./parts/server-answer";
 
 type MoveBottle = {
   id: string;
@@ -110,22 +111,6 @@ export function ThisBottleDialog({
   onMoved?: (to: string) => void;
 }) {
   const { id: cellarItemId, cellarId, cellarName } = row;
-  const [freshness] = useQuery({
-    query: BottleFreshnessQuery,
-    variables: { cellarId, cellarItemId },
-    pause: !open,
-    requestPolicy: "network-only",
-  });
-  // The level is the row's until this answers (or when it can't).
-  const [levelRead] = useQuery({
-    query: PourBottleLevelQuery,
-    variables: { cellarId, cellarItemId },
-    pause: !open,
-    requestPolicy: "network-only",
-  });
-  const waiting = [freshness, levelRead].some(
-    (asked) => asked.fetching || asked.stale,
-  );
   const [, update] = useMutation(UpdateCellarItemMutation);
   const [pending, setPending] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -139,16 +124,25 @@ export function ThisBottleDialog({
       setChoosing(false);
     }
   }
+  // H-172: the form mounts on the server's answer to this opening and stays.
+  const opening = `${cellarId}:${cellarItemId}:${opened}`;
+  const asked = {
+    showing: opening,
+    pause: !open,
+    requestPolicy: "network-only",
+  } as const;
+  const variables = { cellarId, cellarItemId };
+  const freshness = useServerAnswer(BottleFreshnessQuery, variables, asked);
+  // The level is the row's until this answers (or when it can't).
+  const levelRead = useServerAnswer(PourBottleLevelQuery, variables, asked);
+  const waiting = freshness === null || levelRead === null;
   const formId = `this-bottle-${cellarItemId}`;
-  const { data } = freshness;
+  const data = freshness?.data;
   const cellar = data?.cellar?.__typename === "Cellar" ? data.cellar : null;
-  const levelCellar = levelRead.data?.cellar;
+  const levelCellar = levelRead?.data?.cellar;
   const level =
     levelCellar?.__typename === "Cellar" ? levelCellar.item : undefined;
   const node = cellar?.item ?? null;
-  // H-172: the form mounts on the server's answer to this opening and stays.
-  // `useQuery` keeps its last one through a close and a change of bottle.
-  const opening = `${cellarId}:${cellarItemId}:${opened}`;
   const [read, setRead] = useState<{
     opening: string;
     bottle: FreshnessBottle;

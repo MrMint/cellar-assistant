@@ -62,6 +62,8 @@ const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { ItemPane, ItemPaneMenu, useItemPaneSource } =
   await import("./ItemPane");
+const { toast } = await import("sonner");
+const { Toaster } = await import("@/components/app/Toaster");
 const { makeApiClient } = await import("@/lib/api/urql-client");
 const { buildSchema, graphql } = await import("graphql");
 const { readFileSync } = await import("node:fs");
@@ -217,13 +219,18 @@ describe("the pane's Next (H-169)", () => {
   const names: Record<string, string> = { one: "Ale", two: "Bock" };
   /** Bottles finished on another device. */
   let finished: string[] = [];
+  /** A wine can be poured from; a beer can't (H-174). */
+  let kind: "BEER" | "WINE" = "BEER";
+  let openAt: string | null = null;
+  /** What a write answers; refused without it. */
+  let takes: ((query: string, v: Row) => Row) | null = null;
   const beer = (id: string): Row => {
     const bottle: Row = {
       __typename: "CellarItem",
       id: `bottle-${id}`,
       cellarId: "c",
       percentageRemaining: 100,
-      openAt: null,
+      openAt,
       emptyAt: finished.includes(id) ? "2026-12-01T00:00:00Z" : null,
       cellar: {
         __typename: "Cellar",
@@ -233,9 +240,9 @@ describe("the pane's Next (H-169)", () => {
       },
     };
     return {
-      __typename: "Beer",
+      __typename: kind === "WINE" ? "Wine" : "Beer",
       id,
-      type: "BEER",
+      type: kind,
       name: names[id],
       createdById: "me",
       score: { __typename: "ItemScore", average: null, count: 0 },
@@ -243,7 +250,7 @@ describe("the pane's Next (H-169)", () => {
         __typename: "ItemReview",
         id: `review-${id}`,
         itemId: id,
-        itemType: "BEER",
+        itemType: kind,
         score: 4,
         userId: "me",
       },
@@ -303,7 +310,9 @@ describe("the pane's Next (H-169)", () => {
     const isPage = query.includes("query ItemPage(");
     if (isPage) asked += 1;
     const answer = isWrite
-      ? { data: null, errors: [{ message: "no" }] }
+      ? takes === null
+        ? { data: null, errors: [{ message: "no" }] }
+        : { data: takes(query, variables) }
       : await graphql({
           schema,
           source: query,
@@ -345,11 +354,11 @@ describe("the pane's Next (H-169)", () => {
   const Pane = () => {
     const [id, setId] = useState("one");
     step = setId;
-    const source = useItemPaneSource(id, "BEER");
+    const source = useItemPaneSource(id, kind);
     return (
       <>
         <ItemPaneMenu source={source} cellarId="c" />
-        <ItemPane itemId={id} itemType="BEER" cellarId="c" source={source} />
+        <ItemPane itemId={id} itemType={kind} cellarId="c" source={source} />
       </>
     );
   };
@@ -382,6 +391,9 @@ describe("the pane's Next (H-169)", () => {
     gate = Promise.resolve();
     down = false;
     finished = [];
+    kind = "BEER";
+    openAt = null;
+    takes = null;
     wrote.length = 0;
     ({ client: api } = makeApiClient({ fetch: serve as typeof fetch }));
     await act(async () =>
@@ -484,6 +496,31 @@ describe("the pane's Next (H-169)", () => {
     }
   });
 
+  /** H-173: every control of the body is drawn off, and only its look. */
+  const drawnOff = () =>
+    document
+      .querySelector('[data-testid="item-pane"] [inert]')
+      ?.className.includes("opacity-40") === true;
+
+  test("a quick answer never shows the wait; a long one draws the controls off", async () => {
+    await next("two");
+    await until("the next bottle", () => more()?.disabled === false);
+    const answer = holdAnswers();
+    await next("one");
+    await wait(100);
+    assert.match(pane()?.textContent ?? "", /Ale/);
+    assert.equal(more()?.disabled, true, "off at once");
+    assert.match(more()?.className ?? "", /disabled:opacity-100/);
+    assert.equal(drawnOff(), false);
+    await wait(600);
+    assert.equal(drawnOff(), true);
+    assert.doesNotMatch(more()?.className ?? "", /disabled:opacity-100/);
+    answer();
+    await until("the answer", () => more()?.disabled === false);
+    assert.equal(drawnOff(), false);
+    assert.doesNotMatch(pane()?.innerHTML ?? "", /aria-busy/);
+  });
+
   test("an open menu does not come up again on the next bottle", async () => {
     await press(more());
     await until("the menu", () => menuRow(/Mark finished/) !== undefined);
@@ -491,6 +528,117 @@ describe("the pane's Next (H-169)", () => {
     await until("the next bottle", () => more()?.disabled === false);
     await wait(50);
     assert.equal(menus.at(-1)?.open, false);
+  });
+
+  describe("a pour's Rate it, once the pane has moved on (H-174)", () => {
+    const rateIt = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("button")].find((one) =>
+        /Rate it: /.test(one.textContent ?? ""),
+      );
+    const undo = () =>
+      [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+        (one) => one.textContent === "Undo",
+      );
+    const show = (pane: boolean) =>
+      act(async () =>
+        root.render(
+          <realUrql.Provider value={api}>
+            {pane && <Pane />}
+            <Toaster />
+          </realUrql.Provider>,
+        ),
+      );
+    /** Pour from the first wine, and wait for its toast. */
+    const pour = async () => {
+      await act(async () => {
+        toast.dismiss();
+        root.render(null);
+      });
+      kind = "WINE";
+      openAt = "2026-12-01T00:00:00Z";
+      takes = (query, v) =>
+        query.includes("mutation LogDrink")
+          ? {
+              logDrink: {
+                __typename: "LoggedDrinkPayload",
+                drinkerCount: 1,
+                entryIds: [v.id],
+                entry: {
+                  __typename: "ItemCheckIn",
+                  id: v.id,
+                  createdAt: "2026-12-02T00:00:00Z",
+                  score: null,
+                  note: null,
+                  tags: [],
+                  isMine: true,
+                  canRemove: true,
+                  fromCellar: true,
+                  userId: "me",
+                  createdById: "me",
+                  companionIds: [],
+                  user: null,
+                  companions: {
+                    __typename: "UserProfileConnection",
+                    edges: [],
+                  },
+                  place: null,
+                  photo: null,
+                },
+              },
+            }
+          : {
+              setCellarItemPercentage: {
+                __typename: "CellarItem",
+                id: v.cellarItemId,
+                percentageRemaining: v.percentageRemaining,
+                openAt,
+                emptyAt: null,
+                cellarId: "c",
+                createdAt: "2026-01-01T00:00:00Z",
+                createdBy: "me",
+                displayImageId: null,
+                distance: null,
+                sourceType: "MANUAL",
+                item: {
+                  __typename: "Wine",
+                  id: "one",
+                  type: "WINE",
+                  name: "Ale",
+                  description: null,
+                  country: null,
+                  score: { __typename: "ItemScore", average: null, count: 0 },
+                },
+              },
+            };
+      ({ client: api } = makeApiClient({ fetch: serve as typeof fetch }));
+      await show(true);
+      await until("the wine", () => menuRow(/^Pour/) !== undefined);
+      await press(menuRow(/^Pour/));
+      await until("the pour", () => menuRow(/^Pour \d+ ml/) !== undefined);
+      await press(menuRow(/^Pour \d+ ml/));
+      await until("the toast", () => rateIt() !== undefined);
+    };
+
+    test("after Next it opens for the wine that was poured", async () => {
+      await pour();
+      await next("two");
+      await until("the next wine", () => more()?.disabled === false);
+      assert.match(pane()?.textContent ?? "", /Bock/);
+      await press(rateIt());
+      await until("the check-in", () =>
+        /Ale/.test(
+          document.querySelector('[role="dialog"]')?.textContent ?? "",
+        ),
+      );
+    });
+
+    test("with the pane closed it can't open, so only Undo is left", async () => {
+      await pour();
+      await show(false);
+      await wait(20);
+      assert.equal(rateIt(), undefined);
+      assert.ok(undo());
+    });
   });
 
   test("a next bottle that can't be read says so, with no bottle's actions", async () => {

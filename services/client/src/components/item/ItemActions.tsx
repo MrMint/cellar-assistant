@@ -12,6 +12,7 @@ import { LogDrinkSheet } from "@/components/drink-log/LogDrinkSheet";
 import type { LogSubject } from "@/components/drink-log/log-draft";
 import { useDrinkLogFeedback } from "@/components/drink-log/useDrinkLogFeedback";
 import { type PourBottle, PourSheet } from "@/components/pour/PourSheet";
+import { RatePourProvider } from "@/components/pour/rate-pour";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
 
 /** The bottle a drink is poured from, when there is one. */
@@ -107,25 +108,27 @@ export function ItemActionsProvider({
 
   return (
     <ItemActionsContext.Provider value={value}>
-      {children}
-      <LogDrinkSheet
-        open={open}
-        onOpenChange={setOpen}
-        subject={{ ...subject, bottle }}
-        mode={{ kind: "new" }}
-        onSaved={onSaved}
-      />
-      {pourTarget !== null && (
-        <PourSheet
-          // One bottle's finish state and toasts are that bottle's.
-          key={pourTarget.cellarItemId}
-          open={pouring}
-          onOpenChange={setPouring}
-          bottle={pourTarget}
-          subject={subject}
-          onChanged={onChanged}
+      <RatePourProvider>
+        {children}
+        <LogDrinkSheet
+          open={open}
+          onOpenChange={setOpen}
+          subject={{ ...subject, bottle }}
+          mode={{ kind: "new" }}
+          onSaved={onSaved}
         />
-      )}
+        {pourTarget !== null && (
+          <PourSheet
+            // One bottle's finish state and toasts are that bottle's.
+            key={pourTarget.cellarItemId}
+            open={pouring}
+            onOpenChange={setPouring}
+            bottle={pourTarget}
+            subject={subject}
+            onChanged={onChanged}
+          />
+        )}
+      </RatePourProvider>
     </ItemActionsContext.Provider>
   );
 }
