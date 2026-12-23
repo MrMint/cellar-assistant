@@ -93,6 +93,8 @@ import type {
   AddCellarItemInput,
   AddManyInput,
   BatchBottleResult,
+  BatchEntryCode,
+  BottleBefore,
   BottleLogSummaryDto,
   CappedList,
   CellarActorInterface,
@@ -137,6 +139,7 @@ import type {
   UpdateCellarItemInput,
 } from "@cellar-assistant/contracts";
 import {
+  BATCH_PAGE_BOTTLES,
   BOTTLE_LOCATION_MAX,
   BOTTLE_PRICE_MAX,
   type BottleFreshness,
@@ -158,7 +161,6 @@ import {
   isItemType,
   NOT_YET_LEVEL,
   NotFoundError,
-  notBuilt,
   offsetPage,
   openedDrinkSoon,
   orderOwnBottles,
@@ -167,6 +169,7 @@ import {
   STARTER_CELLAR_NAME,
   type StyleFields,
   sealedDrinkSoon,
+  userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
@@ -185,6 +188,7 @@ import {
   isNull,
   lt,
   notInArray,
+  type SQL,
   sql,
 } from "@cellar-assistant/db/orm";
 import {
@@ -218,13 +222,18 @@ import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { idempotencyKey } from "../lib/delivery.ts";
 import { daprEmbedQuery, type EmbedQuery } from "../lib/embedding-client.ts";
-import { requireSignedIn, requireSystem } from "../lib/guards.ts";
+import {
+  requireBatchRunner,
+  requireSignedIn,
+  requireSystem,
+} from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import { itemNames } from "../lib/item-names.ts";
 import { enqueueOutbox } from "../lib/outbox.ts";
 import { OUTBOX_TARGETS } from "../lib/outbox-targets.ts";
 import { starterCellarId } from "../lib/starter-cellar.ts";
+import { correlationId } from "../lib/telemetry.ts";
 import { placeIsVisible } from "../lib/unshared-places.ts";
 import { requireUuid } from "../lib/uuid.ts";
 import { vectorDistances } from "../lib/vectors.ts";
@@ -879,46 +888,316 @@ export class CellarActor
     return row?.privacy ?? null;
   }
 
-  /* -- batches (qa2 PR 2): `system` only, from `BottleBatchJobActor` ------- */
+  /* ---------------------------------------------------------------------- */
+  /* Batches (qa2 PR 2): from `BottleBatchJobActor` only                     */
+  /* ---------------------------------------------------------------------- */
+
+  /*
+   * Each is one transaction over at most {@link BATCH_PAGE_BOTTLES} bottles,
+   * locked first, and answers for every bottle it was given: a refusal is a
+   * code, never a throw. Whose bottles these are is asked of `actorUserId`,
+   * whatever context came, and of Postgres, not the cached aggregate (B3).
+   *
+   * `cellar_items.batch_id` is what makes a repeat safe (B4). A batch sets it
+   * and every write by a person clears it, so a bottle that still carries this
+   * batch's id is one it wrote and nobody touched since.
+   */
 
   async addMany(
     ctx: Ctx,
-    _input: AddManyInput,
+    input: AddManyInput,
   ): Promise<readonly BatchBottleResult[]> {
-    requireSystem(ctx, "only a batch calls addMany");
-    return notBuilt("CellarActor.addMany");
+    requireBatchRunner(ctx, input.actorUserId, "addMany");
+    const bottles = requireBatchPage(input.bottles);
+    const values = bottles.map((bottle) => ({
+      id: bottle.cellarItemId,
+      cellarId: this.key,
+      createdBy: input.actorUserId,
+      batchId: input.batchId,
+      ...bottleColumns(bottle),
+    }));
+    // X27, as `addItem`: a place they cannot see is one that is not there.
+    const runner = userCtx(input.actorUserId, correlationId(ctx));
+    const hidden = new Set<string>();
+    for (const placeId of new Set(values.map((row) => row.sourcePlaceId))) {
+      if (placeId !== null && !(await placeIsVisible(this.db, runner, placeId)))
+        hidden.add(placeId);
+    }
+    const insertable = values.filter(
+      ({ sourcePlaceId }) =>
+        sourcePlaceId === null || !hidden.has(sourcePlaceId),
+    );
+    const results = await this.tx(async (tx) => {
+      const writable = this.#writableIn(tx, input.actorUserId);
+      if ((await writable(this.key)) && insertable.length > 0) {
+        await tx
+          .insert(cellarItems)
+          .values(insertable)
+          .onConflictDoNothing({ target: cellarItems.id });
+      }
+      const rows = await lockBatchRows(tx, bottles);
+      return await Promise.all(
+        bottles.map(async ({ cellarItemId }): Promise<BatchBottleResult> => {
+          const row = rows.get(cellarItemId);
+          if (row === undefined || !(await writable(row.cellarId))) {
+            return refused(cellarItemId, "NOT_FOUND");
+          }
+          // Edited, poured or moved since a first delivery put it in: it is
+          // still this batch's bottle, but no longer one Undo may take.
+          return done(
+            cellarItemId,
+            row.batchId === input.batchId ? row.updatedAt : null,
+          );
+        }),
+      );
+    });
+    await this.reload();
+    return results;
   }
 
   async moveMany(
     ctx: Ctx,
-    _input: MoveManyInput,
+    input: MoveManyInput,
   ): Promise<readonly BatchBottleResult[]> {
-    requireSystem(ctx, "only a batch calls moveMany");
-    return notBuilt("CellarActor.moveMany");
+    requireBatchRunner(ctx, input.actorUserId, "moveMany");
+    const to = requireUuid(input.toCellarId, "toCellarId");
+    const location = bottleLocation(input.location);
+    return this.#writeMany(input, {
+      destination: to,
+      settled: (row) => row.cellarId === to,
+      write: sql`cellar_id = ${to}::uuid, location = ${location}`,
+    });
   }
 
+  /** What {@link emptyItem} does to each. */
   async finishMany(
     ctx: Ctx,
-    _input: StampedBottlesInput,
+    input: StampedBottlesInput,
   ): Promise<readonly BatchBottleResult[]> {
-    requireSystem(ctx, "only a batch calls finishMany");
-    return notBuilt("CellarActor.finishMany");
+    requireBatchRunner(ctx, input.actorUserId, "finishMany");
+    return this.#writeMany(input, {
+      destination: null,
+      settled: (row) => row.finished,
+      write: sql`
+        empty_at = now(),
+        open_at = coalesce(open_at, now()),
+        level_before_empty = nullif(percentage_remaining, 0),
+        percentage_remaining = 0`,
+    });
   }
 
+  /**
+   * At the level each was finished at, else full, as "Put back" on one bottle
+   * does. One that finishing opened (both dates the same instant) is sealed
+   * again.
+   */
   async putBackMany(
     ctx: Ctx,
-    _input: StampedBottlesInput,
+    input: StampedBottlesInput,
   ): Promise<readonly BatchBottleResult[]> {
-    requireSystem(ctx, "only a batch calls putBackMany");
-    return notBuilt("CellarActor.putBackMany");
+    requireBatchRunner(ctx, input.actorUserId, "putBackMany");
+    return this.#writeMany(input, {
+      destination: null,
+      settled: (row) => !row.finished,
+      write: sql`
+        empty_at = null,
+        open_at = nullif(open_at, empty_at),
+        percentage_remaining = case
+          when percentage_remaining > 0 then percentage_remaining
+          else coalesce(level_before_empty, 100)
+        end,
+        level_before_empty = null`,
+    });
   }
 
+  /** The three that change bottles which are there: all but the change itself. */
+  async #writeMany(
+    input: StampedBottlesInput,
+    act: {
+      /** The cellar they go to, whose owner the person must be too. */
+      readonly destination: string | null;
+      /** There is nothing to do. */
+      readonly settled: (row: BatchRow) => boolean;
+      /** The `set` list, without the batch's own mark. */
+      readonly write: SQL;
+    },
+  ): Promise<readonly BatchBottleResult[]> {
+    const { batchId, actorUserId } = input;
+    const bottles = requireBatchPage(input.bottles);
+    const results = await this.tx(async (tx) => {
+      const writable = this.#writableIn(tx, actorUserId);
+      // Cellars before bottles, the order deleting a cellar locks them in.
+      await writable(this.key);
+      const mayLand =
+        act.destination === null || (await writable(act.destination));
+      const rows = await lockBatchRows(tx, bottles);
+      const answers = new Map<string, BatchBottleResult>();
+      const todo: string[] = [];
+      for (const { cellarItemId } of bottles) {
+        const row = rows.get(cellarItemId);
+        if (row === undefined || !(await writable(row.cellarId))) {
+          answers.set(cellarItemId, refused(cellarItemId, "NOT_FOUND"));
+        } else if (row.batchId === batchId && act.settled(row)) {
+          answers.set(cellarItemId, done(cellarItemId, row.updatedAt));
+        } else if (row.cellarId === this.key && act.settled(row)) {
+          answers.set(cellarItemId, {
+            cellarItemId,
+            status: "SKIPPED",
+            code: "ALREADY_THERE",
+            afterStamp: null,
+          });
+        } else if (row.cellarId !== this.key || !row.stampHolds) {
+          answers.set(cellarItemId, refused(cellarItemId, "CHANGED"));
+        } else if (!mayLand) {
+          answers.set(cellarItemId, refused(cellarItemId, "NOT_FOUND"));
+        } else {
+          todo.push(cellarItemId);
+        }
+      }
+      if (todo.length > 0) {
+        const { rows: written } = await tx.execute<{
+          id: string;
+          stamp: string;
+        }>(sql`
+          update public.cellar_items
+          set ${act.write}, batch_id = ${batchId}::uuid
+          where ${inArray(cellarItems.id, todo)}
+          returning id, updated_at::text as stamp
+        `);
+        for (const { id, stamp } of written) answers.set(id, done(id, stamp));
+      }
+      return bottles.map(
+        ({ cellarItemId }) =>
+          answers.get(cellarItemId) ?? refused(cellarItemId, "FAILED"),
+      );
+    });
+    await this.reload();
+    return results;
+  }
+
+  /**
+   * Untouched (B5): this batch wrote it last, its `updated_at` is the one that
+   * write left, and no check-in that names it was made or edited since. A
+   * check-in may be dated in the past, so its `updated_at` counts too.
+   *
+   * A repeat knows its own work by its result: the bottle is as `restore` has
+   * it, or the one to delete is gone.
+   */
   async undoMany(
     ctx: Ctx,
-    _input: UndoManyInput,
+    input: UndoManyInput,
   ): Promise<readonly BatchBottleResult[]> {
-    requireSystem(ctx, "only a batch calls undoMany");
-    return notBuilt("CellarActor.undoMany");
+    requireBatchRunner(ctx, input.actorUserId, "undoMany");
+    const { batchId, actorUserId } = input;
+    const bottles = requireBatchPage(input.bottles);
+    const results = await this.tx(async (tx) => {
+      const writable = this.#writableIn(tx, actorUserId);
+      await writable(this.key);
+      for (const { restore } of bottles) {
+        if (restore !== null) await writable(restore.cellarId);
+      }
+      const rows = await lockBatchRows(
+        tx,
+        bottles.map(({ cellarItemId, afterStamp, restore }) => ({
+          cellarItemId,
+          stamp: afterStamp,
+          restore,
+        })),
+      );
+      const verdicts = new Map<string, UndoVerdict>();
+      const heldGroups = new Set<string>();
+      for (const { cellarItemId, restore, group } of bottles) {
+        const verdict = await undoVerdict({
+          row: rows.get(cellarItemId),
+          restore,
+          batchId,
+          here: this.key,
+          writable,
+        });
+        verdicts.set(cellarItemId, verdict);
+        if (group != null && verdict.stays !== undefined) heldGroups.add(group);
+      }
+      const answers = new Map<string, BatchBottleResult>();
+      const remove: string[] = [];
+      const restores: (BottleBefore & { readonly id: string })[] = [];
+      for (const { cellarItemId, restore, group } of bottles) {
+        const verdict = verdicts.get(cellarItemId);
+        const stays =
+          verdict?.stays ??
+          (group != null && heldGroups.has(group) ? "CHANGED" : undefined);
+        if (stays !== undefined) {
+          answers.set(cellarItemId, stayed(cellarItemId, stays));
+        } else if (verdict?.already === true) {
+          answers.set(cellarItemId, undone(cellarItemId, null));
+        } else if (restore === null) {
+          remove.push(cellarItemId);
+          answers.set(cellarItemId, undone(cellarItemId, null));
+        } else {
+          restores.push({ ...restore, id: cellarItemId });
+        }
+      }
+      if (remove.length > 0) {
+        await tx.delete(cellarItems).where(inArray(cellarItems.id, remove));
+      }
+      if (restores.length > 0) {
+        const { rows: written } = await tx.execute<{
+          id: string;
+          stamp: string;
+        }>(sql`
+          update public.cellar_items as c
+          set cellar_id = b."cellarId",
+              location = b."location",
+              percentage_remaining = b."percentageRemaining",
+              open_at = b."openAt",
+              empty_at = b."emptyAt",
+              level_before_empty = b."levelBeforeEmpty",
+              batch_id = null
+          from jsonb_to_recordset(${JSON.stringify(restores)}::jsonb) as b(
+            id uuid, "cellarId" uuid, "location" text,
+            "percentageRemaining" numeric, "openAt" timestamptz,
+            "emptyAt" timestamptz, "levelBeforeEmpty" numeric
+          )
+          where c.id = b.id
+          returning c.id, c.updated_at::text as stamp
+        `);
+        for (const { id, stamp } of written) answers.set(id, undone(id, stamp));
+      }
+      return bottles.map(
+        ({ cellarItemId }) =>
+          answers.get(cellarItemId) ?? stayed(cellarItemId, "FAILED"),
+      );
+    });
+    await this.reload();
+    return results;
+  }
+
+  /** Whether this person may write each cellar, asked once per cellar. */
+  #writableIn(
+    tx: DbOrTx,
+    userId: string,
+  ): (cellarId: string) => Promise<boolean> {
+    const known = new Map<string, Promise<boolean>>();
+    return (cellarId) => {
+      const answer =
+        known.get(cellarId) ?? this.#mayWrite(tx, cellarId, userId);
+      known.set(cellarId, answer);
+      return answer;
+    };
+  }
+
+  /** Creator or co-owner, read now; the lock keeps the cellar until we commit. */
+  async #mayWrite(
+    tx: DbOrTx,
+    cellarId: string,
+    userId: string,
+  ): Promise<boolean> {
+    await tx
+      .select({ id: cellars.id })
+      .from(cellars)
+      .where(eq(cellars.id, cellarId))
+      .for("key share");
+    const target = await loadCellarAccess(tx, cellarId);
+    return target !== null && isCellarOwner(target, userId);
   }
 
   /**
@@ -1377,16 +1656,11 @@ export class CellarActor
     const existing = aggregate.items.find((row) => row.id === cellarItemId);
     if (existing !== undefined) return this.#sameBottle(existing, itemId);
 
-    const percentage =
-      input.percentageRemaining === undefined
-        ? 100
-        : requirePercentage(input.percentageRemaining);
-
     // X27: a source place the caller cannot see — somebody else's place
     // still under review — is answered as an unknown one, rather than
     // accepted by the foreign key and so confirmed to exist.
     const sourcePlaceId = input.sourcePlaceId ?? null;
-    const freshness = freshnessColumns(input, null);
+    const columns = bottleColumns(input);
     if (
       sourcePlaceId !== null &&
       !(await placeIsVisible(this.db, ctx, sourcePlaceId))
@@ -1401,15 +1675,7 @@ export class CellarActor
           id: cellarItemId,
           cellarId: this.key,
           createdBy,
-          ...ITEMS.values({ type: input.item.type, id: itemId }),
-          percentageRemaining: percentage,
-          displayImageId: input.displayImageId ?? null,
-          openAt: parseInstant(input.openAt, "openAt"),
-          emptyAt: parseInstant(input.emptyAt, "emptyAt"),
-          sourceType: input.sourceType ?? null,
-          sourcePlaceId,
-          sourceMenuItemId: input.sourceMenuItemId ?? null,
-          ...freshness,
+          ...columns,
           ...(createdAt === null ? {} : { createdAt, updatedAt: new Date() }),
         })
         // Belt and braces for a redelivery racing itself: the pre-check above
@@ -1527,6 +1793,7 @@ export class CellarActor
           location: null,
           ...patch,
           cellarId: destination,
+          batchId: null,
           updatedAt: new Date(),
         })
         .where(and(eq(cellarItems.id, id), eq(cellarItems.cellarId, this.key)));
@@ -1574,6 +1841,7 @@ export class CellarActor
         .update(cellarItems)
         .set({
           percentageRemaining: level,
+          batchId: null,
           ...(opened === undefined
             ? {}
             : {
@@ -1949,7 +2217,8 @@ export class CellarActor
     await this.tx(async (tx) => {
       await tx
         .update(cellarItems)
-        .set({ ...patch, updatedAt: new Date() })
+        // No longer as a batch left it, so its Undo leaves it alone.
+        .set({ ...patch, batchId: null, updatedAt: new Date() })
         .where(eq(cellarItems.id, cellarItemId));
     });
     await this.reload();
@@ -2767,6 +3036,188 @@ const freshnessColumns = (
     out.location = place === "" ? null : place;
   }
   return out;
+};
+
+/**
+ * What a new bottle's own fields write, checked: `addItem`'s and a batch's.
+ * Exported so a batch can refuse bad input before it starts.
+ */
+export const bottleColumns = (
+  input: Omit<AddCellarItemInput, "cellarItemId" | "createdBy">,
+) => ({
+  ...ITEMS.values({
+    type: input.item.type,
+    id: requireUuid(input.item.id, "item.id"),
+  }),
+  percentageRemaining:
+    input.percentageRemaining === undefined
+      ? 100
+      : requirePercentage(input.percentageRemaining),
+  displayImageId: input.displayImageId ?? null,
+  openAt: parseInstant(input.openAt, "openAt"),
+  emptyAt: parseInstant(input.emptyAt, "emptyAt"),
+  sourceType: input.sourceType ?? null,
+  sourcePlaceId: input.sourcePlaceId ?? null,
+  sourceMenuItemId: input.sourceMenuItemId ?? null,
+  ...freshnessColumns(input, null),
+});
+
+/** A bottle's spot as it is stored: trimmed, null when blank, or refused. */
+export const bottleLocation = (location: string | null): string | null =>
+  freshnessColumns({ location }, null).location ?? null;
+
+/* Batches ----------------------------------------------------------------- */
+
+/** A bottle as a batch call finds it, locked. */
+type BatchRow = {
+  readonly cellarId: string;
+  readonly batchId: string | null;
+  readonly finished: boolean;
+  /** As Postgres prints it (`WriteStamp`). */
+  readonly updatedAt: string;
+  /** `updated_at` is the stamp the call named; compared in SQL. */
+  readonly stampHolds: boolean;
+  /** A check-in names it that was made or edited after that stamp. */
+  readonly loggedSince: boolean;
+  /** It is exactly what `restore` says. False where the call names none. */
+  readonly restored: boolean;
+};
+
+/** Refuses a page too big for one turn, and gives each id once, lowercase. */
+const requireBatchPage = <T extends { readonly cellarItemId: string }>(
+  bottles: readonly T[],
+): T[] => {
+  if (bottles.length > BATCH_PAGE_BOTTLES) {
+    throw new ValidationError(
+      `at most ${BATCH_PAGE_BOTTLES} bottles a page; this one has ${bottles.length}`,
+    );
+  }
+  const byId = new Map<string, T>();
+  for (const bottle of bottles) {
+    const cellarItemId = requireUuid(
+      bottle.cellarItemId,
+      "cellarItemId",
+    ).toLowerCase();
+    byId.set(cellarItemId, { ...bottle, cellarItemId });
+  }
+  return [...byId.values()];
+};
+
+/** Wherever they are: a bottle that has left this cellar is answered for too. */
+const lockBatchRows = async (
+  tx: DbOrTx,
+  bottles: readonly {
+    readonly cellarItemId: string;
+    readonly stamp?: string;
+    readonly restore?: BottleBefore | null;
+  }[],
+): Promise<ReadonlyMap<string, BatchRow>> => {
+  const asked = bottles.map(({ cellarItemId, stamp, restore }) => ({
+    id: cellarItemId,
+    stamp: stamp ?? null,
+    restore: restore ?? null,
+  }));
+  const { rows } = await tx.execute<BatchRow & { id: string }>(sql`
+    select c.id,
+           c.cellar_id as "cellarId",
+           c.batch_id as "batchId",
+           c.empty_at is not null as "finished",
+           c.updated_at::text as "updatedAt",
+           coalesce(c.updated_at = a.stamp, false) as "stampHolds",
+           exists (
+             select 1 from public.check_ins k
+             where k.cellar_item_id = c.id
+               and greatest(k.created_at, k.updated_at) > a.stamp
+           ) as "loggedSince",
+           coalesce(
+             c.cellar_id = (a.restore ->> 'cellarId')::uuid
+             and c.location is not distinct from (a.restore ->> 'location')
+             and c.percentage_remaining =
+               (a.restore ->> 'percentageRemaining')::numeric
+             and c.open_at is not distinct from
+               (a.restore ->> 'openAt')::timestamptz
+             and c.empty_at is not distinct from
+               (a.restore ->> 'emptyAt')::timestamptz
+             and c.level_before_empty is not distinct from
+               (a.restore ->> 'levelBeforeEmpty')::numeric,
+             false
+           ) as "restored"
+    from jsonb_to_recordset(${JSON.stringify(asked)}::jsonb)
+      as a(id uuid, stamp timestamptz, restore jsonb)
+    join public.cellar_items c on c.id = a.id
+    order by c.id
+    for update of c
+  `);
+  return new Map(rows.map(({ id, ...row }) => [id, row]));
+};
+
+const done = (
+  cellarItemId: string,
+  afterStamp: string | null,
+): BatchBottleResult => ({
+  cellarItemId,
+  status: "DONE",
+  code: null,
+  afterStamp,
+});
+const undone = (
+  cellarItemId: string,
+  afterStamp: string | null,
+): BatchBottleResult => ({
+  ...done(cellarItemId, afterStamp),
+  status: "UNDONE",
+});
+const refused = (
+  cellarItemId: string,
+  code: BatchEntryCode,
+): BatchBottleResult => ({
+  cellarItemId,
+  status: "FAILED",
+  code,
+  afterStamp: null,
+});
+const stayed = (
+  cellarItemId: string,
+  code: BatchEntryCode,
+): BatchBottleResult => ({ ...refused(cellarItemId, code), status: "STAYED" });
+
+/** `stays`: why Undo leaves it. `already`: a first delivery did it. */
+type UndoVerdict = {
+  readonly stays?: BatchEntryCode;
+  readonly already?: true;
+};
+
+const undoVerdict = async ({
+  row,
+  restore,
+  batchId,
+  here,
+  writable,
+}: {
+  readonly row: BatchRow | undefined;
+  readonly restore: BottleBefore | null;
+  readonly batchId: string;
+  readonly here: string;
+  readonly writable: (cellarId: string) => Promise<boolean>;
+}): Promise<UndoVerdict> => {
+  if (row === undefined) {
+    return restore === null ? { already: true } : { stays: "NOT_FOUND" };
+  }
+  if (!(await writable(row.cellarId))) return { stays: "NOT_FOUND" };
+  if (row.restored) return { already: true };
+  if (
+    row.cellarId !== here ||
+    row.batchId !== batchId ||
+    !row.stampHolds ||
+    row.loggedSince
+  ) {
+    return { stays: "CHANGED" };
+  }
+  // Deleted, or no longer theirs: the same answer, as everywhere (B3, B13).
+  if (restore !== null && !(await writable(restore.cellarId))) {
+    return { stays: "CELLAR_GONE" };
+  }
+  return {};
 };
 
 const HIDDEN_FRESHNESS: BottleFreshness = {
