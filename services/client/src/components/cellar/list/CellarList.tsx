@@ -22,7 +22,6 @@ import {
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { AnchoredSheet } from "@/components/app/overlays/AnchoredSheet";
-import { useOverlayLayer } from "@/components/app/overlays/layers";
 import { useListSelection } from "@/components/app/overlays/list-selection";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import {
@@ -121,10 +120,13 @@ import {
   tableSortOf,
 } from "./ShelfTable";
 import { movingWords, selectedWords } from "./select-words";
-import { useKeepQuery } from "./useKeepQuery";
+import { useFinishedPicks } from "./useFinishedPicks";
+import { useKeepPlace } from "./useKeepPlace";
 import { useListAdd } from "./useListAdd";
 import { usePicks } from "./usePicks";
+import { usePutBack } from "./usePutBack";
 import { MOST_BOTTLES, useSelectActs } from "./useSelectActs";
+import { useSelectLayer } from "./useSelectLayer";
 import { STAYED_PARAM, stayedHref, useStayed } from "./useStayed";
 
 /** What the list is of: one cellar, or every cellar of yours. */
@@ -174,6 +176,8 @@ export type CellarListProps = {
 };
 
 /** CELLAR-27: the view last chosen on this device, for every cellar. */
+const NO_PICKS: readonly Pick[] = [];
+
 const VIEW_KEY = "ca.cellar.view";
 const readView = (): View | null => {
   try {
@@ -583,12 +587,20 @@ export function CellarList({
   const { closePane } = sel;
   // The Finished diary draws its own rows and says what they are.
   const [diary, setDiary] = useState<DiaryTiles | null>(null);
+  const putBack = usePutBack(diary);
+  const isBack = putBack.hides;
+  const inDiary = useCallback(
+    (tile: PickTile) =>
+      !isBack(tile) &&
+      (only === null || tile.bottles.some((b) => only.has(b.id))),
+    [isBack, only],
+  );
   const pickTiles = useMemo<readonly PickTile[]>(
     () =>
       finishedView
-        ? (diary?.tiles ?? [])
+        ? (diary?.tiles ?? []).filter(inDiary)
         : order.map((b) => pickTileOf(b, cellarId)),
-    [finishedView, diary, order, cellarId],
+    [finishedView, diary, inDiary, order, cellarId],
   );
   const known = useMemo(() => {
     const tiles = finishedView
@@ -602,6 +614,8 @@ export function CellarList({
       !searching && !finishedView && (status === "all" || !pick.finished),
     [searching, finishedView, status],
   );
+  const root = useRef<HTMLDivElement | null>(null);
+  const notePlace = useKeepPlace(root, picking !== null);
   const picks = usePicks({
     picking,
     setPicking,
@@ -610,8 +624,9 @@ export function CellarList({
     gone,
     canPick,
     onPick: closePane,
+    onTurn: notePlace,
   });
-  const acts = useSelectActs({ cellarId, picks, setOnly });
+  const acts = useSelectActs({ cellarId, picks, setOnly, putBack });
   const listAdd = useListAdd({
     onAdded: (kind) =>
       picks.untick(
@@ -623,23 +638,17 @@ export function CellarList({
   const online = useOnline();
   // The phone's Back ends selecting; at a desk Esc does.
   const stopSelecting = picks.stop;
-  const holdQuery = useKeepQuery(picks.selecting && !desktop);
-  useOverlayLayer(picks.selecting && !desktop, () => {
-    holdQuery();
-    stopSelecting();
-  });
+  useSelectLayer(picks.selecting && !desktop, stopSelecting);
   const { marks, pick: pickTile } = picks;
-  const putBack = acts.putBack;
   const diaryPicks = useMemo(
     () => ({
       markOf: (key: string) =>
         marks === null ? undefined : (marks.get(key) ?? false),
       onPick: pickTile,
-      shows: (key: string) =>
-        !(putBack?.has(key) ?? false) && (only === null || only.has(key)),
+      shows: inDiary,
       register: setDiary,
     }),
-    [marks, pickTile, putBack, only],
+    [marks, pickTile, inDiary],
   );
   const [arrangeOpen, setArrangeOpen] = useState(false);
 
@@ -890,59 +899,66 @@ export function CellarList({
   // bar. Finished bottles are counted whole: the diary draws them a page at a
   // time.
   const { selecting, picked } = picks;
-  const finishedPicks = finishedView
-    ? picked.filter((p) => p.finished).length
-    : 0;
-  const onShow = finishedView
-    ? Math.max(0, (diary?.total ?? 0) - (putBack?.size ?? 0))
-    : bottlesIn(pickTiles).length;
-  const allPicked = finishedView
-    ? onShow > 0 && finishedPicks >= onShow
-    : picks.all;
   const { act } = acts;
+  const finished = useFinishedPicks({
+    view: JSON.stringify([status, search, typesParam, openParam, styleParam]),
+    diary,
+    tiles: pickTiles,
+    picks,
+    putBack,
+    only,
+    rest: act?.picks ?? NO_PICKS,
+    narrowed: searching || filtered,
+  });
+  const onShow = finishedView ? finished.total : bottlesIn(pickTiles).length;
+  const here = finishedView ? finished.here : picks.here;
+  const allPicked = finishedView ? onShow > 0 && here >= onShow : picks.all;
   const words =
     acts.slow && act !== null
       ? movingWords(act, acts.own)
       : selectedWords({
           count: picked.length,
-          here: finishedView && !searching ? finishedPicks : picks.here,
+          here,
           where: finishedView ? "Finished" : title,
           left: only === null || act === null ? null : act.action,
         });
-  const [readingAll, setReadingAll] = useState(false);
   const pickAll = () => {
-    if (acts.moving || readingAll) return;
-    const readAll = finishedView ? diary?.readAll : undefined;
-    if (readAll === undefined || (diary?.tiles.length ?? 0) >= onShow) {
-      picks.pickAll();
-      return;
-    }
-    setReadingAll(true);
-    readAll()
-      .then(
-        (tiles) => picks.pickAll(bottlesIn(tiles)),
-        () => notify("Couldn't select them all", { tone: "error" }),
-      )
-      .finally(() => setReadingAll(false));
+    if (acts.moving || finished.reading) return;
+    if (finishedView) finished.pickAll();
+    // ⌘A on Highlights: the shelves become the whole list, all of it ticked.
+    else if (shelves !== null)
+      picks.pickAll(
+        shownSections.flatMap((section) =>
+          section.bottles.flatMap((b) => pickTileOf(b, cellarId).bottles),
+        ),
+      );
+    else picks.pickAll();
   };
   const stop = () => {
     feedback("tick");
     picks.stop();
   };
+  // What a search or a filter hides keeps its ticks, unless it is all there is.
   const clearPicks = () => {
     setOnly(null);
-    picks.drop();
+    if (here === 0 || here === picked.length) picks.drop();
+    else
+      picks.drop(
+        (finishedView ? finished.ids : null) ??
+          new Set(bottlesIn(pickTiles).map((b) => b.id)),
+      );
   };
   const seeStayed = (batchId: string) => {
     feedback("press");
     if (all && status === "all") void setStayedParam(batchId);
     else navigate.push(stayedHref(batchId));
   };
-  // The act under way, or what failed of it while its rest is still ticked.
+  // The act under way, or what failed of it while some of its rest is ticked.
   const working =
     acts.slow ||
     (acts.own !== null &&
       only !== null &&
+      picked.length > 0 &&
       batchState(acts.own) === "failed" &&
       canResumeBatch(acts.own));
   const allButton = (className?: string) => (
@@ -951,7 +967,7 @@ export function CellarList({
       total={onShow}
       count={picked.length}
       disabled={acts.moving || listAdd.busy}
-      busy={readingAll}
+      busy={finished.reading}
       onAll={pickAll}
       onClear={clearPicks}
       className={className}
@@ -961,7 +977,7 @@ export function CellarList({
     <SelectActions
       picked={picked}
       finishedView={finishedView}
-      disabled={!online || acts.moving || listAdd.busy}
+      disabled={!online || acts.moving || acts.sorting || listAdd.busy}
       tooMany={picked.length > MOST_BOTTLES}
       phone={!desktop}
       onRun={(action, chosen, to) => {
@@ -1009,6 +1025,7 @@ export function CellarList({
       <ShelfHrefContext.Provider value={linkOf}>
         <ShelfVisitorContext.Provider value={visitor}>
           <div
+            ref={root}
             className="group/shelf md:flex md:items-start"
             data-slot="cellar-list"
             // What sticks over the rows, so what a row scrolled into view

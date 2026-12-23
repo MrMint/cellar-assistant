@@ -35,8 +35,8 @@ export type Picks = {
   pickAll: (bottles?: readonly Pick[]) => void;
   /** Unticks these: they have been moved, finished or put on a list. */
   untick: (ids: Iterable<string>) => void;
-  /** Drops every tick and goes on selecting. */
-  drop: () => void;
+  /** Drops these ticks, or every one, and goes on selecting. */
+  drop: (ids?: ReadonlySet<string>) => void;
   /** Stops selecting. */
   stop: () => void;
   /** The Select button, which takes focus back when selecting ends. */
@@ -56,6 +56,7 @@ export function usePicks({
   gone,
   canPick,
   onPick,
+  onTurn,
 }: {
   /** The ticked bottles by id; null while not selecting. */
   picking: ReadonlyMap<string, Pick> | null;
@@ -69,10 +70,12 @@ export function usePicks({
   canPick: boolean;
   /** A tick was made: the pane closes. */
   onPick: () => void;
+  /** Selecting is about to start, with the tile it starts from, or to end. */
+  onTurn: (key?: string) => void;
 }): Picks {
   const pickAnchor = useRef<string | null>(null);
-  const latest = useRef({ order, canPick, onPick });
-  latest.current = { order, canPick, onPick };
+  const latest = useRef({ picking, order, canPick, onPick, onTurn });
+  latest.current = { picking, order, canPick, onPick, onTurn };
 
   // One `pick` for good, so a tick draws only the tiles it changes.
   const pick = useCallback(
@@ -83,6 +86,7 @@ export function usePicks({
       const to = now.order.findIndex((tile) => tile.key === key);
       const tile = now.order[to];
       if (tile === undefined) return;
+      if (now.picking === null) now.onTurn(key);
       const from =
         anchor === null ? -1 : now.order.findIndex((t) => t.key === anchor);
       setPicking((current) => {
@@ -111,6 +115,7 @@ export function usePicks({
     (bottles?: readonly Pick[]) => {
       const now = latest.current;
       if (!now.canPick) return;
+      if (now.picking === null) now.onTurn();
       now.onPick();
       const more = bottles ?? bottlesIn(now.order);
       setPicking((current) => {
@@ -122,24 +127,35 @@ export function usePicks({
     [setPicking],
   );
   const stop = useCallback(() => {
+    latest.current.onTurn();
     setPicking(null);
     pickAnchor.current = null;
   }, [setPicking]);
-  const drop = useCallback(() => {
-    setPicking(new Map());
-    pickAnchor.current = null;
-  }, [setPicking]);
+  const drop = useCallback(
+    (ids?: ReadonlySet<string>) => {
+      setPicking((current) =>
+        ids === undefined
+          ? new Map()
+          : new Map(Array.from(current ?? []).filter(([id]) => !ids.has(id))),
+      );
+      pickAnchor.current = null;
+    },
+    [setPicking],
+  );
   const start = useCallback(() => {
+    latest.current.onTurn();
     latest.current.onPick();
     setPicking(new Map());
   }, [setPicking]);
   // Selecting ends with the last tick a write takes, never with a tap.
   const untick = useCallback(
     (ids: Iterable<string>) => {
+      const off = Array.from(ids);
+      latest.current.onTurn();
       setPicking((current) => {
         if (current === null) return null;
         const next = new Map(current);
-        for (const id of Array.from(ids)) next.delete(id);
+        for (const id of off) next.delete(id);
         return next.size === 0 ? null : next;
       });
     },
@@ -157,7 +173,8 @@ export function usePicks({
     if (!left) return;
     const active = document.activeElement;
     if (active === null || active === document.body) {
-      selectRef.current?.focus();
+      // Select is at the top of the list, which stays where it was.
+      selectRef.current?.focus({ preventScroll: true });
     }
   }, [picking]);
 

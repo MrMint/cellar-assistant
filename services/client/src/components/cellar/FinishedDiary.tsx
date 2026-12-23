@@ -18,7 +18,7 @@ import { CellarItemsEmpty } from "./CellarItemsEmpty";
 import { type CellarItemsArgs, cellarDiaryVariables } from "./cellarItemsQuery";
 import { diaryMonths, finishedLine, logLine } from "./diary";
 import { GetCellarDiaryQuery } from "./fragments";
-import { RowCheckbox } from "./list/ListTile";
+import { RowCheckbox, tileId } from "./list/ListTile";
 import { useDiaryPicks } from "./list/pick-context";
 import { diaryTile, type PickMark, type PickTile } from "./list/picks";
 
@@ -97,6 +97,7 @@ export function FinishedDiary({
     () => ({
       tiles: rows.map((entry) => diaryTile(entry.cell, cellarId)),
       total,
+      page: initial,
       readAll: async (): Promise<PickTile[]> => {
         const args = JSON.parse(filterKey) as DiaryArgs;
         const all: PickTile[] = [];
@@ -120,13 +121,16 @@ export function FinishedDiary({
         }
       },
     }),
-    [rows, total, client, cellarId, filterKey],
+    [rows, total, initial, client, cellarId, filterKey],
   );
   const picks = useDiaryPicks(diary);
   const entries =
     picks === null
       ? rows
-      : rows.filter((entry) => picks.shows(entry.cell.item.id));
+      : rows.filter((_, i) => {
+          const tile = diary.tiles[i];
+          return tile !== undefined && picks.shows(tile);
+        });
   if (rows.length === 0) {
     if (list.failure !== null) return <ApiError error={list.failure} />;
     return (
@@ -241,6 +245,7 @@ export function DiaryRow({
   const picking = mark !== undefined && onPick !== undefined;
   return (
     <div
+      id={tileId(entry.id)}
       data-slot="diary-entry"
       data-picked={mark ? "" : undefined}
       className={cn(
