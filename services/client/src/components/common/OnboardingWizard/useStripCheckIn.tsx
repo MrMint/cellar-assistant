@@ -1,16 +1,23 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { FRESH_MS } from "@/components/capture/sure-place";
+import { askAgain } from "@/components/capture/where";
+import type { KeptSend } from "@/components/drink-log/kept-draft";
 import {
   LogDrinkSheet,
   type LogDrinkSheetProps,
 } from "@/components/drink-log/LogDrinkSheet";
-import { isDraftSubject } from "@/components/drink-log/log-draft";
+import { isDraftSubject, whenOf } from "@/components/drink-log/log-draft";
 import { announceDrinkLogChanged } from "@/components/drink-log/log-events";
 import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
+import {
+  type FoundCheckIn,
+  foundFrom,
+  readSent,
+} from "@/components/drink-log/sent-check-in";
 import { openBottle } from "@/components/item/parts/item-writes";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import {
@@ -22,6 +29,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { sendClose } from "./actors/closeOnboarding";
+import { within } from "./draft-bottles";
 import type { VisitEntry } from "./ItemOnboarding";
 import {
   afterUndoneCheckIn,
@@ -31,6 +39,11 @@ import {
 } from "./strip-answers";
 
 type Saved = Parameters<NonNullable<LogDrinkSheetProps["onSaved"]>>[0];
+
+type Landed = Pick<
+  Saved,
+  "entryId" | "score" | "offers" | "batchId" | "drink" | "placeId"
+>;
 
 /** What the sheet is up for, as it was when it opened. */
 type Checking = Pick<
@@ -46,8 +59,20 @@ type Checking = Pick<
   entry: VisitEntry;
 };
 
-/** A photo younger than this is of a drink you have "Now". */
-const NOW_MS = 60 * 60 * 1000;
+/** A check-in sent whose answer never came, and what lets go of its look. */
+type Lost = {
+  readonly checking: Checking;
+  readonly send: KeptSend;
+  readonly forget: () => void;
+  stop: () => void;
+};
+
+/** How long a refused Add waits to hear that it is checked in. */
+const LOOK_MS = 5_000;
+
+/** Whether the strip says this check-in already. */
+const isSaid = (said: VisitEntry["checkIn"], entryId: string): boolean =>
+  said !== undefined && (said.entryId === entryId || isSaid(said.was, entryId));
 
 /**
  * Where and when the check-in starts: the photo's own. The place you are at
@@ -66,8 +91,7 @@ const momentOf = (
   return {
     defaultPlace:
       place === undefined ? null : { id: place.id, name: place.name },
-    defaultWhen:
-      takenAt !== undefined && age !== null && age >= NOW_MS ? takenAt : null,
+    defaultWhen: whenOf(takenAt),
   };
 };
 
@@ -110,6 +134,7 @@ export function useStripCheckIn({
   entryNow,
   contextPlace,
   onCheckedIn,
+  onFoundIn,
 }: {
   replaceEntry: (
     id: string,
@@ -120,6 +145,8 @@ export function useStripCheckIn({
   contextPlace?: { id: string; name: string };
   /** `entry` as the strip shows it now, whether or not it was there. */
   onCheckedIn: (entry: VisitEntry) => void;
+  /** As `onCheckedIn`, heard of later: something else may be up by then. */
+  onFoundIn: (entry: VisitEntry) => void;
 }) {
   const client = useClient();
   const refresh = useBackgroundRefresh();
@@ -130,6 +157,7 @@ export function useStripCheckIn({
   const [, reopen] = useMutation(ReopenDraftMutation);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [open, setOpen] = useState(false);
+  const lost = useRef(new Map<string, Lost>());
 
   const checkIn = useCallback(
     (entry: VisitEntry) => {
@@ -137,6 +165,8 @@ export function useStripCheckIn({
       const subject = subjectOf(entry);
       if (subject === null) return;
       const { photo, fileId, saved } = entry;
+      // The sheet asks for itself.
+      lost.current.get(entry.id)?.stop();
       const line =
         "draftId" in subject ? "New to the catalog" : (entry.meta ?? "");
       setChecking({
@@ -164,18 +194,12 @@ export function useStripCheckIn({
     [contextPlace, entryNow],
   );
 
-  const onSaved = ({
-    entryId,
-    score,
-    offers,
-    batchId,
-    drink,
-    placeId,
-  }: Saved) => {
-    if (checking === null) return;
-    const { entry: opened, defaultPlace } = checking;
-    // What happened to it while the sheet was up stays.
-    const entry = { ...opened, ...entryNow(opened.id), ...drinkOf(opened) };
+  /** One it sent, or found to be saved: what the strip says of it now. */
+  const landed = (
+    { defaultPlace }: Checking,
+    entry: VisitEntry,
+    { entryId, score, offers, batchId, drink, placeId }: Landed,
+  ): VisitEntry => {
     const made = {
       entryId,
       score: score ?? null,
@@ -183,36 +207,119 @@ export function useStripCheckIn({
       sealed: offers?.sealed ?? null,
       ...(batchId === undefined ? {} : { batchId }),
       placed: defaultPlace != null && placeId === defaultPlace.id,
+      ...(entry.checkIn === undefined ? {} : { was: entry.checkIn }),
     };
-    refresh();
+    if (entry.checkIn !== undefined) {
+      return {
+        ...entry,
+        ...(drink === undefined ? {} : { item: drink }),
+        checkIn: made,
+      };
+    }
     if (entry.status === "added") {
-      onCheckedIn({
+      return {
         ...entry,
         checkIn: made,
         bottle: withoutDraft(entry.bottle),
         bottleWas: entry.bottle,
-      });
-      return;
+      };
     }
-    if (drink !== undefined) {
+    if (drink !== undefined && batchId === undefined) {
       // Its first check-in made the drink and finished the draft. Undo takes
       // back this one only.
-      onCheckedIn({
+      return {
         ...entry,
         item: drink,
         noDraft: true,
         status: "checked",
         closed: true,
         checkIn: made,
-      });
-      return;
+      };
     }
     // A new drink's check-in finished its draft itself.
     if (batchId === undefined && entry.noDraft !== true && !entry.closed) {
       void sendClose(client, entry.id);
     }
-    onCheckedIn({ ...entry, status: "checked", closed: true, checkIn: made });
+    return { ...entry, status: "checked", closed: true, checkIn: made };
   };
+  // What happened to it while the sheet was up stays.
+  const nowOf = ({ entry }: Checking): VisitEntry => ({
+    ...entry,
+    ...entryNow(entry.id),
+    ...drinkOf(entry),
+  });
+
+  const onSaved = ({ earlier, ...saved }: Saved) => {
+    if (checking === null) return;
+    const entry = nowOf(checking);
+    refresh();
+    onCheckedIn(
+      landed(
+        checking,
+        earlier === undefined ? entry : landed(checking, entry, earlier),
+        saved,
+      ),
+    );
+  };
+
+  // R-443: the sheet was closed on a try whose answer was lost. It is asked
+  // after, and one that was saved answers for the photo as if it was heard.
+  const onFound = (of: Checking, found: FoundCheckIn) => {
+    const entry = nowOf(of);
+    if (isSaid(entry.checkIn, found.entryId)) return;
+    refresh();
+    announceDrinkLogChanged(entry.item?.id ?? null);
+    onFoundIn(landed(of, entry, found));
+  };
+  /** "off": let go of, for a newer look or the sheet. */
+  const look = async (
+    of: Lost,
+  ): Promise<FoundCheckIn | null | undefined | "off"> => {
+    of.stop();
+    const asked = new AbortController();
+    of.stop = () => asked.abort();
+    const read = await readSent(
+      client,
+      of.checking.subject,
+      of.send.checkInId,
+      asked.signal,
+    );
+    const { id } = of.checking.entry;
+    if (asked.signal.aborted || lost.current.get(id) !== of) return "off";
+    if (read === undefined) return undefined;
+    const found = foundFrom(of.checking.subject, of.send, read);
+    if (found !== null) {
+      lost.current.delete(id);
+      of.forget();
+      latest.current.onFound(of.checking, found);
+    }
+    return found;
+  };
+  const latest = useRef({ look, onFound });
+  latest.current = { look, onFound };
+  /** Until it is known. Not there yet, it may still be on its way: once more. */
+  const keepLooking = useCallback((of: Lost, again = true) => {
+    void latest.current.look(of).then((found) => {
+      if (found === undefined || (found === null && again)) {
+        of.stop = askAgain(() => keepLooking(of, found === undefined));
+      }
+    });
+  }, []);
+  // Put away, the page asks nothing; back on it, it asks again.
+  useEffect(() => {
+    const all = lost.current;
+    for (const of of all.values()) keepLooking(of);
+    return () => {
+      for (const of of all.values()) of.stop();
+    };
+  }, [keepLooking]);
+  /** Whether it turns out to be checked in already; the strip then says so. */
+  const foundIn = useCallback(async (id: string): Promise<boolean> => {
+    const of = lost.current.get(id);
+    if (of === undefined) return false;
+    const found = await within(latest.current.look(of), LOOK_MS);
+    return found != null && found !== "off";
+  }, []);
 
   const undo = useCallback(
     async (entry: VisitEntry) => {
@@ -316,8 +423,20 @@ export function useStripCheckIn({
         defaultWhen={checking.defaultWhen}
         keepAs={checking.keepAs}
         ready={checking.ready}
-        onSaved={onSaved}
+        onSaved={(saved) => {
+          lost.current.delete(checking.entry.id);
+          onSaved(saved);
+        }}
+        onLost={(send, forget) => {
+          const of: Lost = { checking, send, forget, stop: () => {} };
+          lost.current.set(checking.entry.id, of);
+          keepLooking(of);
+        }}
+        onFound={(found) => {
+          lost.current.delete(checking.entry.id);
+          onFound(checking, found);
+        }}
       />
     );
-  return { checkIn, undo, openIt, rate, sheet };
+  return { checkIn, undo, openIt, rate, foundIn, sheet };
 }

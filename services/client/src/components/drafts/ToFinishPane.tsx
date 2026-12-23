@@ -130,6 +130,7 @@ export function ToFinishPane({
   onName,
   onNameDone,
   onFinished,
+  onCheckIn,
   onCellarRefused,
 }: {
   row: PaneRow;
@@ -139,6 +140,8 @@ export function ToFinishPane({
   error: string | null;
   /** Land the draft (the list files it, with Undo). */
   onAdd: (row: PaneRow, edits: Edits) => void;
+  /** LB31: check it in instead, for one left waiting at a bar. */
+  onCheckIn?: (row: PaneRow, edits: Edits) => void;
   /** A kind picked: written at once, with any name typed. */
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   /** Replace photo (A89): the camera, replacing this draft. */
@@ -222,6 +225,7 @@ export function ToFinishPane({
             saving={saving}
             error={error}
             onAdd={onAdd}
+            onCheckIn={onCheckIn}
             cellars={cellars}
             into={into}
             onCellar={onCellar}
@@ -493,6 +497,7 @@ function DraftPane({
   saving,
   error,
   onAdd,
+  onCheckIn,
   cellars,
   into,
   onCellar,
@@ -504,6 +509,8 @@ function DraftPane({
   saving: boolean;
   error: string | null;
   onAdd: (row: PaneRow, edits: Edits) => void;
+  /** LB31: check it in instead, for one left waiting at a bar. */
+  onCheckIn?: (row: PaneRow, edits: Edits) => void;
   cellars: readonly AddableCellar[];
   into: string | null | undefined;
   onCellar: (row: PaneRow, cellarId: string | null) => void;
@@ -518,7 +525,7 @@ function DraftPane({
   const type = row.draft.itemType;
   const suggestion = useSuggestDetails(row, name);
   const [choosing, setChoosing] = useState(false);
-  const add = () => {
+  const finish = (onFinish: typeof onAdd) => {
     if (saving) return;
     if (!named) {
       feedback("refuse");
@@ -527,13 +534,14 @@ function DraftPane({
     // A name read but never confirmed is confirmed by Add, as it stands.
     const typed = name.trim();
     const taken = suggestion.taken;
-    onAdd(row, {
+    onFinish(row, {
       ...(typed !== (row.fields.name ?? "") || row.nameInQuestion
         ? { name: typed }
         : {}),
       ...(Object.keys(taken).length > 0 ? { suggested: taken } : {}),
     });
   };
+  const add = () => finish(onAdd);
   usePaneKeys({ primary: add });
   const nameId = `to-finish-name-${row.draft.id}`;
   const reason = error ?? (named ? null : "Give it a name first");
@@ -555,9 +563,21 @@ function DraftPane({
                 : error.replace("Edit details", "More fields")}
             </p>
           )}
+          {onCheckIn !== undefined && row.draft.place?.waits === true && (
+            <Button
+              variant="outline"
+              className="ml-auto"
+              disabled={saving}
+              aria-disabled={!named || undefined}
+              aria-describedby={reason === null ? undefined : `${nameId}-why`}
+              onClick={() => finish(onCheckIn)}
+            >
+              Check in
+            </Button>
+          )}
           <Button
             className={cn(
-              "ml-auto",
+              row.draft.place?.waits !== true && "ml-auto",
               !named &&
                 "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
             )}

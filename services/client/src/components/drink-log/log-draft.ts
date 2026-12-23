@@ -18,6 +18,7 @@ import {
 } from "@cellar-assistant/contracts/check-ins";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { CheckInNewDrinkInput } from "@/lib/api/batch";
+import { now as clockNow } from "@/lib/clock";
 
 export { MAX_CHECK_IN_NOTE_LENGTH, MAX_CHECK_IN_TAGS };
 
@@ -46,6 +47,15 @@ export type LogDraftSubject = {
     "fields" | "confirmedFields" | "vintageAnswer"
   >;
 };
+
+/** A photo younger than this is of a drink you have "Now". */
+const NOW_MS = 60 * 60 * 1000;
+
+/** When a photo's drink was had: null is "Now". */
+export const whenOf = (takenAt: string | null | undefined): string | null =>
+  takenAt != null && clockNow() - Date.parse(takenAt) >= NOW_MS
+    ? takenAt
+    : null;
 
 export const isDraftSubject = (
   subject: LogSubject | LogDraftSubject,
@@ -411,7 +421,7 @@ export const whenLabel = (
   const at = new Date(drankAt);
   if (Number.isNaN(at.getTime())) return "Now";
   const time = new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   }).format(at);
   if (sameDay(at, now)) return `Today, ${time}`;

@@ -38,6 +38,7 @@ import { BatchPanel } from "@/components/batch/BatchPanel";
 import { batchState } from "@/components/batch/batch-words";
 import { captureDrafts } from "@/components/capture/drafts";
 import { useTakeBack } from "@/components/capture/import/take-back";
+import { undoNewCheckIn } from "@/components/capture/which-one/add-batch";
 import type { FiledCandidate } from "@/components/capture/which-one/file-candidate";
 import { KindSheet } from "@/components/capture/which-one/KindSheet";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
@@ -63,6 +64,7 @@ import {
   UndoUnfinished,
 } from "@/components/common/OnboardingWizard/undo-file";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
+import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -154,6 +156,7 @@ import {
 import { RefusedDrafts } from "./RefusedDrafts";
 import { StayedDialog } from "./StayedDialog";
 import { ToFinishPane } from "./ToFinishPane";
+import { useFinishCheckIn } from "./useFinishCheckIn";
 import { useFinishMany } from "./useFinishMany";
 
 type Row = DraftRow & { imageUrl?: string | null };
@@ -300,6 +303,7 @@ export function NeedsDetailsScreen({
   const [, runConfirm] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const [, runReopen] = useMutation(ReopenDraftMutation);
+  const [, removeCheckIn] = useMutation(DeleteDrinkLogMutation);
   const takeBack = useTakeBack();
   const undoAdd = useUndoAdd();
   const router = useRouter();
@@ -1297,6 +1301,55 @@ export function NeedsDetailsScreen({
     });
   };
 
+  // LB31: its check-in makes the drink and finishes the draft; Undo takes
+  // both back, and the draft with them.
+  const finishing = useFinishCheckIn((row, { entryId, batchId }) =>
+    takeOff(rows.find((r) => r.draft.id === row.draft.id) ?? row, {
+      said: "Checked in",
+      write: async () => ({ done: null }),
+      reverse: async () => {
+        try {
+          if (batchId !== undefined) await undoNewCheckIn(client, batchId);
+          else {
+            const { data } = await removeCheckIn({ id: entryId });
+            const gone = unwrapResult(
+              data?.deleteDrinkLog,
+              "DeletedDrinkLogPayload",
+            );
+            if (!gone.ok && gone.error.code !== "NOT_FOUND") {
+              throw new Error(
+                "Couldn’t undo that. You’re still checked in. Try again.",
+              );
+            }
+          }
+          return null;
+        } catch (error) {
+          return {
+            words:
+              error instanceof Error
+                ? error.message
+                : "You’re still checked in.",
+            again: true,
+          };
+        }
+      },
+    }),
+  );
+  const checkIn = ({ draft: { id } }: DraftRow, edits: Edits) => {
+    const row = rows.find((r) => r.draft.id === id);
+    if (row === undefined) return;
+    const plan = finishPlan(row.draft, edits);
+    if (!plan.complete) {
+      feedback("refuse");
+      setError({ id, words: blockedWords(plan.needs, row.draft.itemType) });
+      return;
+    }
+    clearError(id);
+    // The count and the name typed here are kept, checked in or not.
+    keepTyped(id);
+    finishing.checkIn(row, plan, keeping.current);
+  };
+
   const latestAdd = useRef(add);
   latestAdd.current = add;
 
@@ -2172,6 +2225,7 @@ export function NeedsDetailsScreen({
                 const target = rows.find((r) => r.draft.id === row.draft.id);
                 if (target !== undefined) add(target, edits);
               }}
+              onCheckIn={checkIn}
               onKind={(row, kind, name) => {
                 const target = rows.find((r) => r.draft.id === row.draft.id);
                 if (target !== undefined) void pickKind(target, kind, name);
@@ -2266,6 +2320,8 @@ export function NeedsDetailsScreen({
             const target = rows.find((r) => r.draft.id === row.draft.id);
             if (target !== undefined) add(target, edits, into);
           }}
+          onCheckIn={checkIn}
+          covered={finishing.up}
           onLater={later}
           onDelete={(row) => {
             const target = rows.find((r) => r.draft.id === row.draft.id);
@@ -2281,6 +2337,7 @@ export function NeedsDetailsScreen({
             if (target !== undefined) void moveTo(target, cellarId);
           }}
         />
+        {finishing.sheet}
       </div>
     </SteadyTaps>
   );

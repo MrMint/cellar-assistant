@@ -1,15 +1,7 @@
 "use client";
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
-import {
-  type AnyVariables,
-  createRequest,
-  type OperationResult,
-  type TypedDocumentNode,
-  useClient,
-  useMutation,
-  useQuery,
-} from "urql";
+import { useClient, useMutation, useQuery } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
 import {
@@ -28,7 +20,6 @@ import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useWherePick } from "@/components/capture/where";
 import { ApiError } from "@/components/cellar-api/ApiError";
-import { DraftItemQuery } from "@/components/common/OnboardingWizard/queries";
 import { formatMetres } from "@/components/home/landing";
 import { NEAR_READ } from "@/components/home/near";
 import { HomeNearbyPlacesQuery } from "@/components/home/queries";
@@ -46,11 +37,7 @@ import { aiOutcome } from "@/lib/ai/outcome";
 import { checkInNewDrink } from "@/lib/api/batch";
 import { uploadFile } from "@/lib/api/files";
 import { readFragment } from "@/lib/api/graphql";
-import {
-  type ApiFailure,
-  failureFromTransport,
-  unwrapResult,
-} from "@/lib/api/result";
+import { type ApiFailure, unwrapResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { layOver } from "@/lib/drafts/lay-over";
 import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
@@ -115,12 +102,19 @@ import {
   CheckInOffersQuery,
   DrinkLogEntryFragment,
   DrinkLogPlacePickerQuery,
-  ItemDrinkLogQuery,
   LogDrinkMutation,
   SetDrinkLogCompanionsMutation,
   SuggestFlavourTagsMutation,
   UpdateDrinkLogMutation,
 } from "./queries";
+import {
+  askEntry,
+  type EntryRead,
+  type FoundCheckIn,
+  foundFrom,
+  readSent,
+  type SavedEntry,
+} from "./sent-check-in";
 import { WhenPicker } from "./WhenPicker";
 
 export type { DrinkLogFriend } from "./CompanionPicker";
@@ -130,19 +124,11 @@ const SUGGEST_AFTER_MS = 1200;
 /** How long "Where?" waits after the last keystroke (it embeds the phrase). */
 const PLACE_SEARCH_AFTER_MS = 400;
 /**
- * Your check-ins of the item, newest first, read to find the one being edited:
- * a page's worth (the server's most), and how many pages before giving up.
- */
-const ENTRIES_READ = 100;
-const PAGES_READ = 20;
-/**
  * On an item's page, a check-in whose answer was lost longer ago than this
  * isn't the one being sent now: that is another glass. From ＋ it is the
  * photo's, however long ago.
  */
 const SAME_GLASS_MS = 60 * 60 * 1000;
-/** Each read's own urql key: two with one key share a request. */
-let readKey = 0;
 
 export type LogDrinkMode =
   | { readonly kind: "new" }
@@ -230,25 +216,22 @@ export type LogDrinkSheetProps = {
     readonly drink?: KeptSend["drink"];
     /** Where it was, once sent from ＋. */
     readonly placeId?: string | null;
+    /** The earlier try this one is on top of (R-386). */
+    readonly earlier?: FoundCheckIn;
   }) => void;
+  /**
+   * R-443: it was closed with a try whose answer was lost, so it may be
+   * saved. `forget`: it is, and what was kept for sending it again goes.
+   */
+  onLost?: (send: KeptSend, forget: () => void) => void;
+  /** It was closed, and an earlier such try was found to be saved. */
+  onFound?: (found: FoundCheckIn) => void;
 };
 
 const mintId = (): string => crypto.randomUUID();
 
 /** Where the photo that Use my draft put away waits for its Undo. */
 const REPLACED = "replaced";
-
-/** A check-in as the server has it. */
-type SavedEntry = {
-  readonly entryId: string;
-  readonly draft: LogDraft;
-  readonly photoUrl: string | null;
-};
-
-/** What the server said the check-in is; `entry` null: it has none such. */
-type EntryRead =
-  | { readonly ok: true; readonly entry: SavedEntry | null }
-  | { readonly ok: false; readonly error: ApiFailure };
 
 /**
  * VJ-4: whether saving `after` over `before` would take back something that
@@ -344,6 +327,8 @@ export function LogDrinkSheet({
   keepAs,
   ready,
   onSaved,
+  onLost,
+  onFound,
 }: LogDrinkSheetProps) {
   const isNew = mode.kind === "new";
   const item = isDraftSubject(subject) ? null : subject;
@@ -443,6 +428,13 @@ export function LogDrinkSheet({
   const [landedAt, setLandedAt] = useState<string | null>(null);
   /** This opening's look for the earlier try, until a press or Clear. */
   const looking = useRef<AbortController | null>(null);
+  /** The earlier try, found saved: said once, as the sheet goes. */
+  const found = useRef<FoundCheckIn | null>(null);
+  const takeFound = (): { earlier?: FoundCheckIn } => {
+    const earlier = found.current;
+    found.current = null;
+    return earlier === null ? {} : { earlier };
+  };
   const stopLooking = () => {
     looking.current?.abort();
     looking.current = null;
@@ -579,80 +571,7 @@ export function LogDrinkSheet({
     setRestored(edit?.stale === false);
     return edit?.stale === false ? edit.draft : now;
   };
-  /** A read in a request of its own, let go of when `letGo` says. */
-  const ask = <Data, Variables extends AnyVariables>(
-    document: TypedDocumentNode<Data, Variables>,
-    variables: Variables,
-    letGo: AbortSignal,
-  ) =>
-    new Promise<OperationResult<Data, Variables>>((resolve) => {
-      readKey -= 1;
-      const asked = client
-        .executeQuery<Data, Variables>(
-          { ...createRequest(document, variables), key: readKey },
-          { requestPolicy: "network-only" },
-        )
-        .subscribe((result) => {
-          if (!result.stale) resolve(result);
-        });
-      letGo.addEventListener("abort", () => asked.unsubscribe());
-    });
-  /** One page of your check-ins of the item. */
-  const askPage = (
-    { type, id: itemId }: NonNullable<KeptSend["drink"]>,
-    after: string | null,
-    letGo: AbortSignal,
-  ) =>
-    ask(ItemDrinkLogQuery, { type, itemId, first: ENTRIES_READ, after }, letGo);
-  /** The check-in as the server has it now, or why that isn't known. */
-  const askEntry = async (
-    entryId: string,
-    letGo: AbortSignal,
-    of = { type: subject.itemType, id: subjectId },
-  ): Promise<EntryRead> => {
-    let after: string | null = null;
-    for (let page = 0; page < PAGES_READ; page += 1) {
-      const { data, error: failed } = await askPage(of, after, letGo);
-      if (failed !== undefined && !data) {
-        return { ok: false, error: failureFromTransport(failed) };
-      }
-      const read = unwrapResult(data?.item, "QueryItemSuccess");
-      if (!read.ok) return read;
-      const { edges, pageInfo } = read.data.data.checkIns;
-      const entry = edges
-        .map((edge) => readFragment(DrinkLogEntryFragment, edge.node))
-        .find((node) => node.id === entryId);
-      if (entry !== undefined) {
-        return {
-          ok: true,
-          entry: {
-            entryId,
-            draft: draftFromEntry(entry),
-            photoUrl: entry.photo?.url ?? null,
-          },
-        };
-      }
-      if (edges.length < ENTRIES_READ || !pageInfo.hasNextPage) break;
-      after = pageInfo.endCursor;
-    }
-    return { ok: true, entry: null };
-  };
   const nowIso = (): string => new Date(clockNow()).toISOString();
-  /** The drink a draft became; null: none yet. Undefined: not known. */
-  const askDrink = async (
-    draftId: string,
-    letGo: AbortSignal,
-  ): Promise<KeptSend["drink"] | null | undefined> => {
-    const { data } = await ask(
-      DraftItemQuery,
-      { onboardingId: draftId },
-      letGo,
-    );
-    const read = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
-    if (!read.ok) return undefined;
-    if (read.data.itemId === null) return null;
-    return { id: read.data.itemId, type: read.data.itemType };
-  };
   /**
    * R-386: whether the try whose answer was lost was saved. Not known, or not
    * saved, a press sends that one again.
@@ -664,18 +583,17 @@ export function LogDrinkSheet({
     if (send === null) return;
     const look = new AbortController();
     looking.current = look;
-    const drink =
-      item === null
-        ? await askDrink(subjectId, look.signal)
-        : { type: item.itemType, id: item.itemId };
-    if (look.signal.aborted || drink === undefined) return;
-    const read: EntryRead =
-      drink === null
-        ? { ok: true, entry: null }
-        : await askEntry(send.checkInId, look.signal, drink);
-    if (look.signal.aborted || !read.ok) return;
-    if (drink !== null && read.entry !== null) {
-      const at = read.entry.draft.drankAt ?? nowIso();
+    const sentRead = await readSent(
+      client,
+      subject,
+      send.checkInId,
+      look.signal,
+    );
+    if (sentRead === undefined) return;
+    const { drink } = sentRead;
+    if (drink !== null && sentRead.entry !== null) {
+      found.current = foundFrom(subject, send, sentRead);
+      const at = sentRead.entry.draft.drankAt ?? nowIso();
       putSend(person, {
         ...send,
         landedAt: at,
@@ -692,7 +610,14 @@ export function LogDrinkSheet({
   /** This opening's reads of the check-in; none while the sheet is closed. */
   const reads = useRef<EntryReads<EntryRead> | null>(null);
   const readEntry = async (entryId: string): Promise<EntryRead> => {
-    reads.current ??= entryReads((letGo) => askEntry(entryId, letGo));
+    reads.current ??= entryReads((letGo) =>
+      askEntry(
+        client,
+        entryId,
+        { type: subject.itemType, id: subjectId },
+        letGo,
+      ),
+    );
     const answer = await reads.current.next();
     if (answer !== null) return answer;
     // Not heard in time: the words for no answer at all.
@@ -784,6 +709,15 @@ export function LogDrinkSheet({
       reading.current += 1;
       stopReading();
       stopLooking();
+      const { earlier } = takeFound();
+      const lost = isNew ? heldSend(owner) : null;
+      if (earlier !== undefined) {
+        if (lost?.landedAt !== undefined && onFound !== undefined) forget();
+        onFound?.(earlier);
+      }
+      if (lost !== null && (earlier === undefined || !lost.landedAt)) {
+        onLost?.(lost, forget);
+      }
       dropFailedPhoto(photoKey);
       dropPhoto(asideKey(owner, REPLACED));
     }
@@ -999,6 +933,7 @@ export function LogDrinkSheet({
       score: whole.score,
       batchId,
       placeId: whole.place?.id ?? null,
+      ...takeFound(),
     });
   };
 
@@ -1052,6 +987,7 @@ export function LogDrinkSheet({
       ...(fromAdd
         ? { score: whole.score, placeId: whole.place?.id ?? null }
         : {}),
+      ...takeFound(),
     });
   };
 
