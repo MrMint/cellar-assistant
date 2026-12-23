@@ -6,7 +6,7 @@
  * kind {@link BOTTLE_BATCH_JOB_KIND}; each bottle, draft or row is a
  * `batch_entries` row. The job writes no bottle and no draft: it hands a page
  * of entries to the {@link BatchHandler} for the action, which calls the
- * owning actors' `system` methods, and stores what comes back.
+ * owning actors' batch methods, and stores what comes back.
  *
  * This file is the seam between the job (which pages, stops, resumes and
  * counts) and the two handlers (bottles; drafts and imports).
@@ -287,8 +287,10 @@ export type BatchEntryResult = {
 /** What the job tells a handler. */
 export type BatchRun<P extends BottleBatchPayload = BottleBatchPayload> = {
   /**
-   * `system`: what the actors' batch methods take. A method that acts as its
-   * viewer (`CheckInActor.log`) takes `userCtx(actorUserId, ctx.requestId)`.
+   * `system` for a page the outbox delivered; `actorUserId`'s own for the
+   * first page, which runs in their turn (LB19). The actors' batch methods take
+   * either. A method that acts as its viewer (`CheckInActor.log`) takes
+   * `userCtx(actorUserId, ctx.requestId)`.
    */
   readonly ctx: Ctx;
   readonly batchId: string;
@@ -353,7 +355,7 @@ export type BottlesPayload = BatchPayloadOf<
 export type DraftsPayload = Exclude<BottleBatchPayload, BottlesPayload>;
 
 /* -------------------------------------------------------------------------- */
-/* What the owning actors take from a batch (`system` only)                    */
+/* What the owning actors take from a batch (`requireBatchRunner`)             */
 /* -------------------------------------------------------------------------- */
 
 /** On every batch call: whose rights count, and what to stamp on the row. */

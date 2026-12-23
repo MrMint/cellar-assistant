@@ -3,7 +3,13 @@
  * stub sidecar, and what is refused before any actor runs.
  */
 import type { BottleBatchDto } from "@cellar-assistant/contracts";
-import { NotFoundError, notBuilt } from "@cellar-assistant/contracts";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  notBuilt,
+  ValidationError,
+} from "@cellar-assistant/contracts";
 import { execute, parse } from "graphql";
 import { describe, expect, it } from "vitest";
 import { stubSidecar, testContext } from "../testing.ts";
@@ -249,6 +255,112 @@ describe("sending a batch", () => {
     expect(calls).toEqual([]);
   });
 
+  const CHANGES = [
+    ["stopBatch", `id: "${BATCH}"`, "cancel", undefined],
+    ["undoBatch", `id: "${BATCH}"`, "undo", undefined],
+    ["resumeBatch", `id: "${BATCH}"`, "resume", { retryFailed: false }],
+    [
+      "resumeBatch",
+      `id: "${BATCH}", retryFailed: true`,
+      "resume",
+      { retryFailed: true },
+    ],
+    [
+      "setBatchBottleCount",
+      `batchId: "${BATCH}", quantity: 6`,
+      "setBottleCount",
+      { quantity: 6 },
+    ],
+  ] as const;
+
+  it.each(CHANGES)(
+    "%s(%s) asks the batch it names, and answers it as it stands",
+    async (field, args, method, input) => {
+      const stands = { ...batch, status: "STOPPED" as const };
+      const { result, calls } = await run(
+        `mutation { ${field}(${args}) {
+           ... on BottleBatch { id status bottlesDone } } }`,
+        { [`BottleBatchJobActor.${method}`]: () => stands },
+      );
+      expect(result.errors).toBeUndefined();
+      expect(result.data?.[field]).toEqual({
+        id: BATCH,
+        status: "STOPPED",
+        bottlesDone: 1,
+      });
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ method, actorId: BATCH });
+      expect(calls[0]?.args[1]).toEqual(input);
+    },
+  );
+
+  it.each(CHANGES)(
+    "%s(%s) answers each refusal as its own type, with its reason",
+    async (field, args, method) => {
+      for (const [error, type, reason] of [
+        [new NotFoundError("no such batch"), "NotFoundError", null],
+        [new ForbiddenError("sign in"), "ForbiddenError", null],
+        [new ValidationError("no"), "ValidationError", null],
+        [
+          new ConflictError("runs", "BATCH_RUNNING"),
+          "ConflictError",
+          "BATCH_RUNNING",
+        ],
+        [
+          new ConflictError("late", "BATCH_EXPIRED"),
+          "ConflictError",
+          "BATCH_EXPIRED",
+        ],
+        [
+          new ConflictError("touched", "BATCH_TOUCHED"),
+          "ConflictError",
+          "BATCH_TOUCHED",
+        ],
+      ] as const) {
+        const { result } = await run(
+          `mutation { ${field}(${args}) {
+             __typename ... on ActorError { reason } } }`,
+          {
+            [`BottleBatchJobActor.${method}`]: () => {
+              throw error;
+            },
+          },
+        );
+        expect(result.errors).toBeUndefined();
+        expect(result.data?.[field]).toEqual({ __typename: type, reason });
+      }
+    },
+  );
+
+  it.each([0, 100])(
+    "setBatchBottleCount refuses %i before any actor runs",
+    async (quantity) => {
+      const { result, calls } = await run(
+        `mutation { setBatchBottleCount(batchId: "${BATCH}", quantity: ${quantity}) {
+           __typename } }`,
+      );
+      expect(result.data?.setBatchBottleCount).toEqual({
+        __typename: "ValidationError",
+      });
+      expect(calls).toEqual([]);
+    },
+  );
+
+  it("carries every detail of the bottles to add", async () => {
+    const { calls } = await sent(
+      "addBottles",
+      `{ batchId: "${BATCH}", cellarId: "${CELLAR}", quantity: 1,
+         item: { type: WINE, id: "${WINE}" }, location: "Rack",
+         priceAmount: 12.5, priceCurrency: "EUR" }`,
+    );
+    expect(calls[0]?.input).toMatchObject({
+      payload: {
+        quantity: 1,
+        bottle: { location: "Rack", priceAmount: 12.5, priceCurrency: "EUR" },
+      },
+    });
+  });
+
   it("answers a method nobody has built yet as a typed refusal", async () => {
     const { result } = await run(
       `mutation { undoBatch(id: "${BATCH}") { __typename } }`,
@@ -275,6 +387,119 @@ describe("reading a batch", () => {
     const handlers = { "BottleBatchJobActor.get": () => batch };
     const { calls } = await run(read(BATCH), handlers);
     expect(calls.map(({ method }) => method)).toEqual(["get"]);
+  });
+
+  it("says every field as the job says it", async () => {
+    const { result } = await run(
+      `{ bottleBatch(id: "${BATCH}") {
+           id action status createdAt finishedAt undoableUntil
+           bottlesTotal bottlesDone bottlesFailed bottlesSkipped
+           bottlesUndone bottlesStayed drinksTotal drinksDone draftsMade
+           locationsCleared checkInId } }`,
+      {
+        // Every count its own number, so none can stand in for another.
+        "BottleBatchJobActor.get": () => ({
+          ...batch,
+          bottlesTotal: 21,
+          bottlesDone: 1,
+          bottlesFailed: 2,
+          bottlesSkipped: 3,
+          bottlesUndone: 4,
+          bottlesStayed: 5,
+          drinksTotal: 17,
+          drinksDone: 7,
+          draftsMade: 8,
+          locationsCleared: 9,
+          checkInId: LOG,
+        }),
+      },
+    );
+    expect(result.errors).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(result.data?.bottleBatch))).toEqual({
+      id: BATCH,
+      action: "MOVE",
+      status: "COMPLETED",
+      createdAt: "2026-12-22T10:00:00.000Z",
+      finishedAt: "2026-12-22T10:00:01.000Z",
+      undoableUntil: "2026-12-23T10:00:01.000Z",
+      bottlesTotal: 21,
+      bottlesDone: 1,
+      bottlesFailed: 2,
+      bottlesSkipped: 3,
+      bottlesUndone: 4,
+      bottlesStayed: 5,
+      drinksTotal: 17,
+      drinksDone: 7,
+      draftsMade: 8,
+      locationsCleared: 9,
+      checkInId: LOG,
+    });
+  });
+
+  it("asks for the page of entries the caller named", async () => {
+    const { result, calls } = await run(
+      `{ bottleBatch(id: "${BATCH}") {
+           entries(first: 2, after: "c", status: [FAILED, STAYED]) {
+             totalCount pageInfo { hasNextPage endCursor }
+             edges { cursor node {
+               id status code cellarItemId draftId rowIndex bottles } } } } }`,
+      {
+        "BottleBatchJobActor.get": () => batch,
+        "BottleBatchJobActor.entries": () => ({
+          entries: [
+            {
+              cursor: "d",
+              node: {
+                seq: 4,
+                status: "STAYED",
+                code: "CHANGED",
+                cellarItemId: null,
+                draftId: DRAFT,
+                rowIndex: 7,
+                bottles: 3,
+              },
+            },
+          ],
+          hasNextPage: true,
+          hasPreviousPage: true,
+          totalCount: 9,
+        }),
+      },
+    );
+    expect(result.errors).toBeUndefined();
+    expect(calls.find(({ method }) => method === "entries")?.args[1]).toEqual({
+      page: expect.objectContaining({ first: 2, after: "c" }),
+      status: ["FAILED", "STAYED"],
+    });
+    expect(result.data?.bottleBatch).toEqual({
+      entries: {
+        totalCount: 9,
+        pageInfo: { hasNextPage: true, endCursor: "d" },
+        edges: [
+          {
+            cursor: "d",
+            node: {
+              id: `${BATCH}:4`,
+              status: "STAYED",
+              code: "CHANGED",
+              cellarItemId: null,
+              draftId: DRAFT,
+              rowIndex: 7,
+              bottles: 3,
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("does not hide a fault as a batch that is not there", async () => {
+    const { result } = await run(read(BATCH), {
+      "BottleBatchJobActor.get": () => {
+        throw new Error("the database is away");
+      },
+    });
+    expect(result.errors).toHaveLength(1);
   });
 
   it("names a deleted cellar as null, with its bottles", async () => {
