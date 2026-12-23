@@ -4974,3 +4974,28 @@ describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
     }
   }
 });
+
+test("R-557: details typed where the label said nothing are kept as the person's", async () => {
+  const id = newDraft();
+  // A label that gave a name only.
+  read = lager({
+    draftFields: { name: "Case Lager" },
+    confirmedFields: [],
+    defaults: { name: "Case Lager" },
+  });
+  await openDraft(id);
+  await typeIn('[name="description"]', "Gift from a friend");
+  await click(button(/Finish later/), "Finish later");
+  assert.deepEqual(lastSave()?.confirmedFields, ["description"]);
+  // Opened and kept again, they still are.
+  read = lager({
+    draftFields: lastSave()?.fields,
+    confirmedFields: ["description"],
+    defaults: { name: "Case Lager" },
+  });
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await openDraft(id);
+  await click(button(/Finish later/), "Finish later");
+  assert.deepEqual(lastSave()?.confirmedFields, ["description"]);
+});
