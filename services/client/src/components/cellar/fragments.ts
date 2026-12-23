@@ -688,3 +688,97 @@ export const GetCellarIndexQuery = graphql(
 `,
   [CellarIndexCardFragment, ActorErrorFieldsFragment],
 );
+
+/**
+ * All bottles: which cellars are yours, in the order Cellars lists them, and
+ * how many bottles of theirs are finished.
+ */
+export const AllBottlesCellarsQuery = graphql(
+  `
+  query AllBottlesCellars($after: String) {
+    me {
+      __typename
+      id
+      finished: itemGroups(first: 1, status: EMPTY) {
+        bottleCount
+      }
+    }
+    myCellars(first: 100, after: $after, section: MINE) {
+      __typename
+      ... on CellarConnection {
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          cursor
+          node {
+            __typename
+            id
+            name
+          }
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * All bottles' Finished: every finished bottle of yours, with its cellar.
+ * `me.itemGroups` is always grouped, so a group's bottles carry their own ids
+ * and dates here and `loadAllFinished` parts them.
+ */
+export const AllBottlesDiaryQuery = graphql(
+  `
+  query AllBottlesDiary(
+    $first: Int!
+    $after: String
+    $offset: Int
+    $types: [ItemType!]
+    $search: String
+  ) {
+    me {
+      __typename
+      id
+      itemGroups(
+        first: $first
+        after: $after
+        offset: $offset
+        types: $types
+        status: EMPTY
+        sort: FINISHED_DESC
+        search: $search
+      ) {
+        totalCount
+        bottleCount
+        meaning
+        pageInfo {
+          hasNextPage
+          endCursor
+        }
+        edges {
+          cursor
+          node {
+            __typename
+            cellar {
+              __typename
+              id
+              name
+            }
+            group {
+              bottleIds
+              bottleOpenAt
+              bottleEmptyAt
+              ...CellarDiaryEntry
+            }
+          }
+        }
+      }
+    }
+  }
+`,
+  [CellarDiaryEntryFragment],
+);

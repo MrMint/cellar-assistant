@@ -1,7 +1,6 @@
 "use client";
 
-import { Factory, LayoutGrid } from "lucide-react";
-import Image from "next/image";
+import { Factory } from "lucide-react";
 import { parseAsArrayOf, parseAsString, useQueryState } from "nuqs";
 import {
   useCallback,
@@ -12,110 +11,74 @@ import {
   useState,
   useTransition,
 } from "react";
-import { AppBar } from "@/components/app/AppBar";
-import { IconButton } from "@/components/app/IconButton";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Close,
-  Edit,
-  ListView,
-  Search,
-  ShareOut,
-} from "@/components/app/icons";
+import { Arrange, ChevronRight, Edit, ShareOut } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import {
-  isTyping,
-  type KeyGroup,
-  useAppKey,
-  usePageKeys,
-} from "@/components/app/overlays/app-keys";
-import { DesktopPane } from "@/components/app/overlays/DesktopPane";
-import { openLayers } from "@/components/app/overlays/layers";
 import { useListSelection } from "@/components/app/overlays/list-selection";
 import {
   QuickLook,
   type QuickLookItem,
 } from "@/components/app/overlays/QuickLook";
-import { CountFilters } from "@/components/app/parts/CountStrip";
-import { usePhoto } from "@/components/app/parts/Photo";
 import { Stars } from "@/components/app/parts/Stars";
-import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { SCROLLER_SELECTOR } from "@/components/app/TabBar";
 import { useNavigate } from "@/components/app/useNavigate";
 import { LANDED_PARAM, parseLanded } from "@/components/capture/batch/landing";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ToFinishRow } from "@/components/drafts/ToFinishRow";
-import {
-  ItemPane,
-  ItemPaneMenu,
-  useItemPaneSource,
-} from "@/components/item/ItemPane";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
-import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
-import { SearchField } from "@/components/shell/SearchField";
 import { Button } from "@/components/ui/button";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { type ShareCapabilities, shareLink } from "@/lib/share/share-link";
 import { cn } from "@/lib/utils";
-import { getNextPlaceholder } from "@/utilities";
 import { EditCellarSheet } from "../CellarForm";
 import { CELLAR_STATUSES, type CellarStatus } from "../cellarItemsQuery";
 import { ArrangeSheet } from "./ArrangeSheet";
+import { BottlePane, BottlePhoto } from "./BottlePane";
 import {
   accessLine,
   CellarAccess,
   type CellarAccessProps,
 } from "./CellarAccess";
-import { EmptyShelf } from "./EmptyShelf";
-import { CELLARS_SECTION_HEAD } from "./index-card";
 import { type JumpLetter, JumpSheet } from "./JumpSheet";
-import {
-  ListBody,
-  NoMatch,
-  sectionId,
-  type ListView as View,
-} from "./ListBody";
-import {
-  BottlePlate,
-  ListRow,
-  ListTile,
-  ShelfHrefContext,
-  ShelfVisitorContext,
-  tileId,
-} from "./ListTile";
+import { sectionId, type ListView as View } from "./ListBody";
+import { CompactBar, ListDeskHeader, ListTitle } from "./ListHeader";
+import { ListNothing } from "./ListNothing";
+import { ListShown } from "./ListShown";
+import { ShelfHrefContext, ShelfVisitorContext, tileId } from "./ListTile";
+import { ListFilters, ListToolbar } from "./ListToolbar";
 import {
   type Arrangement,
   addedTodayOf,
+  allCountLine,
   arrange,
+  arrangementOf,
   bottleTotal,
   cellarNoun,
-  countedTotal,
   DEFAULT_ARRANGEMENT,
   filterBottles,
+  formatCount,
   hasDrinkBy,
   hasLocations,
   hasSharedStyle,
   isFiltered,
   type ListBottle,
+  type ListCellar,
   type ListFilter,
   type ListSection,
   letterOf,
   lettersOf,
   makerHitOf,
   NO_FILTER,
-  noMatchTitle,
   OTHERS_KEY,
   openTotal,
   parseArrangement,
   parseListFilter,
-  positionLabel,
   shelfCountLine,
   shelfItemHref,
   shelvesOf,
+  shownLine,
   stripCounts,
   wineStyleCounts,
   withOwnerNotes,
@@ -123,18 +86,31 @@ import {
 import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
 import { SelectBar } from "./SelectBar";
 import {
+  ALL_SHELF_KEYS,
+  FRIEND_SHELF_KEYS,
+  PickEscape,
+  SHELF_KEYS,
+  ShelfKeys,
+} from "./ShelfKeys";
+import {
   columnLabel,
-  ShelfTable,
   sortSections,
   type TableSort,
   tableSortOf,
-  useTableRatingClear,
 } from "./ShelfTable";
-import { Shelves } from "./Shelves";
+import { usePicks } from "./usePicks";
+
+/** What the list is of: one cellar, or every cellar of yours. */
+export type ListSource =
+  | { kind: "cellar"; id: string; name: string }
+  | {
+      kind: "all";
+      /** Your cellars in the order Cellars lists them. */
+      cellars: readonly ListCellar[];
+    };
 
 export type CellarListProps = {
-  cellarId: string;
-  cellarName: string;
+  source: ListSource;
   /** Every tile the server read (the cellar, or a search in it). */
   bottles: readonly ListBottle[];
   /** The header's count: bottles in the cellar (In cellar). */
@@ -143,7 +119,7 @@ export type CellarListProps = {
   search: string;
   status: CellarStatus;
   statusCounts: Record<CellarStatus, number>;
-  needsDetails: number;
+  needsDetails?: number;
   /** The owner or a co-owner: the header's Edit. */
   canEdit: boolean;
   /** A friend's shelf: the owner's name, for the subhead (CEL-42). */
@@ -170,19 +146,6 @@ export type CellarListProps = {
   place?: string | null;
 };
 
-const VIEWS = [
-  {
-    value: "tiles" as const,
-    label: "Tiles",
-    icon: <LayoutGrid aria-hidden className="size-5" />,
-  },
-  {
-    value: "rows" as const,
-    label: "Rows",
-    icon: <ListView aria-hidden className="size-5" />,
-  },
-];
-
 /** CELLAR-27: the view last chosen on this device, for every cellar. */
 const VIEW_KEY = "ca.cellar.view";
 const readView = (): View | null => {
@@ -206,24 +169,23 @@ const NAME_BESIDE_EDIT = 30;
 
 /** V3-13: the arrangement last chosen in the sheet, kept as the view is. */
 const SORT_KEY = "ca.cellar.sort";
-const readSort = (): Arrangement | null => {
+/** All bottles keeps its own: By cellar is there alone. */
+const ALL_SORT_KEY = "ca.all.sort";
+const readSort = (key: string): Arrangement | null => {
   try {
-    const kept = window.localStorage.getItem(SORT_KEY);
+    const kept = window.localStorage.getItem(key);
     return kept === null ? null : parseArrangement(kept);
   } catch {
     return null;
   }
 };
-const keepSort = (sort: Arrangement) => {
+const keepSort = (key: string, sort: Arrangement) => {
   try {
-    window.localStorage.setItem(SORT_KEY, sort);
+    window.localStorage.setItem(key, sort);
   } catch {
     // No storage: the address still holds it.
   }
 };
-
-/** From `md` the second view is the table (Cellars-desktop `table`). */
-const DESK_VIEWS = [VIEWS[0], { ...VIEWS[1], label: "Table" }] as const;
 
 /**
  * The header search on a shelf: the Cellars scope (MC-header, F-73); its
@@ -257,39 +219,6 @@ export async function shareCellar(
 /** The selection's id for a tile (MC-sel). */
 const keyOfBottle = (bottle: ListBottle): string => bottle.key;
 
-/**
- * The shelf's own rows in the keys dialog (Cellars-desktop `keys`), beside
- * MC-sel's J K / Enter / O / Esc. A friend's shelf has no Select or Edit.
- */
-const SHELF_KEYS: KeyGroup = {
-  title: "On this page",
-  rows: [
-    { keys: "← →", does: "Previous, next" },
-    { keys: "↑ ↓", does: "A row up or down" },
-    { keys: "Enter", does: "Open the page" },
-    { keys: "Space", does: "Peek in the pane" },
-    { keys: "⌘ Enter", does: "In a new tab" },
-    { keys: "X", does: "Select" },
-    { keys: "⌘ A", does: "Select all" },
-    { keys: "T", does: "Tiles or table" },
-    { keys: "S", does: "Arrange" },
-    { keys: "E", does: "Edit the cellar" },
-    { keys: "H", does: "Favorite" },
-  ],
-};
-const FRIEND_SHELF_KEYS: KeyGroup = {
-  title: "On this page",
-  rows: [
-    { keys: "← →", does: "Previous, next" },
-    { keys: "↑ ↓", does: "A row up or down" },
-    { keys: "Enter", does: "Open the page" },
-    { keys: "Space", does: "Peek in the pane" },
-    { keys: "⌘ Enter", does: "In a new tab" },
-    { keys: "T", does: "Tiles or table" },
-    { keys: "S", does: "Arrange" },
-  ],
-};
-
 /** Search results by meaning sit under a "Similar" header (Shelves ruling 6). */
 const splitByMatch = (sections: ListSection[]): ListSection[] =>
   sections.flatMap((section) => {
@@ -311,86 +240,6 @@ const splitByMatch = (sections: ListSection[]): ListSection[] =>
   });
 
 /**
- * A bottle's photo in the pane's head and the quick look: all of it, never
- * cropped (V1-25), or its plate when there is none or it does not load.
- */
-export function BottlePhoto({
-  bottle,
-  sizes,
-}: {
-  bottle: ListBottle;
-  sizes: string;
-}) {
-  const photo = usePhoto(bottle.photoUrl);
-  if (photo.url === null) return <BottlePlate bottle={bottle} />;
-  return (
-    <Image
-      src={photo.url}
-      alt=""
-      fill
-      sizes={sizes}
-      placeholder={getNextPlaceholder(bottle.photoPlaceholder)}
-      className="object-contain"
-      onError={photo.onError}
-    />
-  );
-}
-
-/**
- * The desktop pane for one bottle (MC-panes). It reads the item itself and
- * hands the read to both the pane's body and its glass `⋯` (H-115).
- */
-export function BottlePane({
-  bottle,
-  cellarId,
-  open,
-  onClose,
-  onPrevious,
-  onNext,
-  onExpand,
-  position,
-  pageHref,
-}: {
-  bottle: ListBottle;
-  cellarId: string;
-  open: boolean;
-  onClose: () => void;
-  onPrevious?: () => void;
-  onNext?: () => void;
-  onExpand: () => void;
-  /** F-256: "n of m" in the head, the bottle's place on the shelf. */
-  position?: string;
-  /** F-256: the bottle's page, for the body's "Open the page" row. */
-  pageHref?: string;
-}) {
-  const source = useItemPaneSource(bottle.itemId, bottle.type);
-  return (
-    <DesktopPane
-      open={open}
-      onClose={onClose}
-      title={bottle.name}
-      photo={<BottlePhoto bottle={bottle} sizes="440px" />}
-      onPrevious={onPrevious}
-      onNext={onNext}
-      onExpand={onExpand}
-      // F-274: Open page with its words, as the map and list panes say it.
-      expandLabel="Open page"
-      position={position}
-      // H5-151: the menu's add opens on the cellar the pane opened from.
-      more={<ItemPaneMenu source={source} cellarId={cellarId} />}
-    >
-      <ItemPane
-        itemId={bottle.itemId}
-        itemType={bottle.type}
-        cellarId={cellarId}
-        source={source}
-        pageHref={pageHref}
-      />
-    </DesktopPane>
-  );
-}
-
-/**
  * The cellar list (C1; combined/Cellar-flow, areas/Cellars-Shelves,
  * desktop/Cellar): a sticky top (back, name, bottles, Edit, tiles or rows;
  * the search and Arrange; the Open and kind counts), the Needs-details
@@ -399,15 +248,14 @@ export function BottlePane({
  * keys move a selection.
  */
 export function CellarList({
-  cellarId,
-  cellarName,
+  source,
   bottles: given,
   bottleCount,
   capped,
   search,
   status,
   statusCounts,
-  needsDetails,
+  needsDetails = 0,
   canEdit,
   ownerName,
   empty: cellarEmpty = false,
@@ -418,6 +266,9 @@ export function CellarList({
   privacy = null,
   place = null,
 }: CellarListProps) {
+  const all = source.kind === "all";
+  const cellarId = all ? null : source.id;
+  const title = all ? "All bottles" : source.name;
   const desktop = useMediaQuery(breakpointUp("md"));
   const navigate = useNavigate();
   // H5-111: a friend's shelf never shows the viewer's own notes as the
@@ -465,22 +316,28 @@ export function CellarList({
   // locations and dates. V3-12: varieties that no two bottles share.
   const without = useMemo<Arrangement[]>(
     () => [
-      ...(canEdit && hasLocations(bottles) ? [] : (["location"] as const)),
+      // A place in a cellar says nothing across cellars; By cellar sorts by it.
+      ...(!all && canEdit && hasLocations(bottles)
+        ? []
+        : (["location"] as const)),
+      ...(all ? [] : (["cellar"] as const)),
       ...(canEdit && hasDrinkBy(bottles) ? [] : (["drink-by"] as const)),
       ...(hasSharedStyle(bottles) ? [] : (["style"] as const)),
     ],
-    [canEdit, bottles],
+    [all, canEdit, bottles],
   );
   // V3-13: the address, else the arrangement kept on this device, where this
   // shelf offers it. A batch that just landed is shown on the plain shelf.
   const [keptSort, setKeptSort] = useState<Arrangement | null>(null);
-  useLayoutEffect(() => setKeptSort(readSort()), []);
+  const sortKey = all ? ALL_SORT_KEY : SORT_KEY;
+  useLayoutEffect(() => setKeptSort(readSort(sortKey)), [sortKey]);
   const fallback: Arrangement =
     keptSort === null || landed.length > 0 || without.includes(keptSort)
       ? DEFAULT_ARRANGEMENT
       : keptSort;
+  const asked = sortParam === null ? fallback : parseArrangement(sortParam);
   const arrangement =
-    sortParam === null ? fallback : parseArrangement(sortParam);
+    asked === (all ? "location" : "cellar") ? DEFAULT_ARRANGEMENT : asked;
   // Only the server can order by activity, and it reads the address.
   const askActivity = sortParam === null && fallback === "activity";
   useEffect(() => {
@@ -496,7 +353,10 @@ export function CellarList({
       ? viewParam
       : (keptView ?? "tiles");
   const linkOf = useCallback(
-    (href: string) => shelfItemHref(href, cellarId, arrangement),
+    // The item page's Previous and Next walk one cellar, so a link from All
+    // bottles carries none.
+    (href: string) =>
+      cellarId === null ? href : shelfItemHref(href, cellarId, arrangement),
     [cellarId, arrangement],
   );
   const filter = useMemo(
@@ -510,7 +370,7 @@ export function CellarList({
   // `kept`: chosen in the sheet, so remembered; a jump or See all is not.
   const setArrangement = (next: Arrangement, kept = false) => {
     if (kept) {
-      keepSort(next);
+      keepSort(sortKey, next);
       setKeptSort(next);
     }
     // The one in use, chosen again over a column's sort (DESK-41).
@@ -541,8 +401,8 @@ export function CellarList({
     [bottles, filter],
   );
   const counts = useMemo(
-    () => stripCounts(bottles, filter.open),
-    [bottles, filter.open],
+    () => stripCounts(bottles, { type: filter.type, open: filter.open }, kinds),
+    [bottles, filter.type, filter.open, kinds],
   );
   const wineStyles = useMemo(
     () => (filter.type === "WINE" ? wineStyleCounts(bottles, filter.open) : []),
@@ -566,10 +426,15 @@ export function CellarList({
     }
     return now === null ? [] : some(addedTodayOf(bottles, now));
   }, [now, searching, filtered, arrangement, bottles, landed]);
+  const cellars = all ? source.cellars : undefined;
   const sections = useMemo(
     () =>
       splitByMatch(
-        arrange(shown, arrangement === "shelves" ? "a-z" : arrangement),
+        arrange(
+          shown,
+          arrangement === "shelves" ? "a-z" : arrangement,
+          cellars,
+        ),
       ).flatMap((section) => {
         if (filter.open) {
           // Under Open a head counts the open ones, and a place whose own
@@ -585,7 +450,7 @@ export function CellarList({
             : section,
         ];
       }),
-    [shown, arrangement, addedToday.length, filter.open],
+    [shown, arrangement, cellars, addedToday.length, filter.open],
   );
   // Cellars-desktop `table`: the rows view from `md`, sorted by its heads.
   const tableOn = desktop && view === "rows";
@@ -660,61 +525,9 @@ export function CellarList({
       ?.scrollIntoView?.({ block: "nearest" });
   }, [sel.paneOpen]);
 
-  // DSA-81: Select. Ticked tiles, null while not selecting; Shift ticks a run.
-  const canPick = desktop && canEdit && !cellarEmpty;
-  const [picking, setPicking] = useState<ReadonlySet<string> | null>(null);
-  const pickAnchor = useRef<string | null>(null);
-  const pick = (key: string, range: boolean) => {
-    if (!canPick) return;
-    const keys = order.map((b) => b.key);
-    const anchor = pickAnchor.current;
-    setPicking((current) => {
-      const next = new Set(current ?? []);
-      const from = anchor === null ? -1 : keys.indexOf(anchor);
-      const to = keys.indexOf(key);
-      if (range && from !== -1 && to !== -1) {
-        for (const k of keys.slice(Math.min(from, to), Math.max(from, to) + 1))
-          next.add(k);
-        return next;
-      }
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-    pickAnchor.current = key;
-    sel.closePane();
-  };
-  const pickAll = () => {
-    if (!canPick) return;
-    sel.closePane();
-    setPicking(new Set(order.map((b) => b.key)));
-  };
-  const clearPicks = () => {
-    setPicking(null);
-    pickAnchor.current = null;
-  };
-  // F-262 (FR-24): leaving select mode unmounts the bar. If focus was in it
-  // (Esc, Clear, a bulk write), it lands on Select, the toolbar's button
-  // that put the bar there, never on <body>. In the commit, not a frame.
-  const selectRef = useRef<HTMLButtonElement | null>(null);
-  const wasPicking = useRef(false);
-  useLayoutEffect(() => {
-    const left = wasPicking.current && picking === null;
-    wasPicking.current = picking !== null;
-    if (!left) return;
-    const active = document.activeElement;
-    if (active === null || active === document.body) {
-      selectRef.current?.focus();
-    }
-  }, [picking]);
-  const pickedTiles = useMemo(
-    () => (picking === null ? [] : order.filter((b) => picking.has(b.key))),
-    [picking, order],
-  );
-  // The table's Rating cell reads the row's own review before it writes.
-  const [rateTarget, setRateTarget] = useState<ListBottle | undefined>();
-  const tableWrites = useBottleKeyWrites(rateTarget, overlay);
-  const clearRating = useTableRatingClear(rateTarget, overlay);
+  // All bottles gets Select once its writes can name several cellars.
+  const canPick = desktop && canEdit && !all && !cellarEmpty;
+  const picks = usePicks({ order, canPick, onPick: sel.closePane });
   const [arrangeOpen, setArrangeOpen] = useState(false);
 
   const onPeek = useCallback(
@@ -730,6 +543,7 @@ export function CellarList({
   const [jumpOpen, setJumpOpen] = useState(false);
   const grouped =
     arrangement === "maker" ||
+    arrangement === "cellar" ||
     arrangement === "style" ||
     (arrangement === "location" && hasLocations(shown));
   const letters: JumpLetter[] = useMemo(() => {
@@ -760,6 +574,14 @@ export function CellarList({
       target: tileId(entry.firstKey),
     }));
   }, [grouped, arrangement, sections, shown]);
+  const places =
+    arrangement === "cellar"
+      ? sections.map((section) => ({
+          name: section.title ?? "",
+          count: section.count,
+          target: sectionId(section.key),
+        }))
+      : undefined;
   // DESK-41: a column that orders the whole table names the Arrange button.
   // Inside groups it orders each group, and the grouping keeps its name.
   const sortedBy =
@@ -786,6 +608,10 @@ export function CellarList({
     );
   };
 
+  const arrangeWord =
+    status === "finished"
+      ? "Finished"
+      : (sortedBy ?? arrangementOf(arrangement).short);
   const keysOn = desktop && order.length > 0;
 
   const peekItems: QuickLookItem[] = useMemo(
@@ -794,7 +620,9 @@ export function CellarList({
         id: bottle.key,
         title: bottle.name,
         meta:
-          [bottle.maker, bottle.style].filter(Boolean).join(" · ") || undefined,
+          [bottle.maker, bottle.style, bottle.cellar?.name]
+            .filter(Boolean)
+            .join(" · ") || undefined,
         photo: (
           <div className="relative aspect-square w-full overflow-hidden bg-raised">
             <BottlePhoto bottle={bottle} sizes="100vw" />
@@ -807,11 +635,13 @@ export function CellarList({
   );
 
   const empty = order.length === 0;
+  const finishedView = status === "finished";
   const statusLabel =
     CELLAR_STATUSES.find((entry) => entry.value === status)?.label ?? "";
   // F-158: "· N match" while a search or a filter narrows the shelf, in
   // bottles as the strip counts them (CELLAR-23; "Similar" ones are not
   // matches).
+  const noun = cellarNoun(kinds);
   const countShown = filter.open ? openTotal : bottleTotal;
   const matched =
     body !== undefined
@@ -821,7 +651,7 @@ export function CellarList({
         : filtered && countShown(shown) !== bottleTotal(bottles)
           ? countShown(shown)
           : null;
-  const countLine = cellarEmpty
+  const summary = cellarEmpty
     ? // V3-24: somebody else's empty cellar still says whose it is.
       canEdit
       ? null
@@ -829,16 +659,32 @@ export function CellarList({
     : shelfCountLine({
         count: bottleCount,
         // W2-11: a search keeps the cellar's own summary.
-        open: searching ? openCount : counts.open.count,
+        open: searching ? openCount : openTotal(bottles),
         status,
         owner: canEdit ? null : ownerName,
         capped,
-        noun: cellarNoun(kinds),
+        noun,
         match: matched,
       });
+  // All bottles says how many cellars: the strip under it has the counts.
+  const countLine =
+    source.kind === "cellar"
+      ? summary
+      : cellarEmpty
+        ? null
+        : allCountLine({
+            cellars: source.cellars.length,
+            match: searching && body === undefined ? matched : null,
+          });
+  const compactLine = !all
+    ? countLine
+    : finishedView
+      ? `${formatCount(statusCounts.finished)} finished`
+      : shownLine(filter, countShown(shown), noun);
   const access = accessLine({ privacy, place });
   // V3-25: more than two lines beside Edit hold, so Edit goes below the name.
-  const longName = canEdit && cellarName.length > NAME_BESIDE_EDIT;
+  const manage = !all && canEdit;
+  const longName = manage && title.length > NAME_BESIDE_EDIT;
   const phoneMeta = (
     <>
       {countLine !== null && (
@@ -857,7 +703,6 @@ export function CellarList({
     searching && canEdit && arrangement !== "maker" && body === undefined
       ? makerHitOf(bottles, search)
       : null;
-  const finishedView = status === "finished";
   const [editOpen, setEditOpen] = useState(false);
   // The compact bar (Add-bottle cellar-scrolled): once the title row has
   // scrolled away, a one-line bar holds the name and the count.
@@ -909,7 +754,7 @@ export function CellarList({
   const headerSearch = useMemo(
     () => ({
       ...HEADER_SEARCH,
-      placeholder: `Search ${cellarName}`,
+      placeholder: all ? "Search all bottles" : `Search ${title}`,
       onQuery: (query: string) => {
         if (headerTimer.current !== null) clearTimeout(headerTimer.current);
         headerTimer.current = setTimeout(() => {
@@ -918,7 +763,7 @@ export function CellarList({
         }, 300);
       },
     }),
-    [cellarName, setSearch],
+    [all, title, setSearch],
   );
 
   return (
@@ -932,40 +777,30 @@ export function CellarList({
             // must clear (their scroll-mt): the compact bar on a phone, the
             // bulk bar while ticking, nothing at a desk otherwise. More than
             // that took the list to its top as a pane opened (H-81).
-            data-picking={picking === null ? undefined : ""}
+            data-picking={picks.picking === null ? undefined : ""}
           >
             {/* V3-21: from `md` 32 at each side, as the header's search. */}
             <div className="flex min-w-0 flex-1 flex-col gap-4 md:px-4">
               {/* Cellars-desktop `shelf` (DSA-72): back, name and count in
                   the shell's header, Edit outlined beside its search. */}
               {desktop && (
-                <DesktopHeaderContent
-                  back={
-                    <Link
-                      href="/cellars"
-                      aria-label="Cellars"
-                      className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                    >
-                      <ChevronLeft aria-hidden className="size-6" />
-                    </Link>
-                  }
-                  // CELLAR-38: one line here, so the pointer reads the rest.
-                  title={<span title={cellarName}>{cellarName}</span>}
+                <ListDeskHeader
+                  back={all}
+                  title={title}
                   meta={
                     [countLine, access].filter(Boolean).join(" · ") || undefined
                   }
-                  // F-73 (MC-header): the header search keeps the Cellars
-                  // scope; F-211: it is the shelf's one field and searches
-                  // this cellar, "Search <cellar>" as the board draws.
                   search={headerSearch}
                   actions={
-                    canEdit ? (
+                    source.kind === "cellar" && canEdit ? (
                       <>
                         {/* F-71: the board's outlined Share, beside Edit. */}
                         <Button
                           variant="outline"
                           data-slot="cellar-share"
-                          onClick={() => void shareCellar(cellarId, cellarName)}
+                          onClick={() =>
+                            void shareCellar(source.id, source.name)
+                          }
                         >
                           <ShareOut aria-hidden />
                           Share
@@ -989,8 +824,22 @@ export function CellarList({
               {!desktop && (
                 <CompactBar
                   show={compact}
-                  cellarName={cellarName}
-                  countLine={countLine}
+                  cellarName={title}
+                  countLine={compactLine}
+                  arrange={
+                    all && !cellarEmpty ? (
+                      <Button
+                        variant="outline"
+                        aria-haspopup="dialog"
+                        aria-label={`Arrange: ${arrangeWord}`}
+                        className="shrink-0 px-3"
+                        onClick={() => setArrangeOpen(true)}
+                      >
+                        <Arrange aria-hidden />
+                        {arrangeWord}
+                      </Button>
+                    ) : undefined
+                  }
                   onTop={toTop}
                   onSearch={
                     cellarEmpty
@@ -1009,113 +858,69 @@ export function CellarList({
                   "-mx-4 flex flex-col gap-3 bg-background px-4 pt-3 pb-1 md:pt-1",
                   // V1-23: the bulk bar stays in reach down a long shelf. The
                   // scroller pads 16, and sticky counts from inside it.
-                  picking !== null && "sticky -top-4 z-20 md:py-3",
+                  picks.picking !== null && "sticky -top-4 z-20 md:py-3",
                 )}
               >
-                <div
-                  ref={titleRef}
-                  className="flex min-h-11 flex-wrap items-center gap-2 md:hidden"
-                >
-                  {/* F-49: AppBar's Back and title, as every pushed page. */}
-                  <div
-                    className={cn(
-                      "flex min-w-0 flex-1 flex-col",
-                      longName && "basis-full",
-                    )}
-                  >
-                    <AppBar
-                      parent="/cellars"
-                      backLabel="Back to Cellars"
-                      // CELLAR-38: a long name takes two lines, or three
-                      // with Edit on the line below (V3-25).
-                      title={
-                        <h1
-                          className={cn(
-                            "t-screen m-0 ml-1 text-ink",
-                            longName ? "line-clamp-3" : "line-clamp-2",
-                          )}
-                        >
-                          {cellarName}
-                        </h1>
-                      }
-                    />
-                    {!longName && phoneMeta}
-                  </div>
-                  {longName && (
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      {phoneMeta}
-                    </div>
-                  )}
-                  {canEdit && !desktop && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        feedback("press");
-                        setEditOpen(true);
-                      }}
-                      // FR-1 / W2-6: a worded control keeps a 3:1 outline.
-                      data-slot="cellar-edit"
-                      className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                    >
-                      Edit
-                    </button>
-                  )}
-                </div>
-                {!cellarEmpty && picking !== null ? (
+                <ListTitle
+                  titleRef={titleRef}
+                  back={all}
+                  title={title}
+                  long={longName}
+                  meta={phoneMeta}
+                  action={
+                    manage &&
+                    !desktop && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          feedback("press");
+                          setEditOpen(true);
+                        }}
+                        // FR-1 / W2-6: a worded control keeps a 3:1 outline.
+                        data-slot="cellar-edit"
+                        className="t-head flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
+                      >
+                        Edit
+                      </button>
+                    )
+                  }
+                />
+                {!cellarEmpty && cellarId !== null && picks.picking !== null ? (
                   <SelectBar
                     cellarId={cellarId}
                     canEdit={canEdit}
-                    picked={pickedTiles}
+                    picked={picks.picked}
                     all={order}
-                    onSelectAll={pickAll}
-                    onClear={clearPicks}
+                    onSelectAll={picks.pickAll}
+                    onClear={picks.clear}
                   />
                 ) : (
                   !cellarEmpty && (
-                    <div
-                      data-slot="cellar-list-toolbar"
-                      // H-17: beside the pane the strip and the controls take
-                      // a line each, never run under it.
-                      className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-2"
-                    >
-                      <div className="flex items-center gap-2 md:order-2 md:ml-auto">
-                        {/* F-211: phone only; on desktop the header's
-                            field searches the shelf. */}
-                        {!desktop && (
-                          // F-261: the server renders with `desktop`
-                          // false, so CSS hides it from md until then.
-                          <div className="@container min-w-0 flex-1 md:hidden">
-                            <SearchField
-                              aria-label="Search this cellar"
-                              placeholder="Search"
-                              defaultValue={search}
-                              debounceTimeout={300}
-                              searching={pending}
-                              onDebounced={(value) =>
-                                void setSearch(
-                                  value.trim() === "" ? null : value,
-                                )
-                              }
-                              // VA-8: with no room for the whole word
-                              // (320 wide), the magnifier says it alone.
-                              className="@max-[8.25rem]:[&_input]:placeholder:text-transparent"
-                            />
-                          </div>
-                        )}
-                        {canPick && !finishedView && (
+                    <ListToolbar
+                      desktop={desktop}
+                      search={search}
+                      searchLabel={
+                        all ? "Search all bottles" : "Search this cellar"
+                      }
+                      pending={pending}
+                      onSearch={(next) => void setSearch(next)}
+                      select={
+                        canPick &&
+                        !finishedView && (
                           <Button
-                            ref={selectRef}
+                            ref={picks.selectRef}
                             variant="outline"
                             data-slot="cellar-select"
                             onClick={() => {
                               feedback("press");
-                              sel.closePane();
-                              setPicking(new Set());
+                              picks.start();
                             }}
                           >
                             Select
                           </Button>
-                        )}
+                        )
+                      }
+                      arrange={
                         <ArrangeSheet
                           arrangement={arrangement}
                           onArrangementChange={(next) =>
@@ -1128,6 +933,11 @@ export function CellarList({
                           statusCounts={statusCounts}
                           onJump={openJump}
                           without={without}
+                          jumpLabel={
+                            arrangement === "cellar"
+                              ? "Jump to a cellar"
+                              : undefined
+                          }
                           sortedBy={sortedBy}
                           // F-156/F-157 (W2-10, Q-21): a search keeps the
                           // shelf's sort and its name; it never flips to Match.
@@ -1135,107 +945,49 @@ export function CellarList({
                           open={arrangeOpen}
                           onOpenChange={setArrangeOpen}
                         />
-                        {/* FI2-23: the Finished diary has no tiles to toggle. */}
-                        {!finishedView && (
-                          <SegmentedControl
-                            aria-label="View"
-                            value={view}
-                            onValueChange={setView}
-                            options={desktop ? DESK_VIEWS : VIEWS}
-                            className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
+                      }
+                      view={view}
+                      onView={finishedView ? undefined : setView}
+                      statusLabel={status === "in-cellar" ? null : statusLabel}
+                      whereWords={
+                        all
+                          ? "what is in your cellars"
+                          : "what is in the cellar"
+                      }
+                      onStatusClear={() => void setStatus(null)}
+                      filters={
+                        // Cellars-Shelves `no-match`: a search that finds nothing here
+                        // draws no strip. All bottles' board keeps it.
+                        body === undefined &&
+                        (all || !(searching && empty)) && (
+                          <ListFilters
+                            bottles={bottles}
+                            keep={all}
+                            counts={counts}
+                            wineStyles={wineStyles}
+                            filter={filter}
+                            noun={noun}
+                            onFilter={setFilter}
                           />
-                        )}
-                      </div>
-                      {status !== "in-cellar" && (
-                        <button
-                          type="button"
-                          aria-pressed="true"
-                          aria-label={`${statusLabel}, show what is in the cellar`}
-                          data-slot="cellar-status-chip"
-                          onClick={() => {
-                            feedback("tick");
-                            void setStatus(null);
-                          }}
-                          className="t-cap flex h-11 items-center gap-1.5 self-start rounded-md border border-ink bg-sel px-3 text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 md:order-1 md:self-center"
-                        >
-                          {statusLabel}
-                          <Close aria-hidden className="size-4" />
-                        </button>
-                      )}
-                      {/* Cellars-Shelves `no-match`: a search that finds
-                          nothing here draws no strip. */}
-                      {body === undefined &&
-                        bottles.length > 0 &&
-                        !(searching && empty) && (
-                          // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
-                          <div
-                            role="group"
-                            aria-label="Show only"
-                            className="flex min-w-0 gap-2 md:order-1 md:max-w-full"
-                          >
-                            {/* CELLAR-22: Open and a kind are two choices. */}
-                            <CountFilters<"OPEN">
-                              aria-label="Open"
-                              lead={counts.open}
-                              cells={[]}
-                              value={filter.open ? "OPEN" : null}
-                              onValueChange={(next) =>
-                                setFilter({ ...filter, open: next !== null })
-                              }
-                              className={cn(
-                                "shrink-0",
-                                counts.open.count === 0 && "hidden",
-                              )}
-                            />
-                            <CountFilters<ApiItemType>
-                              aria-label="Kind"
-                              all={counts.all}
-                              cells={counts.kinds}
-                              value={filter.type}
-                              onValueChange={(type) =>
-                                setFilter({ ...filter, type, style: null })
-                              }
-                              // F-66 (W-b-1): each cell keeps its words and a
-                              // 44 px target; a strip wider than its line
-                              // scrolls.
-                              className="min-w-0 flex-1 md:[&_button]:min-w-16 md:[&_button]:px-2"
-                            />
-                          </div>
-                        )}
-                      {/* FRESH-2: Wine chosen, then red, white, sparkling. */}
-                      {body === undefined &&
-                        !(searching && empty) &&
-                        (wineStyles.length > 1 || filter.style !== null) && (
-                          <CountFilters<string>
-                            aria-label="Wine style"
-                            all={{
-                              label: "All wine",
-                              count: countedTotal(
-                                bottles.filter((b) => b.type === "WINE"),
-                                filter.open,
-                              ),
-                            }}
-                            cells={wineStyles}
-                            value={filter.style}
-                            onValueChange={(style) =>
-                              setFilter({ ...filter, style })
-                            }
-                            className="min-w-0 md:order-3 md:max-w-full md:[&_button]:min-w-16 md:[&_button]:px-2"
-                          />
-                        )}
-                    </div>
+                        )
+                      }
+                    />
                   )
                 )}
               </header>
 
               {/* FI2-23 (Add-bottle `fin.has`: not while filtering): the
                   row is the shelf's, not a search's or the diary's. */}
-              {!searching && !finishedView && !filtered && needsDetails > 0 && (
-                <ToFinishRow
-                  count={needsDetails}
-                  href={`/to-finish?cellar=${cellarId}`}
-                />
-              )}
+              {!searching &&
+                !finishedView &&
+                !filtered &&
+                cellarId !== null &&
+                needsDetails > 0 && (
+                  <ToFinishRow
+                    count={needsDetails}
+                    href={`/to-finish?cellar=${cellarId}`}
+                  />
+                )}
 
               {makerHit !== null && (
                 <Link
@@ -1260,122 +1012,52 @@ export function CellarList({
               {body !== undefined ? (
                 body
               ) : empty ? (
-                searching ? (
-                  // CEL-39: a match in another cellar leads; the no-match block
-                  // shows only when nothing matches anywhere.
-                  <div
-                    data-slot="cellar-search-none"
-                    className="group/none flex flex-col gap-4 has-[[data-slot=cellar-search-elsewhere]]:[&_[data-slot=cellar-no-match]]:hidden"
-                  >
-                    {/* FRESH-4: said before another cellar's matches. */}
-                    <p
-                      data-slot="cellar-search-none-here"
-                      className="t-body m-0 hidden text-ink-2 group-has-[[data-slot=cellar-search-elsewhere]]/none:block"
-                    >
-                      Nothing in {cellarName} matches “{search.trim()}”
-                    </p>
-                    {elsewhere}
-                    <NoMatch
-                      title={noMatchTitle(search, kinds)}
-                      description={
-                        canEdit ? "Check the spelling, or add it." : undefined
-                      }
-                      addTo={canEdit ? cellarId : undefined}
-                      name={search.trim()}
-                      action="Clear search"
-                      onAction={clearSearch}
-                    />
-                  </div>
-                ) : filtered ? (
-                  <NoMatch
-                    title={
-                      filter.open && filter.type === null
-                        ? "Nothing open"
-                        : "No bottle here"
-                    }
-                    action="Show all"
-                    onAction={() => setFilter(NO_FILTER)}
-                  />
-                ) : (
-                  // CELLAR-15: everything in it is finished.
-                  <EmptyShelf
-                    cellarId={cellarId}
-                    cellarName={cellarName}
-                    canAdd={canEdit}
-                    finished={statusCounts.finished}
-                    onShowFinished={() => {
-                      feedback("tick");
-                      void setStatus("finished");
-                    }}
-                  />
-                )
-              ) : tableOn ? (
-                <ShelfTable
-                  sections={shownSections}
-                  sort={tableSort}
-                  onSort={setTableSort}
-                  onOpen={onOpen}
-                  selectedKey={selected}
-                  picked={picking}
-                  onPick={canPick ? pick : undefined}
-                  onPickAll={
-                    canPick
-                      ? (all) => (all ? pickAll() : clearPicks())
-                      : undefined
-                  }
-                  onEdit={canEdit ? setRateTarget : undefined}
-                  onClear={canEdit ? clearRating : undefined}
-                  onRate={
-                    canEdit
-                      ? (bottle, score) => {
-                          if (
-                            !tableWrites.ready ||
-                            rateTarget?.key !== bottle.key
-                          ) {
-                            notify("Reading your rating, try again");
-                            return;
-                          }
-                          tableWrites.rate(bottle, score);
-                        }
-                      : undefined
-                  }
+                <ListNothing
+                  cellar={source.kind === "cellar" ? source : null}
+                  canEdit={canEdit}
+                  search={search}
+                  kinds={kinds}
+                  filter={filter}
+                  filtered={filtered}
+                  finished={statusCounts.finished}
+                  elsewhere={elsewhere}
+                  onClearSearch={clearSearch}
+                  onClearFilter={() => setFilter(NO_FILTER)}
+                  onShowFinished={() => {
+                    feedback("tick");
+                    void setStatus("finished");
+                  }}
                 />
-              ) : shelves !== null ? (
-                <Shelves
+              ) : (
+                <ListShown
+                  desktop={desktop}
+                  view={view}
+                  table={
+                    tableOn ? { sort: tableSort, onSort: setTableSort } : null
+                  }
+                  sections={shownSections}
                   shelves={shelves}
+                  addedToday={addedToday}
                   onSeeAll={(shelf) => {
                     feedback("tick");
                     setArrangement(shelf.seeAll.arrangement);
                     setFilter(shelf.seeAll.filter);
                   }}
                   onPeek={onPeek}
-                  onOpen={desktop ? onOpen : undefined}
+                  onOpen={onOpen}
                   selectedKey={selected}
-                  selectedBy="keyboard"
+                  picked={picks.picking}
+                  onPick={canPick ? picks.pick : undefined}
+                  onPickAll={
+                    canPick
+                      ? (all) => (all ? picks.pickAll() : picks.clear())
+                      : undefined
+                  }
+                  // A cellar's head is its door alone; Arrange has the jump.
+                  onJump={arrangement === "cellar" ? undefined : openJump}
+                  canEdit={canEdit}
+                  overlay={overlay}
                 />
-              ) : (
-                <>
-                  {addedToday.length > 0 && (
-                    <AddedToday
-                      bottles={addedToday}
-                      view={view}
-                      onPeek={onPeek}
-                      onOpen={desktop ? onOpen : undefined}
-                    />
-                  )}
-                  <ListBody
-                    sections={sections}
-                    view={view}
-                    onPeek={onPeek}
-                    onOpen={desktop ? onOpen : undefined}
-                    selectedKey={selected}
-                    selectedBy="keyboard"
-                    onJump={openJump}
-                    flat={desktop}
-                    picked={picking}
-                    onPick={canPick ? pick : undefined}
-                  />
-                </>
               )}
 
               {!(empty && searching) && elsewhere}
@@ -1389,7 +1071,7 @@ export function CellarList({
               >
                 <BottlePane
                   bottle={paneBottle}
-                  cellarId={cellarId}
+                  cellarId={paneBottle.cellar?.id ?? cellarId ?? undefined}
                   open={sel.paneOpen}
                   onClose={sel.closePane}
                   onPrevious={
@@ -1404,14 +1086,6 @@ export function CellarList({
                       : undefined
                   }
                   onExpand={() => navigate.push(linkOf(paneBottle.href))}
-                  // F-256 (V3-fid-2): where it is on the shelf, in the
-                  // header's bottles (DESK-27), or the table's rows (VQ-13);
-                  // and the page row at the end.
-                  position={positionLabel(
-                    byKey.get(paneBottle.key)?.index ?? 0,
-                    order,
-                    tableOn ? (rows) => rows.length : countShown,
-                  )}
                   pageHref={linkOf(paneBottle.href)}
                 />
               </div>
@@ -1436,25 +1110,31 @@ export function CellarList({
                   canPick
                     ? () => {
                         if (selected === null) return false;
-                        pick(selected, false);
+                        picks.pick(selected, false);
                       }
                     : undefined
                 }
-                onPickAll={canPick ? pickAll : undefined}
+                onPickAll={canPick ? picks.pickAll : undefined}
                 onToggleView={() => {
                   feedback("tick");
                   setView(view === "tiles" ? "rows" : "tiles");
                 }}
                 onArrange={() => setArrangeOpen(true)}
-                onEdit={canEdit ? () => setEditOpen(true) : undefined}
+                onEdit={manage ? () => setEditOpen(true) : undefined}
                 onFavourite={() => {
                   if (paneBottle === undefined || !canEdit) return false;
                   keyWrites.favourite(paneBottle);
                 }}
-                group={canEdit ? SHELF_KEYS : FRIEND_SHELF_KEYS}
+                group={
+                  all
+                    ? ALL_SHELF_KEYS
+                    : canEdit
+                      ? SHELF_KEYS
+                      : FRIEND_SHELF_KEYS
+                }
               />
             )}
-            {picking !== null && <PickEscape onEscape={clearPicks} />}
+            {picks.picking !== null && <PickEscape onEscape={picks.clear} />}
 
             <QuickLook
               open={peek !== null}
@@ -1463,9 +1143,11 @@ export function CellarList({
               }}
               items={peekItems}
               index={peek ?? 0}
+              // It counted tiles, and every number here is bottles.
+              counter={false}
               onIndexChange={setPeek}
             />
-            {canEdit && (
+            {cellarId !== null && canEdit && (
               <EditCellarSheet
                 open={editOpen}
                 onOpenChange={setEditOpen}
@@ -1476,8 +1158,13 @@ export function CellarList({
               open={jumpOpen}
               onOpenChange={setJumpOpen}
               title={
-                arrangement === "maker" ? "Jump to a maker" : "Jump to a letter"
+                arrangement === "maker"
+                  ? "Jump to a maker"
+                  : arrangement === "cellar"
+                    ? "Jump to a cellar"
+                    : "Jump to a letter"
               }
+              places={places}
               letters={letters}
               onJump={jump}
             />
@@ -1486,230 +1173,4 @@ export function CellarList({
       </ShelfHrefContext.Provider>
     </ListOverlayContext.Provider>
   );
-}
-
-/**
- * "Added today" (Add-bottle `landed`; ADD-67, RSH-3): a rail of 160 tiles
- * badged "New" over the shelf, so a fresh add lands somewhere visible.
- */
-export function AddedToday({
-  bottles,
-  view = "tiles",
-  onPeek,
-  onOpen,
-}: {
-  bottles: readonly ListBottle[];
-  /** Under Rows it is rows too (V3-23). */
-  view?: View;
-  onPeek: (key: string) => void;
-  onOpen?: (key: string) => void;
-}) {
-  return (
-    <section
-      aria-label="Added today"
-      data-slot="cellar-added-today"
-      className="flex flex-col gap-3"
-    >
-      <h2 className="m-0 flex min-h-11 items-center gap-2">
-        <span className={CELLARS_SECTION_HEAD}>Added today</span>
-        <span className="t-cap tabular text-ink-3">{bottleTotal(bottles)}</span>
-      </h2>
-      {view === "rows" ? (
-        <div className="flex flex-col divide-y divide-rule overflow-hidden rounded-md bg-card">
-          {bottles.map((bottle) => (
-            <ListRow
-              key={bottle.key}
-              bottle={bottle}
-              anchor={false}
-              onPeek={onPeek}
-              onOpen={onOpen}
-              selected={null}
-            />
-          ))}
-        </div>
-      ) : (
-        <div className="-mx-4 flex snap-x scroll-px-4 gap-4 overflow-x-auto px-4 pb-1">
-          {bottles.map((bottle) => (
-            // F-130 (W2-13): a grid column's width (half the shelf less half
-            // the grid's 16 gap), so the rail's edges line up with the grid's.
-            <div
-              key={bottle.key}
-              data-slot="cellar-added-today-tile"
-              className="w-[calc(50%-0.5rem)] shrink-0 snap-start md:w-46"
-            >
-              <ListTile
-                bottle={{ ...bottle, note: null }}
-                badge={bottle.open ? undefined : "New"}
-                anchor={false}
-                onPeek={onPeek}
-                onOpen={onOpen}
-                selected={null}
-              />
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  );
-}
-
-/**
- * The shelf's compact bar (Add-bottle `cellar-scrolled`): back, the name and
- * the count on one line, pinned once the header has scrolled away. The name
- * goes to the top and the glass to the search (CELLAR-26). Inert while
- * hidden, so it is never tabbed to or read twice.
- */
-function CompactBar({
-  show,
-  cellarName,
-  countLine,
-  onTop,
-  onSearch,
-}: {
-  show: boolean;
-  cellarName: string;
-  countLine: string | null;
-  onTop: () => void;
-  onSearch?: () => void;
-}) {
-  return (
-    <div className="sticky -top-4 z-20 -mx-4 -mt-4 -mb-4 h-0">
-      <div
-        data-slot="cellar-list-compact"
-        data-show={show ? "" : undefined}
-        inert={!show}
-        className={cn(
-          "flex h-14 items-center gap-2 border-hair border-b bg-background px-4 transition-[opacity,visibility] duration-(--ca-dur-short) ease-standard",
-          // H-79: hidden, not only clear: its Back lies over the page's own.
-          show ? "opacity-100" : "pointer-events-none invisible opacity-0",
-        )}
-      >
-        <Link
-          href="/cellars"
-          aria-label="Cellars"
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-        >
-          <ChevronLeft aria-hidden className="size-6" />
-        </Link>
-        <button
-          type="button"
-          aria-label={`${cellarName}, back to the top`}
-          onClick={onTop}
-          className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-md text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-        >
-          <span className="t-head min-w-24 flex-1 truncate text-ink">
-            {cellarName}
-          </span>
-          {countLine !== null && (
-            <span className="t-cap tabular min-w-0 truncate text-ink-2">
-              {countLine}
-            </span>
-          )}
-        </button>
-        {onSearch !== undefined && (
-          <IconButton
-            aria-label="Search this cellar"
-            className="-mr-2 shrink-0 text-ink"
-            onClick={onSearch}
-          >
-            <Search aria-hidden />
-          </IconButton>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The shelf's own keys beside MC-sel's (Cellars-desktop `keys`): arrows
- * follow the grid (DESK-40; J and K are next and previous), Space peeks in the pane, X ticks the selection, T switches
- * tiles and table, S opens Arrange, E edits the cellar, H favourites. ⌘A
- * and ⌘ Enter carry a modifier, which the app's dispatcher leaves to the
- * browser, so they listen on the window (never while typing or under an
- * overlay). A handler returning `false` declines the key.
- */
-function ShelfKeys({
-  paneOpen,
-  onNext,
-  onPrevious,
-  onRow,
-  onSpace,
-  onNewTab,
-  onPick,
-  onPickAll,
-  onToggleView,
-  onArrange,
-  onEdit,
-  onFavourite,
-  group,
-}: {
-  paneOpen: boolean;
-  onNext: () => void;
-  onPrevious: () => void;
-  /** On tiles, a row down or up; the table's rows are next and previous. */
-  onRow?: (step: 1 | -1) => void;
-  onSpace: () => false | undefined;
-  onNewTab: () => false | undefined;
-  onPick?: () => false | undefined;
-  onPickAll?: () => void;
-  onToggleView: () => void;
-  onArrange: () => void;
-  onEdit?: () => void;
-  onFavourite: () => false | undefined;
-  group: KeyGroup;
-}) {
-  // The list's keys work under its own pane, not under anything higher.
-  const live = () => openLayers() <= (paneOpen ? 1 : 0);
-  const walk = (step: () => void) => () => {
-    if (!live()) return false;
-    step();
-  };
-  useAppKey(
-    "ArrowDown",
-    walk(() => (onRow === undefined ? onNext() : onRow(1))),
-  );
-  useAppKey("ArrowRight", walk(onNext));
-  useAppKey(
-    "ArrowUp",
-    walk(() => (onRow === undefined ? onPrevious() : onRow(-1))),
-  );
-  useAppKey("ArrowLeft", walk(onPrevious));
-  useAppKey(" ", () => (live() ? onSpace() : false));
-  useAppKey("x", () => (live() && onPick !== undefined ? onPick() : false));
-  useAppKey("t", () => (live() ? onToggleView() : false));
-  useAppKey("s", () => (live() ? onArrange() : false));
-  useAppKey("e", () => (live() && onEdit !== undefined ? onEdit() : false));
-  useAppKey("h", () => (live() ? onFavourite() : false));
-  usePageKeys(group);
-
-  const latest = useRef({ onNewTab, onPickAll, live });
-  latest.current = { onNewTab, onPickAll, live };
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-      if (event.defaultPrevented || isTyping(event.target)) return;
-      const now = latest.current;
-      if (!now.live()) return;
-      const key = event.key.toLowerCase();
-      if (key === "a" && now.onPickAll !== undefined) {
-        event.preventDefault();
-        now.onPickAll();
-      } else if (key === "enter" && now.onNewTab() !== false) {
-        event.preventDefault();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
-  return null;
-}
-
-/** Esc while selecting clears the ticks (the newest Escape handler wins). */
-function PickEscape({ onEscape }: { onEscape: () => void }) {
-  useAppKey("Escape", () => {
-    if (openLayers() > 0) return false;
-    feedback("tick");
-    onEscape();
-  });
-  return null;
 }

@@ -198,7 +198,7 @@ function SectionHead({
  * A search that found nothing (CEL-36, ADD-86; the §4 frame): a 48 glyph in
  * a 96 disc, "No bottle matches “…”", and the ways on. On your own shelf a
  * solid "Add it" leads (creating is solid) with the hint; "Clear search" is
- * the ghost beside it.
+ * the ghost beside it, or outlined where it is the only way on.
  */
 export function NoMatch({
   title,
@@ -235,7 +235,10 @@ export function NoMatch({
                 </AddHereLink>
               </Button>
             )}
-            <Button variant="ghost" onClick={onAction}>
+            <Button
+              variant={addTo === undefined ? "outline" : "ghost"}
+              onClick={onAction}
+            >
               {action}
             </Button>
           </div>
