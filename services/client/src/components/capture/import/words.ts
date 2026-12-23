@@ -51,6 +51,15 @@ export const isKindName = (text: string, type?: ApiItemType): boolean =>
 /** White, of a wine or of a wheat beer: its column tells which (R-438). */
 export const WEISS = ["weiß", "weiße"] as const;
 
+/**
+ * Words of a tequila or a mezcal. "Blanco", white of a wine or of one of
+ * these, is no kind word of its own: `kindOf` reads what it stands beside.
+ */
+export const AGAVE = [
+  ...["tequila", "tequilas", "mezcal", "mezcales", "agave"],
+  ...["reposado", "añejo", "joven", "cristalino"],
+] as const;
+
 /** Words that say a kind, checked in this order (barley wine before wine). */
 export const KIND_WORDS: readonly (readonly [
   ApiItemType,
@@ -148,7 +157,7 @@ export const KIND_WORDS: readonly (readonly [
     [
       ...KIND_NAMES.WINE,
       ...["rouges", "tintos", "rossi", "rot", "rotwein", "rotweine"],
-      ...["blanc", "blancs", "blanco", "blancos", "bianco", "bianchi"],
+      ...["blanc", "blancs", "blancos", "bianco", "bianchi"],
       ...["branco", "brancos", "weißwein", "weißweine", "roséwein"],
       ...["mousseux", "spumante", "espumoso", "espumante", "frizzante"],
       ...["schaumwein", "bubbly", "süßwein", "dessertwein", "eiswein"],
@@ -320,3 +329,12 @@ export const YIELDS: ReadonlySet<string> = new Set([
   "WHITE",
   "ROSE",
 ]);
+
+/** Whether `text` is only a wine's colour ("Rouge", "White"). */
+export const isColour = (text: string): boolean =>
+  ["red", "white", "rosé"].some((word) => plain(word) === plain(text)) ||
+  (MEANS.WINE ?? []).some(
+    ([style, words]) =>
+      ["RED", "WHITE", "ROSE"].includes(style) &&
+      words.some((word) => plain(word) === plain(text)),
+  );

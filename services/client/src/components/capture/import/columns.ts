@@ -7,7 +7,15 @@ import { foldAccents } from "@cellar-assistant/contracts/batches";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { isNonVintageText } from "@/components/item-api/itemFormRules";
 import type { Sheet } from "./parse";
-import { hasWord, isKindName, KIND_WORDS, TEA_ALONE, WEISS } from "./words";
+import {
+  AGAVE,
+  hasWord,
+  isColour,
+  isKindName,
+  KIND_WORDS,
+  TEA_ALONE,
+  WEISS,
+} from "./words";
 
 export const FIELDS = [
   "name",
@@ -38,6 +46,43 @@ type Named = Exclude<Field, "skip">;
 
 const headersOf = (words: string): ReadonlySet<string> =>
   new Set(words.split(/\s+/).filter((word) => word !== ""));
+
+/** Header words for a number: of bottles, or only of the row. */
+const NUMBER_WORDS = headersOf("# number numero");
+
+/**
+ * Words that name a field less surely than its others do, so the likelier
+ * column gets it wherever it stands (LB37). The bottles' last group is a
+ * number, one bottle or a size: `Menge` may hold "75 cl".
+ */
+const LESS_SURE: Readonly<
+  Partial<Record<Named, readonly ReadonlySet<string>[]>>
+> = {
+  name: [
+    headersOf(`
+      item product title label description desc descr designation
+      bezeichnung artikel produkt titel etikett beschreibung
+      produit libelle etiquette titre
+      producto etiqueta descripcion titulo articulo
+      prodotto etichetta descrizione titolo
+      produto rotulo descricao designacao`),
+  ],
+  bottles: [
+    headersOf(`
+      bottles btls bots flaschen bouteilles botellas bottiglie garrafas`),
+    new Set([
+      ...NUMBER_WORDS,
+      ...headersOf(`
+        bottle btl bot amount amt unit menge flasche bouteille botella
+        bottiglia unita garrafa`),
+    ]),
+  ],
+};
+
+/** 0 for the surest words. */
+const doubtOf = (header: string, field: Named): number =>
+  1 +
+  (LESS_SURE[field]?.findIndex((words) => words.has(headerKey(header))) ?? -1);
 
 /**
  * Headers as `headerKey` leaves them (no case, accents, dots or spaces), in
@@ -72,7 +117,7 @@ const HEADER_WORDS: Readonly<Record<Named, ReadonlySet<string>>> = {
     colheita safra`),
   kind: headersOf(`
     kind type category cat varietal variety class
-    typ kategorie weinart getrankeart categorie tipo clase categoria tipologia
+    winetype typ kategorie weinart getrankeart categorie tipo clase categoria tipologia
     classe tipodevino tipodivino tipodevinho typedevin`),
   style: headersOf(`
     style color colour subtype
@@ -80,7 +125,7 @@ const HEADER_WORDS: Readonly<Record<Named, ReadonlySet<string>>> = {
     sottotipo cor`),
   bottles: headersOf(`
     bottles bottle btls btl bots bot bottlecount #ofbottles qty qnty quant
-    quantity count cnt ct number amount amt units unit # onhand
+    quantity count usercellarcount cnt ct number amount amt units unit # onhand
     anzahl menge flaschen flasche flaschenzahl flaschenanzahl stuck stuckzahl
     bestand
     quantite qte bouteilles bouteille nb nbre unites
@@ -152,29 +197,126 @@ const weaklySaidBy = (header: string, cells: readonly string[]): Named | null =>
 const norm = (text: string) =>
   text.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 
+/** Whether more than half of `cells` are so. */
+const most = (cells: readonly string[], are: (cell: string) => boolean) =>
+  cells.filter(are).length * 2 > cells.length;
+
+/** "75 cl", "1,5 l", "12 fl. oz": how much is in a bottle, not how many. */
+const VOLUME =
+  /^\d*[.,]?\d+\s*(?:ml|cl|dl|lt?|ltr|lit(?:er|re|ro)s?|litros?|litri|(?:fl\.?\s*)?oz)\.?$/i;
+/** The same with no unit: a part of a litre, or a bottle's millilitres. */
+const BARE_VOLUME =
+  /^(?:\d?[.,]\d*[1-9]\d*|187|330|355|375|700|720|750|1500|3000)$/;
+
+const isVolume = (cell: string) => VOLUME.test(cell) || BARE_VOLUME.test(cell);
+
 /**
- * Each field to the first header that names it; the rest skipped. `cellsIn`:
- * what a column holds, for a header that could be either of two.
+ * Whether a column numbers the file's rows (1, 2, 3 down it) rather than
+ * counting bottles. Two counts can be 1 and 2 by chance, so only
+ * under a word for a number are two rows enough.
  */
-export function guessMap(
+const numbersRows = (header: string, cells: readonly string[]): boolean => {
+  const isNumber = NUMBER_WORDS.has(headerKey(header));
+  const numbers = cells.map((cell) => /^\D*(\d+)\D*$/.exec(cell)?.[1]);
+  if (numbers.length < (isNumber ? 1 : 3)) return false;
+  if (numbers[0] === undefined) return false;
+  const first = Number(numbers[0]);
+  return (
+    (first === 1 || cells.length >= (isNumber ? 2 : 5)) &&
+    numbers.every((number, at) => Number(number) === first + at)
+  );
+};
+
+/** What `field` could be, by the cells: no header makes 75 cl a count. */
+const couldBe = (
+  field: Named,
+  header: string,
+  cells: readonly string[],
+): boolean => {
+  if (field !== "bottles" || cells.length === 0) return true;
+  if (most(cells, isVolume) || numbersRows(header, cells)) return false;
+  // A word that may mean something else must have counts under it.
+  return (
+    doubtOf(header, field) < 2 ||
+    most(cells, (cell) => /\d/.test(cell) && !isPartial(cell))
+  );
+};
+
+/** "25.00", "1.5": a price or a size, where a count is asked for. */
+const isPartial = (cell: string) => /\d[.,]\d/.test(cell);
+
+/** Whether a column's cells bear out what its header says. */
+const isBorneOut = (field: Named, cells: readonly string[]): boolean => {
+  if (cells.length === 0) return false;
+  if (field === "bottles") return cells.some((cell) => /\d/.test(cell));
+  // "Vin: Rouge" and "Item: 1042" name no drink.
+  return !(
+    field === "name" &&
+    most(
+      cells,
+      (cell) => /^[\d\s.#-]+$/.test(cell) || isKindName(cell) || isColour(cell),
+    )
+  );
+};
+
+/**
+ * Each field to the likeliest column whose header names it (LB37), the first
+ * among equals; the rest skipped. `cellsIn`: what a column holds. `rivals`:
+ * more than one could be the bottle count.
+ */
+function chooseColumns(
+  headers: readonly string[],
+  cellsIn: (column: number) => readonly string[],
+): { map: Field[]; rivals: boolean } {
+  const map: Field[] = headers.map(() => "skip");
+  const cells = headers.map((_, column) => cellsIn(column));
+  const under = (column: number) => cells[column] ?? [];
+  let rivals = false;
+  for (const fieldOf of [saidBy, weaklySaidBy]) {
+    const said = headers.map((header, column) =>
+      fieldOf(header, under(column)),
+    );
+    for (const field of FIELDS) {
+      if (field === "skip" || map.includes(field)) continue;
+      const could = headers.flatMap((header, column) =>
+        said[column] === field &&
+        map[column] === "skip" &&
+        couldBe(field, header, under(column))
+          ? [
+              {
+                column,
+                doubt: doubtOf(header, field),
+                fits: isBorneOut(field, under(column)),
+              },
+            ]
+          : [],
+      );
+      const [best] = could.toSorted(
+        (a, b) =>
+          Number(b.fits) - Number(a.fits) ||
+          a.doubt - b.doubt ||
+          a.column - b.column,
+      );
+      if (best === undefined) continue;
+      map[best.column] = field;
+      if (field === "bottles")
+        rivals = could.filter(({ fits }) => fits).length > 1;
+    }
+  }
+  // No header named the name: the first column is the likeliest, past one
+  // that only numbers the rows.
+  const first = headers.findIndex(
+    (header, column) => !numbersRows(header, under(column)),
+  );
+  if (!map.includes("name") && map[first] === "skip") map[first] = "name";
+  return { map, rivals };
+}
+
+/** The map by the headers, and by `cellsIn` where they leave a doubt. */
+export const guessMap = (
   headers: readonly string[],
   cellsIn: (column: number) => readonly string[] = () => [],
-): Field[] {
-  const map: Field[] = headers.map(() => "skip");
-  const take = (field: Named | null, column: number) => {
-    if (field !== null && map[column] === "skip" && !map.includes(field))
-      map[column] = field;
-  };
-  headers.forEach((header, column) => {
-    take(saidBy(header, cellsIn(column)), column);
-  });
-  headers.forEach((header, column) => {
-    take(weaklySaidBy(header, cellsIn(column)), column);
-  });
-  // No header named the name: the first column is the likeliest.
-  if (!map.includes("name") && map[0] === "skip") map[0] = "name";
-  return map;
-}
+): Field[] => chooseColumns(headers, cellsIn).map;
 
 const cellsOf = (sheet: Sheet, column: number): string[] =>
   sheet.rows.flatMap((row) => {
@@ -192,8 +334,8 @@ const looksLike: readonly (readonly [Field, (cell: string) => boolean])[] = [
 
 /**
  * The map, and the columns that are a guess: no header said so, the cells did
- * (or nothing did, and the first is taken for the name). Those say "Check
- * this", so a wrong one is seen before anything goes in.
+ * (or nothing did, and the first is taken for the name), or two could be the
+ * bottle count. Those say "Check this", so a wrong one is seen before anything goes in.
  */
 export function readColumns(sheet: Sheet): {
   map: Field[];
@@ -201,7 +343,7 @@ export function readColumns(sheet: Sheet): {
 } {
   const guessed = new Set<number>();
   const cellsIn = (column: number) => cellsOf(sheet, column);
-  const map = guessMap(sheet.headers, cellsIn);
+  const { map, rivals } = chooseColumns(sheet.headers, cellsIn);
   const said = sheet.headers.map(
     (header, column) =>
       (saidBy(header, cellsIn(column)) ??
@@ -209,6 +351,7 @@ export function readColumns(sheet: Sheet): {
   );
   map.forEach((field, column) => {
     if (field === "name" && !said[column]) guessed.add(column);
+    if (field === "bottles" && rivals) guessed.add(column);
   });
   for (const [field, fits] of looksLike) {
     if (map.includes(field)) continue;
@@ -254,24 +397,37 @@ const EXACT_KINDS: Readonly<Record<string, ApiItemType>> = {
   ...Object.fromEntries(TEA_ALONE.map((word) => [word, "TEA" as const])),
 };
 
+/** What the words that mean two kinds mean in their column. */
+type Unclear = { weiss: ApiItemType | null; blanco: ApiItemType | null };
+
 /**
  * The file's kind words ("Oolong", "Scotch") as one of the six, or none.
- * `weiss` is what "Weiß" alone means in their column ({@link weissIn}).
+ * `unclear` is what "Weiß" and "Blanco" alone mean where they stand
+ * ({@link weissIn}, {@link isAgave}).
  */
 export function kindOf(
   text: string,
-  weiss: ApiItemType | null = null,
+  unclear: Unclear = { weiss: null, blanco: "WINE" },
 ): ApiItemType | null {
   const value = norm(text);
   if (value === "") return null;
   const exact = EXACT_KINDS[value];
   if (exact !== undefined) return exact;
-  return (
-    KIND_WORDS.find(([, words]) =>
-      words.some((word) => hasWord(value, word)),
-    )?.[0] ?? (WEISS.some((word) => hasWord(value, word)) ? weiss : null)
-  );
+  const said = KIND_WORDS.find(([, words]) =>
+    words.some((word) => hasWord(value, word)),
+  )?.[0];
+  if (said !== undefined) return said;
+  if (WEISS.some((word) => hasWord(value, word))) return unclear.weiss;
+  return hasWord(value, "blanco") ? unclear.blanco : null;
 }
+
+/**
+ * Whether words are a tequila's or a mezcal's: beside them "Blanco" is one
+ * too as likely as a white wine, so the page asks (R-472). "Tinto joven" is
+ * a wine.
+ */
+const isAgave = (text: string): boolean =>
+  AGAVE.some((word) => hasWord(text, word)) && kindOf(text) !== "WINE";
 
 /**
  * "Weiß" is a white wine or a wheat beer (R-438). Beside "Rot" it is the wine,
@@ -333,6 +489,7 @@ export type BottleCount = {
 export function bottlesOf(text: string): BottleCount {
   const cell = text.trim();
   if (cell === "") return { quantity: 1, sure: true };
+  if (VOLUME.test(cell)) return { quantity: 1, sure: false };
   // "1-2" is a range, not minus two; "0.5" is some of one.
   if (/^(?:[-−–]\s*\d+|[^\d.,\-−–]*0+)(?:[.,]0*)?[^\d.,\-−–]*$/.test(cell))
     return { quantity: 1, sure: false, none: true };
@@ -370,23 +527,30 @@ export function rowsOf(sheet: Sheet, map: ColumnMap): ImportRow[] {
     const column = map.indexOf(field);
     return column < 0 ? "" : (row[column] ?? "");
   };
-  const weissOf = (field: Field) => {
+  const unclearIn = (field: Field) => {
     const column = map.indexOf(field);
-    return column < 0 ? null : weissIn(cellsOf(sheet, column));
+    const cells = column < 0 ? [] : cellsOf(sheet, column);
+    return { weiss: weissIn(cells), agave: cells.some(isAgave) };
   };
-  const weiss = { kind: weissOf("kind"), style: weissOf("style") };
+  const inKind = unclearIn("kind");
+  const inStyle = unclearIn("style");
   const out: ImportRow[] = [];
   sheet.rows.forEach((row, rowIndex) => {
     const bottles = bottlesOf(at(row, "bottles"));
     const year = yearReadOf(at(row, "year"));
     const kind = at(row, "kind").trim();
     const style = at(row, "style").trim();
+    const named = isAgave(at(row, "name")) || isAgave(at(row, "maker"));
+    const here = ({ weiss, agave }: typeof inKind): Unclear => ({
+      weiss,
+      blanco: agave || named ? null : "WINE",
+    });
     const styleWords = [style, kind].filter((words) => words !== "");
     out.push({
       rowIndex,
       name: at(row, "name").trim(),
       maker: at(row, "maker").trim(),
-      itemType: kindOf(kind, weiss.kind) ?? kindOf(style, weiss.style),
+      itemType: kindOf(kind, here(inKind)) ?? kindOf(style, here(inStyle)),
       vintage: year.vintage,
       quantity: bottles.quantity,
       checkBottles: !bottles.sure,

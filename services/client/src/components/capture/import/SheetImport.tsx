@@ -361,13 +361,17 @@ export function SheetImport({
         : "have";
   const shownTab = tab === "all" && !desktop ? first : (tab ?? first);
 
-  const pickField = (column: number, field: Field) =>
+  const pickField = (column: number, field: Field) => {
+    const next = field === map[column] ? map : assignField(map, column, field);
     onFile({
       ...file,
-      map: field === map[column] ? map : assignField(map, column, field),
-      // Looked at: it is no guess any more.
-      guessed: file.guessed.filter((each) => each !== column),
+      map: next,
+      // Looked at, or given up for this one: it is no guess any more.
+      guessed: file.guessed.filter(
+        (each) => each !== column && next[each] !== "skip",
+      ),
     });
+  };
   const setPicks = (next: Picks) => onFile({ ...file, picks: next });
   /** The rows leave the tab they were on, so the way back is on the toast. */
   const tellPick = (what: string, count: number, was: Picks) => {
