@@ -68,7 +68,7 @@ export const BOTTLE_LISTS: Lists = {
     "drinkSoon",
     "dashboard",
   ],
-  item: ["cellars", "myBottles"],
+  item: ["cellars", "myBottles", "myBottleCounts"],
 };
 
 export const DRAFT_LISTS: Lists = {
@@ -152,6 +152,24 @@ const BATCH_WRITES = [
   "stopBatch",
   "resumeBatch",
   "undoBatch",
+] as const;
+
+/**
+ * R-424: the writes of one bottle. Each answers with the bottle itself, which
+ * can't tell how many of its drink there are in each cellar.
+ */
+const BOTTLE_WRITES = [
+  "addItemToCellar",
+  "openCellarItem",
+  "updateCellarItem",
+  "emptyCellarItem",
+  "restoreCellarItem",
+  "takeBackCellarItems",
+  "importCellarItems",
+  "removeItemFromCellar",
+  // A log can open or finish its bottle, and its Undo puts it back.
+  "logDrink",
+  "deleteDrinkLog",
 ] as const;
 
 type SeenBatch = Pick<
@@ -242,11 +260,19 @@ export const batchUpdates = (): {
       // Small enough to be over in the same answer: no poll will tell.
       if (!isMoving(batch.status)) dropAfter(cache, batch);
     };
+  const oneWritten =
+    (field: string): UpdateResolver =>
+    (result, _args, cache: Cache) => {
+      const answer = result[field] as { __typename?: string } | null;
+      if (answer == null || answer.__typename?.endsWith("Error")) return;
+      for (const key of items) drop(cache, key, ["myBottleCounts"]);
+    };
   const drinks = holding(ITEM_FIELDS, items);
   return {
-    Mutation: Object.fromEntries(
-      BATCH_WRITES.map((field) => [field, written(field)]),
-    ),
+    Mutation: Object.fromEntries([
+      ...BATCH_WRITES.map((field) => [field, written(field)] as const),
+      ...BOTTLE_WRITES.map((field) => [field, oneWritten(field)] as const),
+    ]),
     BottleBatch: { status },
     held: {
       Cellar: holding(CELLAR_FIELDS, cellars),

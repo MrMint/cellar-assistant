@@ -6,6 +6,10 @@ import { BottomSheet } from "@/components/app/BottomSheet";
 import { CountRow } from "@/components/app/CountRow";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import {
+  readUnsaved,
+  sayUnsaved,
+} from "@/components/capture/which-one/unsaved";
+import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
@@ -278,6 +282,13 @@ export function IsThisSheet({
       stop();
       refresh();
       feedback("success");
+      void readUnsaved(client, {
+        onboardingId: onboardingId,
+        item: { id: added.itemId, type: added.itemType },
+      }).then(
+        (unsaved) => sayUnsaved(added.itemType, unsaved),
+        () => {},
+      );
       onAddedRead({ ...added, name: read.name || row.item.name }, into);
     });
 

@@ -124,6 +124,13 @@ const newSession = (resumeId: string | undefined) => {
   return { itemOnboardingId: id, filedAs: id };
 };
 
+/** What this page knows of a session it hasn't asked the server about. */
+const NOTHING_READ = {
+  sessionOpen: false,
+  readAt: undefined,
+  reopenCount: 0,
+} as const;
+
 /** A photo taken in this run, not a draft reopened from To finish. */
 const shotHere = (context: {
   frontLabel?: string;
@@ -424,7 +431,12 @@ export const OnboardingMachine = createMachine(
             sessionItemType?: ApiItemType;
             /** Its kind, when that was changed somewhere else. */
             itemType?: ApiItemType;
+            sessionOpen?: true;
           }
+        /** R-423: a typed form come back is the draft it was, not another. */
+        | { type: "GO_ON_AS"; onboardingId: string }
+        /** R-423: that draft has ended, so the typed form is a new drink's. */
+        | { type: "START_FRESH" }
         /** R-47: the draft's cellar is not one the person can add to. */
         | { type: "REFUSE_CELLAR" }
         | { type: "SET_QUANTITY"; quantity: number }
@@ -1009,6 +1021,19 @@ export const OnboardingMachine = createMachine(
               ...(itemType === undefined
                 ? {}
                 : { itemType, catalogMatch: undefined, imageMatches: [] }),
+            })),
+          },
+          // What the server holds of it is read next, or started (V1-4).
+          GO_ON_AS: {
+            actions: assign(({ event }) => ({
+              ...newSession(event.onboardingId),
+              ...NOTHING_READ,
+            })),
+          },
+          START_FRESH: {
+            actions: assign(() => ({
+              ...newSession(undefined),
+              ...NOTHING_READ,
             })),
           },
           // As H-62's: it goes nowhere until a cellar is picked.

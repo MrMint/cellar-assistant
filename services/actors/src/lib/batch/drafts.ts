@@ -25,6 +25,7 @@ import {
   type BatchJson,
   type BatchPayloadOf,
   type BatchRun,
+  barcodeActorId,
   CellarActorDescriptor,
   CheckInActorDescriptor,
   type ClaimDraftInput,
@@ -36,6 +37,7 @@ import {
   IMPORT_ROWS_MAX,
   ItemActorDescriptor,
   ItemOnboardingActorDescriptor,
+  type ItemRef,
   isActorError,
   isItemType,
   itemActorId,
@@ -61,8 +63,10 @@ import { toFinishDrafts } from "../../actors/drafts-collection-actor.ts";
 import { requireItemLimits } from "../../actors/item-actor.ts";
 import {
   attributeFits,
+  codeGivenTo,
   draftBeforeOf,
   draftForCheckIn,
+  drinkCodeOf,
   isClosed,
 } from "../../actors/item-onboarding-actor.ts";
 import {
@@ -424,6 +428,69 @@ const eachInTurn = async (
   return results;
 };
 
+/** The drink this draft's claim promised its code to (LB28), and the code. */
+const givenBy = async (
+  { db }: BatchDeps,
+  { actorUserId }: BatchRun,
+  draftId: string,
+): Promise<{ item: ItemRef; code: string } | null> => {
+  const [draft] = await db
+    .select({
+      type: itemOnboardings.itemType,
+      defaults: itemOnboardings.defaults,
+      barcode: itemOnboardings.barcode,
+      barcodeType: itemOnboardings.barcodeType,
+    })
+    .from(itemOnboardings)
+    .where(
+      and(
+        eq(itemOnboardings.id, draftId),
+        eq(itemOnboardings.userId, actorUserId),
+      ),
+    );
+  const id = codeGivenTo(draft?.defaults);
+  if (draft === undefined || id === null || draft.barcode === null) return null;
+  return {
+    item: { type: draft.type as ItemRef["type"], id },
+    code: barcodeActorId(draft.barcode, draft.barcodeType),
+  };
+};
+
+const setCode = (
+  deps: BatchDeps,
+  { ctx }: BatchRun,
+  item: ItemRef,
+  code: string | null,
+) =>
+  deps.actors(ctx)(ItemActorDescriptor, itemActorId(item)).setBarcode({ code });
+
+/** The code the claim promised its drink, put on it. A repeat changes nothing. */
+const giveCode = async (
+  deps: BatchDeps,
+  run: BatchRun,
+  draftId: string,
+): Promise<void> => {
+  const given = await givenBy(deps, run, draftId);
+  if (given === null) return;
+  // Still without one: another code set since is not written over.
+  if ((await drinkCodeOf(deps.db, given.item))?.code === null) {
+    await setCode(deps, run, given.item, given.code);
+  }
+};
+
+/** Taken off again, before the draft opens and forgets that it gave it. */
+const takeBackCode = async (
+  deps: BatchDeps,
+  run: BatchRun,
+  draftId: string,
+): Promise<void> => {
+  const given = await givenBy(deps, run, draftId);
+  if (given === null) return;
+  if ((await drinkCodeOf(deps.db, given.item))?.code === given.code) {
+    await setCode(deps, run, given.item, null);
+  }
+};
+
 /** The drink a claim names, made now unless the catalog has it. */
 const makeDrink = async (
   deps: BatchDeps,
@@ -496,6 +563,7 @@ const finishDraft = async (
   let refusal: { code: BatchEntryCode } | null = null;
   try {
     await makeDrink(deps, run, claimed);
+    if (exists) await giveCode(deps, run, draftId);
     const code = await put(await withLabel(deps, run, claimed));
     if (code !== null) refusal = { code };
   } catch (error) {
@@ -506,6 +574,7 @@ const finishDraft = async (
     // Nothing went in, so nothing is left: no drink nobody has, and the draft
     // on To finish as it was.
     await takeBackDrink(deps, run, exists ? null : item, labelFileId);
+    await takeBackCode(deps, run, draftId);
     const reopened = await draft.reopenFromBatch({
       batchId,
       actorUserId,
@@ -922,6 +991,7 @@ const undoFinish = async (
   const kept = (await takeOut?.()) ?? null;
   if (kept !== null) return alone(kept);
   await takeBackDrink(deps, run, entry.created, draft.labelFileId);
+  await takeBackCode(deps, run, draftId);
   const reopened = await deps
     .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
     .reopenFromBatch({

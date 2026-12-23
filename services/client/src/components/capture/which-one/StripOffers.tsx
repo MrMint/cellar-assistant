@@ -20,7 +20,8 @@ export type StripOffersProps = {
 /**
  * A photo's second row, on the strip and in its Photos row: Check in left,
  * Add right, always (Check-in-from-add). Once checked in, Check in's place
- * is empty, so a second tap in the same spot lands on nothing.
+ * is empty, so a second tap in the same spot lands on nothing. Large text on a
+ * small phone puts Add under it, for a word never leaves its button (H-195).
  */
 export function StripOffers({
   entry,
@@ -38,14 +39,17 @@ export function StripOffers({
   if (onCheckIn === undefined && add === undefined && !pill) return null;
   const named = entry.name ?? "it";
   return (
-    <div data-slot="strip-offers" className={cn("flex gap-2", className)}>
+    <div
+      data-slot="strip-offers"
+      className={cn("flex flex-wrap gap-2", className)}
+    >
       {row.checkIn === "spent" ? (
         <span aria-hidden className="h-11 min-w-0 flex-1" />
       ) : (
         onCheckIn !== undefined && (
           <Button
             variant={row.checkIn === "solid" ? "default" : "outline"}
-            className="h-11 min-w-0 flex-1"
+            className="h-11 min-w-fit flex-1"
             aria-haspopup="dialog"
             aria-label={`Check in ${named}`}
             disabled={entry.busy}
@@ -61,7 +65,7 @@ export function StripOffers({
       {add !== undefined && (
         <Button
           variant={add.solid ? "default" : "outline"}
-          className="relative h-11 min-w-0 flex-1"
+          className="relative h-11 min-w-fit flex-1"
           aria-label={`${add.word} ${named}`}
           aria-busy={entry.busy || undefined}
           onClick={() => {
