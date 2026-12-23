@@ -10,7 +10,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import { BatchPanel } from "@/components/batch/BatchPanel";
+import { BatchPanel, FILLS_ROW } from "@/components/batch/BatchPanel";
 import {
   batchState,
   canResumeBatch,
@@ -326,7 +326,7 @@ function DraftsPanel({
         {state === "running" && (
           <Button
             variant="outline"
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={live.busy !== null}
             onClick={() => void live.stop()}
           >
@@ -336,7 +336,7 @@ function DraftsPanel({
         {undo && (
           <Button
             variant="outline"
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={live.busy !== null}
             onClick={() => void live.undo()}
           >
@@ -345,7 +345,7 @@ function DraftsPanel({
         )}
         {canResumeBatch(batch) && (
           <Button
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={live.busy !== null}
             onClick={() => void live.resume()}
           >
