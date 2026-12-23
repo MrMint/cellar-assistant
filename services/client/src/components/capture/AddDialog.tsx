@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { DropZone } from "@/components/app/DropZone";
+import { IconButton } from "@/components/app/IconButton";
 import {
   ChevronLeft,
   ChevronRight,
@@ -353,15 +354,15 @@ export function AddDialog({
         />
         <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
-            <Button
-              variant="ghost"
-              size="icon"
+            // LB39: from `md` Back is the round one with an outline.
+            <IconButton
+              variant="outline"
               aria-label="Back"
               onClick={() => leaveForm(back)}
-              className="-ml-3"
+              className="mr-2 shrink-0"
             >
-              <ChevronLeft aria-hidden className="size-6" />
-            </Button>
+              <ChevronLeft aria-hidden />
+            </IconButton>
           )}
           {tab === "label" && !labelForm ? (
             <div className="flex min-w-0 flex-col items-start pr-3">

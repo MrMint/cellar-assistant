@@ -17,7 +17,7 @@ export function ListLoadError({ message }: { message: string }) {
   const online = useOnlineStatus();
   const [retrying, startRetry] = useTransition();
   return (
-    <div className="flex items-start gap-6">
+    <div className="flex items-start gap-6 md:px-4">
       <div className="hidden w-42 shrink-0 md:block" />
       <div
         role="alert"

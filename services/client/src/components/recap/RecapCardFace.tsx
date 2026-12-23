@@ -26,7 +26,7 @@ export function RecapCardFace({ card }: { card: RecapCardView }) {
         </span>
       )}
       {copy.big !== "" && (
-        <span className="tabular text-[64px] leading-none font-bold">
+        <span className="tabular font-light text-[64px] leading-none">
           {copy.big}
         </span>
       )}

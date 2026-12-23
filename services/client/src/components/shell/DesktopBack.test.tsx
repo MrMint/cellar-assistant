@@ -44,4 +44,21 @@ describe("the desktop Back (R-499)", () => {
       });
     assert.deepEqual(others, []);
   });
+
+  test("a dialog's own Back is round and outlined from md too (R-508)", () => {
+    const read = (path: string) =>
+      readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
+    assert.match(
+      read("capture/import/ImportFrame.tsx"),
+      /outlined = wide \|\| desktop;[\s\S]*variant=\{outlined \? "outline"[\s\S]*outlined && "[^"]*rounded-full/,
+    );
+    assert.match(
+      read("capture/AddDialog.tsx"),
+      /<IconButton\s+variant="outline"\s+aria-label="Back"/,
+    );
+    assert.match(
+      read("tier-list/AddEntryModal.tsx"),
+      /md:rounded-full md:border md:border-edge-2/,
+    );
+  });
 });

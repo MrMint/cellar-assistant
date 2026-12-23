@@ -2111,7 +2111,8 @@ export function TierListViewPage({
     );
 
     return (
-      <div className="flex min-h-full w-full flex-col gap-4">
+      // R-508: `md:px-4` with the scroller's 16 is the header title's edge.
+      <div className="flex min-h-full w-full flex-col gap-4 md:px-4">
         <DesktopHeaderContent
           back={<DesktopBack href="/tier-lists" label="Back to Lists" />}
           title={data.name}
@@ -2177,7 +2178,7 @@ export function TierListViewPage({
             <div
               data-slot="list-side-over"
               className={cn(
-                "absolute top-0 -right-4 z-20 min-h-full bg-background shadow-dlg",
+                "absolute top-0 -right-8 z-20 min-h-full bg-background shadow-dlg",
                 !compareShown && !placeShown && "border-edge border-l px-4",
               )}
             >

@@ -232,6 +232,8 @@ const mintId = (): string => crypto.randomUUID();
 
 /** Where the photo that Use my draft put away waits for its Undo. */
 const REPLACED = "replaced";
+/** The same for the one Clear all took off a new check-in. */
+const CLEARED = "cleared";
 
 /**
  * VJ-4: whether saving `after` over `before` would take back something that
@@ -283,8 +285,9 @@ const restaffedFrom = (befores: readonly LogDraft[], after: LogDraft) =>
  * ## The draft (RSH-18, A12)
  *
  * Closing a new check-in keeps what was written (`kept-draft.ts`), per item:
- * opening the sheet again picks it up, with **Clear** to start over. It goes
- * once it is sent or cleared. Its photo goes on uploading (`check-in-photo.ts`).
+ * opening the sheet again picks it up, with **Clear all** to start over, and
+ * Undo in its place until the sheet closes (R-507). It goes once it is sent or
+ * cleared. Its photo goes on uploading (`check-in-photo.ts`).
  *
  * A check-in whose answer was lost keeps its id too (`keepSend`), through
  * Cancel, another opening and a reload, until it is known to be saved or
@@ -391,6 +394,13 @@ export function LogDrinkSheet({
     readonly older: OlderEdit;
     readonly photoToo: boolean;
   } | null>(null);
+  /** What Clear all took off, for its Undo; the photo waits under `CLEARED`. */
+  const [cleared, setCleared] = useState<{
+    readonly draft: LogDraft;
+    readonly startOff: boolean;
+    readonly logId: string;
+    readonly send: KeptSend | null;
+  } | null>(null);
   const [restored, setRestored] = useState(false);
   /** What an answer that comes later must read as it is by then. */
   const live = useRef({ draft, initial, olders });
@@ -479,11 +489,30 @@ export function LogDrinkSheet({
     feedback("press");
     stopLooking();
     setLandedAt(null);
+    if (isNew) {
+      setCleared({ draft, startOff, logId, send: heldSend(owner) });
+      dropPhoto(asideKey(owner, CLEARED));
+      movePhoto(photoKey, asideKey(owner, CLEARED));
+      // An earlier try goes too: what is sent now is another check-in.
+      setLogId(mintId());
+    }
     forget();
-    // An earlier try goes too: what is sent now is another check-in.
-    if (isNew) setLogId(mintId());
     setDraft(initial);
     setStartOff(false);
+    setClears((times) => times + 1);
+  };
+  /** R-507: Clear all takes the note, photo, tags and friends; all come back. */
+  const undoClear = (was: NonNullable<typeof cleared>) => {
+    feedback("undo");
+    movePhoto(asideKey(owner, CLEARED), photoKey);
+    setCleared(null);
+    setStartOff(was.startOff);
+    setLogId(was.logId);
+    if (was.send !== null) {
+      putSend(owner, was.send);
+      void lookForSent(owner);
+    }
+    change(was.draft);
     setClears((times) => times + 1);
   };
   const putOlders = (entryId: string, next: readonly OlderEdit[]) => {
@@ -690,6 +719,7 @@ export function LogDrinkSheet({
       setStartOff(false);
       setBase(null);
       setReplaced(null);
+      setCleared(null);
       reading.current += 1;
       stopReading();
       tried.current = [];
@@ -720,6 +750,8 @@ export function LogDrinkSheet({
       }
       dropFailedPhoto(photoKey);
       dropPhoto(asideKey(owner, REPLACED));
+      dropPhoto(asideKey(owner, CLEARED));
+      setCleared(null);
     }
     wasOpen.current = open;
     openedFor.current = turn;
@@ -744,6 +776,7 @@ export function LogDrinkSheet({
       else change(layOver(opened, written, initial));
       return;
     }
+    movePhoto(asideKey(null, CLEARED), asideKey(owner, CLEARED));
     const early = sends.current.get(keptDraftKey("", sendId));
     if (early !== undefined) putSend(owner, early);
     else if (open) void lookForSent(owner);
@@ -1210,7 +1243,7 @@ export function LogDrinkSheet({
         </div>
       )}
       {open && older === null && written && !isNew && (
-        // A kept draft can be thrown away; a new check-in's Clear is on the
+        // A kept draft can be thrown away; a new check-in's Clear all is on the
         // stars' line (R-493). ITEM-32: no pull up, or the scroller cuts the button's top edge.
         <div className="flex items-center justify-end gap-3 pt-1 pb-2">
           {restored && (
@@ -1221,19 +1254,35 @@ export function LogDrinkSheet({
           </Button>
         </div>
       )}
+      {open && isNew && (
+        <p role="status" className="sr-only">
+          {!written && cleared !== null ? "Cleared" : ""}
+        </p>
+      )}
       {open && (
         <LogDrinkForm
           key={`${turn}:${clears}`}
           clear={
-            written && (
+            written ? (
               <Button
                 variant="outline"
-                className="px-3 max-[374px]:px-2"
+                className="px-3 max-[389px]:px-2"
                 disabled={saving}
                 onClick={clear}
               >
-                Clear
+                Clear all
               </Button>
+            ) : (
+              cleared !== null && (
+                <Button
+                  variant="outline"
+                  className="px-3 max-[389px]:px-2"
+                  disabled={saving}
+                  onClick={() => undoClear(cleared)}
+                >
+                  Undo
+                </Button>
+              )
             )
           }
           draft={whole}
@@ -1427,7 +1476,7 @@ export function LogDrinkForm({
         {...(isNew ? { action: clear } : {})}
         value={draft.score}
         onChange={(score) => patch({ score })}
-        // A new check-in clears the whole draft at once (Clear).
+        // A new check-in clears the whole draft at once (Clear all).
         onClear={isNew ? undefined : () => patch({ score: null })}
       />
 

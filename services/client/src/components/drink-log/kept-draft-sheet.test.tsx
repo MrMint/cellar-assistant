@@ -422,16 +422,71 @@ test("R-42: Check in waits for the photo and says so; a failed one lets it go", 
   assert.equal(readKeptDraft("a", "w1"), null);
 });
 
-test("R-42: a photo that lands after Clear changes nothing", async () => {
+test("R-42: a photo that lands after Clear all changes nothing", async () => {
   await render(true);
   await write("First");
   await pick();
-  await act(async () => button("Clear").click());
+  await act(async () => button("Clear all").click());
   assert.equal(button("Check in").disabled, false);
   await end();
   assert.equal(note().value, "");
   assert.equal(readKeptDraft("a", "w1"), null);
   assert.ok(button("Photo"));
+});
+
+test("R-507: Undo brings back all that Clear all took, once", async () => {
+  for (const landed of [true, false]) {
+    await render(true);
+    await write("Cherry");
+    await act(async () =>
+      document.querySelector<HTMLInputElement>('input[value="4"]')?.click(),
+    );
+    await pick();
+    if (landed) await end();
+    await act(async () => button("Clear all").click());
+    assert.equal(note().value, "");
+    assert.equal(document.querySelector("input:checked"), null);
+    if (!landed) await end();
+    assert.equal(picture(), null);
+    assert.equal(readKeptDraft("a", "w1"), null);
+    await act(async () => button("Undo").click());
+    assert.equal(note().value, "Cherry");
+    assert.equal(
+      document.querySelector<HTMLInputElement>("input:checked")?.value,
+      "4",
+    );
+    assert.ok(picture(), "no photo");
+    assert.equal(readKeptDraft("a", "w1")?.note, "Cherry");
+    await send();
+    assert.equal(sent.at(-1)?.note, "Cherry");
+    assert.equal(sent.at(-1)?.photoFileId, "photo-1");
+    await render(false);
+  }
+});
+
+test("R-507: what is written after Clear all is not undone, and closing ends the offer", async () => {
+  await render(true);
+  await write("First");
+  await act(async () => button("Clear all").click());
+  await write("Second");
+  assert.throws(() => button("Undo"));
+  await act(async () => button("Clear all").click());
+  await act(async () => button("Undo").click());
+  assert.equal(note().value, "Second");
+  await act(async () => button("Clear all").click());
+  await render(false);
+  await render(true);
+  assert.equal(note().value, "");
+  assert.throws(() => button("Undo"));
+});
+
+test("R-507: the next person is not offered the last one's", async () => {
+  await render(true);
+  await write("A's note");
+  await act(async () => button("Clear all").click());
+  viewer.id = "b";
+  await render(true);
+  assert.throws(() => button("Undo"));
 });
 
 const picture = () =>
@@ -651,7 +706,7 @@ test("VJ-2: after a reload the form says the photo wasn't kept, until it is deal
     await render(true);
     assert.equal(note().value, "Cherry");
     assert.ok(says(/Your photo wasn’t kept. Add it again/), `${landed}`);
-    await press("Clear");
+    await press("Clear all");
     assert.ok(!says(/wasn’t kept/));
     await reload();
     await render(true);

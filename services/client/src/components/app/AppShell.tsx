@@ -142,6 +142,13 @@ export const hasDesktopHeader = (pathname: string): boolean =>
  * CSS keyed off a marker the routed leaf renders (`data-shell-*`, read with
  * `:has()`), so the unrouted frame needs no pathname for its classes; the
  * default, with no marker yet, is the common padded, scrolling page.
+ *
+ * Kept pages. Next keeps the last pages visited mounted in a hidden
+ * `<Activity>`, inside this element, and `:has()` finds what is in them. So a
+ * rule on a marker a *page* renders (`data-offline-slot`,
+ * `data-tabbar-away`) leaves out one under React's inline `display: none`;
+ * without that, Home's own offline strip hid the shell's on every page
+ * opened after it (R-503). The `data-shell-*` markers are the shell's own.
  */
 export function AppShell({ children }: { children: ReactNode }) {
   const { onKeyDown, keysOpen, setKeysOpen } = useShellKeys();
@@ -188,8 +195,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 "group-has-[[data-shell-clip]]/shell:flex group-has-[[data-shell-clip]]/shell:flex-col group-has-[[data-shell-clip]]/shell:overflow-y-hidden",
               )}
             >
-              {/* A page that places its own strip (Home, H5-96) hides this one. */}
-              <OfflineStrip className="group-has-[[data-offline-slot]]/shell:hidden" />
+              {/* A page that places its own strip (Home, H5-96) hides this one,
+                  while it is the page shown (see `AppShell`, "Kept pages"). */}
+              <OfflineStrip className="group-has-[[data-offline-slot]:not([style*='display:_none']_*,[style*='display:_none'])]/shell:hidden" />
               {children}
             </main>
           </RouteTransition>
@@ -309,7 +317,7 @@ function RoutedChrome({
         // `data-tabbar-away` marker, and pads for the safe area itself.
         <div
           data-shell-tabbar=""
-          className="contents group-has-[[data-tabbar-away]]/shell:hidden"
+          className="contents group-has-[[data-tabbar-away]:not([style*='display:_none']_*,[style*='display:_none'])]/shell:hidden"
         >
           <TabBar className="md:hidden" />
         </div>
