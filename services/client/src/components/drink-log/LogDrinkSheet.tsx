@@ -48,6 +48,7 @@ import {
   failureFromTransport,
   unwrapResult,
 } from "@/lib/api/result";
+import { now as clockNow } from "@/lib/clock";
 import { layOver } from "@/lib/drafts/lay-over";
 import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
@@ -771,10 +772,10 @@ export function LogDrinkSheet({
       readKeptSend(person, subjectId) ?? {
         batchId: mintId(),
         checkInId: logId,
-        sent: whole,
+        sent: [whole],
       };
-    putSend(person, send);
-    const { batchId, checkInId } = send;
+    const { batchId, checkInId, sent } = send;
+    putSend(person, { batchId, checkInId, sent: [...sent, whole] });
     const result = await checkInNewDrink(client, {
       batchId,
       checkInId,
@@ -803,7 +804,14 @@ export function LogDrinkSheet({
       });
       return;
     }
-    const patch = updateInput(send.sent, whole);
+    // "Now" is no time to `updateInput`, but over one that may have landed it is.
+    const patch =
+      whole.drankAt === null && sent.some(({ drankAt }) => drankAt !== null)
+        ? {
+            ...changedFrom(sent, whole),
+            drankAt: new Date(clockNow()).toISOString(),
+          }
+        : changedFrom(sent, whole);
     if (Object.keys(patch).length > 0) {
       const updated = unwrapResult(
         (await updateDrinkLog({ id: checkInId, input: patch })).data
@@ -815,7 +823,7 @@ export function LogDrinkSheet({
         return;
       }
     }
-    if (companionsChanged(send.sent.companionIds, whole.companionIds)) {
+    if (restaffedFrom(sent, whole)) {
       const staffed = unwrapResult(
         (
           await setCompanions({

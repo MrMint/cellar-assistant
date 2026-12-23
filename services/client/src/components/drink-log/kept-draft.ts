@@ -144,13 +144,13 @@ export const forgetDraft = (userId: string | null, itemId: string): void => {
 /**
  * C10: the ids a new drink's check-in is sent under, and what was sent with
  * them. Kept beside what is typed, so however often it is sent, after a
- * reload or a second opening too, it is the one check-in. `sent` is what the
- * first try said: an answer that got lost may have saved that.
+ * reload or a second opening too, it is the one check-in. `sent` is what each
+ * try said: any of them may have been saved, its answer lost.
  */
 export type KeptSend = {
   readonly batchId: string;
   readonly checkInId: string;
-  readonly sent: LogDraft;
+  readonly sent: readonly LogDraft[];
 };
 
 const sendKey = (userId: string, draftId: string): string =>
@@ -163,10 +163,12 @@ export const readKeptSend = (
   if (userId === null) return null;
   try {
     const kept = parsed(storage()?.getItem(sendKey(userId, draftId)) ?? null);
-    const sent = draftOf(kept?.sent);
+    const sent = (Array.isArray(kept?.sent) ? kept.sent : []).flatMap(
+      (each) => draftOf(each) ?? [],
+    );
     return typeof kept?.batchId === "string" &&
       typeof kept.checkInId === "string" &&
-      sent !== null
+      sent.length > 0
       ? { batchId: kept.batchId, checkInId: kept.checkInId, sent }
       : null;
   } catch {

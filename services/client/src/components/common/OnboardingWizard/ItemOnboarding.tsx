@@ -116,7 +116,7 @@ import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { closeSettled } from "./actors/closeOnboarding";
 import { readDefaults } from "./actors/fetchDefaults";
-import type { DefaultValuesResult } from "./actors/types";
+import type { DefaultValuesResult, ShotFacts } from "./actors/types";
 import {
   type ExistingItem,
   emptyDefaults,
@@ -341,7 +341,20 @@ type VisitEntry = StripEntry & {
   noCellar?: boolean;
   /** p-camera-2: the failed photo this shot was retaken for. */
   replaces?: string;
+  /** C11: where and when it was shot. */
+  shot?: ShotFacts;
 };
+
+const shotFacts = (
+  placeId: string | undefined,
+  photoTakenAt: string | undefined,
+): ShotFacts | undefined =>
+  placeId === undefined && photoTakenAt === undefined
+    ? undefined
+    : {
+        ...(placeId === undefined ? {} : { placeId }),
+        ...(photoTakenAt === undefined ? {} : { photoTakenAt }),
+      };
 
 /**
  * A photo that waited on the strip waits in To finish too, under its own
@@ -421,6 +434,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       cellarName?: string;
       noCellar?: boolean;
       replaces?: string;
+      shot?: ShotFacts;
     }) => {
       const id = `routing-${crypto.randomUUID()}`;
       setEntries((before) => [...before, { id, status: "routing", ...shot }]);
@@ -1345,6 +1359,7 @@ const ItemOnboardingRun = ({
     cellarName?: string;
     noCellar?: boolean;
     replaces?: string;
+    shot?: ShotFacts;
   }) => void;
   /** The first photo the router (or the person) sent to the label read. */
   routedNext?: VisitEntry;
@@ -1742,6 +1757,7 @@ const ItemOnboardingRun = ({
           barcode: scanned,
           frontLabelFileId: context.frontLabelFileId,
           backLabelFileId: context.backLabelFileId,
+          ...(context.shot === undefined ? {} : { shot: context.shot }),
         },
         false,
       );
@@ -1833,6 +1849,7 @@ const ItemOnboardingRun = ({
 
   // ADD-45: this run's bottle came off the viewfinder's barcode card.
   const cardShot = useRef(false);
+  const placeId = contextPlace?.id;
   const handleOnComplete = useCallback(
     ({
       existingItemId,
@@ -1840,6 +1857,7 @@ const ItemOnboardingRun = ({
       existingItemName,
       barcode,
       frontLabelDataUrl,
+      photoTakenAt,
       displayImageDataUrl,
       declinedItemIds,
       fromCard,
@@ -1850,6 +1868,8 @@ const ItemOnboardingRun = ({
         waited === undefined
           ? takeReplaced?.(frontLabelDataUrl !== undefined)
           : waited.replaces;
+      const shot =
+        waited === undefined ? shotFacts(placeId, photoTakenAt) : waited.shot;
       const { itemType, cellarId, noCellar } = waited ?? {
         itemType: context.itemType,
         cellarId: context.cellarId,
@@ -1869,6 +1889,7 @@ const ItemOnboardingRun = ({
             cellarId: context.cellarId,
             noCellar: context.noCellar,
             ...(replaces === undefined ? {} : { replaces }),
+            ...(shot === undefined ? {} : { shot }),
           }),
         );
         restarted.current = true;
@@ -1900,6 +1921,7 @@ const ItemOnboardingRun = ({
               }),
           ...(noCellar ? { noCellar: true } : {}),
           ...(replaces === undefined ? {} : { replaces }),
+          ...(shot === undefined ? {} : { shot }),
         });
         restarted.current = true;
         onRestart();
@@ -1916,6 +1938,7 @@ const ItemOnboardingRun = ({
         existingItemName,
         displayImageDataUrl,
         declinedItemIds,
+        ...(shot === undefined ? {} : { shot }),
       });
       if (frontLabelDataUrl !== undefined) onShotSent?.(replaces);
     },
@@ -1933,6 +1956,7 @@ const ItemOnboardingRun = ({
       takeReplaced,
       routing,
       onRoute,
+      placeId,
     ],
   );
 
@@ -1967,6 +1991,7 @@ const ItemOnboardingRun = ({
       ...(fileId === undefined ? {} : { frontLabelFileId: fileId }),
       // F-6: the router already asked the type question for this photo.
       ...routedAnswerOf(routedNext),
+      ...(routedNext.shot === undefined ? {} : { shot: routedNext.shot }),
     });
     onShotSent?.(routedNext.replaces);
   }, [routedNext, atCamera, onTakeRouted, send, onShotSent]);
@@ -2237,6 +2262,7 @@ const ItemOnboardingRun = ({
         guessed: [],
         touched: new Set(),
         keepKind: true,
+        ...(context.shot === undefined ? {} : { shot: context.shot }),
       }).catch(() => {
         // The strip still holds it; To finish will not until it is saved.
       });
@@ -2255,6 +2281,7 @@ const ItemOnboardingRun = ({
     itemType,
     context.topCandidate,
     context.extractionError,
+    context.shot,
     saveDraft,
     refresh,
     onResult,
@@ -2302,6 +2329,7 @@ const ItemOnboardingRun = ({
       brandName: defaults.brandName,
       guessed: [],
       touched: new Set(),
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
     });
     // Unsaved, it is still on the strip; `Add new` reports its own refusal.
     saved.catch(() => undefined);

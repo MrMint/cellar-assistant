@@ -6,6 +6,7 @@
  * module (`offline-queue.test.ts`).
  */
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import type { ShotFacts } from "@/components/common/OnboardingWizard/actors/types";
 import type { StripEntry } from "./strip";
 
 /** What the shutter handed over. */
@@ -35,6 +36,8 @@ export type Waiting = StripEntry & {
   noCellar?: boolean;
   /** p-camera-2: the failed photo this shot was retaken for. */
   replaces?: string;
+  /** C11: where and when it was shot, not where it is sent. */
+  shot?: ShotFacts;
 };
 
 let next = 0;
@@ -46,12 +49,14 @@ export const waitingEntry = ({
   cellarId,
   noCellar = false,
   replaces,
+  shot,
 }: {
   photo: string;
   itemType: ApiItemType | undefined;
   cellarId: string | undefined;
   noCellar?: boolean;
   replaces?: string;
+  shot?: ShotFacts;
 }): Waiting => ({
   id: `waiting-${Date.now()}-${next++}`,
   status: "waiting",
@@ -60,6 +65,7 @@ export const waitingEntry = ({
   ...(cellarId === undefined ? {} : { cellarId }),
   ...(noCellar ? { noCellar } : {}),
   ...(replaces === undefined ? {} : { replaces }),
+  ...(shot === undefined ? {} : { shot }),
 });
 
 /** Online again: the first shot still waiting, in the order taken. */

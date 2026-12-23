@@ -28,6 +28,7 @@ export const rereadLabels = fromPromise(
       noCellar,
       heldId,
       readAt,
+      shot,
     },
   }: {
     input: RereadLabelsInput;
@@ -51,6 +52,7 @@ export const rereadLabels = fromPromise(
       backLabelFileId,
       ...(cellarId === undefined ? {} : { cellarId }),
       ...(noCellar ? { noCellar } : {}),
+      ...(shot === undefined ? {} : { shot }),
     });
     const ours =
       before !== null &&

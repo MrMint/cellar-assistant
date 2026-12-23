@@ -8,6 +8,7 @@ import {
 } from "@/components/item-api/itemFormRules";
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import { confirmInputFrom } from "./adapter";
+import type { ShotFacts } from "./actors/types";
 import type { SaveDraftMutation } from "./queries";
 
 /** `enum VintageAnswer` (MC-drafts). */
@@ -108,6 +109,8 @@ export type SaveDraftArgs = {
   quantity?: number;
   /** VH-11: with no cellar, the person chose that; else nobody did. */
   noCellar?: boolean;
+  /** C11: what is known of its shot. Left out, the draft keeps its own. */
+  shot?: ShotFacts;
   /**
    * VH-4: called when the draft is closed already. Throws in words when that
    * is so; the general refusal stands otherwise.
@@ -127,6 +130,7 @@ export const draftInputFrom = ({
   keepKind = false,
   quantity,
   noCellar = false,
+  shot,
 }: Omit<SaveDraftArgs, "save" | "onConflict">): VariablesOf<
   typeof SaveDraftMutation
 >["input"] => ({
@@ -141,6 +145,7 @@ export const draftInputFrom = ({
   fields: draftFieldsFrom(type, values, brandName),
   confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
   vintageAnswer: vintageAnswerFor(type, values),
+  ...shot,
 });
 
 /**
@@ -159,6 +164,18 @@ export const saveOnboardingDraft = async ({
     "ItemOnboarding",
   );
   if (!result.ok) {
+    // C11: a place gone, or a clock ahead of ours, never costs the draft.
+    if (
+      draft.shot !== undefined &&
+      (result.error.code === "NOT_FOUND" || result.error.code === "VALIDATION")
+    ) {
+      const { shot: _shot, ...rest } = draft;
+      return saveOnboardingDraft({
+        save,
+        ...(onConflict === undefined ? {} : { onConflict }),
+        ...rest,
+      });
+    }
     if (result.error.code === "CONFLICT") await onConflict?.();
     throw new Error(
       result.error.reason === "SIGNED_OUT"

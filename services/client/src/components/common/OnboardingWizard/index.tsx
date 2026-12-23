@@ -1,7 +1,7 @@
 "use client";
 
 import { useMachine } from "@xstate/react";
-import { type ReactNode, useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useRef } from "react";
 import { useClient } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { Keyboard } from "@/components/app/icons";
@@ -13,6 +13,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import type { Barcode } from "@/constants";
+import { now } from "@/lib/clock";
 import { addressBarcode } from "./address-barcode";
 import { MatchList } from "./MatchList";
 import { pictureOnboardingMachine } from "./machines";
@@ -20,6 +21,8 @@ import { pictureOnboardingMachine } from "./machines";
 export type OnboardingResult = {
   barcode?: Barcode;
   frontLabelDataUrl?: string;
+  /** C11: when the shutter fired; absent for a photo from the library. */
+  photoTakenAt?: string;
   /** For a chosen existing item: its optional photo. A new one's is the front. */
   displayImageDataUrl?: string;
   existingItemId?: string;
@@ -78,6 +81,9 @@ export const OnboardingWizard = ({
   barcodeInHand,
 }: OnboardingWizardProps) => {
   const urqlClient = useClient();
+  const takenAt = useRef<string | null>(null);
+  // A picked file says nothing sure of when it was taken.
+  const fromLibrary = useRef(false);
 
   const [state, send] = useMachine(
     pictureOnboardingMachine.provide({
@@ -95,6 +101,9 @@ export const OnboardingWizard = ({
           onComplete({
             barcode,
             frontLabelDataUrl,
+            ...(takenAt.current === null
+              ? {}
+              : { photoTakenAt: takenAt.current }),
             displayImageDataUrl,
             existingItemId: chosen?.item.itemId,
             existingItemType: chosen?.type,
@@ -124,9 +133,22 @@ export const OnboardingWizard = ({
   }, [barcodeInHand, onBarcode]);
 
   return (
-    <div data-slot="capture-step" className="flex flex-col gap-3">
+    <div
+      data-slot="capture-step"
+      className="flex flex-col gap-3"
+      onChange={(event) => {
+        fromLibrary.current =
+          (event.target as HTMLInputElement).type === "file";
+      }}
+    >
       <CaptureCamera
-        onCapture={(image) => send({ type: "CAPTURED", image })}
+        onCapture={(image) => {
+          takenAt.current = fromLibrary.current
+            ? null
+            : new Date(now()).toISOString();
+          fromLibrary.current = false;
+          send({ type: "CAPTURED", image });
+        }}
         // The reader runs only while framing; a known code stops it.
         onBarcode={framing ? onBarcode : undefined}
         barcode={barcode}

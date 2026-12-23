@@ -28,6 +28,10 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     lost -= 1;
     throw new TypeError("Failed to fetch");
   }
+  if (/UpdateDrinkLog/.test(sent.at(-1) ?? "") && lostUpdates > 0) {
+    lostUpdates -= 1;
+    throw new TypeError("Failed to fetch");
+  }
   const data = /CheckInNewDrink/.test(sent.at(-1) ?? "")
     ? { answer: batch() }
     : /UpdateDrinkLog/.test(sent.at(-1) ?? "")
@@ -41,6 +45,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
 const sent: string[] = [];
 /** How many answers to a new drink's check-in get lost. */
 let lost = 0;
+let lostUpdates = 0;
 let made = 1;
 const batch = () => ({
   __typename: "BottleBatch",
@@ -90,6 +95,7 @@ beforeEach(() => {
   item = `w${n}`;
   sent.length = 0;
   lost = 0;
+  lostUpdates = 0;
   made = 1;
 });
 const sheet = async (extra: Partial<Props> = {}) => {
@@ -243,6 +249,35 @@ describe("a drink the catalog lacks (C10)", () => {
       id: news()[0].checkInId,
       input: { photoFileId: null },
     });
+  });
+
+  test("When set back to Now after a lost answer is saved as now", async () => {
+    lost = 1;
+    await sheet({ subject: NEW(), head: {} });
+    await press(button("Earlier…"));
+    await press(button("Check in"));
+    assert.ok(news()[0].log.drankAt);
+    await press(button("Now"));
+    const before = Date.now();
+    await press(button("Try again"));
+    const update = sent.find((body) => body.includes("UpdateDrinkLog"));
+    const { input } = JSON.parse(update ?? "{}").variables;
+    assert.deepEqual(Object.keys(input), ["drankAt"]);
+    assert.ok(Date.parse(input.drankAt) >= before);
+  });
+
+  test("a change whose own answer was lost is saved over too", async () => {
+    lost = 1;
+    lostUpdates = 1;
+    await sheet({ subject: NEW(), head: {}, startPhoto: START });
+    await press(button("Check in"));
+    await press(button("Earlier…"));
+    await press(button("Try again"));
+    await press(button("Now"));
+    await press(button("Try again"));
+    const updates = sent.filter((body) => body.includes("UpdateDrinkLog"));
+    assert.equal(updates.length, 2);
+    assert.ok(JSON.parse(updates[1]).variables.input.drankAt);
   });
 
   test("one that needs details says so, and the next try is a new one", async () => {

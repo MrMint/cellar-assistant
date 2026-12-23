@@ -37,6 +37,13 @@ describe("offline queue (ADD-53)", () => {
     ]);
   });
 
+  test("C11: it keeps where and when it was shot", () => {
+    const shot = { placeId: "bar", photoTakenAt: "2026-12-22T18:00:00.000Z" };
+    expect(
+      waitingEntry({ photo: "p", itemType: "BEER", cellarId: "c", shot }).shot,
+    ).toEqual(shot);
+  });
+
   test("shot with no cellar, it is sent with none, never the camera's cellar now", () => {
     const waiting = waitingEntry({
       photo: "data:x",
