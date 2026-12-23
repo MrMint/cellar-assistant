@@ -122,7 +122,11 @@ import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { closeSettled } from "./actors/closeOnboarding";
 import { readDefaults } from "./actors/fetchDefaults";
-import type { DefaultValuesResult, ShotFacts } from "./actors/types";
+import type {
+  DefaultValuesResult,
+  ShotFacts,
+  UploadFilesResult,
+} from "./actors/types";
 import {
   type ExistingItem,
   emptyDefaults,
@@ -156,6 +160,8 @@ import {
   TO_FINISH_HREF,
 } from "./draft-save";
 import { type OnboardingResult, OnboardingWizard } from "./index";
+import { type Adding, sayLeftAdd } from "./left-add";
+import { holdPage, keepLeftPhoto } from "./left-photo";
 import { MatchList } from "./MatchList";
 import { OnboardingMachine, typedDraft, unreadableReason } from "./machines";
 import {
@@ -288,6 +294,8 @@ type Filed = {
   photo?: string;
   /** The bottle kept, when one was: what Undo takes back out. */
   bottle?: FiledBottle;
+  /** The person is on another page by now, and stays there. */
+  away?: boolean;
 };
 
 const idsOf = (id: string | undefined): readonly string[] =>
@@ -515,6 +523,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // read (in the kind the photo shows), a menu or a recipe moves the camera,
   // and anything else (OTHER, below the floor, a failed call) asks.
   const { onMove, onRoutedLabel } = props;
+  // R-452: the answers on their way, for a photo the strip is left with.
+  const routes = useRef(new Map<string, ReturnType<typeof routePhoto>>());
   const routeShot = useCallback(
     (shot: {
       photo: string;
@@ -527,43 +537,94 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     }) => {
       const id = `routing-${crypto.randomUUID()}`;
       setEntries((before) => [...before, { id, status: "routing", ...shot }]);
-      void routePhoto(urqlClient, classify, shot.photo).then(
-        ({ answer, fileId }) => {
-          if (answer.to === "menu" || answer.to === "recipe") {
-            const moveTo = answer.to;
-            replaceEntry(id, (entry) => ({ ...entry, moveTo }));
-            return;
-          }
-          if (answer.to === "label") {
-            replaceEntry(id, (entry) => ({
-              ...entry,
-              status: "reading",
-              routed: true,
-              routedType: answer.itemType,
-              toRead: true,
-              ...(fileId === undefined ? {} : { fileId }),
-              ...(answer.itemType === null
-                ? {}
-                : { itemType: answer.itemType }),
-            }));
-            onRoutedLabel?.();
-            return;
-          }
-          // F-15 (N49): can't tell is read as a label in the session's kind
-          // (no kind given), so it gets a server row like 5B's ask: a read
-          // naming no kind comes back as `What is it?` with its draft.
-          replaceEntry(id, ({ itemType: _kind, ...entry }) => ({
+      const routed = routePhoto(urqlClient, classify, shot.photo);
+      routes.current.set(id, routed);
+      void routed.then(({ answer, fileId }) => {
+        if (!routes.current.has(id)) return;
+        if (answer.to === "menu" || answer.to === "recipe") {
+          const moveTo = answer.to;
+          replaceEntry(id, (entry) => ({ ...entry, moveTo }));
+          return;
+        }
+        if (answer.to === "label") {
+          replaceEntry(id, (entry) => ({
             ...entry,
             status: "reading",
-            routerAsk: true,
+            routed: true,
+            routedType: answer.itemType,
             toRead: true,
             ...(fileId === undefined ? {} : { fileId }),
+            ...(answer.itemType === null ? {} : { itemType: answer.itemType }),
           }));
-        },
-      );
+          onRoutedLabel?.();
+          return;
+        }
+        // F-15 (N49): can't tell is read as a label in the session's kind
+        // (no kind given), so it gets a server row like 5B's ask: a read
+        // naming no kind comes back as `What is it?` with its draft.
+        replaceEntry(id, ({ itemType: _kind, ...entry }) => ({
+          ...entry,
+          status: "reading",
+          routerAsk: true,
+          toRead: true,
+          ...(fileId === undefined ? {} : { fileId }),
+        }));
+      });
     },
     [urqlClient, classify, replaceEntry, onRoutedLabel],
   );
+  const moved = useRef(false);
+  // R-452: so is a photo with the router, or one it answered for that no run
+  // has started reading. Nothing on the server lists it yet.
+  useOnHide(() => {
+    if (moved.current) return;
+    for (const entry of entries) {
+      const { id, photo, shot } = entry;
+      const routed = routes.current.get(id);
+      const waiting = entry.status === "routing" || entry.toRead === true;
+      if (photo === undefined || routed === undefined || !waiting) continue;
+      routes.current.delete(id);
+      replaceEntry(id, () => null);
+      const onboardingId = crypto.randomUUID();
+      const itemType = entry.itemType ?? props.type;
+      const query = new URLSearchParams({ draft: onboardingId });
+      void keepLeftPhoto(
+        urqlClient,
+        {
+          photo,
+          read: {
+            itemType,
+            itemOnboardingId: onboardingId,
+            ...(entry.cellarId === undefined
+              ? {}
+              : { cellarId: entry.cellarId }),
+            ...(entry.noCellar === true ? { noCellar: true } : {}),
+            ...(shot === undefined ? {} : { shot }),
+          },
+          resumeHref: `/add?${query.toString()}`,
+          sending: routed.then(({ answer, fileId }) => ({
+            fileId,
+            ...(answer.to === "label" && answer.itemType !== null
+              ? { itemType: answer.itemType }
+              : {}),
+            ...(fileId === undefined
+              ? {}
+              : {
+                  routedItemType:
+                    answer.to === "label" ? answer.itemType : null,
+                }),
+          })),
+        },
+        {
+          openToFinish: () => navigate.push(TO_FINISH_HREF),
+          onKept: () => {
+            if (entry.replaces !== undefined) onShotSent(entry.replaces);
+            refresh();
+          },
+        },
+      );
+    }
+  });
   // F-11 (CC-3): the move waits for the photos still in flight on the strip.
   const pendingMove = entries.find((entry) => entry.moveTo !== undefined);
   const inFlight =
@@ -573,7 +634,6 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         entry.moveTo === undefined &&
         (entry.status === "routing" || entry.toRead === true),
     );
-  const moved = useRef(false);
   useEffect(() => {
     if (pendingMove?.moveTo === undefined || inFlight || moved.current) return;
     const { photo } = pendingMove;
@@ -703,6 +763,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           return;
         }
         // F-212: a resumed draft lands back on To finish, where it now is.
+        if (filed.away === true) return;
         const landing = undoLanding(filed.bottle);
         if (landing.to === "href") navigate.replace(landing.href);
       } catch (error) {
@@ -1731,6 +1792,8 @@ const ItemOnboardingRun = ({
     [chooseType, pathname, pinnedCellarId],
   );
 
+  // R-452: the label photo on its way up.
+  const sending = useRef<Promise<UploadFilesResult> | null>(null);
   const [state, send] = useActor(OnboardingMachine, {
     input: {
       urqlClient,
@@ -1738,7 +1801,12 @@ const ItemOnboardingRun = ({
       navigate,
       itemType: type,
       kindGiven: typeExplicit,
-      draft: { resumeHref },
+      draft: {
+        resumeHref,
+        onSending: (now) => {
+          sending.current = now;
+        },
+      },
       resumeId,
       resumePhoto:
         resumeId === undefined
@@ -1771,10 +1839,100 @@ const ItemOnboardingRun = ({
   const restarted = useRef(false);
   // START-1: left with its draft kept, so the next visit is a new bottle.
   const kept = useRef(false);
+  // R-456: the form's Add while it is on its way.
+  const adding = useRef<Adding | null>(null);
+  /** Left with it on its way: said over the page they are on then. */
+  const leaveAdding = (left: Adding) => {
+    kept.current = true;
+    void sayLeftAdd(urqlClient, left, {
+      undoOf: ({ filed }) => {
+        const bottle = filedBottleOf(
+          {
+            cellarId: left.cellarId,
+            cellarItemId: filed?.cellarItemId,
+            cellarItemIds: filed?.cellarItemIds,
+            batchId: filed?.batchId,
+            filedMatch: filed?.unsaved != null,
+            resumed: context.resumed,
+            sessionOpen: true,
+            itemOnboardingId: left.onboardingId,
+          },
+          left.chosen,
+        );
+        return bottle === undefined || onUndoFiled === undefined
+          ? undefined
+          : () =>
+              onUndoFiled({ name: left.name, href: "", bottle, away: true });
+      },
+      openDraft: () =>
+        navigate.push(
+          resumeHref(
+            left.onboardingId,
+            left.itemType,
+            left.cellarId ?? undefined,
+          ),
+        ),
+      openForm: () =>
+        navigate.push(
+          context.resumed
+            ? resumeHref(left.onboardingId, left.itemType)
+            : "/add?typing=1",
+        ),
+      onAdded: ({ itemId, itemType }) => {
+        refresh();
+        if (want && left.cellarId === null && itemId !== undefined) {
+          void wantAdded({ itemType, itemId, name: left.name });
+        }
+      },
+    });
+  };
+  const uploading = state.value === "upload";
+  useEffect(() => (uploading ? holdPage() : undefined), [uploading]);
+  /** R-452: left before its photo was up: it goes up, and is kept, anyway. */
+  const leavePhoto = (photo: string, sent: Promise<UploadFilesResult>) => {
+    kept.current = true;
+    const id = context.itemOnboardingId;
+    void keepLeftPhoto(
+      urqlClient,
+      {
+        photo,
+        read: {
+          itemType,
+          itemOnboardingId: id,
+          kindGiven: context.kindGiven,
+          noCellar: context.noCellar,
+          ...(context.barcode === undefined
+            ? {}
+            : { barcode: context.barcode }),
+          ...(context.cellarId === undefined
+            ? {}
+            : { cellarId: context.cellarId }),
+          ...(context.routedItemType === undefined
+            ? {}
+            : { routedItemType: context.routedItemType }),
+          ...(context.shot === undefined ? {} : { shot: context.shot }),
+        },
+        resumeHref: resumeHref(id, itemType, context.cellarId),
+        sending: sent.then(({ frontLabelFileId }) => ({
+          fileId: frontLabelFileId,
+        })),
+      },
+      { openToFinish: () => navigate.push(TO_FINISH_HREF), onKept: refresh },
+    );
+  };
   useOnHide(() => {
     if (restarted.current) return;
+    if (
+      uploading &&
+      resumeId === undefined &&
+      context.frontLabel !== undefined &&
+      sending.current !== null
+    ) {
+      leavePhoto(context.frontLabel, sending.current);
+    }
     // XB-5: added, so Back finds no sheet that says so again.
     const added = includes(state.value, ["finalPrompt", "leaving", "done"]);
+    if (adding.current !== null && !added) leaveAdding(adding.current);
     if (resumeId !== undefined) {
       if (
         kept.current ||
@@ -2458,7 +2616,8 @@ const ItemOnboardingRun = ({
         });
       }
     });
-    if (!tracked) return;
+    // R-452: with the photo still going up, leaving sees it through.
+    if (!tracked && !uploading) return;
     navigate.push(
       context.cellarId === undefined
         ? "/"
@@ -2929,6 +3088,8 @@ const ItemOnboardingRun = ({
   const keepBeforeClose = (event: MouseEvent<HTMLDivElement>) => {
     const form = halfTyped.current;
     if (passing.current || form === null || !form.typed) return;
+    // R-456: it is going in, and leaving says so.
+    if (adding.current !== null) return;
     const close = (event.target as Element).closest<HTMLElement>("button, a");
     if (close === null) return;
     const connection = online ? "online" : "offline";
@@ -3025,8 +3186,8 @@ const ItemOnboardingRun = ({
       ? []
       : [
           {
-            label: "Photo saved",
-            state: state.value === "upload" ? "active" : "done",
+            label: uploading ? "Saving the photo" : "Photo saved",
+            state: uploading ? "active" : "done",
           },
           {
             label: "Reading the label",
@@ -3491,6 +3652,9 @@ const ItemOnboardingRun = ({
                     send({ type: "SET_TYPE", itemType: next }),
                 }
               : {})}
+            onAdding={(now) => {
+              adding.current = now;
+            }}
             halfTypedRef={halfTyped}
             itemOnboardingId={context.itemOnboardingId}
             openSession={openSession}

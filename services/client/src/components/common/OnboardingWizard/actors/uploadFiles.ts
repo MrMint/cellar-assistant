@@ -13,22 +13,28 @@ import type { UploadFilesInput, UploadFilesResult } from "./types";
  * `startItemOnboarding` verifies both ids before it reads them.
  */
 export const uploadFiles = fromPromise(
-  async ({
-    input: { urqlClient, frontLabel, backLabel },
-  }: {
-    input: UploadFilesInput;
-  }): Promise<UploadFilesResult> => {
-    const front = isNotNil(frontLabel)
-      ? dataUrlToFile(frontLabel, "front-label.jpg")
-      : null;
-    const back = isNotNil(backLabel)
-      ? dataUrlToFile(backLabel, "back-label.jpg")
-      : null;
-
-    const [frontLabelFileId, backLabelFileId] = await Promise.all([
-      front === null ? undefined : uploadFile(urqlClient, front, "label-front"),
-      back === null ? undefined : uploadFile(urqlClient, back, "label-back"),
-    ]);
-    return { frontLabelFileId, backLabelFileId };
+  ({ input }: { input: UploadFilesInput }): Promise<UploadFilesResult> => {
+    const sending = send(input);
+    input.onSending?.(sending);
+    return sending;
   },
 );
+
+const send = async ({
+  urqlClient,
+  frontLabel,
+  backLabel,
+}: UploadFilesInput): Promise<UploadFilesResult> => {
+  const front = isNotNil(frontLabel)
+    ? dataUrlToFile(frontLabel, "front-label.jpg")
+    : null;
+  const back = isNotNil(backLabel)
+    ? dataUrlToFile(backLabel, "back-label.jpg")
+    : null;
+
+  const [frontLabelFileId, backLabelFileId] = await Promise.all([
+    front === null ? undefined : uploadFile(urqlClient, front, "label-front"),
+    back === null ? undefined : uploadFile(urqlClient, back, "label-back"),
+  ]);
+  return { frontLabelFileId, backLabelFileId };
+};

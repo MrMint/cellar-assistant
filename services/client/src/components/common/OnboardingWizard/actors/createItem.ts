@@ -68,6 +68,15 @@ export type CreateOnboardedItemInput = {
 const BARCODE_NOT_SAVED =
   "The bottle was added, but its barcode wasn't. Clear the barcode and tap Add again.";
 
+/** The drink and its bottles are in; only the code typed for it isn't. */
+export class BarcodeUnsaved extends Error {
+  readonly added: AddedNewBottles;
+  constructor(message: string, added: AddedNewBottles) {
+    super(message);
+    this.added = added;
+  }
+}
+
 /**
  * Why the confirm was refused, in words for the person (L9): never the
  * server's message, which names columns. The session is always their own, so
@@ -223,7 +232,11 @@ export const addTypedBottles = async ({
     typedCode: typed === normalizeBarcode(sessionBarcode ?? "") ? "" : typed,
     link,
   }).catch(() => null);
-  if (unsaved === null) await link();
+  if (unsaved === null) {
+    await link().catch((cause: Error) => {
+      throw new BarcodeUnsaved(cause.message, added);
+    });
+  }
   return { ...added, unsaved };
 };
 

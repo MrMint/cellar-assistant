@@ -33,6 +33,7 @@ import type {
   SearchCatalogInput,
   ShotFacts,
   TopCandidate,
+  UploadFilesInput,
   UploadItemImageInput,
   UploadItemImageResult,
 } from "./actors/types";
@@ -69,6 +70,8 @@ type DraftInput = {
     /** F-59: the cellar the bottle was aimed at, for "Review" to reopen on. */
     cellarId?: string,
   ) => string;
+  /** R-452: `UploadFilesInput.onSending`. */
+  readonly onSending?: UploadFilesInput["onSending"];
 };
 
 /**
@@ -647,10 +650,15 @@ export const OnboardingMachine = createMachine(
       upload: {
         invoke: {
           src: "uploadFiles",
-          input: ({ context: { backLabel, frontLabel, urqlClient } }) => ({
+          input: ({
+            context: { backLabel, frontLabel, urqlClient, draft },
+          }) => ({
             urqlClient,
             backLabel,
             frontLabel,
+            ...(draft?.onSending === undefined
+              ? {}
+              : { onSending: draft.onSending }),
           }),
           onDone: {
             target: "analyze",

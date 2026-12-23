@@ -63,6 +63,8 @@ export type UploadFilesInput = {
   urqlClient: Client;
   frontLabel?: string;
   backLabel?: string;
+  /** R-452: hears of the upload, so leaving the page can see it through. */
+  onSending?: (sending: Promise<UploadFilesResult>) => void;
 };
 
 export type UploadFilesResult = {
