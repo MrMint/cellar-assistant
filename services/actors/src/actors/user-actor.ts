@@ -182,6 +182,7 @@ import {
   BATCH_UNDO_HOURS,
   BREW_PREF_ITEM_TYPES,
   ConflictError,
+  DRAFT_FINISH_INDEX,
   ForbiddenError,
   formatInviteToken,
   isBatchAction,
@@ -2581,6 +2582,9 @@ export class UserActor
    * back now (`mayGoBackNow`; what a person changed stays for good). An undo's day is counted as `undo` itself counts
    * it, from when the run ended (H-176). `BottleBatchJobActor` writes both tables; its
    * key is the batch, so finding one by person is a read from here.
+   *
+   * One drink's own Add new never counts, or one snap would hide a move of 69
+   * (LB24): its id is its draft's (`draftFinishBatchId`, read back here).
    */
   async lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null> {
     this.#requireMe(ctx, "see these batches");
@@ -2609,6 +2613,15 @@ export class UserActor
           actions.map((action) => sql`${action}`),
           sql`, `,
         )})
+        and not coalesce(
+          j.payload->>'action' = 'CONFIRM_DRAFTS'
+          and j.payload->'only'->1 is null
+          and left(j.id::text, 28) = overlay(
+                left(lower(j.payload->'only'->>0), 28) placing '8' from 15 for 1)
+          and (('x' || right(j.id::text, 8))::bit(32)
+               # ('x' || right(j.payload->'only'->>0, 8))::bit(32))::int & 127
+              = ${DRAFT_FINISH_INDEX},
+          false)
         and exists (
           select 1 from public.batch_entries e
           where e.batch_id = j.id

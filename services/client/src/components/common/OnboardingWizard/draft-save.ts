@@ -118,6 +118,15 @@ export type SaveDraftArgs = {
   onConflict?: () => Promise<void>;
 };
 
+/** {@link ShotFacts} as the server takes them. */
+export const shotInput = ({ place, photoTakenAt }: ShotFacts = {}): {
+  placeId?: string;
+  photoTakenAt?: string;
+} => ({
+  ...(place === undefined ? {} : { placeId: place.id }),
+  ...(photoTakenAt === undefined ? {} : { photoTakenAt }),
+});
+
 /** What the form holds, as `saveDraft` takes it. */
 export const draftInputFrom = ({
   type,
@@ -145,7 +154,7 @@ export const draftInputFrom = ({
   fields: draftFieldsFrom(type, values, brandName),
   confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
   vintageAnswer: vintageAnswerFor(type, values),
-  ...shot,
+  ...shotInput(shot),
 });
 
 /**

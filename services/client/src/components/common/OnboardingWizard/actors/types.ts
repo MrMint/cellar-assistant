@@ -73,7 +73,7 @@ export type UploadFilesResult = {
 /** C11: where and when a label was shot, kept with its draft. */
 export type ShotFacts = {
   /** The place ＋ names: its page's, or one the person is surely at. */
-  placeId?: string;
+  place?: { readonly id: string; readonly name: string };
   /** ISO. Absent for a photo picked from the library: not known. */
   photoTakenAt?: string;
 };
@@ -182,6 +182,8 @@ export interface DefaultValuesResult {
   readAt?: string;
   /** R-306: the session as a new read of it answered: `savedAs`, and when. */
   answered?: { saved: string; updatedAt: string };
+  /** Where and when a resumed draft's photo was taken, as it was saved. */
+  shot?: ShotFacts;
   /** H-77: how many bottles a resumed draft lands as, 1 to 99. */
   quantity?: number;
   /**

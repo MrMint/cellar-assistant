@@ -765,6 +765,8 @@ export const OnboardingMachine = createMachine(
                   reopenCount: ({ event, context }) =>
                     context.resumed ? (event.output.reopenCount ?? 0) : 0,
                   readAt: ({ event }) => event.output.readAt,
+                  shot: ({ event, context }) =>
+                    context.resumed ? event.output.shot : context.shot,
                   savedKind: ({ event, context }) =>
                     event.output.sessionItemType ??
                     event.output.itemType ??

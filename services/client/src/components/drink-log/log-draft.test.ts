@@ -20,6 +20,7 @@ import {
   logMeta,
   openSuggestions,
   removeTag,
+  retryInput,
   shouldSuggest,
   toggleId,
   toLocalInputValue,
@@ -289,5 +290,45 @@ describe("Your log rows (ITM-72)", () => {
       }),
       "with A, B and 3 others",
     );
+  });
+});
+
+describe("retryInput (R-387)", () => {
+  const at = "2026-12-22T10:00:00.000Z";
+  const now = () => "2026-12-22T12:00:00.000Z";
+  const a: LogDraft = { ...EMPTY_DRAFT, note: "A", companionIds: ["x"] };
+  const saved: LogDraft = { ...a, drankAt: at };
+  const nothing = { patch: {}, restaffed: false };
+
+  test("a change whose own answer was lost is sent until it is there", () => {
+    const b = { ...a, note: "B", companionIds: ["x", "y"] };
+    assert.deepEqual(retryInput([a, b], saved, b, now), {
+      patch: { note: "B" },
+      restaffed: true,
+    });
+    const landed = { ...b, drankAt: at };
+    assert.deepEqual(retryInput([a, b], landed, b, now), nothing);
+  });
+
+  test("a field that says none of ours stays, unless changed again", () => {
+    const b = { ...a, note: "B" };
+    const theirs = { ...saved, note: "Z", companionIds: ["q"] };
+    assert.deepEqual(retryInput([a, b], theirs, b, now), nothing);
+    const c = { ...b, note: "C" };
+    assert.deepEqual(retryInput([a, b], theirs, c, now).patch, { note: "C" });
+  });
+
+  test("a time picked after a try at Now is sent, and Now over a time", () => {
+    const earlier = { ...a, drankAt: "2026-12-22T09:00:00.000Z" };
+    assert.deepEqual(retryInput([a, earlier], saved, earlier, now).patch, {
+      drankAt: earlier.drankAt,
+    });
+    assert.deepEqual(retryInput([earlier], earlier, a, now).patch, {
+      drankAt: now(),
+    });
+    assert.deepEqual(retryInput([earlier, a], earlier, a, now).patch, {
+      drankAt: now(),
+    });
+    assert.deepEqual(retryInput([a], saved, a, now), nothing);
   });
 });

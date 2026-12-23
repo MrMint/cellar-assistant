@@ -297,6 +297,51 @@ export const companionsChanged = (
   return was.size !== now.size || after.some((id) => !was.has(id));
 };
 
+/**
+ * What a check-in sent again still has to say of the row it finds `stored`:
+ * what was changed since the last try, and what a try before it said that
+ * isn't there yet. A field that says what none of our tries did was changed
+ * elsewhere, and stays (R-387). `sent`: what each try said, oldest first.
+ */
+export const retryInput = (
+  sent: readonly LogDraft[],
+  stored: LogDraft,
+  after: LogDraft,
+  now: () => string,
+): { patch: UpdateDrinkLogVariables; restaffed: boolean } => {
+  const last = sent.at(-1) ?? stored;
+  const since = updateInput(last, after);
+  const theirs = sent.map((each) => updateInput(each, stored));
+  // A try at "Now" has the server's time, which no draft names.
+  const atNow = sent.some(({ drankAt }) => drankAt === null);
+  const patch = Object.fromEntries(
+    Object.entries(updateInput(stored, after)).filter(
+      ([field]) =>
+        field in since ||
+        (field === "drankAt" && atNow) ||
+        theirs.some((each) => !(field in each)),
+    ),
+  ) as UpdateDrinkLogVariables;
+  // "Now" is no time to `updateInput`, but over an earlier one it is.
+  if (
+    after.drankAt === null &&
+    (last.drankAt !== null ||
+      sent.some(({ drankAt }) => drankAt === stored.drankAt))
+  ) {
+    patch.drankAt = now();
+  }
+  const { companionIds } = stored;
+  return {
+    patch,
+    restaffed:
+      companionsChanged(companionIds, after.companionIds) &&
+      (companionsChanged(last.companionIds, after.companionIds) ||
+        sent.some(
+          (each) => !companionsChanged(each.companionIds, companionIds),
+        )),
+  };
+};
+
 /* -------------------------------------------------------------------------- */
 /* When                                                                        */
 /* -------------------------------------------------------------------------- */

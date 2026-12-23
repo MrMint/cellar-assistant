@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
+import { FRESH_MS } from "@/components/capture/sure-place";
 import {
   LogDrinkSheet,
   type LogDrinkSheetProps,
 } from "@/components/drink-log/LogDrinkSheet";
+import { isDraftSubject } from "@/components/drink-log/log-draft";
 import { announceDrinkLogChanged } from "@/components/drink-log/log-events";
 import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import { openBottle } from "@/components/item/parts/item-writes";
@@ -17,6 +19,7 @@ import {
 } from "@/lib/api/cellars";
 import { AddItemReviewMutation, ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
+import { now as clockNow } from "@/lib/clock";
 import { feedback } from "@/lib/feedback";
 import { sendClose } from "./actors/closeOnboarding";
 import type { VisitEntry } from "./ItemOnboarding";
@@ -32,10 +35,60 @@ type Saved = Parameters<NonNullable<LogDrinkSheetProps["onSaved"]>>[0];
 /** What the sheet is up for, as it was when it opened. */
 type Checking = Pick<
   LogDrinkSheetProps,
-  "subject" | "head" | "startPhoto" | "defaultPlace"
+  | "subject"
+  | "head"
+  | "startPhoto"
+  | "defaultPlace"
+  | "defaultWhen"
+  | "keepAs"
+  | "ready"
 > & {
   entry: VisitEntry;
 };
+
+/** A photo younger than this is of a drink you have "Now". */
+const NOW_MS = 60 * 60 * 1000;
+
+/**
+ * Where and when the check-in starts: the photo's own. The place you are at
+ * now is only a typed drink's, or a photo's just taken, before the place had
+ * a name. A draft finished later never takes it.
+ */
+const momentOf = (
+  { shot, photo, later }: VisitEntry,
+  here: { id: string; name: string } | undefined,
+): Pick<Checking, "defaultPlace" | "defaultWhen"> => {
+  const takenAt = shot?.photoTakenAt;
+  const age = takenAt === undefined ? null : clockNow() - Date.parse(takenAt);
+  const isHere =
+    later !== true && (photo === undefined || (age !== null && age < FRESH_MS));
+  const place = shot?.place ?? (isHere ? here : undefined);
+  return {
+    defaultPlace:
+      place === undefined ? null : { id: place.id, name: place.name },
+    defaultWhen:
+      takenAt !== undefined && age !== null && age >= NOW_MS ? takenAt : null,
+  };
+};
+
+/** What was checked in, over the entry as it has become since. */
+const drinkOf = ({
+  name,
+  maker,
+  meta,
+  itemType,
+  item,
+  defaults,
+  details,
+}: VisitEntry): Partial<VisitEntry> => ({
+  ...(name === undefined ? {} : { name }),
+  ...(maker === undefined ? {} : { maker }),
+  ...(meta === undefined ? {} : { meta }),
+  ...(itemType === undefined ? {} : { itemType }),
+  ...(item === undefined ? {} : { item }),
+  ...(defaults === undefined ? {} : { defaults }),
+  ...(details === undefined ? {} : { details }),
+});
 
 /** What Undo leaves as it is, said once it is done. */
 const leftOver = (entry: VisitEntry, listed: boolean): string | null => {
@@ -54,6 +107,7 @@ const leftOver = (entry: VisitEntry, listed: boolean): string | null => {
  */
 export function useStripCheckIn({
   replaceEntry,
+  entryNow,
   contextPlace,
   onCheckedIn,
 }: {
@@ -61,6 +115,8 @@ export function useStripCheckIn({
     id: string,
     next: (entry: VisitEntry) => VisitEntry | null,
   ) => void;
+  /** The entry as the strip has it now, if it is there. */
+  entryNow: (id: string) => VisitEntry | undefined;
   contextPlace?: { id: string; name: string };
   /** `entry` as the strip shows it now, whether or not it was there. */
   onCheckedIn: (entry: VisitEntry) => void;
@@ -74,18 +130,13 @@ export function useStripCheckIn({
   const [, reopen] = useMutation(ReopenDraftMutation);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [open, setOpen] = useState(false);
-  const opening = useRef(false);
 
   const checkIn = useCallback(
-    async (entry: VisitEntry) => {
-      if (entry.busy || opening.current) return;
+    (entry: VisitEntry) => {
+      if (entry.busy || entryNow(entry.id)?.busy) return;
       const subject = subjectOf(entry);
       if (subject === null) return;
-      opening.current = true;
-      // C11: its draft first, so the check-in finds it.
-      await entry.saved?.catch(() => undefined);
-      opening.current = false;
-      const { photo, fileId } = entry;
+      const { photo, fileId, saved } = entry;
       const line =
         "draftId" in subject ? "New to the catalog" : (entry.meta ?? "");
       setChecking({
@@ -99,19 +150,32 @@ export function useStripCheckIn({
           photo === undefined || fileId === undefined
             ? null
             : { fileId, url: photo },
-        defaultPlace:
-          contextPlace === undefined
-            ? null
-            : { id: contextPlace.id, name: contextPlace.name },
+        ...momentOf(entry, contextPlace),
+        // Two photos of one drink are two check-ins, and so are two drinks
+        // picked for one photo.
+        ...(isDraftSubject(subject)
+          ? {}
+          : { keepAs: `${entry.id}:${subject.itemId}` }),
+        // C11: its draft first, so the check-in finds it.
+        ...(saved === undefined ? {} : { ready: saved }),
       });
       setOpen(true);
     },
-    [contextPlace],
+    [contextPlace, entryNow],
   );
 
-  const onSaved = ({ entryId, score, offers, batchId, placeId }: Saved) => {
+  const onSaved = ({
+    entryId,
+    score,
+    offers,
+    batchId,
+    drink,
+    placeId,
+  }: Saved) => {
     if (checking === null) return;
-    const { entry, defaultPlace } = checking;
+    const { entry: opened, defaultPlace } = checking;
+    // What happened to it while the sheet was up stays.
+    const entry = { ...opened, ...entryNow(opened.id), ...drinkOf(opened) };
     const made = {
       entryId,
       score: score ?? null,
@@ -127,6 +191,19 @@ export function useStripCheckIn({
         checkIn: made,
         bottle: withoutDraft(entry.bottle),
         bottleWas: entry.bottle,
+      });
+      return;
+    }
+    if (drink !== undefined) {
+      // Its first check-in made the drink and finished the draft. Undo takes
+      // back this one only.
+      onCheckedIn({
+        ...entry,
+        item: drink,
+        noDraft: true,
+        status: "checked",
+        closed: true,
+        checkIn: made,
       });
       return;
     }
@@ -236,6 +313,9 @@ export function useStripCheckIn({
         head={checking.head}
         startPhoto={checking.startPhoto}
         defaultPlace={checking.defaultPlace}
+        defaultWhen={checking.defaultWhen}
+        keepAs={checking.keepAs}
+        ready={checking.ready}
         onSaved={onSaved}
       />
     );
