@@ -1,5 +1,6 @@
 "use client";
 
+import type { VariablesOf } from "gql.tada";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Client, useClient } from "urql";
 import { notify } from "@/components/app/notify";
@@ -130,10 +131,9 @@ const readWaiting = async (
   const left = new Map<string, number>();
   let after: string | null = null;
   do {
-    const answer: Awaited<ReturnType<typeof readLeft>> = await readLeft(
+    const answer: Awaited<ReturnType<typeof readEntries>> = await readEntries(
       client,
-      id,
-      after,
+      { id, status: ["PENDING"], first: PAGE, after },
     );
     if (answer === null) return null;
     for (const { status, draftId, bottles } of answer.entries) {
@@ -155,19 +155,20 @@ const readWaiting = async (
   };
 };
 
-const readLeft = async (client: Client, id: string, after: string | null) => {
+/** One page of what became of a batch's bottles; null when it failed. */
+const readEntries = async (
+  client: Client,
+  page: VariablesOf<typeof BatchEntriesQuery>,
+) => {
   const { data } = await client
-    .query(
-      BatchEntriesQuery,
-      { id, status: ["PENDING"], first: PAGE, after },
-      FRESH,
-    )
+    .query(BatchEntriesQuery, page, FRESH)
     .toPromise();
   const entries = data?.bottleBatch?.entries;
   if (entries == null) return null;
-  const { edges, pageInfo } = entries;
+  const { edges, pageInfo, totalCount } = entries;
   return {
     entries: edges.map(({ node }) => node),
+    total: totalCount ?? 0,
     next: pageInfo.hasNextPage ? (pageInfo.endCursor ?? null) : null,
   };
 };
@@ -639,10 +640,12 @@ export function useFinishMany({
         return;
       }
       await settled(client, undone.data);
-      const { data } = await client
-        .query(BatchEntriesQuery, { id, status: ["STAYED"], first: 1 }, FRESH)
-        .toPromise();
-      stayed += data?.bottleBatch?.entries.totalCount ?? 0;
+      const left = await readEntries(client, {
+        id,
+        status: ["STAYED"],
+        first: 1,
+      });
+      stayed += left?.total ?? 0;
     }
     setSetting(false);
     refresh();

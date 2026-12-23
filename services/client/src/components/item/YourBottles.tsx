@@ -46,7 +46,7 @@ import { gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
 import { bottleHref } from "./adapter";
-import { type FinishHearers, FinishedBottle } from "./FinishedBottle";
+import { FinishedBottle, type FinishHearers } from "./FinishedBottle";
 import { openedByFinishing } from "./finish-bottle";
 import { MyBottleCountsQuery } from "./fragments";
 import { type FreshnessItem, localDay, windowLine } from "./freshness";
