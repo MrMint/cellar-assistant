@@ -2,7 +2,11 @@ import type { ResultOf, VariablesOf } from "gql.tada";
 import type { OperationContext } from "urql";
 import type { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { unwrapResult } from "@/lib/api/result";
-import type { KeepReadMutation, SaveDraftMutation } from "./queries";
+import type {
+  KeepReadMutation,
+  SaveDraftMutation,
+  SettleAddMutation,
+} from "./queries";
 
 /** What `useMutation` of `Mutation` runs. */
 type Run<Mutation> = (
@@ -72,6 +76,37 @@ const keepAsPageGoes = ({ keep }: LeftReads, { onboardingId, input }: Start) =>
 
 /** The most a browser takes from breaking a request off to leaving. */
 const LEAVING_MS = 2_000;
+
+type SettleAdd = Run<typeof SettleAddMutation>;
+
+/**
+ * R-457: watches over one add of a draft's bottles, until the draft is
+ * answered. `settled` says whether the page went meanwhile and the draft was
+ * closed for it, so there is nothing left to answer.
+ */
+export const watchAdd = (
+  settle: SettleAdd,
+  onboardingId: string,
+  add: VariablesOf<typeof SettleAddMutation>["add"],
+): { settled: () => Promise<boolean>; end: (lost: boolean) => void } => {
+  let sent: Promise<boolean> | undefined;
+  const stop = whenPageGoes(() => {
+    sent = settle({ add, save: { onboardingId } }, OUTLIVES).then(
+      ({ data }) => {
+        const saved = unwrapResult(data?.saveDraft, "ItemOnboarding");
+        return saved.ok && saved.data.status === "MATCHED";
+      },
+      () => false,
+    );
+  });
+  return {
+    settled: async () => (await sent) ?? false,
+    end: (lost) => {
+      if (lost) setTimeout(stop, LEAVING_MS);
+      else stop();
+    },
+  };
+};
 
 /**
  * Watches over one read. `end` says whether the page went meanwhile. A read

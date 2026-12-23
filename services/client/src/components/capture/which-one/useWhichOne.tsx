@@ -22,6 +22,8 @@ import {
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { readFinishedDraft } from "@/components/common/OnboardingWizard/finished-draft";
+import { watchAdd } from "@/components/common/OnboardingWizard/keep-left-read";
+import { SettleAddMutation } from "@/components/common/OnboardingWizard/queries";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import type { DraftCellar } from "@/components/drafts/FinishOneSheet";
 import { addedWords, draftCellarId } from "@/components/drafts/needs";
@@ -124,6 +126,7 @@ export function useWhichOne({
     requestPolicy: "cache-and-network",
   });
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
+  const [, settleAdd] = useMutation(SettleAddMutation);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
@@ -307,6 +310,7 @@ export function useWhichOne({
         item,
         candidates,
         quantity: asked,
+        watch: (input) => watchAdd(settleAdd, onboardingId, input),
       });
       void keepCode(client, { onboardingId, item });
       stop();

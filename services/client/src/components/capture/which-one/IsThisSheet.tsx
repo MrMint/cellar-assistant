@@ -16,7 +16,11 @@ import {
   AlreadyAddedError,
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
-import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
+import { watchAdd } from "@/components/common/OnboardingWizard/keep-left-read";
+import {
+  SaveDraftMutation,
+  SettleAddMutation,
+} from "@/components/common/OnboardingWizard/queries";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import {
   AddToSheet,
@@ -129,6 +133,7 @@ export function IsThisSheet({
     requestPolicy: "cache-and-network",
   });
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
+  const [, settleAdd] = useMutation(SettleAddMutation);
   const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
   const [, saveDraft] = useMutation(SaveDraftMutation);
   const [busy, setBusy] = useState<"primary" | "not" | "edit" | null>(null);
@@ -249,6 +254,7 @@ export function IsThisSheet({
           item: row.item,
           candidates: [row.item],
           quantity: count ?? 1,
+          watch: (input) => watchAdd(settleAdd, onboardingId, input),
         });
         void keepCode(client, { onboardingId, item: row.item });
         stop();

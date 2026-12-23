@@ -17,6 +17,10 @@ const serwist = new Serwist({
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
+  // R-501: Chromium drops a `keepalive` save sent as the page goes to another
+  // address if it has to pass the fetch listener, though no POST is answered
+  // there. A `NetworkOnly` route still loses it when the worker is asleep.
+  requestRules: { condition: { requestMethod: "POST" }, source: "network" },
   // Order matters — see `src/lib/pwa/runtime-caching.ts`.
   runtimeCaching,
   fallbacks: {
