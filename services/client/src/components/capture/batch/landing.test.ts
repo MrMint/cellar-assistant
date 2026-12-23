@@ -56,6 +56,15 @@ describe("landing", () => {
     expect(result.href).toBe("/cellars/c1/items?landed=ci-1");
   });
 
+  test("R-600: one undone back into To finish is kept there", () => {
+    const { toast } = landing("c1", [
+      row("r1", "undone", { cellarItemId: "ci-1", draftDone: true }),
+      row("r2", "which"),
+      row("r3", "undone", { cellarItemId: "ci-3" }),
+    ]);
+    expect(toast).toMatchObject({ message: "2 kept in To finish" });
+  });
+
   test("an undone bottle never lands as new", () => {
     const result = landing("c1", [
       row("r1", "undone", { cellarItemId: "ci-1" }),

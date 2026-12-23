@@ -550,6 +550,8 @@ describe("AddDialog", () => {
           ...basement,
           { files: ["b.jpg", "c.jpg"], cellarId: "home" },
         ]);
+        // R-601: the run shown is home's; the other photo is accounted for.
+        assert.deepEqual(toasts, ["1 photo is going to Basement Racks"]);
       });
 
       test("one that turns out not to be theirs is the home cellar", async () => {
