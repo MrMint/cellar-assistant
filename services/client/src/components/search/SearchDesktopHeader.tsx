@@ -12,7 +12,7 @@ import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 export function SearchDesktopHeader() {
   return (
     <DesktopHeaderContent
-      back={<DesktopBack href="/" label="Back" history />}
+      back={<DesktopBack href="/" label="Back" />}
       title="Search"
     />
   );

@@ -12,25 +12,44 @@ GlobalRegistrator.register({ url: "http://localhost/beers/b1/edit" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const moves: string[] = [];
+mock.module("@/lib/cache/invalidate-pages", () => ({
+  invalidatePages: async () => {},
+}));
 mock.module("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, refresh: () => {}, back: () => {} }),
+  useRouter: () => ({
+    push: () => moves.push("push"),
+    replace: () => moves.push("replace"),
+    refresh: () => {},
+    back: () => moves.push("back"),
+  }),
   usePathname: () => "/beers/b1/edit",
   useSearchParams: () => new URLSearchParams(),
 }));
 
+let answers = false;
 const updates: Record<string, unknown>[] = [];
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const body = JSON.parse(String(init?.body));
   if (String(body.query).includes("mutation")) updates.push(body.variables);
-  return new Response(JSON.stringify({ data: {} }), {
+  const data = answers
+    ? {
+        updateItem: {
+          __typename: "MutationUpdateItemSuccess",
+          data: { __typename: "Beer", id: "b1" },
+        },
+      }
+    : {};
+  return new Response(JSON.stringify({ data }), {
     headers: { "content-type": "application/json" },
   });
 }) as typeof fetch;
 
 const { act } = await import("react");
 const { renderToString } = await import("react-dom/server");
-const { hydrateRoot } = await import("react-dom/client");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
+const { recordNavigation } = await import("@/components/app/nav-history");
 const { ItemForm } = await import("./ItemForm");
 
 test("H-125: text typed before the page wakes up is kept and saved", async () => {
@@ -86,4 +105,39 @@ test("the browser's own refill is off, or Back's old text reads as typed", async
     new URL("./ItemForm.tsx", import.meta.url).pathname,
   ).text();
   assert.match(source, /<form\s+ref=\{formRef\}[\s\S]{0,40}autoComplete="off"/);
+});
+
+test("a save goes back to the item, so its Back never reopens the form (R-544)", async () => {
+  answers = true;
+  window.sessionStorage.clear();
+  for (const path of ["/", "/beers/b1", "/beers/b1/edit"])
+    recordNavigation(path);
+  const client = new Client({
+    url: "http://localhost/api/graphql",
+    exchanges: [fetchExchange],
+    preferGetMethod: false,
+  });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <Provider value={client}>
+        <ItemForm
+          id="b1"
+          type="BEER"
+          defaultValues={{
+            name: "Night Stout",
+            description: "",
+            country: "",
+            attributes: { alcoholContentPercentage: "8" },
+          }}
+          onSavedHref="/beers/b1"
+        />
+      </Provider>,
+    ),
+  );
+  await act(async () => host.querySelector("form")?.requestSubmit());
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  assert.deepEqual(moves, ["back"]);
+  await act(async () => root.unmount());
 });

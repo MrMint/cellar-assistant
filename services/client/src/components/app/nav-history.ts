@@ -297,6 +297,42 @@ export function canGoBack(): boolean {
   return read().length > 1;
 }
 
+/** The page Back goes to: how far behind it is, and its path if known. */
+export type PageBehind = {
+  readonly steps: number;
+  /** Null where the browser can't say (no Navigation API). */
+  readonly path: string | null;
+};
+
+type SessionEntries = {
+  readonly currentEntry?: { readonly index: number } | null;
+  readonly entries?: () => readonly { readonly url: string | null }[];
+};
+
+/**
+ * The nearest entry behind this one that is another page, or null when no
+ * page of ours is (LB46). Read from the browser's own history: an open pane,
+ * a sheet and a filter have entries at this page's address, which are stepped
+ * over, and the stack above can't tell a link to the last page from Back
+ * (R-554). `overlays` is how many entries open overlays hold, for a browser
+ * that can't list its entries.
+ */
+export function pageBehind(overlays: number): PageBehind | null {
+  if (!canGoBack()) return null;
+  const { navigation } = window as { navigation?: SessionEntries };
+  const index = navigation?.currentEntry?.index;
+  const entries = navigation?.entries?.();
+  if (index === undefined || index < 0 || entries === undefined)
+    return { steps: overlays + 1, path: null };
+  const here = window.location.pathname;
+  for (let at = index - 1; at >= 0; at -= 1) {
+    const url = entries[at]?.url;
+    const path = url ? new URL(url).pathname : null;
+    if (path !== here) return { steps: index - at, path };
+  }
+  return null;
+}
+
 /** Mount once inside the shell: records every pathname change. */
 export function useNavHistoryTracker(): void {
   // Off the namespace: a test's partial `next/navigation` mock may lack it.

@@ -10,6 +10,7 @@
  */
 import type { DockDetent } from "../core/dock";
 import type { MapSort, MapView } from "../desktop/map-desk";
+import type { PlaceResult } from "../types";
 
 export type MapReturn = {
   readonly peekId: string | null;
@@ -44,15 +45,31 @@ function readKept(key: string): Record<string, unknown> | null {
   }
 }
 
+const markEntry = (entry: string): void =>
+  window.history.replaceState(
+    { ...(window.history.state as object | null), [ENTRY_KEY]: entry },
+    "",
+  );
+
+/**
+ * The entry's id, to put back after a write that drops it: nuqs replaces an
+ * entry with no state (R-551). Call what it returns once the write is done.
+ */
+export function holdMapEntry(): () => void {
+  const { pathname } = window.location;
+  const entry = entryId();
+  return () => {
+    if (entry !== null && window.location.pathname === pathname)
+      markEntry(entry);
+  };
+}
+
 /** Keeps `value` under `key`, on this history entry (best effort). */
 function writeKept(key: string, value: object): void {
   let entry = entryId();
   if (entry === null) {
     entry = `${Date.now()}-${Math.random()}`;
-    window.history.replaceState(
-      { ...(window.history.state as object | null), [ENTRY_KEY]: entry },
-      "",
-    );
+    markEntry(entry);
   }
   try {
     window.sessionStorage.setItem(key, JSON.stringify({ entry, ...value }));
@@ -79,6 +96,8 @@ export function writeMapReturn(open: MapReturn): void {
 /** The desktop map as the person left it (R-528). */
 export type DeskReturn = {
   readonly picks: readonly string[];
+  /** The picks' names and positions, for the plan (LB48). */
+  readonly places: readonly PlaceResult[];
   readonly pickMode: boolean;
   readonly planOpen: boolean;
   readonly view: MapView;
@@ -90,6 +109,31 @@ export type DeskReturn = {
 export const DESK_RETURN_KEY = "ca-map-desk";
 const VIEWS: readonly string[] = ["list", "table"];
 const SORTS: readonly string[] = ["nearest", "rank", "name", "added"];
+
+/** The part of a place a plan draws and hands on, kept whole or not at all. */
+function keptPlace(value: unknown): PlaceResult[] {
+  if (typeof value !== "object" || value === null) return [];
+  const { id, name, primary_category, categories, location } =
+    value as Partial<PlaceResult>;
+  const [lng, lat] = location?.coordinates ?? [];
+  if (
+    typeof id !== "string" ||
+    typeof name !== "string" ||
+    typeof primary_category !== "string" ||
+    typeof lng !== "number" ||
+    typeof lat !== "number"
+  )
+    return [];
+  return [
+    {
+      id,
+      name,
+      primary_category,
+      categories: Array.isArray(categories) ? categories : [primary_category],
+      location: { coordinates: [lng, lat] },
+    },
+  ];
+}
 
 /** How the desktop map was left on this history entry, or null. */
 export function readDeskReturn(): DeskReturn | null {
@@ -103,6 +147,7 @@ export function readDeskReturn(): DeskReturn | null {
     return null;
   return {
     picks: v.picks.filter((id): id is string => typeof id === "string"),
+    places: Array.isArray(v.places) ? v.places.flatMap(keptPlace) : [],
     pickMode: v.pickMode === true,
     planOpen: v.planOpen === true,
     view: v.view as MapView,
@@ -113,5 +158,8 @@ export function readDeskReturn(): DeskReturn | null {
 
 /** Keeps the desktop map as it stands, on this history entry. */
 export function writeDeskReturn(desk: DeskReturn): void {
-  writeKept(DESK_RETURN_KEY, desk);
+  writeKept(DESK_RETURN_KEY, {
+    ...desk,
+    places: desk.places.flatMap(keptPlace),
+  });
 }

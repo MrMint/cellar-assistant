@@ -9,6 +9,7 @@ import { GlobalRegistrator } from "@happy-dom/global-registrator";
 if (!GlobalRegistrator.isRegistered) {
   GlobalRegistrator.register({ url: "http://localhost/map" });
 }
+type DeskReturn = import("./map-return").DeskReturn;
 const { readDeskReturn, readMapReturn, writeDeskReturn, writeMapReturn } =
   await import("./map-return");
 
@@ -39,12 +40,21 @@ test("a new entry opens as new", () => {
 test("a desk's picks and list come back on their own entry only (R-528)", () => {
   const left = {
     picks: ["a", "b", "c"],
+    places: [
+      {
+        id: "a",
+        name: "Alpha",
+        primary_category: "cafe",
+        categories: ["cafe"],
+        location: { coordinates: [-93.2, 44.9] },
+      },
+    ],
     pickMode: false,
     planOpen: false,
     view: "list",
     sort: "rank",
     top: 640,
-  } as const;
+  } satisfies DeskReturn;
   writeDeskReturn(left);
   assert.deepEqual(readDeskReturn(), left);
   // The phone's card is kept beside it, on the same entry.

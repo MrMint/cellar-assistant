@@ -3,6 +3,7 @@
 import { type RefObject, useCallback, useEffect, useRef } from "react";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
+import { holdMapEntry } from "../state/map-return";
 import type { PlaceResult } from "../types";
 import { useMapActions, useMapUI } from "./useMapMachine";
 import { useMapSearchParams } from "./useMapSearchParams";
@@ -77,9 +78,16 @@ export function useMapPlaceSelection({
         // pane first lost `?placeId=` and read as Back: the pane closed as
         // it opened. Write the URL first (replace: the pane's entry is the
         // one Back pops), then open the pane on it.
+        // R-551: the write drops the map's id from its entry, and the next
+        // one would go on the pane's, which Open page replaces: put it back
+        // before the pane opens.
+        const putIdBack = holdMapEntry();
         void setPlaceIdRef
           .current(place.id, { history: "replace" })
-          .then(() => mapActions.selectPlace(place));
+          .then(() => {
+            putIdBack();
+            mapActions.selectPlace(place);
+          });
         return;
       }
       detailDrawerRef.current?.setMiddle();

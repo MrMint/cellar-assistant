@@ -20,7 +20,7 @@ mock.module("@/lib/api/auth-client", () => ({
   useSession: () => ({ session: { user: { id: viewer } }, pending: false }),
 }));
 mock.module("next/navigation", () => ({
-  useRouter: () => ({ push: () => {}, refresh: () => {}, back: () => {} }),
+  useRouter: () => ({ replace: () => {}, refresh: () => {}, back: () => {} }),
   usePathname: () => "/beers/b1/edit",
   useSearchParams: () => new URLSearchParams(),
 }));

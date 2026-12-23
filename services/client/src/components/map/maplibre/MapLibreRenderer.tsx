@@ -35,6 +35,7 @@ import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
 import { mapSortLabel } from "../desktop/MapSortPopover";
 import { refusePick, useMapDesk } from "../desktop/map-desk";
+import { useCheckedPicks } from "../desktop/use-checked-picks";
 import {
   LOCATION_DENIED_MESSAGE,
   LOCATION_FAILED_MESSAGE,
@@ -236,21 +237,15 @@ export function MapLibreRenderer({
 
   // Every place the map has listed this visit, so a pick stays a stop
   // (name, point) after the map moves off it (Map-desktop `plan`).
-  const seenRef = useRef(new Map<string, PlaceResult>());
-  for (const place of list.places) seenRef.current.set(place.id, place);
-  if (mapUI.selectedPlace) {
-    seenRef.current.set(mapUI.selectedPlace.id, mapUI.selectedPlace);
-  }
-  const { picks, hoveredId, planOpen } = desk;
-  // `seenRef` grows with the list: re-read it when the list changes.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: list.places stands in for the ref's contents.
+  const { picks, hoveredId, planOpen, remember, placeOf } = desk;
+  remember(list.places);
+  if (mapUI.selectedPlace) remember([mapUI.selectedPlace]);
+  useCheckedPicks(desk);
+  // What is noted grows with the list: re-read it when the list changes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: list.places stands in for what is noted.
   const planStops = useMemo(
-    () =>
-      picks.flatMap((id) => {
-        const place = seenRef.current.get(id);
-        return place ? [place] : [];
-      }),
-    [picks, list.places],
+    () => picks.flatMap((id) => placeOf(id) ?? []),
+    [picks, placeOf, list.places],
   );
   // The lit pins: the one the pointer is on (here or on its row), the picks.
   const lit = useMemo(
@@ -769,7 +764,7 @@ export function MapLibreRenderer({
         void placeAtTappedDot(target).then((place) => {
           if (!place) return;
           if (desktopPick) {
-            seenRef.current.set(place.id, place);
+            remember([place]);
             if (!desk.togglePick(place.id)) refusePick();
             return;
           }
@@ -818,7 +813,7 @@ export function MapLibreRenderer({
         if (!place) return;
         // DSB-24's pin half: ⌘-click (Ctrl on Windows) picks it for a plan.
         if (isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey)) {
-          seenRef.current.set(place.id, place);
+          remember([place]);
           // F-115: refused as a row refuses it (one copy, one feel).
           if (!desk.togglePick(place.id)) refusePick();
           return;
@@ -837,6 +832,7 @@ export function MapLibreRenderer({
       placeLookup,
       isDesktop,
       desk.togglePick,
+      remember,
       takeMap,
     ],
   );
@@ -1387,8 +1383,7 @@ export function MapLibreRenderer({
             <MapLoadingChip
               belowTowns={bounds !== null && list.towns.length > 0}
             />
-            <MapBottomStack paneOpen={deskPaneOpen}>
-              {errorCard}
+            <MapBottomStack paneOpen={deskPaneOpen} error={errorCard}>
               {prePrompt}
             </MapBottomStack>
             {/* F-182 (FR-16): the town chips along the top edge; while

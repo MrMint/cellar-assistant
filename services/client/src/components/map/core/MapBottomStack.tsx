@@ -31,15 +31,21 @@ const FOOT = {
   // centred on the map and give way to the left where that would meet them.
   map: "left-[min(50%,calc(100%-72px-var(--card)/2))] [--card:min(420px,calc(100%-88px))]",
   // F-247: centred on the map the 440 pane leaves. Where that is narrower
-  // than a card, the card waits until the pane is closed.
-  pane: "left-[min(calc(50%+220px),calc(100%-72px-var(--card)/2))] max-[1250px]:hidden [--card:min(420px,calc(100%-528px))]",
+  // than a card, the location card waits until the pane is closed, and an
+  // error lies over the pane's foot: the locate button can still be pressed,
+  // by its key too, and has to answer (R-555).
+  pane: "left-[min(calc(50%+220px),calc(100%-72px-var(--card)/2))] [--card:min(420px,calc(100%-528px))] max-[1250px]:z-[15] max-[1250px]:[--card:min(420px,calc(100%-88px))]",
 } as const;
 
 export function MapBottomStack({
   children,
+  error,
   paneOpen = false,
 }: {
-  children: ReactNode;
+  /** The cards that wait where the open pane leaves no room for one. */
+  children?: ReactNode;
+  /** The error card, above them and never hidden. */
+  error?: ReactNode;
   /**
    * The desktop place pane (440, `w-110`) covers the map's left, as the town
    * chips start past it.
@@ -57,7 +63,15 @@ export function MapBottomStack({
         FOOT[paneOpen ? "pane" : "map"],
       )}
     >
-      {children}
+      {error}
+      <div
+        className={cn(
+          "flex flex-col gap-2 empty:hidden",
+          paneOpen && "max-[1250px]:hidden",
+        )}
+      >
+        {children}
+      </div>
     </div>
   );
 }

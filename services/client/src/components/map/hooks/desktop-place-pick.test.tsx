@@ -69,7 +69,7 @@ const setPlaceId = (
           (write.history === "push"
             ? window.history.pushState
             : window.history.replaceState
-          ).call(window.history, window.history.state, "", next.toString());
+          ).call(window.history, null, "", next.toString());
         } finally {
           writingOwn = false;
         }
@@ -176,6 +176,48 @@ describe("a desktop pick opens the place pane (FS-2)", () => {
     });
     assert.equal(selected?.id, place.id, "the pane closed as it opened");
     assert.equal(urlPlaceId(), place.id, "the URL never got ?placeId=");
+  });
+
+  test("the map's entry keeps its id, for Back from Open page (R-551)", async () => {
+    // happy-dom keeps no history state, so the current entry is stood in for.
+    let state: unknown = { caMap: "map-1" };
+    const { replaceState } = window.history;
+    Object.defineProperty(window.history, "state", {
+      configurable: true,
+      get: () => state,
+    });
+    window.history.replaceState = (next, unused, url) => {
+      state = next;
+      replaceState.call(window.history, next, unused, url);
+    };
+    const pushes: unknown[] = [];
+    const push = window.history.pushState;
+    window.history.pushState = (next, unused, url) => {
+      pushes.push(state);
+      state = next;
+      push.call(window.history, next, unused, url);
+    };
+    try {
+      await act(async () => {
+        // biome-ignore lint/suspicious/noExplicitAny: the stand-in Place
+        selection?.handleSelectPlace(place as any);
+        await wait(FLUSH_MS * 4);
+      });
+      // The map's own entry, as the pane's went on top of it.
+      assert.deepEqual(pushes, [{ caMap: "map-1" }]);
+      assert.equal((state as { caMap?: string }).caMap, "map-1");
+      // And the next place's, stepped to in the open pane.
+      await act(async () => {
+        // biome-ignore lint/suspicious/noExplicitAny: the stand-in Place
+        selection?.handleSelectPlace({ ...place, id: "p-2" } as any);
+        await wait(FLUSH_MS * 4);
+      });
+      assert.equal((state as { caMap?: string }).caMap, "map-1");
+    } finally {
+      window.history.replaceState = replaceState;
+      window.history.pushState = push;
+      Reflect.deleteProperty(window.history, "state");
+    }
   });
 
   test("closing the pane takes the place and ?placeId= away", async () => {
