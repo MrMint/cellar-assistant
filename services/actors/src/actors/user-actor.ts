@@ -178,17 +178,19 @@ import type {
 } from "@cellar-assistant/contracts";
 import {
   AVATAR_FILE_KIND,
+  BATCH_ACTIONS,
+  BATCH_UNDO_HOURS,
   BREW_PREF_ITEM_TYPES,
   ConflictError,
   ForbiddenError,
   formatInviteToken,
+  isBatchAction,
   isInviteSecret,
   isItemType,
   isPantryKind,
   isWantToTryKind,
   itemActorId,
   NotFoundError,
-  notBuilt,
   offsetPage,
   PANTRY_KINDS,
   PERMISSION_TYPES,
@@ -196,10 +198,12 @@ import {
   requireReverseEdgeBatch,
   UserActorDescriptor,
   ValidationError,
+  tonightEndsAt,
   wantToTryKey,
 } from "@cellar-assistant/contracts";
 import {
   barPantryItems,
+  drinkTonightSkips,
   files,
   friendInvites,
   friendRequests,
@@ -213,7 +217,7 @@ import {
   user as userTable,
   wantToTry,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, or, sql } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, lte, or, sql } from "@cellar-assistant/db/orm";
 import {
   canSeeProfile,
   type Friendship,
@@ -2562,20 +2566,140 @@ export class UserActor
 
   /* -- batches and Drink tonight (qa2 PR 2) -------------------------------- */
 
-  async lastBatch(_ctx: Ctx, _args: LastBatchArgs): Promise<string | null> {
-    return notBuilt("UserActor.lastBatch");
+  /** Nobody else's: not an admin's to see either (LB16). */
+  #requireMe(ctx: Ctx, what: string): void {
+    this.requireAggregate();
+    if (ctx.viewerId !== this.key) {
+      throw new ForbiddenError(`only ${this.key} may ${what}`);
+    }
   }
 
-  async skipTonight(_ctx: Ctx, _input: SkipTonightInput): Promise<number> {
-    return notBuilt("UserActor.skipTonight");
+  /**
+   * B11: the newest batch of the last day that is running, or that an undo
+   * still has something to do for: an entry it did, or one that stayed because
+   * its old cellar is deleted (B13; one that stayed because somebody changed
+   * the bottle stays for good). `BottleBatchJobActor` writes both tables; its
+   * key is the batch, so finding one by person is a read from here.
+   */
+  async lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null> {
+    this.#requireMe(ctx, "see these batches");
+    const cellarId =
+      args.cellarId == null ? null : requireUuid(args.cellarId, "cellarId");
+    const asked = args.actions ?? [];
+    for (const action of asked) {
+      if (!isBatchAction(action)) {
+        throw new ValidationError(`not a batch action: ${String(action)}`);
+      }
+    }
+    const actions =
+      asked.length > 0
+        ? asked
+        : BATCH_ACTIONS.filter((action) => action !== "SET_DRAFTS");
+    const { rows } = await this.db.execute<{ id: string }>(sql`
+      select j.id from public.jobs j
+      where j.kind = 'bottle-batch'
+        and j.created_by = ${this.key}::uuid
+        and j.created_at > now() - make_interval(hours => ${BATCH_UNDO_HOURS})
+        and j.payload->>'action' in (${sql.join(
+          actions.map((action) => sql`${action}`),
+          sql`, `,
+        )})
+        and exists (
+          select 1 from public.batch_entries e
+          where e.batch_id = j.id
+            and (j.status = 'running' or e.status = 'DONE'
+                 or (e.status = 'STAYED' and e.code = 'CELLAR_GONE'))
+            and (${cellarId}::uuid is null
+                 or e.from_cellar_id = ${cellarId}::uuid
+                 or e.to_cellar_id = ${cellarId}::uuid)
+        )
+      order by j.created_at desc, j.id desc
+      limit 1
+    `);
+    return rows[0]?.id ?? null;
   }
 
-  async unskipTonight(_ctx: Ctx, _item: ItemRef): Promise<number> {
-    return notBuilt("UserActor.unskipTonight");
+  async skipTonight(ctx: Ctx, input: SkipTonightInput): Promise<number> {
+    this.#requireMe(ctx, "put a drink away");
+    const item = this.#requireDrink(input?.item);
+    if (!(await this.#itemExists(item))) {
+      throw new NotFoundError(`${item.type} ${item.id} not found`);
+    }
+    const now = new Date();
+    const until = tonightEndsAt(now, input.timeZone);
+    return await this.#writeSkips(now, async (tx) => {
+      await tx
+        .insert(drinkTonightSkips)
+        .values({
+          userId: this.key,
+          itemType: item.type,
+          itemId: item.id,
+          until,
+        })
+        .onConflictDoUpdate({
+          target: [
+            drinkTonightSkips.userId,
+            drinkTonightSkips.itemType,
+            drinkTonightSkips.itemId,
+          ],
+          set: { until },
+        });
+    });
   }
 
-  async clearTonightSkips(_ctx: Ctx): Promise<number> {
-    return notBuilt("UserActor.clearTonightSkips");
+  async unskipTonight(ctx: Ctx, item: ItemRef): Promise<number> {
+    this.#requireMe(ctx, "take a drink back");
+    const { type, id } = this.#requireDrink(item);
+    return await this.#writeSkips(new Date(), async (tx) => {
+      await tx
+        .delete(drinkTonightSkips)
+        .where(
+          and(
+            eq(drinkTonightSkips.userId, this.key),
+            eq(drinkTonightSkips.itemType, type),
+            eq(drinkTonightSkips.itemId, id),
+          ),
+        );
+    });
+  }
+
+  async clearTonightSkips(ctx: Ctx): Promise<number> {
+    this.#requireMe(ctx, "take these drinks back");
+    return await this.#writeSkips(new Date(), async (tx) => {
+      await tx
+        .delete(drinkTonightSkips)
+        .where(eq(drinkTonightSkips.userId, this.key));
+    });
+  }
+
+  #requireDrink(item: ItemRef): ItemRef {
+    const type: unknown = item?.type;
+    if (typeof type !== "string" || !isItemType(type)) {
+      throw new ValidationError(`not an item type: ${String(type)}`);
+    }
+    return { type, id: requireUuid(item.id, "item id") };
+  }
+
+  /** `write`, less this user's ended skips; answers how many are left (R5). */
+  async #writeSkips(
+    now: Date,
+    write: (tx: DbOrTx) => Promise<void>,
+  ): Promise<number> {
+    return await this.tx(async (tx) => {
+      await write(tx);
+      await tx
+        .delete(drinkTonightSkips)
+        .where(
+          and(
+            eq(drinkTonightSkips.userId, this.key),
+            lte(drinkTonightSkips.until, now),
+          ),
+        );
+      return await tx.$count(
+        drinkTonightSkips,
+        eq(drinkTonightSkips.userId, this.key),
+      );
+    });
   }
 }
 
