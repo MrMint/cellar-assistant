@@ -176,10 +176,12 @@ const boardRun = async () => {
     },
   };
   const queue = createCaptureQueue("c1", {
-    capture: (file) =>
-      file.name in outcomes
+    capture: (file, { onSent }) => {
+      onSent?.();
+      return file.name in outcomes
         ? Promise.resolve(outcomes[file.name] as Outcome)
-        : new Promise(() => {}),
+        : new Promise(() => {});
+    },
     undo: async (bottle) => {
       undos.push(bottle);
     },

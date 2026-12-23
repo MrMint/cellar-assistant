@@ -17,26 +17,29 @@ mock.module("next/navigation", () => ({ usePathname: () => "/" }));
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { useWhereCellarsRead } = await import("./where");
+const { rememberLastCellar, useWhereCellarsRead, useWhereOf } =
+  await import("./where");
 
+const cellar = (id: string, name: string, createdAt: string) => ({
+  node: {
+    __typename: "Cellar",
+    id,
+    name,
+    createdById: "me",
+    coOwnerIds: [],
+    createdAt,
+    itemCount: 0,
+    itemCounts: {},
+    coOwners: { edges: [] },
+  },
+});
 const LIST = {
   me: { __typename: "User", id: "me" },
   myCellars: {
     __typename: "CellarConnection",
     edges: [
-      {
-        node: {
-          __typename: "Cellar",
-          id: "home",
-          name: "Home Cellar",
-          createdById: "me",
-          coOwnerIds: [],
-          createdAt: "2026-01-01",
-          itemCount: 0,
-          itemCounts: {},
-          coOwners: { edges: [] },
-        },
-      },
+      cellar("home", "Home Cellar", "2026-01-01"),
+      cellar("basement", "Basement", "2026-02-01"),
     ],
   },
 };
@@ -58,14 +61,14 @@ const hurry = () => {
   globalThis.setTimeout = ((fn: () => void, ms?: number) =>
     timers(fn, ms === 15_000 ? 60 : ms)) as typeof setTimeout;
 };
-const open = async () => {
+const Probe = () => {
+  seen = useWhereCellarsRead();
+  if (seen.cellars?.length === 0 && !seen.failed) saidNone += 1;
+  return null;
+};
+const open = async (Shown: () => null = Probe) => {
   asked = 0;
   saidNone = 0;
-  const Probe = () => {
-    seen = useWhereCellarsRead();
-    if (seen.cellars?.length === 0 && !seen.failed) saidNone += 1;
-    return null;
-  };
   const client = new Client({
     url: "http://localhost/api/graphql",
     exchanges: [fetchExchange],
@@ -86,7 +89,7 @@ const open = async () => {
   root = createRoot(document.createElement("div"));
   await act(async () =>
     root?.render(
-      createElement(Provider, { value: client }, createElement(Probe)),
+      createElement(Provider, { value: client }, createElement(Shown)),
     ),
   );
   await wait();
@@ -129,4 +132,27 @@ test("one that never answers fails, and the next is a new request", async () => 
   assert.ok(asked > before, "it only joined the read that hangs");
   assert.equal(seen?.cellars?.[0]?.id, "home");
   assert.equal(seen?.failed, false);
+});
+
+test("R-589: where you are answers with the list Try again asked for", async () => {
+  window.localStorage.clear();
+  rememberLastCellar("basement");
+  const renders: [string | undefined, string | undefined][] = [];
+  const Both = () => {
+    seen = useWhereCellarsRead();
+    const where = useWhereOf(seen.cellars);
+    renders.push([seen.cellars?.[0]?.id, where.cellarId]);
+    return null;
+  };
+  reply = "fails";
+  await open(Both);
+  assert.equal(seen?.failed, true);
+  reply = "lists";
+  await act(async () => seen?.retry());
+  await wait();
+  assert.deepEqual(
+    renders.filter(([list]) => list !== undefined).at(0),
+    ["home", "basement"],
+    "the photos start in the render the list arrives in",
+  );
 });

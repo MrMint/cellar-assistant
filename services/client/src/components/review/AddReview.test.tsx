@@ -12,19 +12,19 @@ GlobalRegistrator.register({ url: "http://localhost/beers/i-1" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-type Input = { score?: number; text?: string };
+type Input = { score?: number; text?: string; over?: number | null };
 /** As JSON, since that is what is sent: an undefined field is not. */
 const sent: Input[] = [];
-let row = { score: 3, text: "Bright" };
+let row: { score: number; text: string } | null = { score: 3, text: "Bright" };
 mock.module("urql", () => ({
   useMutation: () => [
     {},
     async ({ input }: { input: Input }) => {
       const wire = JSON.parse(JSON.stringify(input)) as Input;
       sent.push(wire);
-      row = { ...row, ...wire };
-      const updateItemReview = { __typename: "ItemReview", id: "r-1", ...row };
-      return { data: { updateItemReview } };
+      row = { score: 0, text: "", ...row, ...wire };
+      const review = { __typename: "ItemReview", id: "r-1", ...row };
+      return { data: { updateItemReview: review, addItemReview: review } };
     },
   ],
 }));
@@ -82,7 +82,11 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const read = () =>
   act(async () => {
     root.render(
-      <AddReview itemId="i-1" type="BEER" myReview={{ id: "r-1", ...row }} />,
+      <AddReview
+        itemId="i-1"
+        type="BEER"
+        myReview={row === null ? null : { id: "r-1", ...row }}
+      />,
     );
     await settle();
   });
@@ -105,8 +109,8 @@ const write = (text: string) =>
     note.dispatchEvent(new Event("input", { bubbles: true }));
     await settle();
   });
-const save = async () => {
-  await click("Save");
+const save = async (name = "Save") => {
+  await click(name);
   await act(() => new Promise((r) => setTimeout(r, gesture.holdMs)));
 };
 const drafts = () =>
@@ -145,8 +149,62 @@ test("both changed here: both are kept and sent", async () => {
   await click("Edit your note");
   await click("pick 5");
   await write("Mine");
-  assert.deepEqual(drafts(), [{ score: 5, text: "Mine" }]);
+  assert.deepEqual(drafts(), [{ score: 5, over: 3, text: "Mine" }]);
   await changedElsewhere();
   await save();
   assert.deepEqual(sent, [{ score: 5, text: "Mine" }]);
+});
+
+/** The page left, and come back to. */
+const comeBack = async () => {
+  await act(async () => root.unmount());
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  await read();
+};
+
+test("R-592: stars kept before the drink was rated elsewhere are dropped", async () => {
+  row = null;
+  await read();
+  await click("Rate it");
+  await click("pick 5");
+  assert.deepEqual(drafts(), [{ score: 5, over: null }]);
+  row = { score: 2, text: "" };
+  await comeBack();
+  await click("Add a note");
+  await write("Lovely");
+  await save();
+  assert.deepEqual(row, { score: 2, text: "Lovely" });
+});
+
+test("R-592: words written with them are kept", async () => {
+  await read();
+  await click("Edit your note");
+  await click("pick 5");
+  await write("Mine");
+  row = { score: 4, text: "Bright" };
+  await comeBack();
+  await click("Edit your note");
+  await save();
+  assert.deepEqual(row, { score: 4, text: "Mine" });
+});
+
+test("LB50: stars kept over the same rating, or none, are still there", async () => {
+  row = null;
+  await read();
+  await click("Rate it");
+  await click("pick 5");
+  await comeBack();
+  await click("Rate it");
+  await save("Add");
+  assert.equal(sent[0]?.score, 5);
+
+  sent.length = 0;
+  row = { score: 3, text: "Bright" };
+  await comeBack();
+  await click("Edit your note");
+  await click("pick 5");
+  await comeBack();
+  await click("Edit your note");
+  await save();
+  assert.equal(sent[0]?.score, 5);
 });

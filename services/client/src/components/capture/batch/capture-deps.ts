@@ -59,7 +59,7 @@ import {
 import { unwrapResult } from "@/lib/api/result";
 import { captureDrafts } from "../drafts";
 import { takeBackBatch } from "../which-one/add-batch";
-import type { CaptureDeps, CaptureOutcome } from "./captures";
+import { type CaptureDeps, type CaptureOutcome, RUN_INSTEAD } from "./captures";
 import { LostAnswer, type SettleDeps, settleRead } from "./settle";
 
 /**
@@ -341,7 +341,7 @@ export function captureDepsFor(
               },
               true,
               // CAPTURE-25: this screen has no form "below".
-              "type it, or press Done to keep the photos in To finish",
+              RUN_INSTEAD,
             ),
         );
       } catch {

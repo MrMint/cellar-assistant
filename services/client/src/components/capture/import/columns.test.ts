@@ -725,6 +725,45 @@ describe("what is left, cases, titles and totals (LB45)", () => {
     );
   });
 
+  it.each([
+    ["Wein", "Kisten", "Menge"],
+    ["Wine", "Cases", "Amount"],
+    ["Wine", "Cases", "Btl"],
+    ["Wine", "Cases", "Bottle"],
+    ["Wine", "Cases", "Number"],
+    ["Wein", "Kisten", "Flasche"],
+    ["Vin", "Caisses", "Bouteille"],
+  ])("R-591: %s, %s, %s: any count of bottles beats one of cases", (...on) => {
+    const [wine, cases, bottles] = on;
+    for (const headers of [
+      [wine, cases, bottles],
+      [wine, bottles, cases],
+    ]) {
+      const row = (name: string, inCases: number, count: number) =>
+        headers
+          .map((one) => (one === wine ? name : one === cases ? inCases : count))
+          .join(",");
+      expect(
+        readFile([headers, row("A", 2, 24), row("B", 1, 12)].join("\n")).rows,
+      ).toEqual([
+        ["A", 24],
+        ["B", 12],
+      ]);
+    }
+  });
+
+  it("R-591: beside a size or a row number, cases are the count", () => {
+    for (const file of [
+      "Wine,Cases,Bottle\nA,2,75 cl\nB,1,75 cl",
+      "Wine,Cases,Number\nA,2,1\nB,1,2\nC,4,3",
+    ]) {
+      expect(readFile(file).rows.slice(0, 2)).toEqual([
+        ["A", 2],
+        ["B", 1],
+      ]);
+    }
+  });
+
   it("R-569: the first row can be a drink", () => {
     const outcome = parseSheet("\nAlpha\nBeta\nGamma\n", "names.csv");
     if (!outcome.ok) throw new Error(outcome.reason);

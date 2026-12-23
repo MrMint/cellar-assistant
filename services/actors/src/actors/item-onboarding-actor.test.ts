@@ -4522,6 +4522,8 @@ describe.skipIf(skip)(
           name: word,
           [CATALOG_CANDIDATES_KEY]: [],
         });
+        // R-593: nobody was asked, so nothing was refused.
+        expect(saved.defaults).not.toContain("refusedItemIds");
         expect(toFinishReasonOf(saved, false)).toBe("UNFINISHED");
 
         await actor.reprocess(systemCtx("job-turn"), {});
@@ -4684,6 +4686,12 @@ describe.skipIf(skip)(
             } as never);
             expect(refused(saved)).toEqual([drink]);
           }
+          // A save that says nothing of it leaves what was refused (R-593).
+          const silent = await actor.saveDraft(ctx, {
+            ...said,
+            fields: { name },
+          } as never);
+          expect(refused(silent)).toEqual([drink]);
           const named = await actor.saveDraft(ctx, {
             ...said,
             fields: { name, match: { type: "BEER", id: drink } },

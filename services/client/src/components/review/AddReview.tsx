@@ -67,18 +67,32 @@ type Review = NonNullable<AddReviewProps["myReview"]>;
 /** The editor is never in the server's page, so nothing is typed early. */
 const NO_FORM = { current: null };
 
-/** What isn't saved yet: stars, a note, or both (LB50). */
-type NoteDraft = { score?: number; text?: string };
+/**
+ * What isn't saved yet: stars, a note, or both (LB50). `over` is the rating
+ * the stars were given over, null for none.
+ */
+type NoteDraft = { score?: number; over?: number | null; text?: string };
+
+/** Kept stars, dropped once the drink's rating has changed since (LB54). */
+const keptStars = (
+  draft: NoteDraft | null,
+  review: Review | null,
+): number | undefined =>
+  (draft?.over ?? null) === (review?.score ?? null) ? draft?.score : undefined;
 
 const wordsOf = (text: string | null | undefined): string =>
   text == null ? "" : plainTextFromRichText(text).trim();
 
 const noteDraftOf = (kept: unknown): NoteDraft | null => {
-  const { score, text } = (kept ?? {}) as { score?: unknown; text?: unknown };
+  const { score, over, text } = (kept ?? {}) as Partial<
+    Record<keyof NoteDraft, unknown>
+  >;
   if (typeof text !== "string" && typeof score !== "number") return null;
   return {
     ...(typeof text === "string" ? { text } : {}),
-    ...(typeof score === "number" ? { score } : {}),
+    ...(typeof score === "number"
+      ? { score, over: typeof over === "number" ? over : null }
+      : {}),
   };
 };
 
@@ -147,7 +161,12 @@ const ReviewEditor = ({
   const pickedScore = score === openedOn?.score ? undefined : score;
   const changed =
     written || pickedScore !== undefined
-      ? { score: pickedScore, ...(written ? { text } : {}) }
+      ? {
+          ...(pickedScore === undefined
+            ? {}
+            : { score: pickedScore, over: openedOn?.score ?? null }),
+          ...(written ? { text } : {}),
+        }
       : null;
   const { forget } = useKeptDraft(
     `rating-note:${itemId}`,
@@ -163,7 +182,7 @@ const ReviewEditor = ({
       if (draft === null || typed !== null) return false;
       setHeld(draft);
       if (open) {
-        setScore((now) => now ?? draft.score);
+        setScore((now) => now ?? keptStars(draft, openedOn));
         setText((now) => draft.text ?? now);
         setRestores((count) => count + 1);
       }
@@ -294,7 +313,9 @@ const ReviewEditor = ({
   const openEditor = (picked?: number) => {
     feedback("tick");
     setScore(
-      (myReview === null ? picked : null) ?? held?.score ?? myReview?.score,
+      (myReview === null ? picked : null) ??
+        keptStars(held, myReview) ??
+        myReview?.score,
     );
     setText(held?.text ?? myReview?.text ?? undefined);
     setOpenedOn(myReview);

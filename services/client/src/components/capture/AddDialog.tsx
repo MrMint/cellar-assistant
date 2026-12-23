@@ -48,7 +48,7 @@ import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
 import { type SurePlace, SurePlaceProbe } from "./sure-place";
 import { WebcamCapture } from "./WebcamCapture";
-import { useWhere, useWhereCellarsRead } from "./where";
+import { lastCellarNow, useWhereCellarsRead, useWhereOf } from "./where";
 
 /** Label · Menu · Recipe, the dialog's tabs (Add-desktop `add`). */
 export type AddTab = "label" | "menu" | "recipe";
@@ -90,6 +90,18 @@ export const ADD_DIALOG_KEYS = {
 
 type View = "drop" | "cam" | "photo";
 
+/** What Add was opened from: the cellar carried in, else the one it is at. */
+type AddingFrom = {
+  readonly carried: string | undefined;
+  readonly here: string | undefined;
+};
+/** A photo held until the cellar list answers, and the cellar it is for. */
+type HeldPhoto = {
+  readonly file: File;
+  readonly choice: string | null;
+  readonly from: AddingFrom;
+};
+
 export type AddDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -129,27 +141,30 @@ export function AddDialog({
   cellar: carried,
   onImport,
 }: AddDialogProps) {
-  const where = useWhere();
+  // Only the cellars the viewer may add to (creator or co-owner), read
+  // through the client, as the where sheet reads them.
+  const read = useWhereCellarsRead();
+  const where = useWhereOf(read.cellars);
   // Check-in-from-add: Label names a place only when it is sure of it, as on
   // phones; Menu keeps the wider guess. A match never waits here (C13).
   const [sure, setSure] = useState<SurePlace | undefined>();
   const navigate = useNavigate();
   const online = useOnlineStatus();
-  // Only the cellars the viewer may add to (creator or co-owner), read
-  // through the client, as the where sheet reads them.
-  const read = useWhereCellarsRead();
   const cellars: readonly AddableCellar[] | null = given ?? read.cellars;
   const isListed =
     given !== undefined || (read.cellars !== null && !read.failed);
   // DESK-1: a cellar picked by hand holds while the dialog is open; else it
   // is the carried one, or the one this page is.
   const [picked, setPicked] = useState<string | null>(null);
-  const targetOf = (choice: string | null): string | null =>
+  const targetOf = (
+    choice: string | null,
+    from: AddingFrom = { carried, here: where.cellarId },
+  ): string | null =>
     cellars === null
       ? null
-      : ([choice, carried].find((id) =>
+      : ([choice, from.carried].find((id) =>
           cellars.some((cellar) => cellar.id === id),
-        ) ?? defaultAddCellar(cellars, where.cellarId));
+        ) ?? defaultAddCellar(cellars, from.here));
   // V1-8 (L3): "Don't add to a cellar", which only a press picks.
   const [none, setNone] = useState(false);
   const cellarId = none ? null : targetOf(picked);
@@ -160,8 +175,23 @@ export function AddDialog({
   const [takenAt, setTakenAt] = useState<string | null>(null);
   const [run, setRun] = useState(0);
   // R-565: label photos held, in order, until the cellar list answers.
-  const [held, setHeld] = useState<readonly File[]>([]);
+  const [held, setHeld] = useState<readonly HeldPhoto[]>([]);
   const isHolding = held.length > 0;
+  /**
+   * LB53: for the cellar Add stands for now, whatever page or dialog follows.
+   * The last one visited isn't trusted until the list is in (`whereCellar`),
+   * so it is taken as it is, and checked against the list then.
+   */
+  const hold = (files: readonly File[], choice: string | null) => {
+    const from = {
+      carried,
+      here: where.cellarId ?? lastCellarNow() ?? undefined,
+    };
+    setHeld((was) => [
+      ...was,
+      ...files.map((file) => ({ file, choice, from })),
+    ]);
+  };
   /** The `start` whose files are taken already. */
   const taken = useRef<OpenAddOptions | undefined>(undefined);
   const chooser = useRef<HTMLInputElement | null>(null);
@@ -195,7 +225,7 @@ export function AddDialog({
   const takeFiles = async (files: readonly File[]) => {
     const images = photosOnly(files);
     if (tab === "label" && !none && !isListed) {
-      setHeld((was) => [...was, ...images]);
+      hold(images, picked);
       return;
     }
     if (tab === "label" && cellarId !== null) {
@@ -243,8 +273,7 @@ export function AddDialog({
     }
     if (start?.files !== undefined && taken.current !== start) {
       taken.current = start;
-      const photos = photosOnly(start.files);
-      setHeld((was) => [...was, ...photos]);
+      hold(photosOnly(start.files), null);
     }
   }, [open, start]);
   // A run starts wherever the dialog is by now, closed too; the one-photo
@@ -252,12 +281,25 @@ export function AddDialog({
   // biome-ignore lint/correctness/useExhaustiveDependencies: takes this render's run.
   useEffect(() => {
     if (!isHolding || (!isListed && !none)) return;
-    if (cellarId !== null) {
+    const into = none
+      ? null
+      : targetOf(held.at(-1)?.choice ?? null, held.at(-1)?.from);
+    if (into !== null) {
       setHeld([]);
-      startCaptures(held, cellarId);
+      const runs = new Map<string, File[]>();
+      for (const { file, choice, from } of held) {
+        const target = targetOf(choice, from) ?? into;
+        runs.set(target, [...(runs.get(target) ?? []), file]);
+      }
+      // The last chosen are the run shown.
+      const last = runs.get(into) ?? [];
+      runs.delete(into);
+      for (const [target, files] of runs) startCaptures(files, target);
+      startCaptures(last, into);
+      if (open) setPicked(into);
     } else if (open && tab === "label" && view === "drop") {
       setHeld([]);
-      void takeFiles(held);
+      void takeFiles(held.map(({ file }) => file));
     }
   }, [held, isListed, none, cellarId, open, tab, view]);
 

@@ -825,10 +825,15 @@ export function useWhereCellarsRead(): WhereCellarsRead {
  * in this browser), so the server render and the first client render agree.
  * Visiting a cellar route the viewer may add to remembers it as the last one.
  */
-export function useWhere(): Where {
+export const useWhere = (): Where => useWhereOf(useWhereCellars());
+
+/**
+ * {@link useWhere} over a list its caller has read, so both answer at once
+ * and trying again asks for both (R-589).
+ */
+export function useWhereOf(cellars: readonly WhereCellar[] | null): Where {
   const pathname = usePathname();
   const routeCellar = cellarIdFromPath(pathname);
-  const cellars = useWhereCellars();
   const writable = useMemo(
     () =>
       cellars === null ? null : new Set(cellars.map((cellar) => cellar.id)),

@@ -149,6 +149,8 @@ export type CaptureSnapshot = {
   } | null;
   /** Photos past {@link MAX_BATCH} that were left out. */
   readonly leftOut: number;
+  /** Dropped: nothing is sent again, and nothing more is said of it. */
+  readonly over?: true;
 };
 
 export type CaptureQueue = {
@@ -178,6 +180,10 @@ export type CaptureQueue = {
   /** All reads have settled (none reading, none waiting to send). */
   idle: () => Promise<void>;
 };
+
+/** What can be done instead, beside the run itself (CAPTURE-25). */
+export const RUN_INSTEAD =
+  "type it, or press Done to keep the photos in To finish";
 
 const OFFLINE = {
   title: "You're offline",
@@ -392,7 +398,10 @@ export function createCaptureQueue(
       window.removeEventListener("online", backOnline);
     }
     files.clear();
-    emit({ rows: snapshot.rows.filter((row) => row.status !== "waiting") });
+    emit({
+      rows: snapshot.rows.filter((row) => row.status !== "waiting"),
+      over: true,
+    });
   };
 
   return {

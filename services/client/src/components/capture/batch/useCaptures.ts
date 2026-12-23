@@ -2,7 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import { useClient } from "urql";
-import { notify } from "@/components/app/notify";
+import { dismissNotification, notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { useTakeBack } from "@/components/capture/import/take-back";
 import { useLeftReads } from "@/components/common/OnboardingWizard/useLeftReads";
@@ -10,10 +10,13 @@ import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { defaultItemType, readCapturePrefs } from "@/lib/capture/capture-prefs";
 import { captureDepsFor } from "./capture-deps";
 import type { CaptureQueue, CaptureSnapshot } from "./captures";
-import { landing } from "./landing";
+import { type Landing, landing } from "./landing";
 import {
   currentCaptures,
   endCaptures,
+  hasStopped,
+  isGoing,
+  isUnsent,
   startCaptures,
   subscribeCaptures,
 } from "./registry";
@@ -79,6 +82,34 @@ export function useStartCaptures(): (
 }
 
 /**
+ * Calls `say` once every photo of an ended run has settled, under the toast's
+ * id; until then, that they are being saved, then read. A run that stops with
+ * photos held only here comes back, and `useLeftRun` says it (LB53).
+ */
+const onceSettled = (queue: CaptureQueue, say: (id: string) => void): void => {
+  const id = `done-run-${queue.cellarId}`;
+  const many = queue.snapshot().rows.filter(isGoing).length > 1 ? "s" : "";
+  const wait = (words: string) => notify(words, { tone: "loading", id });
+  let isSending = true;
+  wait(`Saving the photo${many}`);
+  const unsubscribe = queue.subscribe(() => {
+    const snapshot = queue.snapshot();
+    const { rows, over } = snapshot;
+    const isUnsaid = rows.some(isUnsent);
+    if (rows.some(isGoing) && !hasStopped(snapshot) && over !== true) {
+      if (isSending && !isUnsaid) {
+        isSending = false;
+        wait(`Reading the label${many}`);
+      }
+      return;
+    }
+    unsubscribe();
+    if (isUnsaid || over === true) dismissNotification(id);
+    else say(id);
+  });
+};
+
+/**
  * Done (Add-desktop `landed` / `kept`): end the run, go to its shelf with
  * `?landed=`, and say what happened in the 460 toast.
  */
@@ -93,27 +124,44 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       const { href, toast } = landing(queue.cellarId, rows, {
         stopped: stopped !== null,
       });
+      const say = (said: Landing["toast"], id?: string) => {
+        const under = id === undefined ? {} : { id };
+        if (said === null) {
+          if (id !== undefined) dismissNotification(id);
+        } else if (said.kind === "kept") {
+          notify(said.message, {
+            ...under,
+            actionLabel: "View",
+            undo: () => navigate.push(said.href),
+          });
+        } else if (said.kind === "unsent") {
+          notify(said.message, under);
+        } else {
+          notify(said.message, {
+            ...under,
+            actionAriaLabel: said.undoLabel,
+            undo: () =>
+              takeOut(queue, said.rowIds, {
+                refresh,
+                // Said late, the person may be on another page by now.
+                ...(id === undefined
+                  ? {
+                      after: () =>
+                        navigate.replace(landing(queue.cellarId, []).href),
+                    }
+                  : {}),
+              }),
+          });
+        }
+      };
       if (stopped !== null) queue.drop();
       endCaptures(queue);
       navigate.push(href);
-      if (toast?.kind === "kept") {
-        const to = toast.href;
-        notify(toast.message, {
-          actionLabel: "View",
-          undo: () => navigate.push(to),
-        });
-      } else if (toast?.kind === "unsent") {
-        notify(toast.message);
-      } else if (toast?.kind === "added") {
-        notify(toast.message, {
-          actionAriaLabel: toast.undoLabel,
-          undo: () =>
-            takeOut(queue, toast.rowIds, {
-              refresh,
-              after: () => navigate.replace(landing(queue.cellarId, []).href),
-            }),
-        });
-      }
+      if (stopped === null && rows.some(isUnsent)) {
+        onceSettled(queue, (id) =>
+          say(landing(queue.cellarId, queue.snapshot().rows).toast, id),
+        );
+      } else say(toast);
     },
     [navigate, refresh],
   );
