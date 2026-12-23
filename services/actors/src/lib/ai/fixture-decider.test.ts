@@ -311,6 +311,37 @@ describe("the scripted scenarios", () => {
     expect(pOf(same as never)).toBeGreaterThanOrEqual(0.9);
   });
 
+  it.each([
+    ["haul", ["COFFEE", "SPIRIT", "WINE", "BEER"]],
+    ["bar-haul", ["SPIRIT", "BEER", "BEER", "BEER"]],
+    ["bar-two", ["SPIRIT", "WINE"]],
+    ["home-haul", ["SPIRIT", "BEER", "WINE"]],
+    ["sure-beer", ["BEER"]],
+    ["sure-weizen", ["BEER"]],
+  ])(
+    "%s: photo after photo is a label of the next kind",
+    async (name, kinds) => {
+      const d = createFixtureDecider("photo_decision", {
+        scenario: scenario(name),
+      });
+      const router = {
+        ...ROUTER,
+        item_type: choice({
+          WINE: "",
+          BEER: "",
+          SPIRIT: "",
+          COFFEE: "",
+          NONE: "",
+        }),
+      };
+      for (const kind of kinds) {
+        const { answers } = await d.decide(ask(router));
+        expect(answers.kind).toMatchObject({ value: "LABEL" });
+        expect(answers.item_type).toMatchObject({ value: kind });
+      }
+    },
+  );
+
   it("every scenario captureui shoots exists", () => {
     for (const name of [
       "route-label",
