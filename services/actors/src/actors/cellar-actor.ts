@@ -2419,7 +2419,7 @@ export class CellarActor
 export const cellarItemDtoFrom = (row: CellarItemRow): CellarItemDto =>
   toItemDto(row, null);
 
-const toItemDto = (
+export const toItemDto = (
   row: CellarItemRow,
   distance: number | null,
 ): CellarItemDto => ({
@@ -2628,7 +2628,7 @@ const filtered = (
  * one wine) keep a stable order across pages. An item whose row vanished
  * between the cellar load and this read has no name and sorts last.
  */
-const byName =
+export const byName =
   (names: ReadonlyMap<string, string>) =>
   (a: CellarItemDto, b: CellarItemDto): number => {
     const left = names.get(a.item.id);
@@ -2643,19 +2643,19 @@ const byName =
   };
 
 /** F-79: the sorts keyed on item data this actor does not hold. */
-type KeyedSort = "MAKER_ASC" | "STYLE_ASC" | "RATING_DESC";
+export type KeyedSort = "MAKER_ASC" | "STYLE_ASC" | "RATING_DESC";
 type SortKeySpec = {
   readonly key: "maker" | "style" | "rating";
   readonly descending: boolean;
 };
-const KEYED_SORTS: Record<KeyedSort, SortKeySpec> = {
+export const KEYED_SORTS: Record<KeyedSort, SortKeySpec> = {
   MAKER_ASC: { key: "maker", descending: false },
   STYLE_ASC: { key: "style", descending: false },
   RATING_DESC: { key: "rating", descending: true },
 };
 
 /** The item table and its card-descriptor column, per type (`STYLE_ASC`). */
-const STYLE_COLUMN: Record<ItemType, string> = {
+export const STYLE_COLUMN: Record<ItemType, string> = {
   WINE: "variety",
   BEER: "style",
   SPIRIT: "style",
@@ -2717,7 +2717,7 @@ const itemSortKeys = async (
 };
 
 /** By key (missing last), then `tie` — `byName`, which ends on the row id. */
-const byKey =
+export const byKey =
   (
     keys: ReadonlyMap<string, string | number>,
     descending: boolean,
@@ -2740,7 +2740,7 @@ const byKey =
   };
 
 /** `loadAggregate` already returns newest-first, which is `ADDED_DESC`. */
-const sorted = (
+export const sorted = (
   items: readonly CellarItemDto[],
   sort: CellarItemSort | null | undefined,
 ): CellarItemDto[] => {
@@ -2788,7 +2788,7 @@ const openRank = (item: CellarItemDto): number => {
 };
 
 /** Newest instant first; a missing one after any present one. Stable on ties. */
-const instantDesc = (a: string | null, b: string | null): number => {
+export const instantDesc = (a: string | null, b: string | null): number => {
   if (a === b) return 0;
   if (a === null) return 1;
   if (b === null) return -1;
@@ -2796,7 +2796,7 @@ const instantDesc = (a: string | null, b: string | null): number => {
 };
 
 /** FINISHED_DESC: finished first, the latest finish first; stable on ties. */
-const finishedDesc = (a: CellarItemDto, b: CellarItemDto): number =>
+export const finishedDesc = (a: CellarItemDto, b: CellarItemDto): number =>
   Number(a.emptyAt === null) - Number(b.emptyAt === null) ||
   instantDesc(a.emptyAt, b.emptyAt);
 
@@ -2816,7 +2816,7 @@ const isOpenDto = (dto: CellarItemDto): boolean =>
   (dto.openAt !== null || dto.percentageRemaining < 100);
 
 /** Rows as `narrowCandidates` takes them. */
-const candidatesOf = (
+export const candidatesOf = (
   rows: readonly CellarItemRow[],
   /** The phrase, for a viewer who may read where a bottle lives; else null. */
   ownersPhrase: string | null,
@@ -2844,7 +2844,7 @@ type Matched = {
  * links to its lead only, so a folded-in finished bottle could not be reached
  * from the grid, and the "×3" would count bottles that are gone.
  */
-const toGroups = (
+export const toGroups = (
   ordered: readonly Matched[],
   group: boolean,
 ): CellarItemGroupDto[] =>

@@ -356,10 +356,6 @@ const loadOwnBottles = async (
   const viewerId = context.ctx.viewerId;
   if (viewerId === null) return emptyEdges<CellarItemDto>(keys);
   const parsed = keys.map(parseOwnBottlesKey);
-  const collection = context.actor(
-    CellarsCollectionActorDescriptor,
-    viewerCollectionActorId(viewerId),
-  );
 
   // Hop 1: which of my cellars hold each item.
   const cellarsOf = new Map<string, readonly string[] | Error>();
@@ -381,10 +377,15 @@ const loadOwnBottles = async (
     ) {
       const chunk = wanted.slice(start, start + REVERSE_EDGE_MAX_PARENTS);
       try {
-        const lists = await collection.ownContaining(
-          chunk.map((key) => key.ref),
-          includeFinished,
-        );
+        const lists = await context
+          .actor(
+            CellarsCollectionActorDescriptor,
+            viewerCollectionActorId(viewerId),
+          )
+          .ownContaining(
+            chunk.map((key) => key.ref),
+            includeFinished,
+          );
         for (const [index, key] of chunk.entries()) {
           cellarsOf.set(
             `${itemActorId(key.ref)}|${key.status}`,
