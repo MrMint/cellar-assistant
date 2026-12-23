@@ -77,6 +77,13 @@ const CONFIG: FixtureConfig = {
 const PHOTO = new Uint8Array([1, 2, 3]);
 const loader: ImageLoader = async (_ctx, ids) => ids.map(() => PHOTO);
 
+const STYLE_FIELD = {
+  WINE: "style",
+  BEER: "style",
+  SPIRIT: "spiritType",
+  COFFEE: "roastLevel",
+} as const;
+
 /** A provider whose scenario file holds `name`; `null` is "never written". */
 const scripted = (
   name: string | null,
@@ -234,6 +241,77 @@ describe("fixture provider · seams", () => {
       "Norton Reserva Malbec",
     );
   });
+
+  it.each([
+    [
+      "haul",
+      [
+        ["COFFEE", "Gold Emblem French Vanilla"],
+        ["SPIRIT", "Ron Zacapa Centenario XO"],
+        ["WINE", "Norton Reserva Malbec"],
+        ["BEER", "ÆRØ India Pale Ale"],
+      ],
+    ],
+    [
+      "bar-haul",
+      [
+        ["SPIRIT", "Ron Zacapa Centenario XO"],
+        ["BEER", "Boon Oude Geuze Mariage Parfait"],
+        ["BEER", "Rothaus Hefe Weizen Zäpfle"],
+        ["BEER", "ÆRØ India Pale Ale"],
+      ],
+    ],
+    [
+      "bar-two",
+      [
+        ["SPIRIT", "Ron Zacapa Centenario XO"],
+        ["WINE", "Norton Reserva Malbec"],
+      ],
+    ],
+    [
+      "home-haul",
+      [
+        ["SPIRIT", "Ron Zacapa Centenario XO"],
+        ["BEER", "Boon Oude Geuze Mariage Parfait"],
+        ["WINE", "Norton Reserva Malbec"],
+      ],
+    ],
+    ["sure-beer", [["BEER", "ÆRØ India Pale Ale"]]],
+    ["sure-weizen", [["BEER", "Rothaus Hefe Weizen Zäpfle"]]],
+  ] as const)(
+    "%s: each photo reads as the board's next drink, sure of its name",
+    async (name, drinks) => {
+      // The words of the real vocabularies these labels use.
+      setItemVocabularyLoader(async () => ({
+        ...VOCABULARY,
+        beer_style: ["GEUZE", "HEFEWEIZEN", "INDIA_PALE_ALE"],
+        country: [
+          "ARGENTINA",
+          "BELGIUM",
+          "DENMARK",
+          "GERMANY",
+          "GUATEMALA",
+          "UNITED_STATES",
+        ],
+        spirit_type: ["RUM"],
+      }));
+      try {
+        const { provider } = scripted(name);
+        for (const [type, drink] of drinks) {
+          const { defaults } = await readLabel(provider, type);
+          expect(defaults).toMatchObject({
+            name: drink,
+            fieldConfidence: { name: "sure", brandName: "sure" },
+            [type.toLowerCase()]: {
+              [STYLE_FIELD[type]]: expect.any(String),
+            },
+          });
+        }
+      } finally {
+        setItemVocabularyLoader(async () => VOCABULARY);
+      }
+    },
+  );
 
   it("queue: every vote read of one photo gets the same answer, so the vote is unanimous", async () => {
     const { provider } = scripted("queue");

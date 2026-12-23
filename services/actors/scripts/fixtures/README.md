@@ -30,6 +30,13 @@ touches the shared `cellar-stack` lane.
 | `home-no-friends` | `full` with every friendship and friend request removed: Home's "No friends" state (A37) |
 | `friends-quiet` | `first-run` with `test` and `test2` friends and nothing logged: an empty friends feed (A39) |
 | `drafts-waiting` | `first-run` plus saved drafts and one item that needs details |
+| `two-cellars-empty` | `first-run` with two named cellars and no bottle: All bottles' `empty` |
+| `to-finish-many` | `test` with 240 drafts of the cast's drinks: 171 ready, 24 with several matches, 22 with no year, 8 whose name to check, 6 with no kind, 6 with no name, 3 with no cellar (`corpus/many.ts` `MANY_COUNTS`, held by `many.test.ts`) |
+| `to-finish-none-ready` | the same without the 171 ready ones |
+| `import-many` | the catalog and cellar that `packages/board-harness/assets/cellar-200.csv` reads against: 200 rows, some new, some already owned, some not ready (`IMPORT_COUNTS`). The file is generated: `node corpus/many-csv.ts`; a board step picks it with `choose cellar-200.csv` |
+| `cellars-at-places` | `full` with Lake House Fridge at a place of its own (43.0921,-89.4631) and Home Cellar at one about 10 m from Copper Still Cocktail Room (43.0762,-89.3849). The other places the add boards need are on `full` already: Lakeside Tap House, saved with no cellar near (43.0731,-89.391), and Lantern Row Cocktail Bar, somebody else's (43.0749,-89.3816) |
+| `tonight-skips`, `tonight-one`, `tonight-all-skipped` | `cellars-at-places` with all but two, all but one, or all of Lake House Fridge's drinks skipped for Drink tonight |
+| `tonight-nothing` | `test` with bottles in Home Cellar, none of which Drink tonight may pick |
 
 The registry is `registry.ts`. A fixture is `dev:seed`, then its `base` fixture's runs, then its
 own; each run is a stage, `stages/<stage>.ts`, spawned as `node stages/<stage>.ts [args]` (the

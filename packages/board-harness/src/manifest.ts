@@ -70,8 +70,9 @@
 // `{item:<name>}`, `{cellar:<owner>/<name>}`, `{tierList:<name>}`, `{place:<name>}`,
 // `{recipe:<name>}`, `{user:<key>}`, `{scan:latest}` (cast.ts).
 
-import { readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { basename, join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 import { aiScenarioNames } from "./ai-scenario.ts";
 import { type BoardProps, isEnum, stateProp } from "./board-rules.ts";
 import { API_MODES, CAMERA_MODES, DEFAULT_FIXTURE_CLOCK } from "./stubs.ts";
@@ -132,6 +133,7 @@ export const SETUP_VERBS = [
   "hover",
   "pick",
   "drag",
+  "choose",
 ] as const;
 
 /** `geolocation <lat>,<lng>`: the browser is allowed a position, and is there. */
@@ -142,6 +144,18 @@ export const HOLD_WRITES = "hold writes";
 
 /** `drag <n>` or `drag <n> onto <name>`: n image files held over the window, or over one zone. */
 export const DRAG_PATTERN = /^([1-9]\d*)(?:\s+onto\s+(\S.*))?$/s;
+
+/** The files `choose <file>` may name: the harness's own, in assets/. */
+const ASSETS_DIR = fileURLToPath(new URL("../assets/", import.meta.url));
+
+/** `choose <file>`: the asset's path, or null when it is not a file of assets/ by its bare name. */
+export function chosenFile(name: string): string | null {
+  const file = name.trim();
+  if (file === "" || basename(file) !== file || file.startsWith("."))
+    return null;
+  const path = join(ASSETS_DIR, file);
+  return existsSync(path) ? path : null;
+}
 
 /** Fettle's health-only verbs: an entry using one is an error naming it (L13). */
 export const DROPPED_VERBS = [
@@ -240,6 +254,10 @@ export function setupProblem(action: unknown): string | null {
       return DRAG_PATTERN.test(rest.trim())
         ? null
         : `setup "${action}": drag takes a count of files, and onto <name> for one zone`;
+    case "choose":
+      return chosenFile(rest) === null
+        ? `setup "${action}": choose takes a file of packages/board-harness/assets`
+        : null;
     case "wait":
       return /^\d+$/.test(rest.trim())
         ? null
