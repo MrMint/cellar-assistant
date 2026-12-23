@@ -70,6 +70,14 @@ export function BatchPhotos({
   );
 }
 
+const WRAPS = "h-auto min-h-11 max-w-full whitespace-normal py-2";
+/**
+ * A button that fills its row. At large text it keeps its words' width, so two
+ * that don't fit side by side go one under the other, and words longer than
+ * the panel wrap inside.
+ */
+export const FILLS_ROW = cn(WRAPS, "min-w-fit flex-1 px-2");
+
 /**
  * The panel of a batch that puts drinks in (Finish-many `adding`, `back`,
  * `stopped`, `part-failed`, `done`; the import's three): it is the progress,
@@ -156,7 +164,7 @@ export function BatchPanel({
         {state === "running" && onStop && (
           <Button
             variant="outline"
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={busy !== null}
             aria-busy={busy === "stop" || undefined}
             onClick={onStop}
@@ -168,7 +176,7 @@ export function BatchPanel({
         {undo && (
           <Button
             variant="outline"
-            className={resume ? undefined : "flex-1"}
+            className={resume ? WRAPS : FILLS_ROW}
             aria-label={undoName(batch)}
             disabled={busy !== null}
             aria-busy={busy === "undo" || undefined}
@@ -180,7 +188,7 @@ export function BatchPanel({
         )}
         {resume && (
           <Button
-            className="flex-1"
+            className={FILLS_ROW}
             disabled={busy !== null}
             aria-busy={busy === "resume" || undefined}
             onClick={onResume}

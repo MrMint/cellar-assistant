@@ -405,6 +405,12 @@ export type StampedBottlesInput = BatchActor & {
 /** What a bottle was, stored as its entry's `before`. */
 export type BottleBefore = {
   readonly stamp: WriteStamp;
+  /**
+   * The batch whose write it still was, `cellar_items.batch_id`. Undo gives it
+   * back, so that batch's own Undo can take it from there. Null where a person
+   * wrote it last.
+   */
+  readonly batchId?: string | null;
   readonly cellarId: string;
   readonly location: string | null;
   readonly percentageRemaining: number;

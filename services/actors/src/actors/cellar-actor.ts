@@ -900,7 +900,8 @@ export class CellarActor
    *
    * `cellar_items.batch_id` is what makes a repeat safe (B4). A batch sets it
    * and every write by a person clears it, so a bottle that still carries this
-   * batch's id is one it wrote and nobody touched since.
+   * batch's id is one it wrote and nobody touched since. Undoing a later batch
+   * gives the bottle back the id it had, so the earlier one can be undone too.
    */
 
   async addMany(
@@ -1080,8 +1081,13 @@ export class CellarActor
    * write left, and no check-in that names it was made or edited since. A
    * check-in may be dated in the past, so its `updated_at` counts too.
    *
+   * What a later batch wrote and its undo took back counts as untouched: that
+   * undo restored this batch's mark, and the later batch's entry says it had
+   * found the bottle at the stamp this one left.
+   *
    * A repeat knows its own work by its result: the bottle is as `restore` has
-   * it, or the one to delete is gone.
+   * it, or the one to delete is gone. Where a later batch made it so, it is
+   * that batch's: `CHANGED`, until it is undone.
    */
   async undoMany(
     ctx: Ctx,
@@ -1103,6 +1109,7 @@ export class CellarActor
           stamp: afterStamp,
           restore,
         })),
+        batchId,
       );
       const verdicts = new Map<string, UndoVerdict>();
       const heldGroups = new Set<string>();
@@ -1151,11 +1158,12 @@ export class CellarActor
               open_at = b."openAt",
               empty_at = b."emptyAt",
               level_before_empty = b."levelBeforeEmpty",
-              batch_id = null
+              batch_id = b."batchId"
           from jsonb_to_recordset(${JSON.stringify(restores)}::jsonb) as b(
             id uuid, "cellarId" uuid, "location" text,
             "percentageRemaining" numeric, "openAt" timestamptz,
-            "emptyAt" timestamptz, "levelBeforeEmpty" numeric
+            "emptyAt" timestamptz, "levelBeforeEmpty" numeric,
+            "batchId" uuid
           )
           where c.id = b.id
           returning c.id, c.updated_at::text as stamp
@@ -3077,7 +3085,15 @@ type BatchRow = {
   readonly updatedAt: string;
   /** `updated_at` is the stamp the call named; compared in SQL. */
   readonly stampHolds: boolean;
-  /** A check-in names it that was made or edited after that stamp. */
+  /**
+   * `updated_at` has moved on from that stamp, but only by a later batch that
+   * found it there and was undone. False unless the call names its batch.
+   */
+  readonly handedBack: boolean;
+  /**
+   * A check-in names it that was made or edited after that stamp, or at all
+   * where the call names no `restore`: the batch made the bottle.
+   */
   readonly loggedSince: boolean;
   /** It is exactly what `restore` says. False where the call names none. */
   readonly restored: boolean;
@@ -3111,12 +3127,29 @@ const lockBatchRows = async (
     readonly stamp?: string;
     readonly restore?: BottleBefore | null;
   }[],
+  undoing?: string,
 ): Promise<ReadonlyMap<string, BatchRow>> => {
   const asked = bottles.map(({ cellarItemId, stamp, restore }) => ({
     id: cellarItemId,
     stamp: stamp ?? null,
     restore: restore ?? null,
   }));
+  // `batch_entries` has no index on the bottle, so the batches are read once
+  // for the page, and only when a bottle needs it.
+  const handedBack =
+    undoing === undefined
+      ? sql`false`
+      : sql`coalesce(
+             c.batch_id = ${undoing}::uuid
+             and c.updated_at <> a.stamp
+             and (c.id, a.stamp) in (
+               select e.subject_id, (e.before ->> 'stamp')::timestamptz
+               from public.batch_entries e
+               where e.kind = 'BOTTLE'
+                 and (e.before ->> 'batchId')::uuid = ${undoing}::uuid
+             ),
+             false
+           )`;
   const { rows } = await tx.execute<BatchRow & { id: string }>(sql`
     select c.id,
            c.cellar_id as "cellarId",
@@ -3124,10 +3157,12 @@ const lockBatchRows = async (
            c.empty_at is not null as "finished",
            c.updated_at::text as "updatedAt",
            coalesce(c.updated_at = a.stamp, false) as "stampHolds",
+           ${handedBack} as "handedBack",
            exists (
              select 1 from public.check_ins k
              where k.cellar_item_id = c.id
-               and greatest(k.created_at, k.updated_at) > a.stamp
+               and (a.restore is null
+                    or greatest(k.created_at, k.updated_at) > a.stamp)
            ) as "loggedSince",
            coalesce(
              c.cellar_id = (a.restore ->> 'cellarId')::uuid
@@ -3204,11 +3239,17 @@ const undoVerdict = async ({
     return restore === null ? { already: true } : { stays: "NOT_FOUND" };
   }
   if (!(await writable(row.cellarId))) return { stays: "NOT_FOUND" };
-  if (row.restored) return { already: true };
+  // Not where a later batch made it so: undoing that one changes it again.
+  if (
+    row.restored &&
+    (row.batchId === null || row.batchId === (restore?.batchId ?? null))
+  ) {
+    return { already: true };
+  }
   if (
     row.cellarId !== here ||
     row.batchId !== batchId ||
-    !row.stampHolds ||
+    !(row.stampHolds || row.handedBack) ||
     row.loggedSince
   ) {
     return { stays: "CHANGED" };

@@ -3736,6 +3736,11 @@ input ImportRowInput {
   """The kind the file named; omit to search all six."""
   itemType: ItemType
   name: String!
+
+  """
+  The file says it has no year (NV): only a drink without one is a MATCH. Never with a `vintage`; omit where the year is just blank.
+  """
+  nonVintage: Boolean
   quantity: Int
 
   """The row's place in the file; unique in the call."""
