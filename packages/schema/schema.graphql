@@ -143,6 +143,9 @@ enum ActorErrorReason {
   AI_BILLING
   AI_UNCONFIGURED
   ALREADY_FRIENDS
+  BATCH_EXPIRED
+  BATCH_RUNNING
+  BATCH_TOUCHED
   BOTTLE_FINISHED
   CANNOT_FRIEND_SELF
   FRIEND_REQUEST_ALREADY_RECEIVED
@@ -152,6 +155,7 @@ enum ActorErrorReason {
   LOOKS_LIKE_MENU
   NOTHING_READ
   NOT_REVIEW_AUTHOR
+  READY_CHANGED
   RECIPE_NOT_IN_GROUP
   REVIEW_ALREADY_EXISTS
   SERVICE_BUDGET
@@ -160,6 +164,46 @@ enum ActorErrorReason {
   TIER_LIST_HISTORY_MOVED
   USER_CAP
 }
+
+"""
+`AddCellarItemInput` for several bottles alike: every field below `quantity` is given to each of them.
+"""
+input AddBottlesInput {
+  acquiredOn: Date
+
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+  cellarId: ID!
+  displayImageId: ID
+  drinkFrom: Date
+  drinkUntil: Date
+  emptyAt: DateTime
+  item: ItemRefInput!
+
+  """At most 80 characters."""
+  location: String
+  openAt: DateTime
+  packagedOn: Date
+  percentageRemaining: Float
+
+  """What one bottle cost. Set with `priceCurrency`."""
+  priceAmount: Float
+
+  """ISO 4217 ('EUR')."""
+  priceCurrency: String
+
+  """1 to 99."""
+  quantity: Int! = 1
+  sourceMenuItemId: ID
+
+  """Where you got it. A place you may see."""
+  sourcePlaceId: ID
+  sourceType: CellarItemSource
+}
+
+union AddBottlesResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 input AddCellarItemInput {
   acquiredOn: Date
@@ -541,6 +585,102 @@ type Barcode {
   type: String
 }
 
+"""What a batch does to each of its bottles, drafts or rows."""
+enum BatchAction {
+  ADD
+  CHECK_IN_NEW
+  CONFIRM_DRAFTS
+  FINISH
+  IMPORT
+  MOVE
+  PUT_BACK
+  SET_DRAFTS
+}
+
+"""Bottles, and the cellar they went or would go into."""
+type BatchCellar {
+  bottles: Int!
+
+  """Null once it is deleted, or no longer yours to see."""
+  cellar: Cellar
+}
+
+type BatchCellarConnection {
+  edges: [BatchCellarEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type BatchCellarEdge {
+  cursor: String!
+  node: BatchCellar!
+}
+
+"""One bottle, draft or row of a batch, and what became of it."""
+type BatchEntry {
+  """Bottles it stands for."""
+  bottles: Int!
+  cellarItemId: ID
+  code: BatchEntryCode
+  draftId: ID
+  id: ID!
+
+  """The row's place in the file, for an import."""
+  rowIndex: Int
+  status: BatchEntryStatus!
+}
+
+"""Why an entry was skipped, failed or stayed."""
+enum BatchEntryCode {
+  ALREADY_THERE
+  CELLAR_GONE
+  CHANGED
+  FAILED
+  NOT_FOUND
+  NOT_READY
+  UNKNOWN_STYLE
+}
+
+type BatchEntryConnection {
+  edges: [BatchEntryEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type BatchEntryEdge {
+  cursor: String!
+  node: BatchEntry!
+}
+
+"""
+PENDING: not reached. DONE. SKIPPED: there was nothing to do. FAILED: `code` says why. UNDONE: taken back by Undo. STAYED: Undo left it, because it changed since.
+"""
+enum BatchEntryStatus {
+  DONE
+  FAILED
+  PENDING
+  SKIPPED
+  STAYED
+  UNDONE
+}
+
+"""
+COLLECTING: its pages are still being sent. RUNNING. STOPPED: by Stop, the rest can go on. COMPLETED: every entry has its answer, a failed one included. FAILED: it could not go on; `resumeBatch` tries again. UNDOING. UNDONE.
+"""
+enum BatchStatus {
+  COLLECTING
+  COMPLETED
+  FAILED
+  RUNNING
+  STOPPED
+  UNDOING
+  UNDONE
+}
+
 type Beer implements Item {
   alcoholContentPercentage: Float
   barcode: String
@@ -835,6 +975,89 @@ input BeerAttributesInput {
   internationalBitternessUnit: Int
   style: String
   vintage: Date
+}
+
+"""
+One tap over many bottles or drafts: how far it is, what became of them, and until when it can be undone. Only the person who ran it sees it. The bottle counts add up to `bottlesTotal`, less those not reached yet.
+"""
+type BottleBatch {
+  action: BatchAction!
+
+  """Every bottle it made or moved, at most 5,000. Leave it out of a poll."""
+  bottleIds: [ID!]!
+  bottlesDone: Int!
+  bottlesFailed: Int!
+  bottlesSkipped: Int!
+  bottlesStayed: Int!
+  bottlesTotal: Int!
+  bottlesUndone: Int!
+
+  """Where its bottles went, most bottles first."""
+  cellars(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): BatchCellarConnection!
+
+  """The check-in a CHECK_IN_NEW wrote."""
+  checkInId: ID
+  createdAt: DateTime!
+
+  """Rows of an import that became a draft to finish."""
+  draftsMade: Int!
+  drinksDone: Int!
+
+  """Drafts or rows; 0 for a batch of bottles."""
+  drinksTotal: Int!
+
+  """In the order they were sent."""
+  entries(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+    status: [BatchEntryStatus!]
+  ): BatchEntryConnection!
+  finishedAt: DateTime
+  id: ID!
+
+  """
+  Moved bottles that had a location in the old cellar and have none in the new one.
+  """
+  locationsCleared: Int!
+  status: BatchStatus!
+
+  """
+  Undo works until then, 24 hours on. Null when there is nothing to undo.
+  """
+  undoableUntil: DateTime
 }
 
 """
@@ -1377,6 +1600,9 @@ type Cellar {
   """
   openCount: Int!
 
+  """The open ones of `itemCounts`, per type."""
+  openCounts: ItemTypeCounts!
+
   """
   H5-186: where the cellar is; its point is the place's. Null when unset, when it is somebody's unshared place you may not see, or when you are not an owner or a friend of the creator (it can be a home address).
   """
@@ -1731,9 +1957,35 @@ type CheckInEdge {
   node: CheckIn!
 }
 
+input CheckInNewDrinkInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+
+  """Mint it yourself, as `logDrink`'s `id`: a retry is the same check-in."""
+  checkInId: ID!
+  confirmedFields: [String!]
+  draftId: ID!
+
+  """
+  The draft's fields as the form has them now, in `SaveDraftInput.fields`' shape. Left out, the draft's own.
+  """
+  fields: JSON
+  itemType: ItemType
+
+  """Names no `item`, `bottle` or `recipeId`."""
+  log: LogDrinkInput!
+  vintageAnswer: VintageAnswer
+}
+
+union CheckInNewDrinkResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 union CheckInResult = BudgetExceededError | CheckIn | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union ClassifyCapturePhotoResult = BudgetExceededError | CapturePhotoClassification | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
+union ClearTonightSkipsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TonightSkips | ValidationError
 
 union CloneTierListResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierList | ValidationError
 
@@ -2083,7 +2335,36 @@ type CollectionStats {
   Bottles still in the cellar (not finished) per type — the count every cellar card shows (decision D13). Two bottles of one wine count 2.
   """
   itemCounts: ItemTypeCounts!
+
+  """How many of them are open: `openCounts.total`."""
+  openCount: Int!
+
+  """The open ones of `itemCounts`, per type."""
+  openCounts: ItemTypeCounts!
 }
+
+input ConfirmDraftsInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+
+  """Not these, of the ready ones."""
+  except: [ID!]
+
+  """How many bottles it said; the same."""
+  expectedBottles: Int!
+
+  """
+  How many drinks the button said. A different number now is a ConflictError (READY_CHANGED), and nothing goes in.
+  """
+  expectedDrinks: Int!
+
+  """These drafts. Left out: every ready one."""
+  only: [ID!]
+}
+
+union ConfirmDraftsResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 """
 The fields the user accepted, plus where the bottle goes. Every downstream call is idempotent, so re-sending this is safe.
@@ -2446,6 +2727,51 @@ union DiscardDraftResult = BudgetExceededError | ConflictError | ForbiddenError 
 
 union DismissPlaceSuggestionsResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | Place | ValidationError
 
+input DraftKindInput {
+  itemType: ItemType!
+
+  """A style of that kind, where it must have one."""
+  style: String
+}
+
+"""
+What a draft still needs, the first that applies in this order. PHOTO: the label could not be read. CHECK_NAME: a name read off a photo that nobody has confirmed. NO_KIND: no kind, or no style where the kind must have one.
+"""
+enum DraftNeed {
+  CHECK_NAME
+  NO_CELLAR
+  NO_KIND
+  NO_NAME
+  NO_YEAR
+  PHOTO
+  SEVERAL_MATCHES
+}
+
+type DraftNeedCount {
+  """Drafts."""
+  count: Int!
+  need: DraftNeed!
+}
+
+type DraftNeedCountConnection {
+  edges: [DraftNeedCountEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type DraftNeedCountEdge {
+  cursor: String!
+  node: DraftNeedCount!
+}
+
+"""A year, or that there is none."""
+input DraftYearInput {
+  nonVintage: Boolean
+  vintage: Int
+}
+
 """
 The cellar bottle it was poured from. The cellar must be visible to you; the item is read off the bottle.
 """
@@ -2511,6 +2837,88 @@ enum DrinkSoonUrgency {
   NOW
   PAST
   SOON
+}
+
+type DrinkTonight {
+  """
+  By reason, OPEN then CLOSING then RATED, best first in each. One `first` of 60 reads them all.
+  """
+  picks(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): DrinkTonightPickConnection!
+
+  """Drinks you put away for the day, in every cellar."""
+  skipped: Int!
+}
+
+"""One drink, by the one bottle of it to open."""
+type DrinkTonightPick {
+  bottle: CellarItem!
+  cellar: Cellar!
+
+  """The day you got the bottle."""
+  gotOn: Date
+
+  """OPEN: days since it was opened."""
+  openDays: Int
+
+  """OPEN: how long its kind keeps once open, at least."""
+  openLifeFromDays: Int
+
+  """OPEN: and at most."""
+  openLifeUntilDays: Int
+
+  """Your own."""
+  rating: Float
+  reason: DrinkTonightReason!
+
+  """Bottles of it in that cellar, this one counted."""
+  sameHere: Int!
+
+  """What a TYPICAL date is typical for: "Rosé"."""
+  typicalFor: String
+
+  """CLOSING: the last day to drink it."""
+  until: Date
+  untilSource: DrinkWindowSource
+}
+
+type DrinkTonightPickConnection {
+  edges: [DrinkTonightPickEdge!]!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type DrinkTonightPickEdge {
+  cursor: String!
+  node: DrinkTonightPick!
+}
+
+"""
+OPEN: it is open and will not keep. CLOSING: its window is ending. RATED: you rated it highly. A drink has the first that fits.
+"""
+enum DrinkTonightReason {
+  CLOSING
+  OPEN
+  RATED
 }
 
 """
@@ -2657,6 +3065,24 @@ type File {
   """
   verifiedAt: DateTime
 }
+
+input FinishBottlesInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+
+  """At most 1000 a call; from any cellars."""
+  bottleIds: [ID!]!
+
+  """False stores this page and waits for more; true starts the batch."""
+  last: Boolean = true
+
+  """Which page this is, from 0, when the ids or rows do not fit one call."""
+  page: Int = 0
+}
+
+union FinishBottlesResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 """One flavour axis of an item, with the lexicon's words."""
 type FlavourAxisLevel {
@@ -3092,6 +3518,54 @@ enum GoogleResolvedVia {
   nearby_search
   text_search
 }
+
+"""
+One row of a file. With an `itemId` it is that drink; otherwise it is a new drink, or a draft to finish when something is missing.
+"""
+input ImportBottleRow {
+  """
+  Several drinks looked like it and nobody chose: keep it as a draft that asks.
+  """
+  askWhichOne: Boolean
+  itemId: ID
+
+  """Required with an `itemId`."""
+  itemType: ItemType
+  maker: String
+  name: String
+
+  """The file says it has no year."""
+  nonVintage: Boolean
+
+  """Bottles, 1 to 99."""
+  quantity: Int!
+
+  """The row's place in the file; unique in the batch."""
+  rowIndex: Int!
+
+  """The style the file named, in its kind's own words."""
+  style: String
+  vintage: Int
+}
+
+input ImportBottlesInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+  cellarId: ID!
+
+  """False stores this page and waits for more; true starts the batch."""
+  last: Boolean = true
+
+  """Which page this is, from 0, when the ids or rows do not fit one call."""
+  page: Int = 0
+
+  """At most 100 a call, 500 a file."""
+  rows: [ImportBottleRow!]!
+}
+
+union ImportBottlesResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 """A catalogue item an imported row looks like."""
 type ImportCandidate {
@@ -4102,9 +4576,20 @@ type ItemOnboarding {
   itemType: ItemType!
 
   """
+  What the draft still needs before it can go in, one at a time. Null: it is ready.
+  """
+  need: DraftNeed
+
+  """
   VH-11: the person chose "Don't add to a cellar". False with a null `cellarId` means nobody has chosen one yet.
   """
   noCellar: Boolean!
+
+  """When its label photo was taken, if the phone knew."""
+  photoTakenAt: DateTime
+
+  """Where the bottle was got, kept while it is a draft."""
+  place: Place
 
   """
   CAPTURE-13: how many bottles the draft lands as when it is finished, 1 to 99: an imported row's count, else 1.
@@ -4899,6 +5384,32 @@ enum MenuScanStatus {
   processing
 }
 
+input MoveBottlesInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+
+  """At most 1000 a call; from any cellars."""
+  bottleIds: [ID!]!
+
+  """The cellar to move to."""
+  cellarId: ID!
+
+  """False stores this page and waits for more; true starts the batch."""
+  last: Boolean = true
+
+  """
+  Where they go in it, at most 80 characters. Left out, a moved bottle has no location.
+  """
+  location: String
+
+  """Which page this is, from 0, when the ids or rows do not fit one call."""
+  page: Int = 0
+}
+
+union MoveBottlesResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 type Mutation {
   """
   Become friends with the person whose link this is. Idempotent. Writes your `friends` row now; theirs follows through the outbox.
@@ -4926,6 +5437,11 @@ type Mutation {
     """
     menuScanId: ID!
   ): ActOnMenuScanSuggestionResult!
+
+  """
+  Puts several bottles of one drink into a cellar you may write. `setBatchBottleCount` changes how many afterwards.
+  """
+  addBottles(input: AddBottlesInput!): AddBottlesResult!
   addItemReview(input: AddItemReviewInput!, itemId: ID!, type: ItemType!): AddItemReviewResult!
   addItemToCellar(cellarId: ID!, input: AddCellarItemInput!): AddItemToCellarResult!
 
@@ -4976,12 +5492,20 @@ type Mutation {
   ): CheckInResult!
 
   """
+  Checks in a drink the catalog lacks: creates it from the draft and logs it, with no bottle. Undo takes back both.
+  """
+  checkInNewDrink(input: CheckInNewDrinkInput!): CheckInNewDrinkResult!
+
+  """
   Decisions D.3: sort a captured photo into label, menu or recipe before reading it. A model call (`photo_decision`); writes nothing. The file must be one the caller may read. `AI_UNCONFIGURED` while `viewer.aiCapabilities.photoRouting` is false.
   """
   classifyCapturePhoto(
     """The uploaded photo's file id."""
     fileId: ID!
   ): ClassifyCapturePhotoResult!
+
+  """Brings back every drink you put away for the day."""
+  clearTonightSkips: ClearTonightSkipsResult!
 
   """
   L03: copies a tier list you may see into a new PRIVATE list of yours — the entries in band and order, not the notes. A list you may not see answers NotFound, like a missing one. Undo is `deleteTierList` on the copy.
@@ -4998,6 +5522,11 @@ type Mutation {
     expectedReopenCount: Int
     onboardingId: ID!
   ): CloseItemOnboardingResult!
+
+  """
+  Adds your ready drafts to the cellars they name, each with its own number of bottles. A drink the catalog lacks is created.
+  """
+  confirmDrafts(input: ConfirmDraftsInput!): ConfirmDraftsResult!
 
   """
   Turns an accepted proposal into an item, a brand link and a cellar item. Delivered twice, it yields one of each (§8.4).
@@ -5119,6 +5648,16 @@ type Mutation {
   ensureFriendInvite: EnsureFriendInviteResult!
 
   """
+  Marks bottles finished, now. It logs no drink. One finished already is SKIPPED.
+  """
+  finishBottles(input: FinishBottlesInput!): FinishBottlesResult!
+
+  """
+  A file into one cellar: `importCellarItems` as a batch, so it can be stopped and undone as one. A new drink the row says enough about is created and goes straight in; any other row becomes a draft.
+  """
+  importBottles(input: ImportBottlesInput!): ImportBottlesResult!
+
+  """
   J-44: writes an import into one cellar — yours or one you co-own, at most 500 rows. A row with an `itemId` adds that many bottles; one without saves a draft (source `import`) to finish later. Every row is checked before any is written, so a bad row writes nothing. Safe to retry with the same `importId`: a row already written is not written again.
   """
   importCellarItems(input: ImportCellarItemsInput!): ImportCellarItemsResult!
@@ -5159,6 +5698,11 @@ type Mutation {
     input: LogDrinkInput!
   ): LogDrinkResult!
 
+  """
+  Moves bottles to one cellar. One already there is SKIPPED (ALREADY_THERE); one in a cellar you may not write is FAILED (NOT_FOUND), and the others still move.
+  """
+  moveBottles(input: MoveBottlesInput!): MoveBottlesResult!
+
   """Idempotent: an already-open bottle keeps its `openAt`."""
   openCellarItem(cellarId: ID!, cellarItemId: ID!): OpenCellarItemResult!
 
@@ -5171,6 +5715,11 @@ type Mutation {
   The `<Command>Result` template (§8.3): the payload, or one of the five typed errors.
   """
   ping(actorId: String, message: String): PingResult!
+
+  """
+  Puts finished bottles back in their cellars, at the level each had before it was finished. One that is not finished is SKIPPED.
+  """
+  putBackBottles(input: PutBackBottlesInput!): PutBackBottlesResult!
 
   """
   Bumps the place's own visit counters. `user_place_interactions` is UserActor's table and is not touched here (§1.2, single writer).
@@ -5285,6 +5834,14 @@ type Mutation {
   """
   resubmitPlace(input: ResubmitPlaceInput!, placeId: ID!): ResubmitPlaceResult!
 
+  """Goes on with a stopped batch, or tries the failed ones again."""
+  resumeBatch(
+    id: ID!
+
+    """Try the FAILED ones again too, except those not found (NOT_FOUND)."""
+    retryFailed: Boolean = false
+  ): ResumeBatchResult!
+
   """
   F-86: "Rewrite" — write this list's Insights afresh once they are READY, without waiting out the once-a-day throttle. Creator only. From any other status it changes nothing and returns the list as it is. The list reads PENDING until the new write lands. The generation counts against the viewer's `ai_model/tier_list_insights` allowance (`myAiQuota`); a refusal shows as FAILED with reason USER_CAP.
   """
@@ -5309,6 +5866,16 @@ type Mutation {
   D23: turn one Bar pantry toggle on or off. Only the pantry kinds; a spirit is a cellar bottle, not a toggle.
   """
   setBarPantryItem(have: Boolean!, kind: IngredientKind!): SetBarPantryItemResult!
+
+  """
+  "Make it 6": how many bottles an ADD, or a CONFIRM_DRAFTS of one draft, put in. It adds the missing ones to the same batch, or takes out the newest.
+  """
+  setBatchBottleCount(
+    batchId: ID!
+
+    """1 to 99."""
+    quantity: Int!
+  ): SetBatchBottleCountResult!
 
   """Admin only (BrandActor.setParent). Pass null to clear the parent."""
   setBrandParent(id: ID!, parentBrandId: ID): SetBrandParentResult!
@@ -5355,6 +5922,11 @@ type Mutation {
   setDefaultCellarPrivacy(privacy: PermissionType!): SetDefaultCellarPrivacyResult!
 
   """
+  Sets one thing on many of your drafts: their kind, their year, or the cellar they go to. Undo puts back what each had.
+  """
+  setDrafts(input: SetDraftsInput!): SetDraftsResult!
+
+  """
   Who else was there, after the fact: the complete set of friends who drank with you (not a change list). Only on your own entry of a drink you logged. A friend added gets an entry of their own in the same occasion; one left out loses the entry you wrote for them — unless they have added to it, which is a `ConflictError`.
   """
   setDrinkLogCompanions(companionIds: [ID!]!, id: ID!): SetDrinkLogCompanionsResult!
@@ -5389,6 +5961,11 @@ type Mutation {
   setWantToTry(target: WantToTryTargetInput!, wantToTry: Boolean!): SetWantToTryResult!
 
   """
+  "Not tonight": leaves the drink out of `drinkTonight` until 5 in the morning.
+  """
+  skipTonight(item: ItemRefInput!, timeZone: String!): SkipTonightResult!
+
+  """
   Creates the onboarding and runs the label extraction. **Slow by design** — the model call happens inside this actor's turn (§8.5), which is why onboarding has an actor of its own. Idempotent: a retry after a completed extraction returns the stored defaults without calling the model again.
   """
   startItemOnboarding(input: StartItemOnboardingInput!, onboardingId: ID): StartItemOnboardingResult!
@@ -5409,6 +5986,11 @@ type Mutation {
   X15: read a recipe out of pasted text. The same job, stages and polling as `startRecipePhotoJob` (`recipePhotoJob(jobId:)`); the result is a private draft for its author to review. Idempotent on `jobId`.
   """
   startRecipeTextJob(input: StartRecipeTextJobInput!, jobId: ID): StartRecipeTextJobResult!
+
+  """
+  Stops it after the bottles being written. What went in stays, and `undoBatch` or `resumeBatch` may follow.
+  """
+  stopBatch(id: ID!): StopBatchResult!
 
   """
   Stop (H5-86): the scan's owner gives up on a scan still reading. It ends `processingStatus: failed` with `stopped: true`, and a read that finishes afterwards files nothing. Scan owner only; a scan already read is a conflict.
@@ -5449,6 +6031,11 @@ type Mutation {
   takeBackImportDrafts(draftIds: [ID!]!): TakeBackImportDraftsResult!
 
   """
+  Takes back what the batch did. A bottle or draft changed since stays as it is and is counted in `bottlesStayed`. A ConflictError while it runs (BATCH_RUNNING) and after 24 hours (BATCH_EXPIRED); again on an undone batch, it answers the same.
+  """
+  undoBatch(id: ID!): UndoBatchResult!
+
+  """
   D4: takes back the latest edit not already undone (an add, a removal, a move) and records that in the list's append-only history. Creator only. `expectedSeq` is the `editHistory.undo.seq` the caller showed: if anything else is on top (the list changed in another tab, or there is nothing left to undo) it is a `ConflictError` with reason TIER_LIST_HISTORY_MOVED and nothing is written.
   """
   undoTierListEdit(
@@ -5461,6 +6048,9 @@ type Mutation {
   The item creator's alone. Idempotent: a brand that is not linked — never was, or an earlier call already unlinked it — answers the same `UnlinkedItemBrand`, so a retried clear succeeds instead of NotFound.
   """
   unlinkItemBrand(brandId: ID!, itemId: ID!, type: ItemType!): UnlinkItemBrandResult!
+
+  """Undoes `skipTonight` for one drink."""
+  unskipTonight(item: ItemRefInput!): UnskipTonightResult!
 
   """Admin only (BrandActor.update)."""
   updateBrand(id: ID!, input: UpdateBrandInput!): UpdateBrandResult!
@@ -6288,6 +6878,24 @@ type Pong {
   turns: Int!
 }
 
+input PutBackBottlesInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+
+  """At most 1000 a call; from any cellars."""
+  bottleIds: [ID!]!
+
+  """False stores this page and waits for more; true starts the batch."""
+  last: Boolean = true
+
+  """Which page this is, from 0, when the ids or rows do not fit one call."""
+  page: Int = 0
+}
+
+union PutBackBottlesResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 type Query {
   """
   D23: the viewer's Bar pantry toggles. Cellar bottles are not here — they count automatically.
@@ -6298,6 +6906,11 @@ type Query {
   One barcode by its code. `NotFoundError` when nobody has registered it.
   """
   barcode(code: String!): QueryBarcodeResult!
+
+  """
+  A batch you ran. Null for one that does not exist, is over a week old, or is somebody else's.
+  """
+  bottleBatch(id: ID!): BottleBatch
 
   """
   A brand by id (BrandActor.get). `NotFoundError` for an id that does not exist; brands are catalog data, so any signed-in viewer may read any of them and an anonymous caller is refused.
@@ -7222,6 +7835,12 @@ type Query {
     **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
     """
     last: Int
+
+    """Only drafts whose `need` is one of these."""
+    needs: [DraftNeed!]
+
+    """True: only drafts that need nothing. False: only the others."""
+    ready: Boolean
   ): QueryToFinishResult!
 
   """
@@ -7251,6 +7870,9 @@ type Query {
     """
     last: Int
   ): QueryToFinishMenuMatchesResult!
+
+  """Counts over all your drafts, in every cellar. Zeros when signed out."""
+  toFinishSummary: ToFinishSummary!
 
   """
   One user's public profile. Any signed-in viewer may read it; `email` comes back null unless the viewer is the owner. An id that names nobody, a malformed id and a profile the viewer may not see all get the same `NotFoundError`, so the answer never says whether an account exists.
@@ -8427,6 +9049,8 @@ input ResubmitPlaceInput {
 
 union ResubmitPlaceResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | Place | ValidationError
 
+union ResumeBatchResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 type ReverseGeocodeResult {
   countryCode: String
   locality: String
@@ -8803,6 +9427,16 @@ input SaveDraftInput {
   onboardingId: ID!
 
   """
+  When the label photo was taken, if the phone knows. Omitted keeps what it has.
+  """
+  photoTakenAt: DateTime
+
+  """
+  Where the bottle was got: a place you may see. The draft keeps it, and its bottles get it. Omitted keeps what it has; null clears it.
+  """
+  placeId: ID
+
+  """
   CAPTURE-13: bottles it lands as when finished, 1 to 99. Omitted keeps the draft's count.
   """
   quantity: Int
@@ -8854,6 +9488,8 @@ union SetAvatarResult = BudgetExceededError | ConflictError | ForbiddenError | N
 
 union SetBarPantryItemResult = BarPantryEntry | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
+union SetBatchBottleCountResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 union SetBrandParentResult = Brand | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 """
@@ -8869,6 +9505,22 @@ union SetBrewPrefsResult = BudgetExceededError | ConflictError | ForbiddenError 
 union SetCellarItemPercentageResult = BudgetExceededError | CellarItem | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union SetDefaultCellarPrivacyResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | UserSettings | ValidationError
+
+"""Exactly one of `kind`, `year` and `cellarId`."""
+input SetDraftsInput {
+  """
+  Mint it yourself, one per tap: the same id again answers with the batch as it stands and writes nothing twice.
+  """
+  batchId: ID!
+  cellarId: ID
+
+  """At most 1000."""
+  draftIds: [ID!]!
+  kind: DraftKindInput
+  year: DraftYearInput
+}
+
+union SetDraftsResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union SetDrinkLogCompanionsResult = BudgetExceededError | ConflictError | ForbiddenError | ItemCheckIn | NotFoundError | ValidationError
 
@@ -9118,6 +9770,8 @@ type SharedTierListEntryEdge {
   cursor: String!
   node: SharedTierListEntry!
 }
+
+union SkipTonightResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TonightSkips | ValidationError
 
 type Spirit implements Item {
   alcoholContentPercentage: Float
@@ -9440,6 +10094,14 @@ input StartItemOnboardingInput {
   """
   noCellar: Boolean
 
+  """When the label photo was taken, if the phone knows."""
+  photoTakenAt: DateTime
+
+  """
+  Where the bottle was got: a place you may see. The draft keeps it, and its bottles get it.
+  """
+  placeId: ID
+
   """
   F-6: the photo router's kind for this front label, or null when the router asked and was not sure. Present means the router already asked (and charged) the type question, so the label read reuses its answer. Leave it out when no router ran, as for a kind the person picked.
   """
@@ -9480,6 +10142,8 @@ input StartRecipeTextJobInput {
 }
 
 union StartRecipeTextJobResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | RecipePhotoJob | ValidationError
+
+union StopBatchResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
 
 union StopMenuScanResult = BudgetExceededError | ConflictError | ForbiddenError | MenuScan | NotFoundError | ValidationError
 
@@ -10656,6 +11320,72 @@ enum ToFinishReason {
 }
 
 """
+To finish's head: how many of your drafts are ready to go in, where they go, and what the others need.
+"""
+type ToFinishSummary {
+  """Where the ready bottles go, most first."""
+  cellars(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): BatchCellarConnection!
+
+  """
+  Drafts by what they need, in `DraftNeed`'s order; one that no draft has is left out. One page holds them all.
+  """
+  needs(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): DraftNeedCountConnection!
+
+  """Ready drafts whose drink the catalog lacks."""
+  newDrinks: Int!
+
+  """And its `expectedBottles`."""
+  readyBottles: Int!
+
+  """`confirmDrafts`' `expectedDrinks`."""
+  readyDrinks: Int!
+
+  """Drafts, ready or not. Menu matches are not drafts."""
+  total: Int!
+}
+
+type TonightSkips {
+  """Drinks put away for the day now: `DrinkTonight.skipped`."""
+  skipped: Int!
+}
+
+"""
 A person's flavour lean for one item type they have rated. `axes` is empty below the floor (8 rated items with a flavour profile), and holds only axes at least 8 of those items have a level for.
 """
 type TypeFlavourLean {
@@ -10702,6 +11432,8 @@ type TypeFlavourLeanEdge {
   node: TypeFlavourLean!
 }
 
+union UndoBatchResult = BottleBatch | BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | ValidationError
+
 union UndoTierListEditResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TierListHistoryStep | ValidationError
 
 union UnlinkItemBrandResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | UnlinkedItemBrand | ValidationError
@@ -10709,6 +11441,8 @@ union UnlinkItemBrandResult = BudgetExceededError | ConflictError | ForbiddenErr
 type UnlinkedItemBrand {
   brandId: ID!
 }
+
+union UnskipTonightResult = BudgetExceededError | ConflictError | ForbiddenError | NotFoundError | TonightSkips | ValidationError
 
 """
 Every field is an explicit overwrite; omit a field to leave it unchanged (BrandActor.update, admin only). `null` clears `description`, `logoUrl` and `brandType`; a brand always has a name, so `name: null` is ignored.
@@ -11116,6 +11850,18 @@ type Viewer {
     """
     last: Int
   ): DrinkSoonConnection!
+
+  """Bottles worth opening tonight, in the cellars you created or co-own."""
+  drinkTonight(
+    """Only this cellar. One you created or co-own."""
+    cellarId: ID
+
+    """Of each reason, at most 20."""
+    first: Int = 20
+
+    """Your IANA zone ('Europe/Paris'): whose tonight it is."""
+    timeZone: String!
+  ): DrinkTonight!
   email: String
   emailVerified: Boolean!
 
@@ -11217,6 +11963,50 @@ type Viewer {
     until: DateTime
   ): ActivityEntryConnection!
   id: ID!
+
+  """
+  `Cellar.itemGroups` over every cellar you created or co-own, always grouped. A cellar's own arguments, less `group`.
+  """
+  itemGroups(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+
+    """
+    Start at this row (0-based) instead of after a cursor, so pages can be fetched in parallel. Exclusive with `after`.
+    """
+    offset: Int
+
+    """Free text that narrows; overrides `sort`, as on a cellar."""
+    search: String
+    sort: CellarItemSort
+    status: CellarItemStatus = ACTIVE
+    types: [ItemType!]
+  ): ViewerItemGroupConnection!
+
+  """
+  The newest batch you ran in the last day that is running or can still be undone: the result line a list shows when you come back. SET_DRAFTS counts only when `actions` names it.
+  """
+  lastBatch(
+    actions: [BatchAction!]
+
+    """Only one that touched this cellar."""
+    cellarId: ID
+  ): BottleBatch
 
   """
   F-87: per-kind counts of what the viewer has loved (Loved's subtitle and chips), without paging `favorites` to count it.
@@ -11397,6 +12187,30 @@ type ViewerCounts {
 
   """Tier lists you made, whatever their privacy."""
   tierLists: Int!
+}
+
+"""
+Identical bottles in one of your cellars. The same drink in two cellars is two groups.
+"""
+type ViewerItemGroup {
+  cellar: Cellar!
+  group: CellarItemGroup!
+}
+
+type ViewerItemGroupConnection {
+  """Bottles across every group of the whole list, not just this page."""
+  bottleCount: Int!
+  edges: [ViewerItemGroupEdge!]!
+  meaning: CellarSearchMeaning!
+  pageInfo: PageInfo!
+
+  """Total rows matching the query, or null when counting is not cheap."""
+  totalCount: Int
+}
+
+type ViewerItemGroupEdge {
+  cursor: String!
+  node: ViewerItemGroup!
 }
 
 """

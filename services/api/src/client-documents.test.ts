@@ -35,6 +35,7 @@
  * symbol, so it is the check that cannot be walked around by a rename; the
  * negative control below proves a renamed import with a wrong argument fails.
  */
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   FIXTURE_OPTIONS,
@@ -468,5 +469,42 @@ describe("the client's real documents against the real limits", () => {
       operation.name.endsWith("(anonymous)"),
     );
     expect(anonymous.map((operation) => operation.file)).toEqual([]);
+  });
+});
+
+/**
+ * **A client already on somebody's phone keeps working.** The server deploys
+ * first and an installed app updates when it likes, so a released client's
+ * documents must validate, and pass the limits, against today's schema.
+ *
+ * `released-clients/<version>.graphql` holds every definition that version
+ * shipped, one a line, read from its tag by `harvest` above. They are records:
+ * a failure here is fixed in the schema, never in the file.
+ */
+describe.each([
+  { version: "1.11.0", operations: 307 },
+  { version: "1.12.0", operations: 326 },
+])("client $version, as released", ({ version, operations }) => {
+  const file = `released-clients/${version}.graphql`;
+  const composed = compose([
+    { file, text: readFileSync(new URL(file, import.meta.url), "utf8") },
+  ]);
+
+  it("is all there", () => {
+    expect(composed.operations.length).toBe(operations);
+    expect(composed.ambiguous).toEqual([]);
+  });
+
+  it("validates in full against the API's schema", () => {
+    expect(invalid(composed)).toEqual([]);
+  });
+
+  it("is refused by no limit", () => {
+    const refused = composed.operations.flatMap((operation) =>
+      validate(schema, operation.document, [
+        queryCostRule(DEFAULT_COST_LIMITS),
+      ]).map((error) => `${operation.name}: ${error.message}`),
+    );
+    expect(refused).toEqual([]);
   });
 });
