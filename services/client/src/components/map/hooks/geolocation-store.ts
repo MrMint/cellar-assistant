@@ -33,12 +33,15 @@ export interface GeolocationState {
   /**
    * The latest fix. `accuracy` is the fix's own radius in metres
    * (`coords.accuracy`), or `null` when the browser gave none — the new-place
-   * sheet's "about N m accurate" line reads it (H-22, W-16).
+   * sheet's "about N m accurate" line reads it (H-22, W-16). `at` is when the
+   * position was taken (the fix's own timestamp, ms), absent when the browser
+   * gave none: a fix may be five minutes old when it arrives (`maximumAge`).
    */
   readonly location: {
     latitude: number;
     longitude: number;
     accuracy?: number | null;
+    at?: number;
   } | null;
   /**
    * True while the map should hold off drawing for a position: the
@@ -75,6 +78,9 @@ export interface GeolocationDeps {
 
 /** Minimum coordinate change to trigger a state update (~11 meters). */
 const COORDINATE_EPSILON = 0.0001;
+
+/** A phone lying still renews its fix's time this often, not on every fix. */
+const SAME_SPOT_MS = 30_000;
 
 export const INITIAL_GEOLOCATION_STATE: GeolocationState = {
   location: null,
@@ -133,6 +139,7 @@ export function createGeolocationStore(
     latitude: number;
     longitude: number;
     accuracy: number | null;
+    at?: number;
   } | null = null;
   const listeners = new Set<() => void>();
   let initialized = false;
@@ -151,11 +158,14 @@ export function createGeolocationStore(
       typeof reported === "number" && Number.isFinite(reported)
         ? reported
         : null;
+    const taken = position.timestamp;
+    const at = Number.isFinite(taken) ? { at: taken } : {};
     if (
       lastCoords &&
       Math.abs(lastCoords.latitude - latitude) < COORDINATE_EPSILON &&
       Math.abs(lastCoords.longitude - longitude) < COORDINATE_EPSILON &&
-      lastCoords.accuracy === accuracy
+      lastCoords.accuracy === accuracy &&
+      !(taken - (lastCoords.at ?? 0) >= SAME_SPOT_MS)
     ) {
       return;
     }
@@ -163,10 +173,10 @@ export function createGeolocationStore(
       lastCoords === null ||
       Math.abs(lastCoords.latitude - latitude) >= COORDINATE_EPSILON ||
       Math.abs(lastCoords.longitude - longitude) >= COORDINATE_EPSILON;
-    lastCoords = { latitude, longitude, accuracy };
+    lastCoords = { latitude, longitude, accuracy, ...at };
     if (moved) deps.onFix(latitude, longitude);
     set({
-      location: { latitude, longitude, accuracy },
+      location: { latitude, longitude, accuracy, ...at },
       loading: false,
       error: null,
       permission: "granted",

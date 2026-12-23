@@ -1,5 +1,6 @@
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
+import { formatCount } from "@/components/cellar/list/model";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { Inbox } from "./glyphs";
@@ -9,6 +10,9 @@ export const toFinishLabel = (count: number): string => `${count} to finish`;
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
+
+const batchWords = ({ done, total }: { done: number; total: number }) =>
+  `Adding ${formatCount(done)} of ${formatCount(total)}`;
 
 export type ToFinishRowState = "idle" | "reading" | "offline";
 
@@ -29,6 +33,11 @@ export type ToFinishRowProps = {
   menuMatches?: number;
   /** `reading` state: how many of the rows need the person now. */
   needYou?: number;
+  /**
+   * Drinks going in together (Finish-many): "Adding 311 of 402", with the
+   * spinner. Shown even when nothing is left to finish.
+   */
+  batch?: { readonly done: number; readonly total: number };
 };
 
 /**
@@ -41,11 +50,13 @@ export const toFinishParts = ({
   reading = 0,
   menuMatches = 0,
   needYou = 0,
+  batch,
 }: Pick<
   ToFinishRowProps,
-  "state" | "reading" | "menuMatches" | "needYou"
+  "state" | "reading" | "menuMatches" | "needYou" | "batch"
 >): string[] => {
   if (state === "offline") return ["Waits for a connection"];
+  if (batch !== undefined) return [batchWords(batch)];
   if (state === "reading") {
     return [
       ...(reading > 0 ? [`Reading ${reading} now`] : []),
@@ -85,16 +96,20 @@ export function ToFinishRow({
   reading,
   menuMatches,
   needYou,
+  batch,
 }: ToFinishRowProps) {
-  if (!Number.isFinite(count) || count <= 0) return null;
-  const parts = toFinishParts({ state, reading, menuMatches, needYou });
+  const left = Number.isFinite(count) ? Math.max(0, count) : 0;
+  if (left === 0 && batch === undefined) return null;
+  const parts = toFinishParts({ state, reading, menuMatches, needYou, batch });
+  // Nothing left but the batch: its words are the row's.
+  const title = left > 0 ? toFinishLabel(left) : (parts.shift() ?? "");
   return (
     <Link
       href={href}
       underline="none"
       data-slot="to-finish-row"
       data-state={state}
-      aria-label={parts.length === 0 ? undefined : toFinishAria(count, parts)}
+      aria-label={parts.length === 0 ? undefined : toFinishAria(left, parts)}
       className={cn(
         "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised",
         className,
@@ -105,14 +120,14 @@ export function ToFinishRow({
         data-slot="to-finish-tile"
         className="flex size-10 shrink-0 items-center justify-center rounded-[6px] bg-raised text-ink-2 transition-colors group-active:bg-sel"
       >
-        {state === "reading" ? (
+        {state === "reading" || (batch && state !== "offline") ? (
           <Spinner className="size-5" />
         ) : (
           <Inbox className="size-6" strokeWidth={1.75} />
         )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
-        <span className="tabular truncate">{toFinishLabel(count)}</span>
+        <span className="tabular truncate">{title}</span>
         {parts.length > 0 && (
           <span
             data-slot="to-finish-sub"

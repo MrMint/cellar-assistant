@@ -50,6 +50,10 @@ export type QuickLookProps = {
    * so Open page takes the outline: one solid per card (W3-7).
    */
   openQuiet?: boolean;
+  /** False leaves "3 of 240" out: the list it opened from counts bottles. */
+  counter?: boolean;
+  /** One control beside Close (a cellar's list: Select). */
+  action?: ReactNode;
 };
 
 /** The pager's names: "Previous" / "Next", or "Previous place" with a noun. */
@@ -109,6 +113,8 @@ export function QuickLook({
   offset = 0,
   stepNoun,
   openQuiet = false,
+  counter = true,
+  action,
 }: QuickLookProps) {
   const labels = stepLabels(stepNoun);
   const reducedMotion = useReducedMotion() ?? false;
@@ -160,20 +166,22 @@ export function QuickLook({
           }}
           className="fixed inset-0 z-50 flex flex-col items-center justify-center px-4 pt-[calc(env(safe-area-inset-top)+64px)] pb-[calc(env(safe-area-inset-bottom)+16px)] outline-none"
         >
-          <span
-            data-slot="quick-look-counter"
-            className="t-cap absolute top-[calc(env(safe-area-inset-top)+12px)] left-4 flex h-11 items-center rounded-disc bg-glass px-4 text-on-glass backdrop-blur-md"
-          >
-            {counterLabel(offset + index + 1, total)}
-          </span>
-          <DialogPrimitive.Close asChild>
-            <GlassDisc
-              aria-label="Close"
-              className="absolute top-[calc(env(safe-area-inset-top)+12px)] right-4"
+          {counter && (
+            <span
+              data-slot="quick-look-counter"
+              className="t-cap absolute top-[calc(env(safe-area-inset-top)+12px)] left-4 flex h-11 items-center rounded-disc bg-glass px-4 text-on-glass backdrop-blur-md"
             >
-              <Close aria-hidden />
-            </GlassDisc>
-          </DialogPrimitive.Close>
+              {counterLabel(offset + index + 1, total)}
+            </span>
+          )}
+          <div className="absolute top-[calc(env(safe-area-inset-top)+12px)] right-4 flex items-center gap-2">
+            {action}
+            <DialogPrimitive.Close asChild>
+              <GlassDisc aria-label="Close">
+                <Close aria-hidden />
+              </GlassDisc>
+            </DialogPrimitive.Close>
+          </div>
 
           <motion.div
             ref={cardRef}
