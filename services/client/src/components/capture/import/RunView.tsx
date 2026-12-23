@@ -297,12 +297,6 @@ function DraftsPanel({
   const state = batchState(batch);
   const moving = isBatchMoving(batch.status);
   const count = formatCount(batch.drinksTotal);
-  // `canResumeBatch` counts bottles, and a draft holds none.
-  const resume =
-    canResumeBatch(batch) ||
-    ((state === "stopped" || state === "failed") &&
-      batch.stuck !== true &&
-      batch.drinksDone < batch.drinksTotal);
   const undo =
     !moving &&
     batch.draftsMade > 0 &&
@@ -349,19 +343,13 @@ function DraftsPanel({
             Undo
           </Button>
         )}
-        {resume && (
+        {canResumeBatch(batch) && (
           <Button
             className="flex-1"
             disabled={live.busy !== null}
             onClick={() => void live.resume()}
           >
-            {canResumeBatch(batch)
-              ? resumeWords(batch)
-              : undoGaveUp(batch)
-                ? "Undo the rest"
-                : state === "stopped"
-                  ? "Send the rest"
-                  : "Try again"}
+            {resumeWords(batch)}
           </Button>
         )}
         {state === "done" && done}
