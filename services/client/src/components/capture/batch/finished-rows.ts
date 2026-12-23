@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Client, useClient } from "urql";
+import { chunk } from "@/components/capture/import/plan";
 import { closeSettled } from "@/components/common/OnboardingWizard/actors/closeOnboarding";
 import {
   closedDraft,
@@ -16,7 +17,6 @@ import {
   readFinishedDraft,
   stillFiling,
 } from "@/components/common/OnboardingWizard/finished-draft";
-import { chunk } from "@/components/capture/import/plan";
 import { type CaptureQueue, type CaptureRow, isToFinish } from "./captures";
 
 /** Drafts read together. */

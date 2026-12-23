@@ -253,7 +253,7 @@ export function CaptureRun({
     }
     // R-621: what was finished elsewhere isn't kept in To finish.
     await finished.settled();
-    finish(queue);
+    finish(queue, onDone === undefined);
     onDone?.();
   };
 

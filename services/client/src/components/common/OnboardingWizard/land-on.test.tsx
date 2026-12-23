@@ -142,6 +142,21 @@ describe("landOn (R-610)", () => {
     assert.deepEqual(went, ["replace /wines/w"]);
     assert.deepEqual(behind(), ["/cellars"]);
   });
+  test("R-622: a sheet that spent the code steps off after the refresh, or Next pushes its address", async () => {
+    const release = holdPhoneAdd();
+    try {
+      visit("/search", "/add?mode=bottle&barcode=012345678905");
+      await sheet()(true);
+      spendAddressBarcode();
+      landOn(navigate, "/to-finish");
+      assert.equal(at, 2);
+      await wait();
+      assert.deepEqual(went, ["pages read again", "replace /to-finish"]);
+      assert.deepEqual(behind(), ["/search"]);
+    } finally {
+      release?.();
+    }
+  });
 });
 
 test("R-609: the code spent under a sheet leaves one page when it closes", async () => {

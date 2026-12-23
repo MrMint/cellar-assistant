@@ -10,11 +10,11 @@
 import { holdPage } from "@/components/common/OnboardingWizard/left-photo";
 import { onForgetKeptDrafts } from "@/lib/drafts/use-kept-draft";
 import {
-  CHECKED_IN,
   type CaptureDeps,
   type CaptureQueue,
   type CaptureRow,
   type CaptureSnapshot,
+  CHECKED_IN,
   createCaptureQueue,
 } from "./captures";
 

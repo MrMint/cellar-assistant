@@ -97,6 +97,7 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
+import { leaveForLater } from "@/components/drafts/left-for-later";
 import { addedWords, draftCellarId } from "@/components/drafts/needs";
 import {
   ConfirmNeedsDetailsDraftMutation,
@@ -3263,6 +3264,9 @@ const ItemOnboardingRun = ({
       context.cellarId === undefined || cameFrom === TO_FINISH_HREF
         ? TO_FINISH_HREF
         : `/cellars/${context.cellarId}/items`;
+    if (landsOn === TO_FINISH_HREF && context.itemOnboardingId !== undefined) {
+      leaveForLater(context.itemOnboardingId);
+    }
     const toast = finishLaterToast({
       cellarName,
       resumeHref: resumeHref(

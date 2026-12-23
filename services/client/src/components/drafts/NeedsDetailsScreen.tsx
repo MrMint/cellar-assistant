@@ -115,6 +115,7 @@ import {
   type PickOf,
 } from "./finish-many";
 import { MenuGlyph } from "./glyphs";
+import { takeLeftForLater } from "./left-for-later";
 import type { FinishManyLoad, LoadedDraft } from "./load";
 import { NeedChips, NeedHead } from "./NeedChips";
 import {
@@ -535,6 +536,14 @@ export function NeedsDetailsScreen({
     const next = listed[at + 1] ?? listed[at - 1];
     setFollow(next === undefined ? null : next.draft.id);
   };
+  // R-625: shown again (an effect of a kept page runs again then), it goes on
+  // from the draft whose form was just left for later.
+  const latestFollowFrom = useRef(followFrom);
+  latestFollowFrom.current = followFrom;
+  useEffect(() => {
+    const id = takeLeftForLater();
+    if (id !== null) latestFollowFrom.current(id);
+  }, []);
 
   const openRow = rows.find((row) => row.draft.id === openId) ?? null;
   const whichRow = rows.find((row) => row.draft.id === whichId) ?? null;

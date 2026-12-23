@@ -3,8 +3,10 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { useClient } from "urql";
 import { dismissNotification, notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
 import { useTakeBack } from "@/components/capture/import/take-back";
+import { landOn } from "@/components/common/OnboardingWizard/land-on";
 import { useLeftReads } from "@/components/common/OnboardingWizard/useLeftReads";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { defaultItemType, readCapturePrefs } from "@/lib/capture/capture-prefs";
@@ -112,13 +114,19 @@ const onceSettled = (queue: CaptureQueue, say: (id: string) => void): void => {
 
 /**
  * Done (Add-desktop `landed` / `kept`): end the run, go to its shelf with
- * `?landed=`, and say what happened in the 460 toast.
+ * `?landed=`, and say what happened in the 460 toast. From the run's own page
+ * (`isOwnPage`) the shelf takes that page's place: Back never opens it empty
+ * (R-621). It never steps back to a shelf already behind, which would lose
+ * the marks, unless there are none.
  */
-export function useFinishRun(): (queue: CaptureQueue) => void {
+export function useFinishRun(): (
+  queue: CaptureQueue,
+  isOwnPage?: boolean,
+) => void {
   const navigate = useNavigate();
   const refresh = useBackgroundRefresh();
   return useCallback(
-    (queue) => {
+    (queue, isOwnPage = false) => {
       // V1-10: photos added since the first, too.
       void queue.idle().then(refresh);
       const { rows, stopped } = queue.snapshot();
@@ -160,7 +168,10 @@ export function useFinishRun(): (queue: CaptureQueue) => void {
       };
       if (stopped !== null) queue.drop();
       endCaptures(queue);
-      navigate.push(href);
+      if (!isOwnPage) navigate.push(href);
+      else if (href.includes("?"))
+        afterHistorySettles(() => navigate.replace(href));
+      else landOn(navigate, href);
       if (stopped === null && rows.some(isGoing)) {
         onceSettled(queue, (id) =>
           say(landing(queue.cellarId, sittingRows(queue)).toast, id),

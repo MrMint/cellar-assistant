@@ -7,8 +7,8 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars/c1/items/add" });
@@ -17,10 +17,15 @@ GlobalRegistrator.register({ url: "http://localhost/cellars/c1/items/add" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const pushed: string[] = [];
+/** Of those, the ones that took the page's place. */
+const replaced: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: (href: string) => pushed.push(href),
-    replace: (href: string) => pushed.push(href),
+    replace: (href: string) => {
+      pushed.push(href);
+      replaced.push(href);
+    },
     back: () => {},
     refresh: () => {},
     prefetch: () => {},
@@ -142,6 +147,7 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   pushed.length = 0;
+  replaced.length = 0;
   toasts.length = 0;
   elsewhere = {};
 });
@@ -398,6 +404,7 @@ describe("CaptureRun", () => {
     const { reading } = await boardRun();
     await act(async () => {
       button("Done").click();
+      await new Promise((resolve) => setTimeout(resolve, 20));
     });
     assert.deepEqual(pushed, ["/cellars/c1/items?landed=ci-3,ci-4"]);
     assert.deepEqual(
@@ -611,6 +618,20 @@ describe("R-621: a row finished away from the run", () => {
     await settle();
     assert.deepEqual(pushed, [`/cellars/c1/items?landed=${bottle}`]);
     assert.ok(toasts.every(({ message }) => !/kept/.test(message)));
+  });
+
+  test("Done on the page of its own leaves no empty Add to go Back to", async () => {
+    const bottle = serverHas({ status: "CONFIRMED" }, "c1");
+    window.history.replaceState(null, "", "/cellars/c1/items/add");
+    try {
+      await oneRow();
+      await act(async () => button("Done").click());
+      await settle();
+      assert.deepEqual(replaced, [`/cellars/c1/items?landed=${bottle}`]);
+      assert.deepEqual(pushed, replaced);
+    } finally {
+      window.history.replaceState(null, "", "/");
+    }
   });
 
   test("in another tab, into another cellar: the row follows, and Undo goes there", async () => {
