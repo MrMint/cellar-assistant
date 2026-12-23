@@ -14,7 +14,6 @@ import type { Client } from "urql";
 import * as urql from "urql";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
-import { onceBackOnline } from "@/lib/pwa/connectivity";
 import { now } from "@/lib/clock";
 import { subscribeGeolocationCookie } from "@/lib/geo-cookie/client";
 import {
@@ -22,6 +21,7 @@ import {
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
+import { onceBackOnline } from "@/lib/pwa/connectivity";
 import { homeCellarIdOf } from "./home-cellar";
 import { CapturePlaceNameQuery } from "./queries";
 

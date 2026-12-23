@@ -3,6 +3,7 @@
 import { useCallback, useState } from "react";
 import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
+import { FRESH_MS } from "@/components/capture/sure-place";
 import {
   LogDrinkSheet,
   type LogDrinkSheetProps,
@@ -10,7 +11,6 @@ import {
 import { isDraftSubject } from "@/components/drink-log/log-draft";
 import { announceDrinkLogChanged } from "@/components/drink-log/log-events";
 import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
-import { FRESH_MS } from "@/components/capture/sure-place";
 import { openBottle } from "@/components/item/parts/item-writes";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import {
