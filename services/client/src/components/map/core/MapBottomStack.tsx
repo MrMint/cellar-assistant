@@ -26,26 +26,35 @@ export const MAP_BOTTOM_STACK_BOTTOM = 40;
  * (UX lane, 2026-10-08). Stacked, the error reads above the card it would
  * have covered. Only the cards take pointer events, never the gap between.
  */
+const FOOT = {
+  // The controls take 72 at the right (16, 44 and a 12 gap). The cards are
+  // centred on the map and give way to the left where that would meet them.
+  map: "left-[min(50%,calc(100%-72px-var(--card)/2))] [--card:min(420px,calc(100%-88px))]",
+  // F-247: centred on the map the 440 pane leaves. Where that is narrower
+  // than a card, the card waits until the pane is closed.
+  pane: "left-[min(calc(50%+220px),calc(100%-72px-var(--card)/2))] max-[1250px]:hidden [--card:min(420px,calc(100%-528px))]",
+} as const;
+
 export function MapBottomStack({
   children,
   paneOpen = false,
 }: {
   children: ReactNode;
   /**
-   * F-247: the desktop place pane (440, `w-110`) covers the map's left; the
-   * cards centre over the map it leaves, as the town chips start past it.
+   * The desktop place pane (440, `w-110`) covers the map's left, as the town
+   * chips start past it.
    */
   paneOpen?: boolean;
 }) {
   return (
     <div
       data-slot="map-bottom-stack"
+      // R-532: a toast sits above the cards.
+      data-bottom-bar=""
       style={{ bottom: MAP_BOTTOM_STACK_BOTTOM }}
       className={cn(
-        "pointer-events-none absolute z-[12] flex -translate-x-1/2 flex-col gap-2 *:pointer-events-auto",
-        paneOpen
-          ? "left-[calc(50%+220px)] w-[min(420px,calc(100%-472px))]"
-          : "left-1/2 w-[min(420px,calc(100%-32px))]",
+        "pointer-events-none absolute z-[12] flex w-(--card) -translate-x-1/2 flex-col gap-2 *:pointer-events-auto",
+        FOOT[paneOpen ? "pane" : "map"],
       )}
     >
       {children}

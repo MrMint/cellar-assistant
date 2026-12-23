@@ -13,6 +13,7 @@ import {
 import { Link } from "@/components/app/Link";
 import { type NotifyOptions, notify } from "@/components/app/notify";
 import { Kbd } from "@/components/app/overlays/Kbd";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { bandName } from "@/components/app/parts/Rank";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
@@ -259,6 +260,8 @@ export function PlanPanel({
         </IconButton>
         <h2 className="t-title m-0 flex-1 text-ink">Plan</h2>
       </header>
+      {/* R-533: the list's offline line, which this panel covers. */}
+      <OfflineStrip placed className="px-4" />
       <div className="flex flex-col gap-4 px-4 pb-4">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="t-head m-0 font-light text-ink">

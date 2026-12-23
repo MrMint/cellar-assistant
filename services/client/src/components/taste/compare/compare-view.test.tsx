@@ -159,6 +159,8 @@ describe("CompareView", () => {
       b.textContent?.startsWith("Beer"),
     );
     assert.ok(beer, "no Beer chip");
+    // A fieldset grows to its chips unless told not to, and never scrolls.
+    assert.match(beer.closest("fieldset")?.className ?? "", /(^| )min-w-0 /);
     requests = [];
     await act(async () => beer?.click());
     await settle();

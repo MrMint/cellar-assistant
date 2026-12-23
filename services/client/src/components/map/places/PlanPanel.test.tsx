@@ -2,7 +2,7 @@
  * F-121 (W-b-19): "Saved as …" comes with Undo, and the panel then opens the
  * list it made.
  */
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlanSaveButton } from "./PlanPanel";
 import { undoPlanList } from "./plan";
@@ -71,5 +71,28 @@ describe("the Saved as toast (F-169)", () => {
     options.secondAction?.onClick();
     options.undo?.();
     expect(ran).toEqual(["open", "undo"]);
+  });
+});
+
+describe("Plan offline (R-533)", () => {
+  it("says it is offline, as the list it covers does", async () => {
+    mock.module("next/navigation", () => ({
+      useRouter: () => ({ push: () => {}, replace: () => {}, back: () => {} }),
+      usePathname: () => "/map",
+      useSearchParams: () => new URLSearchParams(),
+    }));
+    const { PlanPanel } = await import("./PlanPanel");
+    const { Provider } = await import("urql");
+    const html = renderToStaticMarkup(
+      <Provider value={{} as React.ComponentProps<typeof Provider>["value"]}>
+        <PlanPanel
+          stops={[]}
+          ranks={new Map()}
+          onRemove={() => {}}
+          onClose={() => {}}
+        />
+      </Provider>,
+    );
+    expect(html).toMatch(/role="status"[^>]*data-offline-slot/);
   });
 });

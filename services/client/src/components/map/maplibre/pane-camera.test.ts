@@ -66,6 +66,14 @@ describe("paneCameraFor (F-244, the full fixture's 130 → 27)", () => {
     expect(panePanBy({ x: 1030, y: 20 }, view)).toEqual([38, -28]);
   });
 
+  it("stays where the pane covers the whole map (a 900 window, R-530)", () => {
+    const narrow = {
+      ...fakeMap({ x: 200, y: 400 }),
+      getContainer: () => ({ clientWidth: 412, clientHeight: 852 }),
+    };
+    expect(paneCameraFor(narrow, [0, 0], 440)).toEqual({ kind: "stay" });
+  });
+
   it("flies only for a place off the map", () => {
     expect(paneCameraFor(fakeMap({ x: 700, y: -20 }), [0, 0], 440)).toEqual({
       kind: "fly",

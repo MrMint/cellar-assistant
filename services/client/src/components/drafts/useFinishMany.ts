@@ -9,7 +9,6 @@ import {
   batchState,
   isBatchMoving,
 } from "@/components/batch/batch-words";
-import type { Batch } from "@/components/batch/useBatch";
 import { BATCH_POLL_MS } from "@/components/batch/useBatchPolling";
 import {
   type LastBatch,
@@ -281,11 +280,14 @@ export type FinishMany = {
   /** Trying those again can change something. */
   readonly canRetry: boolean;
   /** LB26: an earlier one, stopped with some left. */
-  readonly stopped: LastBatch;
+  readonly stopped: LastBatch & {
+    /** Its rest is its own button's, and no other's here (LB44). */
+    readonly canResume: boolean;
+  };
   /** Not in yet, as a batch goes on. */
   readonly left: number | null;
   readonly batch: BottleBatch | null;
-  readonly live: Batch;
+  readonly live: LastBatch;
   readonly state: BatchState | null;
   /** It was running before this page was opened. */
   readonly returned: boolean;
@@ -381,7 +383,13 @@ export function useFinishMany({
         ? many
         : null,
   });
-  if (end.status !== status) setEnd({ status, before: many });
+  if (end.status !== status) {
+    setEnd({
+      status,
+      // Put away: nothing went in, so counts that were current still are.
+      before: status === null && end.before !== many ? null : many,
+    });
+  }
   const current = end.status === status && end.before !== many;
 
   // An end `useBatch` never saw coming is one it does not refresh for: over
@@ -445,24 +453,45 @@ export function useFinishMany({
         (refused === null
           ? rest
           : rest - refused.drafts.length - refused.more));
-  const olderRest =
+
+  // LB44: a drink is one button's. The last batch's come first; an earlier
+  // stopped Add offers its rest only when none of it is among those, for its
+  // button takes all of it; every other ready one is Add's.
+  const others = [
+    ...(own?.ready ?? []),
+    ...(refused?.drafts ?? []).filter(({ need }) => need == null),
+  ];
+  const olderStopped =
     older !== null &&
     older.action === "CONFIRM_DRAFTS" &&
-    batchState(older) === "stopped"
-      ? older.drinksTotal - older.drinksDone
-      : 0;
+    batchState(older) === "stopped";
+  const olderOwn = useWaiting(older, many);
+  const olderShared =
+    olderOwn?.ready.some(({ id }) => others.some((each) => each.id === id)) ??
+    false;
+  const olderOffers =
+    olderStopped && !olderShared ? (olderOwn?.ready ?? []) : [];
+  const offered = [...others, ...olderOffers];
+  // R-521: its button counts what it has left, as the last one's does.
+  const olderView =
+    older === null
+      ? null
+      : olderStopped && olderOwn?.ready.length === 0
+        ? nothingLeft(older)
+        : withoutGone(older, olderOwn);
   // It goes on, or has: what is ready is read again when it ends.
   const olderMoved =
     older?.action === "CONFIRM_DRAFTS" &&
-    many?.stopped?.id === older.id &&
-    many.stopped.status !== older.status;
+    (isBatchMoving(older.status) ||
+      (many?.stopped?.id === older.id && many.stopped.status !== older.status));
   const showReady =
     summary !== null &&
     !moving &&
     current &&
     !olderMoved &&
     (waiting <= 0 || own !== null) &&
-    summary.readyDrinks > retried + waiting + olderRest;
+    (!olderStopped || olderOwn !== null) &&
+    summary.readyDrinks > retried + waiting + olderOffers.length;
 
   const before = read !== null && read.id === batch?.id ? read.drinksDone : 0;
   const left =
@@ -482,19 +511,15 @@ export function useFinishMany({
     new Map(),
   );
   // Those another button here takes start out of this one, which would only be
-  // refused them again (R-450, R-451).
-  const others = [
-    ...(own?.ready ?? []),
-    ...(refused?.drafts ?? []).filter(({ need }) => need == null),
-  ];
-  const othersKey = others.map(({ id }) => id).join();
+  // refused them again (R-450, R-451, R-520).
+  const othersKey = offered.map(({ id }) => id).join();
   const [leftOut, setLeftOut] = useState("");
   if (leftOut !== othersKey) {
     const before = new Set(leftOut.split(","));
     setLeftOut(othersKey);
     setCleared((now) => {
       const next = new Map([...now].filter(([id]) => !before.has(id)));
-      for (const draft of others) {
+      for (const draft of offered) {
         // One put back in by hand stays in.
         if (!before.has(draft.id) || now.has(draft.id))
           next.set(draft.id, draft);
@@ -768,7 +793,7 @@ export function useFinishMany({
     batch: view,
     refused,
     canRetry: refused === null || waiting > 0 || retried > 0,
-    stopped: { ...stopped, batch: older },
+    stopped: { ...stopped, batch: olderView, canResume: !olderShared },
     live,
     state,
     returned: batch !== null && mine !== batch.id,

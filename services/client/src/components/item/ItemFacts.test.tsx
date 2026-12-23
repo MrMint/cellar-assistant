@@ -40,7 +40,11 @@ describe("desktop item sections", () => {
         wide
       />,
     );
-    assert.match(page, /md:grid-cols-5/);
+    // R-531: five where 120 each fits, fewer in a narrow window.
+    assert.match(
+      page,
+      /md:grid-cols-\[repeat\(auto-fill,minmax\(7\.5rem,1fr\)\)\]/,
+    );
     assert.match(
       page,
       /data-slot="fact-maker"[^>]*>.*?Maker<\/dt><dd[^>]*>Some Maker</,
@@ -57,7 +61,7 @@ describe("desktop item sections", () => {
         editHref="/edit"
       />,
     );
-    assert.doesNotMatch(pane, /md:grid-cols-5|fact-maker|md:hidden/);
+    assert.doesNotMatch(pane, /md:grid-cols-|fact-maker|md:hidden/);
   });
 
   test("V1-26: with only the phone's rows, no empty card from md on the page", () => {
@@ -91,6 +95,21 @@ describe("desktop item sections", () => {
     assert.match(page, /data-slot="taste-compare" class="[^"]*md:hidden/);
     const pane = renderToStaticMarkup(<TasteHeader cells={cells} />);
     assert.doesNotMatch(pane, /md:hidden/);
+  });
+
+  test("R-540: Your rating and its date stay one line; the figures go under it if they must", () => {
+    const cells = tasteCells({
+      mine: 4,
+      friends: { average: 3.8, count: 3 },
+      everyone: { average: 4, count: 4 },
+    });
+    const page = renderToStaticMarkup(
+      <TasteHeader cells={cells} ratedAt="2026-11-26T12:00:00Z" wide />,
+    );
+    assert.match(page, /data-testid="taste-header" class="[^"]*flex-wrap/);
+    const you = /<a[^>]*data-cell="you"[^>]*>/.exec(page)?.[0] ?? "";
+    assert.match(you, /whitespace-nowrap/);
+    assert.match(you, /shrink-0/);
   });
 
   test("Friends and everyone: the heading and two rows from md", () => {

@@ -2,6 +2,7 @@
 import type { Client } from "urql";
 import { addBatch } from "@/components/capture/which-one/add-batch";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import type { AddBottlesInput } from "@/lib/api/batch";
 import {
   addRefused,
   batchBottleIds,
@@ -11,7 +12,8 @@ import {
 
 /**
  * How `fileCandidate` adds: a look at what the draft has in, then the batch.
- * `reads` is `readsSoon(client)`, for the look.
+ * `reads` is `readsSoon(client)`, for the look. `onSend` hears the batch as it
+ * is sent.
  */
 export const draftAdder =
   (
@@ -20,13 +22,17 @@ export const draftAdder =
     onboardingId: string,
     item: { id: string; type: ApiItemType },
   ) =>
-  async (cellarId: string | null, quantity: number): Promise<AddedToCellar> => {
+  async (
+    cellarId: string | null,
+    quantity: number,
+    onSend?: (input: AddBottlesInput) => void,
+  ): Promise<AddedToCellar> => {
     const add = await lookBeforeAdding(reads, onboardingId, {
       itemId: item.id,
     });
     return cellarId === null
       ? { count: 0, cellarItemIds: [] }
-      : addDraftBottles(client, { add, cellarId, item, quantity });
+      : addDraftBottles(client, { add, cellarId, item, quantity, onSend });
   };
 
 export type AddedToCellar = {
@@ -52,23 +58,27 @@ export const addDraftBottles = async (
     item,
     quantity,
     displayImageId,
+    onSend,
   }: {
     add: Pick<DraftAdd, "batchId" | "oneByOne">;
     cellarId: string;
     item: { id: string; type: ApiItemType };
     quantity: number;
     displayImageId?: string;
+    onSend?: ((input: AddBottlesInput) => void) | undefined;
   },
 ): Promise<AddedToCellar> => {
   const left = quantity - oneByOne.length;
   if (left <= 0) return { count: oneByOne.length, cellarItemIds: oneByOne };
-  const result = await addBatch(client, {
+  const input = {
     batchId,
     cellarId,
     item: { id: item.id, type: item.type },
     quantity: left,
     displayImageId: displayImageId ?? null,
-  });
+  };
+  onSend?.(input);
+  const result = await addBatch(client, input);
   if (!result.ok) throw addRefused(result.error.code);
   const { cellars, bottlesDone } = result.data;
   if (

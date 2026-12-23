@@ -20,14 +20,15 @@ import { formatKitScore, StarGlyph } from "./parts/Stars";
 export type RatingInputProps = {
   value: number | null | undefined;
   onChange: (value: number) => void;
-  /** Clears the rating; when given, a "Clear rating" button shows beside a value. */
+  /** Clears the rating; when given, "Clear rating" is the row's `action` beside a value. */
   onClear?: () => void;
   disabled?: boolean;
   /** The group's accessible name. */
   label?: string;
   /**
-   * A button at the row's right end (the check-in sheet's Clear, R-493). The
-   * score is then drawn small, and not under 390 px, so the row stays one line.
+   * A button at the row's right end (the check-in sheet's Clear, R-493), in
+   * place of Clear rating. With either, the score is drawn small, and not
+   * under 390 px, so the row stays one line.
    */
   action?: ReactNode;
   className?: string;
@@ -93,6 +94,20 @@ export function RatingInput({
   /* Each commit the person makes pops the filled stars once (0: none yet). */
   const [pops, setPops] = useState(0);
   const fractions = starFractions(current);
+  const oneLine = action !== undefined || onClear !== undefined;
+  const end =
+    action ??
+    (onClear !== undefined && current !== null ? (
+      // R-536: two lines on a phone, where the stars leave no room for one.
+      <Button
+        variant="quiet-muted"
+        className="max-[429px]:w-15 max-[429px]:whitespace-normal max-[429px]:px-1 max-[429px]:leading-tight"
+        onClick={clear}
+        disabled={disabled}
+      >
+        Clear rating
+      </Button>
+    ) : null);
 
   return (
     <div
@@ -100,7 +115,7 @@ export function RatingInput({
       data-disabled={disabled ? "" : undefined}
       className={cn(
         "flex max-w-full flex-wrap items-center gap-y-1",
-        action === undefined ? "gap-x-3" : "gap-x-2",
+        oneLine ? "gap-x-2" : "gap-x-3",
         disabled && "opacity-40",
         className,
       )}
@@ -171,18 +186,13 @@ export function RatingInput({
           data-slot="rating-score"
           className={cn(
             "tabular text-ink",
-            action === undefined ? "t-score" : "t-title max-[389px]:hidden",
+            oneLine ? "t-title max-[389px]:hidden" : "t-score",
           )}
         >
           {formatKitScore(current)}
         </span>
       )}
-      {onClear !== undefined && current !== null && (
-        <Button variant="quiet-muted" onClick={clear} disabled={disabled}>
-          Clear rating
-        </Button>
-      )}
-      {action && <div className="ml-auto flex">{action}</div>}
+      {end && <div className="ml-auto flex">{end}</div>}
     </div>
   );
 }

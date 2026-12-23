@@ -84,7 +84,7 @@ export function PlaceOverflowMenu({
 
 /**
  * Map-desktop `page`, `page-more` (DSB-31, L5): the place page's part of the
- * desktop header. Back says where it goes ("Map", or the list it came from),
+ * desktop header. Back is the page you came from, or the map (R-525),
  * never a breadcrumb trail; once the name has scrolled away the header names
  * the place (`page-more`); "…" holds the page's other actions.
  */
@@ -114,7 +114,8 @@ export function PlaceDesktopHeader({
           aria-hidden
           data-slot="place-header-title"
           className={cn(
-            "transition-opacity duration-(--ca-dur-short) ease-standard",
+            // Its own ellipsis, so none shows while it is hidden (R-529).
+            "block truncate transition-opacity duration-(--ca-dur-short) ease-standard",
             scrolled ? "opacity-100" : "opacity-0",
           )}
         >

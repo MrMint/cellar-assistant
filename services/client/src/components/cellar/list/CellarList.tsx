@@ -879,6 +879,17 @@ export function CellarList({
       )
       ?.focus(options);
   const clearSearch = () => {
+    // R-535: a phone's field keeps its own words, so its own Clear, which
+    // empties it, takes the focus and drops the search, is what is pressed.
+    const own = desktop
+      ? null
+      : document.querySelector<HTMLElement>(
+          '[data-slot="cellar-list-toolbar"] [data-slot="search-clear"]',
+        );
+    if (own !== null) {
+      own.click();
+      return;
+    }
     feedback("tick");
     // F-262 (FR-24, walk-b N5): the no-match state's Clear search goes with
     // the words, so focus moves first to the shelf's field.

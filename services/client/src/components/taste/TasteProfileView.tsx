@@ -99,7 +99,7 @@ export function TasteProfileView() {
   return (
     <Page wide>
       <AppBar title={BAR_TITLE} parent="/me" sticky />
-      <div className="grid gap-6 md:grid-cols-2 md:items-start md:gap-8">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start md:gap-8">
         <div className="flex flex-col gap-6">
           <ArchetypeCard
             profile={{
@@ -138,7 +138,7 @@ function ProfileError({ onRetry }: { onRetry: () => void }) {
 /** The page's shape while it loads: the card, the bars, the friend rows. */
 export function TasteProfileBlocks() {
   return (
-    <div className="grid gap-6 md:grid-cols-2 md:gap-8" aria-hidden>
+    <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:gap-8" aria-hidden>
       <div className="flex flex-col gap-6">
         <Skeleton className="h-32 w-full rounded-md" />
         <Skeleton className="h-56 w-full rounded-md" />

@@ -1715,9 +1715,15 @@ export function NeedsDetailsScreen({
     finish.left === null
       ? count
       : Math.max(0, finish.left - initialCount + count);
-  const words = many === null ? countLine : drinksLine;
+  // R-524: a scan with matches is a row here and one of Home's count, but no
+  // drink. Without the summary the count has them already.
+  const words =
+    many === null || menuMatches.length > 0 ? countLine : drinksLine;
+  const toFinish = total + (many === null ? 0 : menuMatches.length);
   const meta =
-    !failed && !empty && total > 0 ? words(total, reading.length) : undefined;
+    !failed && !empty && toFinish > 0
+      ? words(toFinish, reading.length)
+      : undefined;
   // The button pressed goes as the batch moves on: focus goes to what took
   // its place, unless the person has moved it since.
   const batchBox = useRef<HTMLDivElement>(null);
@@ -1903,6 +1909,10 @@ export function NeedsDetailsScreen({
                       {...(finish.canRetry
                         ? { onResume: () => pressBatch(live.resume) }
                         : {})}
+                      // LB44: a stopped one can be put away, last or not.
+                      {...(state === "stopped"
+                        ? { onDismiss: live.putAway }
+                        : {})}
                       cellarHref={(id) => `/cellars/${id}/items`}
                     />
                   )}
@@ -1933,12 +1943,15 @@ export function NeedsDetailsScreen({
                 ) : (
                   <BatchPanel
                     batch={stopped.batch}
+                    earlier
                     returned
                     busy={stopped.busy}
                     problem={stopped.problem}
                     onStop={() => void stopped.stop()}
                     onUndo={() => void stopped.undo()}
-                    onResume={() => void stopped.resume()}
+                    {...(stopped.canResume
+                      ? { onResume: () => void stopped.resume() }
+                      : {})}
                     onDismiss={stopped.dismiss}
                     cellarHref={(id) => `/cellars/${id}/items`}
                   />

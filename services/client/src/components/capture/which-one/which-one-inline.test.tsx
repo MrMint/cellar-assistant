@@ -55,6 +55,9 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
 
 let lookAlikes = 2;
 let quantity = 1;
+/** R-457: when the page goes, and what the server makes of the draft then. */
+let leaves: "ResolveOnboardingCandidate" | "AddBottles" | null = null;
+let settledAs = "MATCHED";
 const batches = batchServer({ put: () => {}, take: (ids) => ids });
 const sent: {
   operationName: string;
@@ -80,6 +83,9 @@ globalThis.fetch = (async (
     variables: parsed.variables,
   };
   sent.push({ ...body, keepalive: init?.keepalive === true });
+  if (body.operationName === leaves) {
+    window.dispatchEvent(new Event("pagehide"));
+  }
   const data =
     body.operationName === "WhichOne" || body.operationName === "DraftNow"
       ? {
@@ -108,6 +114,12 @@ globalThis.fetch = (async (
           )
         : {
             myCellars: { __typename: "CellarConnection", edges: [] },
+            addBottles: { __typename: "BottleBatch" },
+            saveDraft: {
+              __typename: "ItemOnboarding",
+              id: "ob-1",
+              status: settledAs,
+            },
             resolveItemOnboardingCandidate: {
               __typename: "ItemOnboardingCandidateResolution",
             },
@@ -134,6 +146,8 @@ beforeEach(() => {
   toasts.length = 0;
   lookAlikes = 2;
   quantity = 1;
+  leaves = null;
+  settledAs = "MATCHED";
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -275,6 +289,65 @@ describe("WhichOneInline (add-which)", () => {
     );
     assert.equal(sent[0]?.keepalive, true);
     assert.equal([...batches.batches.values()].at(-1)?.entries.length, 6);
+  });
+
+  const addReposado = async () => {
+    await render({ onBack: () => {} });
+    const add = [...container.querySelectorAll("button")].find((one) =>
+      /^Add.*Corralejo Reposado/.test(one.getAttribute("aria-label") ?? ""),
+    );
+    await act(async () => {
+      add?.click();
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    });
+    const writes = sent.filter(({ operationName }) =>
+      ["AddBottles", "SettleAdd", "ResolveOnboardingCandidate"].includes(
+        operationName,
+      ),
+    );
+    return { writes, names: writes.map((one) => one.operationName) };
+  };
+
+  test("R-457: the page goes while the bottles go in: the draft is closed for it", async () => {
+    leaves = "AddBottles";
+    const { writes, names } = await addReposado();
+    assert.deepEqual(names, ["AddBottles", "SettleAdd"]);
+    const [added, settle] = writes;
+    // The same batch: it adds nothing twice.
+    assert.deepEqual(settle?.variables, {
+      add: added?.variables.input,
+      save: { onboardingId: "ob-1" },
+    });
+    assert.equal(settle?.keepalive, true);
+    assert.deepEqual(toasts, ["Added Corralejo Reposado"]);
+  });
+
+  test("R-457: a page that comes back answers a draft that wasn't closed", async () => {
+    leaves = "AddBottles";
+    settledAs = "COMPLETED";
+    const { names } = await addReposado();
+    assert.deepEqual(names, [
+      "AddBottles",
+      "SettleAdd",
+      "ResolveOnboardingCandidate",
+    ]);
+  });
+
+  test("R-457: the page goes before the answer is heard", async () => {
+    leaves = "ResolveOnboardingCandidate";
+    const { names } = await addReposado();
+    assert.deepEqual(names, [
+      "AddBottles",
+      "ResolveOnboardingCandidate",
+      "SettleAdd",
+    ]);
+  });
+
+  test("R-457: a page that stays, or goes later, sends nothing more", async () => {
+    const { names } = await addReposado();
+    window.dispatchEvent(new Event("pagehide"));
+    assert.deepEqual(names, ["AddBottles", "ResolveOnboardingCandidate"]);
+    assert.ok(sent.every((one) => one.operationName !== "SettleAdd"));
   });
 
   test("Back and Finish later write nothing", async () => {

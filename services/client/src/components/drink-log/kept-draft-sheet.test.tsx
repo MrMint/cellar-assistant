@@ -612,6 +612,8 @@ test("R-89: an unsaved edit is there on return, and goes once saved", async () =
 test("R-89: Discard brings the saved check-in back", async () => {
   await render(true, true, editing());
   await write("Better");
+  // R-536: beside Cancel, so it never pushes the stars down.
+  assert.ok(button("Discard").parentElement === button("Cancel").parentElement);
   await act(async () => button("Discard").click());
   assert.equal(note().value, "Saved");
   await render(false, true, editing());

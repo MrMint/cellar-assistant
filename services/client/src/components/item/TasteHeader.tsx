@@ -77,14 +77,18 @@ export function TasteHeader({
     <nav
       aria-label="Ratings"
       data-testid="taste-header"
-      className="flex min-h-11 items-center justify-between gap-3"
+      // R-540: at 320 the two parts fit side by side, or the figures go under.
+      className="flex min-h-11 flex-wrap items-center justify-between gap-x-2 min-[375px]:gap-x-3"
     >
       {you !== undefined && (
         <Link
           underline="none"
           href={you.href}
           data-cell={you.key}
-          className={cn(LINK, "t-cap font-semibold text-ink-2")}
+          className={cn(
+            LINK,
+            "t-cap shrink-0 whitespace-nowrap font-semibold text-ink-2",
+          )}
         >
           Your rating
           {/* F-118 (W2-8): the dot is its own spaced span — a leading space
@@ -110,7 +114,10 @@ export function TasteHeader({
       )}
       <span
         data-slot="taste-compare"
-        className={cn("flex min-w-0 items-center gap-4", wide && "md:hidden")}
+        className={cn(
+          "flex min-w-0 items-center gap-2 min-[375px]:gap-4",
+          wide && "md:hidden",
+        )}
       >
         {others.map((cell) => {
           const body = (

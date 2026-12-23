@@ -39,7 +39,9 @@ export type BatchPanelProps = {
   onResume?: () => void;
   /** What it couldn't put in, by name (R-404). */
   refused?: ReactNode;
-  /** LB26: ✕ puts away one that was stopped before the last one. */
+  /** LB26: it was stopped before the last one. */
+  earlier?: boolean;
+  /** LB44: ✕ puts away one that was stopped. */
   onDismiss?: () => void;
   /** Done: each cellar's line opens it. */
   cellarHref?: (cellarId: string) => string;
@@ -99,6 +101,7 @@ export function BatchPanel({
   onUndo,
   onResume,
   refused,
+  earlier = false,
   onDismiss,
   cellarHref,
   action,
@@ -120,7 +123,7 @@ export function BatchPanel({
 
   return (
     <section
-      aria-label={onDismiss ? "Earlier batch" : "Last batch"}
+      aria-label={earlier ? "Earlier batch" : "Last batch"}
       data-slot="batch-panel"
       data-state={state}
       className={cn(

@@ -13,6 +13,7 @@ import {
   isColour,
   isKindName,
   KIND_WORDS,
+  plain,
   TEA_ALONE,
   WEISS,
 } from "./words";
@@ -79,10 +80,18 @@ const LESS_SURE: Readonly<
   ],
 };
 
-/** 0 for the surest words. */
-const doubtOf = (header: string, field: Named): number =>
-  1 +
-  (LESS_SURE[field]?.findIndex((words) => words.has(headerKey(header))) ?? -1);
+/**
+ * 0 for the surest words. What is left of the bottles is surer than any count
+ * and what was bought less so than a plain one (LB45), but surer than a number.
+ */
+const doubtOf = (header: string, field: Named): number => {
+  const part = field === "bottles" ? partOf(headerKey(header)) : null;
+  if (part !== null) return part.of === "left" ? -1 : 1.5;
+  return (
+    1 +
+    (LESS_SURE[field]?.findIndex((words) => words.has(headerKey(header))) ?? -1)
+  );
+};
 
 /**
  * Headers as `headerKey` leaves them (no case, accents, dots or spaces), in
@@ -138,6 +147,59 @@ const HEADER_WORDS: Readonly<Record<Named, ReadonlySet<string>>> = {
 const NUMBER_OF_BOTTLES =
   /^(n|no|nr|nb|nbre|number|nombre|numero|anzahl|quantity|quantite|cantidad|quantita|quantidade)(of|der|de|di)?(bottles|flaschen|bouteilles|botellas|bottiglie|garrafas)$/;
 
+const anyOf = (words: string) =>
+  [...headersOf(words)].sort((a, b) => b.length - a.length).join("|");
+
+/** What is left of the bottles, and what was bought, in the six languages. */
+const PARTS = (
+  [
+    [
+      "left",
+      anyOf(`
+        remaining remain left leftover incellar inthecellar instock stock onhand
+        current currently available
+        verbleibend verbleibende ubrig vorhanden imkeller lagerbestand bestand
+        restant restants restante restantes encave enstock
+        quedan enbodega existencias
+        rimanente rimanenti rimaste rimasti incantina giacenza
+        naadega emstock emestoque`),
+    ],
+    [
+      "bought",
+      anyOf(`
+        purchased bought ordered acquired
+        gekauft gekaufte bestellt
+        achete achetes achetee achetees commandees
+        comprado comprada comprados compradas
+        acquistato acquistata acquistati acquistate comprate
+        adquiridas adquiridos`),
+    ],
+  ] as const
+).map(([of, words]) => ({
+  of,
+  fits: new RegExp(`^(?:(?:${words})(.*)|(.*?)(?:${words}))$`),
+}));
+
+/**
+ * "Bottles remaining", "Qty bought", "Left": which of the bottles a count is
+ * of. `bare` says nothing but that, so its cells have to be counts.
+ */
+const partOf = (
+  key: string,
+): { of: "left" | "bought"; bare: boolean } | null => {
+  for (const { of, fits } of PARTS) {
+    const found = fits.exec(key);
+    if (found === null) continue;
+    const rest = found[1] ?? found[2] ?? "";
+    if (rest === "" || headerNames(rest, "bottles"))
+      return { of, bare: rest === "" };
+  }
+  return null;
+};
+
+/** "6", "x6", "2 cases": no date, price or year. */
+const COUNT_CELL = /^(?:x\s*)?\d{1,3}(?:\s*[\p{L}\s().]+)?$/iu;
+
 /**
  * Words that mean this only where no plainer header does: "Art" is a kind in
  * German and a picture in English, a grape tells the kind when nothing else
@@ -177,12 +239,24 @@ const saidBy = (header: string, cells: readonly string[]): Named | null => {
     return cells.length === 0 || mostly(YEAR_CELL) ? "year" : "name";
   }
   if (key === "nombre") return mostly(/^\d{1,3}$/) ? "bottles" : "name";
-  return (
-    (Object.keys(HEADER_WORDS) as Named[]).find((field) =>
-      headerNames(key, field),
-    ) ?? null
+  const said = (Object.keys(HEADER_WORDS) as Named[]).find((field) =>
+    headerNames(key, field),
   );
+  if (said !== undefined) return said;
+  // "Purchased" may be a day and "In cellar" a place.
+  return partOf(key) !== null && (cells.length === 0 || mostly(COUNT_CELL))
+    ? "bottles"
+    : null;
 };
+
+/** How many of the fields a row's cells name, so that it heads the columns. */
+export const fieldsNamed = (cells: readonly string[]): number =>
+  new Set(
+    cells.flatMap((cell) => {
+      const field = namesTheName(cell) ? "name" : saidBy(cell, []);
+      return field === null ? [] : [field];
+    }),
+  ).size;
 
 /** A kind must be read in one of its cells at least. */
 const weaklySaidBy = (header: string, cells: readonly string[]): Named | null =>
@@ -237,8 +311,11 @@ const couldBe = (
   if (most(cells, isVolume)) return false;
   // A word that may mean something else must have counts under it, and none
   // that only number the rows: "Qty" may read 1, 2, 3 by chance (LB38).
+  const bare =
+    partOf(headerKey(header))?.bare === true &&
+    !headerNames(headerKey(header), field);
   return (
-    doubtOf(header, field) < 2 ||
+    (doubtOf(header, field) < 2 && !bare) ||
     (!numbersRows(header, cells) &&
       most(cells, (cell) => /\d/.test(cell) && !isPartial(cell)))
   );
@@ -304,6 +381,8 @@ function chooseColumns(
       if (field === "bottles")
         countInDoubt =
           could.filter(({ fits }) => fits).length > 1 ||
+          // Some of what was bought may be gone.
+          partOf(headerKey(headers[best.column] ?? ""))?.of === "bought" ||
           numbersRows(headers[best.column] ?? "", under(best.column));
     }
   }
@@ -475,6 +554,20 @@ export const yearOf = (text: string): number | null => yearReadOf(text).vintage;
 /** The most bottles one row holds (MC-import's bound). */
 const BOTTLES_MAX = 99;
 
+/** A count of cases isn't one of bottles, and nobody knows how many are in one. */
+const CASE_WORDS = headersOf(`
+  case cases cs box boxes carton cartons ctn ctns crate crates pack packs
+  dozen dozens doz dz
+  kiste kisten karton kartons kasten paket pakete dutzend
+  caisse caisses caissette caissettes douzaine douzaines
+  caja cajas docena docenas
+  cassa casse cassetta cassette cartone cartoni scatola scatole dozzina dozzine
+  caixa caixas duzia duzias`);
+const inCases = (cell: string): boolean =>
+  plain(cell.replace(/(\d)(?=\p{L})/gu, "$1 "))
+    .split(" ")
+    .some((word) => CASE_WORDS.has(word));
+
 /** A row's bottles, and whether the cell said exactly that. */
 export type BottleCount = {
   quantity: number;
@@ -486,7 +579,7 @@ export type BottleCount = {
 /**
  * Bottles, 1 to 99. Blank is one; a cell that holds one whole number in that
  * range ("6", "x6", "6 bottles") is that. Anything else ("lots", "-3",
- * "1.5", "5000") lands as the nearest count and is not `sure`, so the row
+ * "1.5", "5000", "2 cases") lands as the nearest count and is not `sure`, so the row
  * says "Check bottles" rather than passing as read (CAPTURE-14). 0 or fewer
  * is `none`: that row stays out unless somebody adds it (R-393).
  */
@@ -501,7 +594,10 @@ export function bottlesOf(text: string): BottleCount {
   const found = whole?.[1] ?? /[-−–]?\d+/.exec(cell)?.[0].replace(/^[−–]/, "-");
   const asked = found === undefined ? 1 : Number(found);
   const quantity = Math.min(BOTTLES_MAX, Math.max(1, asked));
-  return { quantity, sure: whole !== null && quantity === asked };
+  return {
+    quantity,
+    sure: whole !== null && quantity === asked && !inCases(cell),
+  };
 }
 
 /** One row as the import reads it. `rowIndex` is the row's place in the file. */

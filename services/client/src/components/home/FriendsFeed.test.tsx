@@ -219,6 +219,82 @@ describe("R-408: Home's Activity follows what was done", () => {
     }
   });
 
+  describe("R-522: what was done on another device", () => {
+    let reads = 0;
+    let answer: FeedNode[] = [];
+    const real = client.query;
+    beforeEach(() => {
+      reads = 0;
+      client.query = (() => ({
+        toPromise: async () => {
+          reads += 1;
+          return {
+            data: {
+              me: {
+                friendsFeed: {
+                  edges: answer.map((each) => ({ node: each })),
+                  pageInfo: { endCursor: null, hasNextPage: false },
+                },
+              },
+            },
+          };
+        },
+      })) as unknown as typeof client.query;
+    });
+    afterEach(() => {
+      client.query = real;
+    });
+    const wait = (ms = 20) =>
+      act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    const kept = (mode: "visible" | "hidden") =>
+      mount(<React.Activity mode={mode}>{home(NODES)}</React.Activity>);
+
+    test("Home shown again reads the feed again", async () => {
+      answer = newer();
+      await kept("visible");
+      await wait();
+      assert.equal(reads, 0, "the page has just been read");
+      await kept("hidden");
+      await kept("visible");
+      await wait();
+      assert.equal(reads, 1);
+      assert.match(first(), /Delta/);
+      // Not again within a few seconds.
+      await kept("hidden");
+      await kept("visible");
+      await wait();
+      assert.equal(reads, 1);
+    });
+
+    test("so does the app coming back to the front, once", async () => {
+      answer = newer();
+      await mount(home(NODES));
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      await wait();
+      assert.equal(reads, 1);
+      assert.match(first(), /Delta/);
+    });
+
+    test("the page read since stands, and the same rows change nothing", async () => {
+      answer = [...NODES];
+      const nodes = [...NODES];
+      await mount(home(nodes));
+      const row = host.querySelector("[data-feed-row]");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((done) => setTimeout(done, 20));
+      });
+      assert.equal(host.querySelector("[data-feed-row]"), row);
+      await mount(home(newer()));
+      assert.match(first(), /Delta/);
+    });
+  });
+
   /** A first page that folds to one row, and Sam's days behind it. */
   const folded = async (
     then: (mountAgain: () => Promise<void>) => Promise<void>,

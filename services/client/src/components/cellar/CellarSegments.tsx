@@ -102,7 +102,8 @@ export function CellarsDesktopHeader({
       search={
         current === "cellars"
           ? { scope: "bottles", placeholder: "Search your cellars" }
-          : { scope: "recipes", placeholder: "Search recipes" }
+          : // R-534: the page's own field searches the recipes.
+            null
       }
     />
   );

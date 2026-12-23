@@ -8,6 +8,7 @@
 
 import { useCallback } from "react";
 import { useNavigate } from "@/components/app/useNavigate";
+import { leaveSaved, leaveTo } from "@/components/make/leave";
 import type { ResultOf } from "@/lib/api/graphql";
 import type { TierListEditFragment } from "./fragments";
 import { ListDetailsForm } from "./lists/ListSheets";
@@ -18,11 +19,17 @@ interface EditTierListClientProps {
 
 export function EditTierListClient({ tierList }: EditTierListClientProps) {
   const navigate = useNavigate();
-  const back = useCallback(() => {
-    navigate.push(`/tier-lists/${tierList.id}`);
-  }, [navigate, tierList.id]);
+  // Back, not on to the list again: its Back would reopen this form (R-526).
+  const leave = useCallback(
+    () => leaveTo(navigate, `/tier-lists/${tierList.id}`),
+    [navigate, tierList.id],
+  );
+  const saved = useCallback(
+    () => leaveSaved(navigate, `/tier-lists/${tierList.id}`),
+    [navigate, tierList.id],
+  );
 
   return (
-    <ListDetailsForm tierList={tierList} onSubmitted={back} onCancel={back} />
+    <ListDetailsForm tierList={tierList} onSubmitted={saved} onCancel={leave} />
   );
 }

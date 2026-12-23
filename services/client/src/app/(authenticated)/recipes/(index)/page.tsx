@@ -101,7 +101,7 @@ export default async function RecipesPage({
 
   return (
     // The Cellars page's header and gap, so switching moves nothing (FRESH-27).
-    <Page wide className="gap-4">
+    <Page wide className="gap-4 md:mx-0 md:max-w-none md:px-4">
       {/* DSA-62: from md the title, the Cellars · Recipes pair and New
           recipe are the desktop header's, as on the Cellars index. */}
       <CellarsDesktopHeader

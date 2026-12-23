@@ -49,8 +49,7 @@ export function ListDeskHeader({
       back={
         <DesktopBack
           href="/cellars"
-          label={back ? "Back" : "Cellars"}
-          history={back}
+          label={back ? "Back" : "Back to Cellars"}
         />
       }
       // CELLAR-38: one line here, so the pointer reads the rest.

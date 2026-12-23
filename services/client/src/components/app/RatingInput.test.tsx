@@ -27,4 +27,14 @@ describe("RatingInput", () => {
     assert.match(score(html), /\bt-title\b/);
     assert.doesNotMatch(score(html), /\bt-score\b/);
   });
+
+  test("R-536: Clear rating ends the stars' line too, and is there only with a rating", () => {
+    const html = (value: number | null) =>
+      renderToStaticMarkup(
+        <RatingInput value={value} onChange={() => {}} onClear={() => {}} />,
+      );
+    assert.match(html(4), /Clear rating<\/button><\/div><\/div>$/);
+    assert.match(score(html(4)), /\bt-title\b/);
+    assert.doesNotMatch(html(null), /Clear rating/);
+  });
 });
