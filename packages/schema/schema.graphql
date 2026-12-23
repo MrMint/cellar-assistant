@@ -985,6 +985,10 @@ type BottleBatch {
 
   """Every bottle it made or moved, at most 5,000. Leave it out of a poll."""
   bottleIds: [ID!]!
+
+  """
+  Bottles that are DONE now, so it falls while UNDOING as they become undone. The whole of an undo is `bottlesDone` + `bottlesUndone` + `bottlesStayed`.
+  """
   bottlesDone: Int!
   bottlesFailed: Int!
   bottlesSkipped: Int!
@@ -992,7 +996,9 @@ type BottleBatch {
   bottlesTotal: Int!
   bottlesUndone: Int!
 
-  """Where its bottles went, most bottles first."""
+  """
+  Where its bottles went, and how many, most first. MOVE: the destination. ADD, CONFIRM_DRAFTS, IMPORT and PUT_BACK: the cellar they are in. FINISH: the cellar they were in. While undoing and after, it still says what the batch did.
+  """
   cellars(
     """
     An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.

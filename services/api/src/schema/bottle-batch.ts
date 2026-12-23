@@ -18,7 +18,6 @@ import type {
   BottleBatchPayload,
   DraftPick,
   ImportBottleRow as ImportBottleRowDto,
-  SaveDraftFields,
 } from "@cellar-assistant/contracts";
 import {
   BATCH_ACTIONS,
@@ -143,7 +142,12 @@ const BottleBatchType = builder
           "there is nothing to undo.",
       }),
       bottlesTotal: t.exposeInt("bottlesTotal"),
-      bottlesDone: t.exposeInt("bottlesDone"),
+      bottlesDone: t.exposeInt("bottlesDone", {
+        description:
+          "Bottles that are DONE now, so it falls while UNDOING as they " +
+          "become undone. The whole of an undo is `bottlesDone` + " +
+          "`bottlesUndone` + `bottlesStayed`.",
+      }),
       bottlesFailed: t.exposeInt("bottlesFailed"),
       bottlesSkipped: t.exposeInt("bottlesSkipped"),
       bottlesUndone: t.exposeInt("bottlesUndone"),
@@ -163,7 +167,11 @@ const BottleBatchType = builder
       cellars: t.field({
         type: BatchCellarConnection,
         args: { ...t.arg.connectionArgs() },
-        description: "Where its bottles went, most bottles first.",
+        description:
+          "Where its bottles went, and how many, most first. MOVE: the " +
+          "destination. ADD, CONFIRM_DRAFTS, IMPORT and PUT_BACK: the cellar " +
+          "they are in. FINISH: the cellar they were in. While undoing and " +
+          "after, it still says what the batch did.",
         resolve: (batch, args) =>
           connectionFromPage(offsetPage(batch.cellars, toPageArgs(args))),
       }),
@@ -759,7 +767,7 @@ builder.mutationField("checkInNewDrink", (t) =>
           action: "CHECK_IN_NEW",
           draftId: String(input.draftId),
           itemType: input.itemType ?? null,
-          fields: (input.fields ?? null) as SaveDraftFields | null,
+          fields: input.fields ?? null,
           confirmedFields: input.confirmedFields ?? null,
           vintageAnswer: input.vintageAnswer ?? null,
           checkInId: String(input.checkInId),

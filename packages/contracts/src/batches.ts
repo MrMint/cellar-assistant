@@ -500,6 +500,10 @@ export type BottleBatchDto = JobDto & {
   /** ISO-8601; null when there is nothing to undo, or the day is over. */
   readonly undoableUntil: string | null;
   readonly bottlesTotal: number;
+  /**
+   * Bottles whose entry is `DONE` now, so it falls while undoing. All that an
+   * undo has to do is `bottlesDone + bottlesUndone + bottlesStayed`.
+   */
   readonly bottlesDone: number;
   readonly bottlesFailed: number;
   readonly bottlesSkipped: number;
@@ -512,7 +516,13 @@ export type BottleBatchDto = JobDto & {
   readonly draftsMade: number;
   /** Moved bottles that had a spot and lost it (B14). */
   readonly locationsCleared: number;
-  /** Where the done bottles went, most first; a deleted cellar included. */
+  /**
+   * Where the bottles went, most first; a deleted cellar included. `MOVE`: the
+   * destination. `ADD`, `CONFIRM_DRAFTS`, `IMPORT`, `PUT_BACK`: the cellar they
+   * are in. `FINISH`: the cellar they were in. It says what the act did, so an
+   * undo changes nothing here: `UNDONE` and `STAYED` entries count as `DONE`
+   * ones do.
+   */
   readonly cellars: readonly BatchCellarDto[];
   readonly checkInId: string | null;
 };
