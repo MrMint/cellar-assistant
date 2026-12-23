@@ -114,6 +114,13 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "an older answer, rows merge by id), and a set's batch until it settles " +
       "with what its Undo left in: both outlive the page, so no hook can.",
   },
+  "drafts/useRefused.ts": {
+    calls: 2,
+    reason:
+      "R-404: the drafts a batch could not add, read only once it has ended " +
+      "with failures: one page of at most 25 failed entries, then each of " +
+      "their drafts by id. A counter drops the answer of an older read.",
+  },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
     reason:

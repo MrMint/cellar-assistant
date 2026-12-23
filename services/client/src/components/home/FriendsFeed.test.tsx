@@ -171,6 +171,70 @@ const activity = () => (
   />
 );
 
+describe("R-408: Home's Activity follows what was done", () => {
+  const home = (nodes: FeedNode[]) => (
+    <FriendsFeed
+      initialNodes={nodes}
+      initialCursor={null}
+      initialHasMore={false}
+      friendCount={1}
+      viewerId="v"
+    />
+  );
+  const newer = () => [node(VIEWER, 0, "REVIEWED", "Delta"), ...NODES];
+  const first = () => host.querySelector("[data-feed-row]")?.textContent ?? "";
+
+  test("the page read again brings the new row", async () => {
+    await mount(home(NODES));
+    assert.match(first(), /You checked in 2/);
+    await mount(home(newer()));
+    assert.match(first(), /Delta/);
+  });
+
+  test("You is read again itself; back on All, its own read stands", async () => {
+    const asked: string[] = [];
+    const real = client.executeQuery;
+    client.executeQuery = ((operation: { variables: { authors: string } }) => {
+      asked.push(operation.variables.authors);
+      return real.call(client, operation as never);
+    }) as typeof client.executeQuery;
+    try {
+      const chip = async (name: string) => {
+        const found = [...host.querySelectorAll("button")].find(
+          (one) => one.textContent === name,
+        );
+        assert.ok(found, name);
+        await act(async () => found.click());
+      };
+      await mount(home(NODES));
+      await chip("You");
+      asked.length = 0;
+      await mount(home(newer()));
+      assert.deepEqual(asked, ["VIEWER"]);
+      await chip("All");
+      assert.deepEqual(asked, ["VIEWER", "ALL"]);
+      assert.doesNotMatch(first(), /Delta/, "the older page came over it");
+    } finally {
+      client.executeQuery = real;
+    }
+  });
+
+  test("scrolled into it, nothing moves until its head is back", async () => {
+    await mount(home(NODES));
+    let top = -80;
+    const section = host.querySelector("section");
+    assert.ok(section);
+    section.getBoundingClientRect = () => ({ top }) as DOMRect;
+    await mount(home(newer()));
+    assert.match(first(), /You checked in 2/);
+    top = 20;
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    assert.match(first(), /Delta/);
+  });
+});
+
 describe("/activity from md: list and preview (DSA-13)", () => {
   test("J selects the first row, then the next; K goes back", async () => {
     await mount(activity());

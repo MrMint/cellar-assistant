@@ -480,7 +480,15 @@ const finishDraft = async (
   const { batchId, actorUserId } = run;
   const draft = deps.actors(run.ctx)(ItemOnboardingActorDescriptor, draftId);
   const answer = await draft.claimForBatch({ batchId, actorUserId, checkIn });
-  if (answer.claimed === null) return failed(answer.code);
+  if (answer.claimed === null) {
+    const { code } = answer;
+    if (code !== "ALREADY_THERE" && code !== "NOT_FOUND") return failed(code);
+    // A log waits for its own draft: one gone another way is no log.
+    if (checkIn !== null) return failed("CHANGED");
+    // R-404: another device put it in, or threw it away, since this batch
+    // looked. There is nothing left to do for it, and nothing went wrong.
+    return { status: "SKIPPED", code };
+  }
   const { claimed } = answer;
   const { item, exists, cellarId, bottleIds, afterStamp, labelFileId } =
     claimed;

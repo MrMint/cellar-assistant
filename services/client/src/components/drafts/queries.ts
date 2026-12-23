@@ -30,6 +30,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     updatedAt
     toFinishReason
     need
+    matchCount
     readFailure
     quantity
   }
@@ -170,6 +171,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
         cellarItemId
         cellarItemIds
         alreadyFinished
+        batchId
       }
       ...ActorErrorFields
     }

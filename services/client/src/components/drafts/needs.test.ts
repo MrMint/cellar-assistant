@@ -320,6 +320,18 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
     assert.equal(kindOf(null, []), "new");
   });
 
+  test("YC-15: one look-alike is one match, and asks if this is it", () => {
+    const which = { ...COFFEE, reason: "WHICH_ONE" } as const;
+    const status = (matchCount: number | null, need?: "SEVERAL_MATCHES") =>
+      rowOf({ ...which, matchCount, need }).status;
+    assert.equal(status(1, "SEVERAL_MATCHES"), "One match");
+    assert.equal(status(1), "Is this it?");
+    for (const n of [2, null]) {
+      assert.equal(status(n, "SEVERAL_MATCHES"), "Several matches");
+      assert.equal(status(n), "Which one?");
+    }
+  });
+
   test("a New row that can land says Add new; one that cannot says Finish", () => {
     const coffee = rowOf({ ...COFFEE, imageId: "f-1", reason: "UNFINISHED" });
     assert.equal(coffee.status, "New");

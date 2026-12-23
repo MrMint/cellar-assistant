@@ -48,6 +48,7 @@ import {
   friendRequests,
   friends,
   itemFavorites,
+  itemOnboardings,
   jobs,
   outbox,
   places,
@@ -3174,6 +3175,67 @@ describe.skipIf(skip)("lastBatch", () => {
     return job.id;
   };
   const done = { status: "DONE" };
+
+  it("names the one left stopped behind it too (LB26)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const both = async () => {
+        const args = { actions: ["CONFIRM_DRAFTS", "IMPORT"] } as const;
+        const ctx = userCtx(me, "r");
+        return [
+          await actor.lastBatch(ctx, args),
+          await actor.lastBatch(ctx, { ...args, stopped: true }),
+        ];
+      };
+      expect(await both()).toEqual([null, null]);
+      const left = [done, { status: "PENDING" }];
+      const stopped = await seedBatch(db, me, 20, left, {
+        action: "IMPORT",
+        status: "cancelled",
+      });
+      expect(await both()).toEqual([stopped, null]);
+      const newer = await seedBatch(db, me, 1, [done], { action: "IMPORT" });
+      expect(await both()).toEqual([newer, stopped]);
+      // Neither one with none left nor one of another kind is it.
+      await seedBatch(db, me, 10, [done], {
+        action: "IMPORT",
+        status: "cancelled",
+      });
+      await seedBatch(db, me, 10, left, { status: "cancelled" });
+      expect(await both()).toEqual([newer, stopped]);
+      // It goes on, and then it is over.
+      const now = (status: string) =>
+        db.update(jobs).set({ status }).where(eq(jobs.id, stopped));
+      await now("running");
+      expect(await both()).toEqual([newer, stopped]);
+      await now("completed");
+      expect(await both()).toEqual([newer, null]);
+
+      // Its drafts, once added some other way, are not left either.
+      const [draft] = await db
+        .insert(itemOnboardings)
+        .values({ userId: me, itemType: "WINE", status: "NEEDS_DETAILS" })
+        .returning({ id: itemOnboardings.id });
+      const drafts = await seedBatch(db, me, 12, [], {
+        action: "CONFIRM_DRAFTS",
+        status: "cancelled",
+      });
+      await db.insert(batchEntries).values({
+        batchId: drafts,
+        seq: 0,
+        kind: "DRAFT",
+        status: "PENDING",
+        subjectId: draft?.id,
+      });
+      expect(await both()).toEqual([newer, drafts]);
+      await db
+        .update(itemOnboardings)
+        .set({ status: "CONFIRMED" })
+        .where(eq(itemOnboardings.id, draft?.id ?? ""));
+      expect(await both()).toEqual([newer, null]);
+    });
+  });
 
   it("is my newest of the last day that is running or can be undone", async () => {
     await withTestDb(async (db) => {

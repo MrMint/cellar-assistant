@@ -22,13 +22,14 @@ import { DrinkTonightHere } from "./DrinkTonight";
 import { firstTonight, hasTonight, tonightAnswer } from "./drink-tonight";
 import { ActivityLoadError, FriendsFeed } from "./FriendsFeed";
 import { HomeInbox } from "./HomeInbox";
-import { isNewPerson, itemCountLine } from "./landing";
+import { hasNoBottles, isNewPerson, itemCountLine } from "./landing";
 import { NearbySection } from "./NearbySection";
 import { NEAR_READ, type NearPlace, nearPlacesFromNodes } from "./near";
 import {
   AiJobFieldsFragment,
   FEED_PAGE_SIZE,
   HomeContinueQuery,
+  HomeFinishedQuery,
   HomeFriendsFeedQuery,
   HomeNearbyPlacesQuery,
   OPEN_BOTTLES_READ,
@@ -54,6 +55,15 @@ const readStats = cache(() =>
     .then((data) => data.me?.collectionStats)
     .catch(() => undefined),
 );
+
+/** How many are finished, asked only when none are left (YB-8). */
+const readFinished = cache(async (): Promise<number> => {
+  const stats = await readStats();
+  if (stats === undefined || !hasNoBottles(stats)) return 0;
+  return await apiServerQuery(HomeFinishedQuery)
+    .then((data) => data.me?.finished.bottleCount ?? 0)
+    .catch(() => 0);
+});
 
 const readTop = cache(() => apiServerQuery(HomeTopQuery).catch(() => null));
 
@@ -168,8 +178,9 @@ export async function CollectionLine({
 }) {
   const stats = await readStats();
   if (stats === undefined) return null;
-  const line = itemCountLine(stats);
-  if (isNewPerson(stats)) {
+  const finished = await readFinished();
+  const line = itemCountLine(stats, finished);
+  if (isNewPerson(stats, finished)) {
     return inline ? (
       <span className="inline-flex h-9 items-center">{line}</span>
     ) : (
@@ -202,7 +213,9 @@ export async function NewPersonGate({
   full: ReactNode;
 }) {
   const stats = await readStats();
-  if (stats === undefined || !isNewPerson(stats)) return full;
+  if (stats === undefined || !isNewPerson(stats, await readFinished())) {
+    return full;
+  }
   return first;
 }
 

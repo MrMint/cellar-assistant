@@ -554,6 +554,20 @@ describe("reading a batch", () => {
     });
   });
 
+  it("stoppedBatch asks for the one behind the last (LB26)", async () => {
+    const { result, calls } = await run(
+      "{ me { stoppedBatch(actions: [IMPORT]) { id } } }",
+      {
+        "UserActor.lastBatch": () => BATCH,
+        "BottleBatchJobActor.get": () => batch,
+      },
+    );
+    expect(result.data?.me).toEqual({ stoppedBatch: { id: BATCH } });
+    expect(calls.find(({ method }) => method === "lastBatch")?.args[1]).toEqual(
+      { cellarId: null, actions: ["IMPORT"], stopped: true },
+    );
+  });
+
   it("lastBatch reads the id UserActor names, and none when it names none", async () => {
     const document = `{ me { lastBatch(cellarId: "${CELLAR}", actions: [MOVE]) { id } } }`;
     const found = await run(document, {

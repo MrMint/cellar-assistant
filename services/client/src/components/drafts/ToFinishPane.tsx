@@ -54,6 +54,7 @@ import {
   fieldsOf,
   newTitle,
   waitsToRead,
+  whichWords,
 } from "./needs";
 import { draftSuggestions, suggestInput } from "./suggest";
 
@@ -70,7 +71,7 @@ export const backLabelHref = (row: DraftRow): string =>
 export const paneHeading = (row: DraftRow): string => {
   switch (row.kind) {
     case "which":
-      return "Which one?";
+      return whichWords(row.draft);
     case "failed":
       // F-79: the row's own reason ("Couldn't read the label" or blurry).
       return row.title;

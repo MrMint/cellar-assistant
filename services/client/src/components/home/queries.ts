@@ -218,6 +218,19 @@ export const HomeFriendsRankedQuery = graphql(
   [ActorErrorFieldsFragment],
 );
 
+/** YB-8: with no bottles, whether any were finished. */
+export const HomeFinishedQuery = graphql(`
+  query HomeFinished {
+    me {
+      __typename
+      id
+      finished: itemGroups(first: 1, status: EMPTY) {
+        bottleCount
+      }
+    }
+  }
+`);
+
 /**
  * The activity feed (Home and `/activity`): one page of `me.friendsFeed`
  * for `$authors` (default ALL, RA-19(2)) and `$kinds`. The node selection is

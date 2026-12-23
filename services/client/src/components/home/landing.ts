@@ -23,19 +23,25 @@ const totalOf = ({ itemCounts: c }: Stats): number =>
 /** Grouped counts, fixed to en-US so server and browser print the same. */
 const COUNT = new Intl.NumberFormat("en-US");
 
-/** No bottles of any kind yet: the new-person Home. */
-export const isNewPerson = (stats: Stats): boolean => totalOf(stats) === 0;
+/** No bottles of any kind, and none finished: the new-person Home. */
+export const isNewPerson = (stats: Stats, finished = 0): boolean =>
+  totalOf(stats) === 0 && finished === 0;
+
+/** Whether the finished ones have to be counted to know that. */
+export const hasNoBottles = (stats: Stats): boolean => totalOf(stats) === 0;
 
 /** The count line of someone with nothing yet (Landing first-run). */
 export const NO_ITEMS_LINE = "No bottles yet";
+/** And of someone who finished them all, as All bottles says (YB-8). */
+export const NONE_LEFT_LINE = "No bottles left";
 
 /**
  * "240 bottles" under the greeting: what you own is bottles (L8, V3-26). A
  * new person reads {@link NO_ITEMS_LINE}, never "0 bottles" (HOM-16).
  */
-export const itemCountLine = (stats: Stats): string => {
+export const itemCountLine = (stats: Stats, finished = 0): string => {
   const total = totalOf(stats);
-  if (total === 0) return NO_ITEMS_LINE;
+  if (total === 0) return finished > 0 ? NONE_LEFT_LINE : NO_ITEMS_LINE;
   return `${COUNT.format(total)} ${total === 1 ? "bottle" : "bottles"}`;
 };
 

@@ -16,6 +16,7 @@ import {
   type Ctx,
   type DraftsPayload,
   draftBatchIds,
+  draftFinishBatchId,
   type ImportBottleRow,
   ItemActorDescriptor,
   ItemOnboardingActorDescriptor,
@@ -1012,7 +1013,7 @@ describe("CONFIRM_DRAFTS, run", () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
       const cellarId = await seedCellar(db, me);
-      const ids = [];
+      const ids: string[] = [];
       for (let i = 0; i < 4; i += 1) {
         ids.push(await seedDraft(db, me, { cellarId }));
       }
@@ -1026,6 +1027,7 @@ describe("CONFIRM_DRAFTS, run", () => {
           .update(itemOnboardings)
           .set(values)
           .where(eq(itemOnboardings.id, id ?? ""));
+      // R-404: gone since is no failure.
       await set(ids[0], { status: "DISCARDED" });
       await set(ids[1], { vintageAnswer: "UNANSWERED" });
       await set(ids[2], {
@@ -1038,12 +1040,43 @@ describe("CONFIRM_DRAFTS, run", () => {
       const codeOf = (id: string | undefined) =>
         results.find(({ seq }) => seq === seqOf(id))?.code;
       expect(ids.map(codeOf)).toEqual([
-        "CHANGED",
+        "NOT_FOUND",
         "NOT_READY",
         "NOT_READY",
         null,
       ]);
+      expect(results.find(({ seq }) => seq === seqOf(ids[0]))?.status).toBe(
+        "SKIPPED",
+      );
       expect(await winesOf(db, me)).toHaveLength(1);
+    });
+  });
+});
+
+describe("two devices press Add at once (R-404)", () => {
+  it("has nothing to do for a draft the other one put in, and fails none", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      for (let i = 0; i < 4; i += 1) await seedDraft(db, me, { cellarId });
+      const { deps } = depsOf(db);
+      const phone = runOf(me, confirmAll(4, 4));
+      const desk = runOf(me, confirmAll(4, 4));
+      const onPhone = await open(deps, phone);
+      const onDesk = await open(deps, desk);
+      const some = await runDraftPage(deps, phone, onPhone.slice(0, 2));
+      const all = await runDraftPage(deps, desk, onDesk);
+      const rest = await runDraftPage(deps, phone, onPhone.slice(2));
+      const said = (results: readonly BatchEntryResult[]) =>
+        results.map(({ status, code }) => `${status}/${code}`).sort();
+      expect(said([...some, ...rest])).toEqual([
+        "DONE/null",
+        "DONE/null",
+        "SKIPPED/ALREADY_THERE",
+        "SKIPPED/ALREADY_THERE",
+      ]);
+      expect(said(all)).toEqual(said([...some, ...rest]));
+      expect(await bottlesIn(db, cellarId)).toHaveLength(4);
     });
   });
 });
@@ -1125,6 +1158,31 @@ describe("the label photo of a draft added in bulk (R-333)", () => {
     });
     return { me, cellarId, label };
   };
+
+  it("goes on whichever drink one draft by name turns out to be (R-402)", async () => {
+    await withDb(async (db) => {
+      const { me, label } = await matched(db);
+      const [draft] = await db
+        .select()
+        .from(itemOnboardings)
+        .where(eq(itemOnboardings.frontLabelImageId, label));
+      const draftId = draft?.id ?? "";
+      const [had] = await winesOf(db, me);
+      const ctx = userCtx(me, "one");
+      const batchId = draftFinishBatchId(draftId, 0);
+      const w = jobWorld(db);
+      const said = await through(w, ctx, batchId, {
+        payload: confirmAll(1, 1, { only: [draftId] }),
+        call: { page: 0 },
+      });
+      expect(said).toMatchObject({ drinksDone: 1, bottlesDone: 1 });
+      expect(await (await w.job(batchId)).drinkOf(ctx, { draftId })).toEqual({
+        type: "WINE",
+        id: had?.id,
+      });
+      expect(await photosOf(db, label)).toMatchObject([{ wineId: had?.id }]);
+    });
+  });
 
   it("goes on a drink the catalog had, and out again", async () => {
     await withDb(async (db) => {

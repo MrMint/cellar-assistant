@@ -1754,19 +1754,19 @@ describe("whose batch, and whose bottles (B3, LB9, LB16)", () => {
     }));
 });
 
-describe("with any handler", () => {
-  const entry = (
-    rest: Partial<NewBatchEntry> & Pick<NewBatchEntry, "kind">,
-  ): NewBatchEntry => ({
-    subjectId: null,
-    fromCellarId: null,
-    toCellarId: null,
-    bottles: 0,
-    bottleIds: [],
-    input: null,
-    ...rest,
-  });
+const entry = (
+  rest: Partial<NewBatchEntry> & Pick<NewBatchEntry, "kind">,
+): NewBatchEntry => ({
+  subjectId: null,
+  fromCellarId: null,
+  toCellarId: null,
+  bottles: 0,
+  bottleIds: [],
+  input: null,
+  ...rest,
+});
 
+describe("with any handler", () => {
   it("stores what each page answers, asks again for the rest, and undoes newest first", () =>
     withTestDb(async (db) => {
       const s = await scene(db);
@@ -2085,5 +2085,57 @@ describe("reading and keeping", () => {
       ).rejects.toMatchObject({ reason: "BATCH_RUNNING" });
       // Bottles never wait.
       expect((await start(s, add(s, 1))).dto.status).toBe("COMPLETED");
+      // Nor does one draft by name (R-402).
+      const draftId = randomUUID();
+      fake.open.mockResolvedValue([
+        entry({ kind: "DRAFT", subjectId: draftId }),
+      ]);
+      fake.pageSize.mockReturnValue(1);
+      fake.runPage.mockResolvedValue([
+        { seq: 0, status: "SKIPPED", code: "ALREADY_THERE" },
+      ]);
+      const oneDraft = {
+        action: "CONFIRM_DRAFTS",
+        only: [draftId],
+        except: null,
+        expectedDrinks: 1,
+        expectedBottles: 0,
+      } as const;
+      // R-404: what went another way is none of this one's drinks.
+      expect((await start(s, oneDraft)).dto).toMatchObject({
+        status: "COMPLETED",
+        drinksTotal: 0,
+        drinksDone: 0,
+      });
+      await expect(start(s, { ...oneDraft, only: null })).rejects.toMatchObject(
+        { reason: "BATCH_RUNNING" },
+      );
+    }));
+
+  it("doesn't hold the others up with one draft by name (R-402)", () =>
+    withTestDb(async (db) => {
+      const s = await scene(db);
+      await db.insert(jobs).values({
+        kind: "bottle-batch",
+        status: "running",
+        createdBy: s.me,
+        payload: {
+          action: "CONFIRM_DRAFTS",
+          only: [randomUUID()],
+          except: null,
+          expectedDrinks: 1,
+          expectedBottles: 1,
+        },
+        cursor: { batch: 0, value: { phase: "RUN" } },
+      });
+      fake.open.mockResolvedValue([entry({ kind: "ROW" })]);
+      fake.pageSize.mockReturnValue(1);
+      fake.runPage.mockResolvedValue([{ seq: 0, status: "DONE", code: null }]);
+      const { dto } = await start(
+        s,
+        { action: "IMPORT", targetCellarId: s.to },
+        { rows: [] },
+      );
+      expect(dto.status).toBe("COMPLETED");
     }));
 });

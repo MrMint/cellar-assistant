@@ -12,7 +12,7 @@ import {
   type DraftNeed,
   fieldsOf,
   kindSpec,
-  NEED_WORDS,
+  needWords,
 } from "./needs";
 
 /** The batches this page speaks for: what puts drafts in, and the import. */
@@ -67,18 +67,26 @@ const ORDER: readonly ChipKey[] = [
   "NO_CELLAR",
 ];
 
-/** One chip per reason with drafts, most first. */
-export const chipsOf = (needs: ToFinishSummary["needs"]): NeedChip[] =>
+/**
+ * One chip per reason with drafts, most first. `loaded` are the ones the page
+ * holds: a chip says "One match" once it holds all of that chip's.
+ */
+export const chipsOf = (
+  needs: ToFinishSummary["needs"],
+  loaded: readonly Draft[] = [],
+): NeedChip[] =>
   ORDER.map((key): NeedChip => {
     const listed: DraftNeed[] = key === "NO_NAME" ? ["PHOTO", key] : [key];
+    const count = needs
+      .filter(({ need }) => listed.includes(need))
+      .reduce((sum, each) => sum + each.count, 0);
+    const held = loaded.filter(({ need }) => need === key);
     return {
       key,
-      word: NEED_WORDS[key],
+      word: needWords(key, held.length === count ? held : []),
       needs: listed,
       pick: PICKS[key] ?? null,
-      count: needs
-        .filter(({ need }) => listed.includes(need))
-        .reduce((sum, each) => sum + each.count, 0),
+      count,
     };
   })
     .filter(({ count }) => count > 0)

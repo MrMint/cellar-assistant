@@ -306,7 +306,14 @@ export const MODEL_BACKED_FIELDS: ReadonlyMap<string, ModelBackedField> =
     ],
     [
       "Mutation.confirmItemOnboarding",
-      { via: ["ItemOnboardingActor.confirm"] },
+      {
+        via: [
+          "ItemOnboardingActor.confirm",
+          // `keepPhoto` (R-402) adds the draft as a batch of one.
+          "BottleBatchJobActor.start",
+          "BottleBatchJobActor.resume",
+        ],
+      },
     ],
     ["Mutation.createRecipe", { via: ["RecipeActor.create"] }],
     ["Mutation.updateRecipe", { via: ["RecipeActor.update"] }],

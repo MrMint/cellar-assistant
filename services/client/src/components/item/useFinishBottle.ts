@@ -50,9 +50,12 @@ export type FinishBottle = {
 export function useFinishBottle({
   cellarId,
   cellarItemId,
+  onUndone,
 }: {
   cellarId: string;
   cellarItemId: string;
+  /** Undo of the finish went through. */
+  onUndone?: () => void;
 }): FinishBottle {
   const refreshAfterWrite = useRefreshAfterWrite();
   const [state, dispatch] = useReducer(finishReducer, initialFinishState);
@@ -81,6 +84,7 @@ export function useFinishBottle({
         : { ok: false, message: result.error.message };
     },
     refresh: () => refreshAfterWrite(),
+    undone: onUndone,
   };
 
   const request = useCallback(

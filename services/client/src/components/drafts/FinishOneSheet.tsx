@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { CountRow } from "@/components/app/CountRow";
 import { FilterChip } from "@/components/app/FilterChip";
 import {
   AI,
@@ -14,7 +15,6 @@ import {
 import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { TypeGlyph } from "@/components/app/TypeChip";
-import { CountField } from "@/components/capture/import/CountField";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
   type ApiItemType,
@@ -235,6 +235,9 @@ export function FinishOneSheet({
   if (row !== null && row !== shown) setShown(row);
   // `Add to` is up: to move the draft, or because Add had to ask (R-1).
   const [choosing, setChoosing] = useState<"move" | "add" | null>(null);
+  // The draft whose count is blank or 0: Add waits for a number (Q3).
+  const [uncounted, setUncounted] = useState<string | null>(null);
+  if (row === null && uncounted !== null) setUncounted(null);
   const whyId = useId();
   const open = row !== null;
   if (shown === null) return null;
@@ -242,6 +245,9 @@ export function FinishOneSheet({
   const type = shown.draft.itemType;
   const name = shown.fields.name?.trim() ?? "";
   const named = name !== "";
+  // VN-6: going in no cellar, no bottle is filed, so there are none to count.
+  const blank = into !== null && uncounted === shown.draft.id;
+  const off = !named || blank;
   const read = labelRead(shown);
   // HOME-11: the draft's name whenever it has one, as its row says.
   const title = named ? shown.title : newTitle(type);
@@ -273,14 +279,18 @@ export function FinishOneSheet({
             <Button
               className={cn(
                 "flex-1",
-                !named &&
+                off &&
                   "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
               )}
-              aria-disabled={!named || undefined}
+              aria-disabled={off || undefined}
               aria-describedby={why === null ? undefined : whyId}
               aria-busy={saving || undefined}
               onClick={() => {
                 if (saving) return;
+                if (blank) {
+                  feedback("refuse");
+                  return;
+                }
                 if (
                   into === undefined &&
                   finishPlan(shown.draft, addEdits()).complete
@@ -353,14 +363,16 @@ export function FinishOneSheet({
               ))}
             </div>
           </div>
-          {/* VN-6: no bottle is filed, so there are none to count. */}
           {into !== null && (
-            <CountField
+            <CountRow
               key={shown.draft.id}
-              label={typeWords(type).containers}
-              count={shown.draft.quantity ?? 1}
-              disabled={saving}
-              onCount={(count) => onCount(shown, count)}
+              noun={typeWords(type).containers}
+              value={blank ? null : (shown.draft.quantity ?? 1)}
+              busy={saving}
+              onChange={(count) => {
+                setUncounted(count === null ? shown.draft.id : null);
+                if (count !== null) onCount(shown, count);
+              }}
             />
           )}
           {why !== null && (

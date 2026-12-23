@@ -157,7 +157,9 @@ export function useWhichOne({
   const title =
     single?.inCellar === true && cellarName !== undefined
       ? `In ${cellarName} already`
-      : "Which one?";
+      : single === undefined
+        ? "Which one?"
+        : "Is this it?";
   const shownPhoto = photo ?? onboarding?.imageUrl ?? undefined;
   const readKind = (onboarding?.itemType ?? read?.itemType) as
     ApiItemType | null | undefined;
