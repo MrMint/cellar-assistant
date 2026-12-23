@@ -12,9 +12,15 @@ import {
   TO_FINISH_HREF,
 } from "@/components/common/OnboardingWizard/draft-save";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
-import type { CaptureQueue } from "./captures";
+import { type CaptureQueue, RUN_INSTEAD } from "./captures";
 import { landing } from "./landing";
-import { currentCaptures, isGoing } from "./registry";
+import {
+  hasStopped,
+  isGoing,
+  isUnsent,
+  subscribeCaptures,
+  unendedCaptures,
+} from "./registry";
 import { takeOut } from "./take-out";
 
 /**
@@ -44,12 +50,15 @@ export const watchLeftRun = (
   };
   let unsubscribe = () => {};
   const look = () => {
-    const { rows: all, stopped } = queue.snapshot();
+    const { rows: all, stopped, over } = queue.snapshot();
+    if (over === true) {
+      unsubscribe();
+      dismissNotification(id);
+      return;
+    }
     const rows = all.filter((row) => left.has(row.id));
     const isReading = rows.some((row) => row.status === "reading");
-    const isSending = rows.some(
-      (row) => isGoing(row) && row.sent !== true && row.kept !== true,
-    );
+    const isSending = rows.some(isUnsent);
     if (stopped === null || isReading ? rows.some(isGoing) : false) {
       say(
         isSending
@@ -59,22 +68,37 @@ export const watchLeftRun = (
       );
       return;
     }
-    const { toast } = landing(queue.cellarId, rows, {
-      stopped: stopped !== null,
-    });
-    const waits = rows.some((row) => row.status === "waiting");
-    if (waits && stopped !== null) {
+    if (stopped !== null && rows.some((row) => row.status === "waiting")) {
       // Still here, and sent again from the toast, or once back online.
-      say(toast?.message ?? stopped.title, {
+      const unread = rows.filter(isUnsent).length;
+      const { toast: rest } = landing(
+        queue.cellarId,
+        rows.filter((row) => !isUnsent(row)),
+        { stopped: true },
+      );
+      const words = [
+        unread > 0
+          ? `${unread} ${unread === 1 ? "photo wasn’t" : "photos weren’t"} read`
+          : null,
+        rest !== null && rest.kind !== "added" ? rest.message : null,
+      ].filter((part) => part !== null);
+      say(words.join(" · ") || stopped.title, {
         tone: "error",
-        description: stopped.detail,
+        // Neither way is in reach of a toast; Add has both.
+        description: stopped.detail.replace(
+          RUN_INSTEAD,
+          "open Add and press Done to keep the photos in To finish",
+        ),
         actionLabel: "Try again",
         undo: queue.resume,
+        // Its next words come under this id (R-590).
+        keepOnAction: true,
         durationMs: 60_000,
       });
       return;
     }
     unsubscribe();
+    const { toast } = landing(queue.cellarId, rows);
     if (toast === null) dismissNotification(id);
     else if (toast.kind === "added") {
       say(toast.message, {
@@ -128,13 +152,19 @@ const sayHeld = (
         : "You have no cellar to add to.",
       actionLabel: isFailed ? "Try again" : "Open Add",
       undo: isFailed ? act.retry : act.reopen,
+      // A read that fails again at once says so here (R-590).
+      keepOnAction: isFailed,
       durationMs: 60_000,
     });
   }
   return () => dismissNotification(HELD_ID);
 };
 
-/** {@link watchLeftRun} from the dialog's close, X or not, to its next open. */
+/**
+ * {@link watchLeftRun}, for each run, from the dialog's close, X or not, to
+ * its next open. Done ended its run and said what became of it; one that
+ * comes back since, stopped, is said here.
+ */
 export function useLeftRun(open: boolean, held: HeldPhotos): void {
   const navigate = useNavigate();
   const refresh = useBackgroundRefresh();
@@ -158,12 +188,25 @@ export function useLeftRun(open: boolean, held: HeldPhotos): void {
         },
       );
     }
-    // Done ended its run, and said what became of it.
-    const queue = currentCaptures();
-    if (queue === null) return;
-    return watchLeftRun(queue, {
-      openToFinish: () => deps.current.openToFinish(),
-      refresh: () => deps.current.refresh(),
+    const watched = new Map<CaptureQueue, () => void>();
+    const watch = (queue: CaptureQueue) => {
+      if (watched.has(queue)) return;
+      const stop = watchLeftRun(queue, {
+        openToFinish: () => deps.current.openToFinish(),
+        refresh: () => deps.current.refresh(),
+      });
+      watched.set(queue, stop);
+    };
+    unendedCaptures().forEach(watch);
+    const unsubscribe = subscribeCaptures(() => {
+      for (const queue of unendedCaptures()) {
+        // One that starts is shown where it was started.
+        if (hasStopped(queue.snapshot())) watch(queue);
+      }
     });
+    return () => {
+      unsubscribe();
+      for (const stop of watched.values()) stop();
+    };
   }, [open, count, problem]);
 }

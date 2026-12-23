@@ -42,6 +42,7 @@ const toasts: {
   description?: string;
   undo?: () => void;
   actionLabel?: string;
+  keepOnAction?: boolean;
 }[] = [];
 const notifyModule = await import("@/components/app/notify");
 mock.module("@/components/app/notify", () => ({
@@ -1026,6 +1027,8 @@ describe("R-452: left before the label photo is up", () => {
       false,
     );
     assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    // R-590: what it says next comes under the same id.
+    assert.equal(toasts.at(-1)?.keepOnAction, true);
     await act(async () => toasts.at(-1)?.undo?.());
     await settle(() => titles().at(-1) === "Kept in To finish");
     restore();

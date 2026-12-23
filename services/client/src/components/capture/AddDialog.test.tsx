@@ -96,8 +96,11 @@ mock.module("./sure-place", () => ({
     return null;
   },
 }));
+/** The cellar visited last, before the list says it is the viewer's. */
+let lastCellar: string | null = null;
 mock.module("./where", () => ({
-  useWhere: () => page,
+  lastCellarNow: () => lastCellar,
+  useWhereOf: () => page,
   useWhereCellarsRead: () => {
     readCalls += 1;
     return listed;
@@ -197,6 +200,7 @@ describe("AddDialog", () => {
     toasts.length = 0;
     page = { cellarId: "friends-cellar" };
     sureOf = undefined;
+    lastCellar = null;
     started.length = 0;
     added.length = 0;
     running = null;
@@ -487,6 +491,73 @@ describe("AddDialog", () => {
         seen.findLast((s) => s.name === "label")?.props.initialPhoto,
         "data:image/jpeg;a.jpg",
       );
+    });
+
+    describe("R-587 (LB53): for the cellar Add stood for when chosen", () => {
+      const basement = [{ files: ["a.jpg"], cellarId: "basement" }];
+
+      test("a carried one, though closing Add drops it", async () => {
+        page = {};
+        await show({}, { cellar: "basement" });
+        await choose([jpg("a.jpg")]);
+        await show({}, { open: false });
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("the page's, though the person has walked to another", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        page = { cellarId: "home" };
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("the last one visited, not known to be theirs until then", async () => {
+        page = {};
+        lastCellar = "basement";
+        await show({});
+        await choose([jpg("a.jpg")]);
+        lastCellar = "home";
+        page = { cellarId: "home" };
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("Add open by then shows that run, not the page's cellar", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({}, { open: false });
+        page = { cellarId: "home" };
+        await show({}, { open: true });
+        await show({ cellars: MINE });
+        assert.deepEqual(started, basement);
+        assert.match(text(), /Add to Basement Racks/);
+      });
+
+      test("chosen for two cellars, each goes to its own", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        page = { cellarId: "home" };
+        await show({});
+        await choose([jpg("b.jpg"), jpg("c.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [
+          ...basement,
+          { files: ["b.jpg", "c.jpg"], cellarId: "home" },
+        ]);
+      });
+
+      test("one that turns out not to be theirs is the home cellar", async () => {
+        page = { cellarId: "friends-cellar" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+      });
     });
 
     test("on another tab, the run starts and the tab stays", async () => {
