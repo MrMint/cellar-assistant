@@ -368,6 +368,17 @@ describe("the dock (J-23)", () => {
     assert.equal(row?.children.length, 5);
   });
 
+  test("H-190: at large text the shoot row is two rows, so Done is not cut", async () => {
+    setPermission("granted");
+    await mount(<CaptureCamera onCapture={() => {}} />);
+    const row = container.querySelector('[data-slot="shoot-row"]');
+    assert.match(row?.className ?? "", /@max-\[20rem\]\/shoot:grid-cols-3/);
+    assert.match(row?.parentElement?.className ?? "", /@container\/shoot/);
+    const [, , shutter, empty] = [...(row?.children ?? [])];
+    assert.match(shutter?.className ?? "", /@max-\[20rem\]\/shoot:col-start-2/);
+    assert.match(empty?.className ?? "", /@max-\[20rem\]\/shoot:hidden/);
+  });
+
   test("ADD-60: the AI-off pill over a live shutter", async () => {
     setPermission("granted");
     await mount(
