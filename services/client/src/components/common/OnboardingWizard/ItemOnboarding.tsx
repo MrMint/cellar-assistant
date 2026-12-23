@@ -3565,6 +3565,25 @@ const ItemOnboardingRun = ({
             onUseDeclined={() =>
               void addLookAlike({ type: "USE_DECLINED_MATCH" }, true)
             }
+            {...(onCheckIn === undefined
+              ? {}
+              : {
+                  onCheckInTypedMatch: (match) =>
+                    onCheckIn({
+                      ...shown,
+                      // What was typed may have become a draft since.
+                      noDraft:
+                        shown.noDraft === true &&
+                        goingOn.current === null &&
+                        startedHere.current !== context.itemOnboardingId,
+                      status: "answer",
+                      name: match.item.name,
+                      itemType: match.type,
+                      item: { id: match.item.itemId, type: match.type },
+                      meta: matchMeta({ ...match, exact: true }),
+                      ...(waitsHere ? { waited: true } : {}),
+                    }),
+                })}
             onUseTypedMatch={(item) =>
               void addLookAlike({ type: "USE_IMAGE_MATCH", item }, true)
             }

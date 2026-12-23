@@ -352,6 +352,14 @@ const gone = (name: RegExp) =>
   );
 /** The check-in sheet's own button. */
 const send = () => click(/^Check in$/);
+/** The same, over a form with a Check in of its own. */
+const sendOver = async () => {
+  const sheet = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+  ].filter((b) => b.textContent === "Check in");
+  await act(async () => sheet.at(-1)?.click());
+  await flush();
+};
 const strip = () =>
   document.querySelector('[data-slot="capture-strip"]')?.textContent ?? "";
 const of = (operation: string) =>
@@ -825,13 +833,7 @@ describe("a drink the catalog lacks", () => {
         resumeId: "11111111-1111-4111-8111-111111111111",
       });
       await click(/^Check in$/);
-      const sheet = [
-        ...document.querySelectorAll<HTMLButtonElement>(
-          '[role="dialog"] button',
-        ),
-      ].filter((b) => b.textContent === "Check in");
-      await act(async () => sheet.at(-1)?.click());
-      await flush();
+      await sendOver();
       await click(/^Cancel$/);
       assert.equal(document.querySelector('[name="name"]'), null, page());
       assert.match(strip(), /Checked in/);
@@ -1051,6 +1053,127 @@ describe("Which one? at a place", () => {
   });
 });
 
+describe("typed under the name of a drink the catalog has (R-441)", () => {
+  const ale = (id: string, vintage: string | null = null) => ({
+    ...wine(id, "Ferryman Amber"),
+    __typename: "Beer",
+    type: "BEER",
+    vintage,
+  });
+  const catalog = (...items: ReturnType<typeof ale>[]) => {
+    draft = {};
+    answers = {
+      ...base,
+      OnboardingCatalogMatches: () => ({
+        itemSearch: {
+          __typename: "ItemSearchConnection",
+          edges: items.map((item) => ({
+            node: { __typename: "ItemSearchResult", distance: null, item },
+          })),
+        },
+      }),
+    };
+  };
+  const put = async (name: string, value: string) => {
+    const field = document.querySelector<HTMLInputElement | HTMLSelectElement>(
+      `[name="${name}"]`,
+    );
+    assert.ok(field, `${name}: ${page()}`);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(field),
+        "value",
+      )?.set?.call(field, value);
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush();
+  };
+  const typed = async (props: Partial<Props> = atBar) => {
+    await drawn({ type: "BEER", chooseType: false, ...props });
+    await click(/^Type it/);
+    await put("name", "ferryman amber");
+    await put("attributes.style", "LAGER");
+  };
+  /** The row under Name comes once typing pauses. */
+  const row = async () => {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    await flush();
+    return document.querySelector('[data-slot="type-ahead-match"]');
+  };
+  const isThis = () => document.querySelector('[data-slot="is-this"]');
+
+  test("the match under the name checks in too, and makes nothing", async () => {
+    catalog(ale("b1"));
+    await typed();
+    assert.ok(await row(), page());
+    await click(/^Check in, Ferryman Amber$/);
+    await sendOver();
+    const [log] = of("LogDrink") as { input: Variables }[];
+    assert.deepEqual(log?.input.item, { type: "BEER", id: "b1" });
+    assert.equal(log?.input.placeId, BAR.id);
+    assert.equal(of("CheckInNewDrink").length, 0);
+    assert.equal(of("SaveOnboardingDraft").length, 0);
+    assert.match(strip(), /Ferryman Amber/);
+    assert.match(strip(), /Checked in/);
+    assert.equal(document.querySelector('[name="name"]'), null, "the camera");
+  });
+
+  test("the form's Check in asks; yes checks that one in", async () => {
+    catalog(ale("b1"));
+    await typed();
+    await click(/^Check in$/);
+    assert.match(isThis()?.textContent ?? "", /Is this it\?/);
+    await click(/^Yes: check in, Ferryman Amber$/);
+    await sendOver();
+    const [log] = of("LogDrink") as { input: Variables }[];
+    assert.deepEqual(log?.input.item, { type: "BEER", id: "b1" });
+    assert.equal(of("CheckInNewDrink").length, 0);
+  });
+
+  test("Add asks too; yes puts in a bottle of that one", async () => {
+    catalog(ale("b1"));
+    await typed();
+    await click(/^Add a beer$/);
+    await click(/^Yes: add, Ferryman Amber$/);
+    const [add] = of("AddBottles") as { input: Variables }[];
+    assert.equal((add?.input.item as Variables | undefined)?.id, "b1", page());
+    assert.equal(shelf.size, 1);
+    assert.equal(of("ConfirmDrafts").length, 0);
+  });
+
+  test("Not this: back on the form, which goes on as typed and asks no more", async () => {
+    catalog(ale("b1"));
+    await typed();
+    await click(/^Check in$/);
+    await click(/^Not this$/);
+    assert.equal(isThis(), null);
+    assert.equal(of("CheckInNewDrink").length, 0);
+    assert.equal(await row(), null, "nor under the name");
+    await click(/^Check in$/);
+    assert.equal(isThis(), null);
+    assert.match(page(), /New to the catalog/);
+  });
+
+  test("with two of the name, it can't say which, so it isn't asked", async () => {
+    catalog(ale("b1"), ale("b2"));
+    await typed();
+    await click(/^Check in$/);
+    assert.equal(isThis(), null);
+    assert.match(page(), /New to the catalog/);
+  });
+
+  test("away from a bar the match offers both as well", async () => {
+    catalog(ale("b1"));
+    await typed({});
+    assert.ok(await row());
+    assert.ok(button(/^Check in, Ferryman Amber$/));
+    assert.ok(button(/^Add, Ferryman Amber$/));
+  });
+});
+
 describe("the rest of the visit", () => {
   test("after one Add, the next photo lands as at home", async () => {
     known();
@@ -1096,11 +1219,7 @@ describe("the rest of the visit", () => {
     await click(/^Check in$/);
     assert.match(page(), /New to the catalog/);
     assert.equal(of("CheckInNewDrink").length, 0);
-    const sheet = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-    ].filter((b) => b.textContent === "Check in");
-    await act(async () => sheet.at(-1)?.click());
-    await flush();
+    await sendOver();
     const [made] = of("CheckInNewDrink") as { input: Variables }[];
     assert.equal((made?.input.fields as Variables)?.name, "Sotol");
     assert.equal(document.querySelector('[name="name"]'), null, "the camera");
@@ -1231,11 +1350,7 @@ describe("where and when it was (R-374)", () => {
     });
     await drawn({ type: "BEER", resumeId: DRAFT, contextPlace: PUB });
     await click(/^Check in$/);
-    const sheet = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-    ].filter((b) => b.textContent === "Check in");
-    await act(async () => sheet.at(-1)?.click());
-    await flush();
+    await sendOver();
     const [made] = of("CheckInNewDrink") as { input: Variables }[];
     const input = made?.input.log as Variables;
     assert.equal(input.placeId, BAR.id, page());
@@ -1246,11 +1361,7 @@ describe("where and when it was (R-374)", () => {
     saved({ photoTakenAt: TAKEN, place: null });
     await drawn({ type: "BEER", resumeId: DRAFT, contextPlace: PUB });
     await click(/^Check in$/);
-    const sheet = [
-      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
-    ].filter((b) => b.textContent === "Check in");
-    await act(async () => sheet.at(-1)?.click());
-    await flush();
+    await sendOver();
     const [made] = of("CheckInNewDrink") as { input: Variables }[];
     const input = made?.input.log as Variables;
     assert.equal(input.drankAt, TAKEN);

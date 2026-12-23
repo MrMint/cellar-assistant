@@ -8,6 +8,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -26,8 +27,10 @@ import {
 import { CountRow } from "@/components/app/CountRow";
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
+import type { IsThisRead } from "@/components/capture/which-one/is-this";
 import { sayUnsaved } from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
@@ -67,6 +70,11 @@ import {
   skippedNotes,
 } from "./adapter";
 import { sayTyping } from "./address-barcode";
+import {
+  type CatalogCandidate,
+  readVintage,
+  sameVintage,
+} from "./catalog-match";
 import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
@@ -87,6 +95,8 @@ import {
 import { guessedLineOf } from "./guessed-line";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
+import { type TypedAct, TypedMatchSheet } from "./TypedMatchSheet";
+import { findTyped } from "./typed-match";
 import type { ChosenDraft } from "./undo-file";
 import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
@@ -299,6 +309,8 @@ type OnboardingItemFormProps = {
    * offered under Name with "Add". Without it, no row.
    */
   onUseTypedMatch?: (match: ExistingItem) => void;
+  /** LB29: a check-in of that item, where the form offers one of its own. */
+  onCheckInTypedMatch?: (match: CatalogCandidate) => void;
   /** The bottle goes into a cellar (the row says "Add", else "Use"). */
   inCellar?: boolean;
   /** Items the person declined: the row never offers them again. */
@@ -368,6 +380,7 @@ export const OnboardingItemForm = ({
   declinedMatch,
   onUseDeclined,
   onUseTypedMatch,
+  onCheckInTypedMatch,
   inCellar = false,
   quantity,
   resumed = false,
@@ -928,8 +941,54 @@ export const OnboardingItemForm = ({
     return true;
   };
 
+  // LB29: before a second drink of a name the catalog has once, "Is this it?".
+  const [asked, setAsked] = useState<{
+    match: CatalogCandidate;
+    act: TypedAct;
+    read: IsThisRead;
+    another: boolean;
+  } | null>(null);
+  const [turnedDown, setTurnedDown] = useState<readonly string[]>([]);
+  const notIt = useMemo(
+    () => [...declinedItemIds, ...turnedDown],
+    [declinedItemIds, turnedDown],
+  );
+  /** Said to be another year of it: as typed, this once. */
+  const asTyped = useRef(false);
+  const isAsked = async (
+    values: ItemFormValues,
+    act: TypedAct,
+  ): Promise<boolean> => {
+    const settledAs = asTyped.current;
+    asTyped.current = false;
+    const pick = act === "add" ? onUseTypedMatch : onCheckInTypedMatch;
+    if (settledAs || pick === undefined || brandName.trim() !== "") {
+      return false;
+    }
+    const match = await findTyped(client, type, values);
+    if (match === null || notIt.includes(match.item.itemId)) return false;
+    const year = readVintage(type, values);
+    setAsked({
+      match,
+      act,
+      another: year !== undefined && !sameVintage(type, year, match.item),
+      read: {
+        name: values.name.trim(),
+        itemType: type,
+        ...(year === undefined ? {} : { year }),
+      },
+    });
+    return true;
+  };
+  /** The sheet goes, off the history too, before what it was asked for. */
+  const answer = (then: () => void) => {
+    setAsked(null);
+    afterHistorySettles(then);
+  };
+
   const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
     if (!(await ready(values))) return;
+    if (await isAsked(values, "add")) return;
     setElsewhere(false);
     if (!resumed) sayTyping(true);
     try {
@@ -1011,6 +1070,7 @@ export const OnboardingItemForm = ({
   // Kept first: closing the check-in's sheet loses nothing typed here.
   const checkIn: SubmitHandler<ItemFormValues> = async (values) => {
     if (!(await ready(values))) return;
+    if (await isAsked(values, "checkIn")) return;
     const status = await keepDraft();
     if (status === null || status === "closed") return;
     const { fields, confirmedFields, vintageAnswer } = draftInputFrom({
@@ -1186,9 +1246,13 @@ export const OnboardingItemForm = ({
                     name={current.name ?? ""}
                     inCellar={inCellar}
                     quantity={quantity}
-                    excludeItemIds={declinedItemIds}
+                    excludeItemIds={notIt}
                     disabled={busy}
                     onAdd={onUseTypedMatch}
+                    {...(onCheckIn === undefined ||
+                    onCheckInTypedMatch === undefined
+                      ? {}
+                      : { onCheckIn: onCheckInTypedMatch })}
                   />
                 )}
                 {entry.kind === "description" &&
@@ -1375,6 +1439,33 @@ export const OnboardingItemForm = ({
           )}
         </div>
       </form>
+      {asked !== null && (
+        <TypedMatchSheet
+          {...asked}
+          quantity={quantity}
+          inCellar={inCellar}
+          want={want}
+          onClose={() => setAsked(null)}
+          onNotThis={() => {
+            setTurnedDown((ids) => [...ids, asked.match.item.itemId]);
+            setAsked(null);
+          }}
+          onAsTyped={() =>
+            answer(() => {
+              asTyped.current = true;
+              const go = asked.act === "add" ? onSubmit : checkIn;
+              void handleSubmit(go, onInvalid)();
+            })
+          }
+          onPick={() =>
+            answer(() =>
+              (asked.act === "add" ? onUseTypedMatch : onCheckInTypedMatch)?.(
+                asked.match,
+              ),
+            )
+          }
+        />
+      )}
     </div>
   );
 };
