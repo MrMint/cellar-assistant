@@ -121,7 +121,7 @@ describe("MeHub (Shell-Home Me)", () => {
       /data-slot="me-top" class="[^"]*lg:flex-row[^"]*">[\s\S]*?<header id="me-head"[\s\S]*?<section [^>]*data-slot="me-counts" class="[^"]*lg:w-\[560px\]/,
     );
     // DSA-24: the board's nouns.
-    for (const noun of ["items", "check-ins", "places", "lists"])
+    for (const noun of ["bottles", "check-ins", "places", "lists"])
       assert.ok(textOf(counted).includes(noun), noun);
   });
 
@@ -166,10 +166,10 @@ describe("MeHub (Shell-Home Me)", () => {
     const cells = [
       ...counted.matchAll(/data-slot="stat-cell"[^>]*>([\s\S]*?)<\/div>/g),
     ].map(([, inner]) => textOf(inner ?? "").replace(/\s+/g, " "));
-    assert.deepEqual(cells, ["225 items", "300 check-ins", "1 list"]);
+    assert.deepEqual(cells, ["225 bottles", "300 check-ins", "1 list"]);
     const counts = linksOf(counted).filter((link) => /^\d/.test(link));
     assert.deepEqual(counts, [
-      "225 items -> /cellars",
+      "225 bottles -> /cellars",
       // Your own check-ins (H5-118): You · Had on /activity.
       "300 check-ins -> /activity?who=you&amp;kind=had",
       "1 list -> /tier-lists",

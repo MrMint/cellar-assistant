@@ -21,7 +21,7 @@ export const pickedWords = (count: number): string => `${count} picked`;
 
 /**
  * DSB-24, Map-desktop `plan-select` (Advanced 2a): the panel's foot while
- * places are picked (X or ⌘-click on a row or a pin): how many, Clear (with
+ * places are picked (a pin, X, or ⌘-click on a row): how many, Clear (with
  * Undo, Q-37), Plan a route, the one solid, which opens mapb's Plan panel
  * over the picks (`planOpen`), and Add to a list, which opens the list
  * picker: your place lists; choosing one puts the picks on it, unbanded,

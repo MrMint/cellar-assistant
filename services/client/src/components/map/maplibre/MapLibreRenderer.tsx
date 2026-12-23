@@ -35,7 +35,7 @@ import { CheckedPicks } from "../desktop/CheckedPicks";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
 import { mapSortLabel } from "../desktop/MapSortPopover";
-import { refusePick, useMapDesk } from "../desktop/map-desk";
+import { isPicking, refusePick, useMapDesk } from "../desktop/map-desk";
 import {
   LOCATION_DENIED_MESSAGE,
   LOCATION_FAILED_MESSAGE,
@@ -759,6 +759,12 @@ export function MapLibreRenderer({
       // Suppress place selection during pin placement mode
       if (isPlacing) return;
 
+      // DSB-24's pin half: ⌘-click (Ctrl on Windows) picks a place for a
+      // plan. R-614 (LB55): while one is being picked, so does a plain click.
+      const picks =
+        isDesktop &&
+        (isPicking(desk) || e.originalEvent.metaKey || e.originalEvent.ctrlKey);
+
       // W2-D9: a place's name never takes a tap from a mark nearer it.
       const target = resolveTap(
         e.features?.[0],
@@ -766,11 +772,9 @@ export function MapLibreRenderer({
         LAYER_IDS.PLACE_LABELS,
       );
       if (target?.kind === "dot") {
-        const desktopPick =
-          isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey);
         void placeAtTappedDot(target).then((place) => {
           if (!place) return;
-          if (desktopPick) {
+          if (picks) {
             remember([place]);
             if (!desk.togglePick(place.id)) refusePick();
             return;
@@ -818,8 +822,7 @@ export function MapLibreRenderer({
             ? mapUI.selectedPlace
             : placeFromTile(props, [lng ?? 0, lat ?? 0]));
         if (!place) return;
-        // DSB-24's pin half: ⌘-click (Ctrl on Windows) picks it for a plan.
-        if (isDesktop && (e.originalEvent.metaKey || e.originalEvent.ctrlKey)) {
+        if (picks) {
           remember([place]);
           // F-115: refused as a row refuses it (one copy, one feel).
           if (!desk.togglePick(place.id)) refusePick();
@@ -838,7 +841,7 @@ export function MapLibreRenderer({
       openPlace,
       placeLookup,
       isDesktop,
-      desk.togglePick,
+      desk,
       remember,
       takeMap,
     ],
