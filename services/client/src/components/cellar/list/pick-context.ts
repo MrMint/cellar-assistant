@@ -9,6 +9,8 @@ export type DiaryTiles = {
   tiles: readonly PickTile[];
   /** Every finished bottle it goes on to, drawn or not. */
   total: number;
+  /** The server's page `total` came with: another one is another read. */
+  page: unknown;
   /** Reads the rest of them, for Select all; absent when `tiles` is all. */
   readAll?: () => Promise<readonly PickTile[]>;
 };
@@ -18,7 +20,7 @@ export type DiaryPicks = {
   markOf: (key: string) => PickMark | undefined;
   onPick: (key: string, range: boolean) => void;
   /** Whether a row is on show: not one put back, nor one an act is done with. */
-  shows: (key: string) => boolean;
+  shows: (tile: PickTile) => boolean;
   /** The diary says what it has, and that it is gone (null). */
   register: (diary: DiaryTiles | null) => void;
 };

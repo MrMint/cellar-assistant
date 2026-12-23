@@ -72,16 +72,19 @@ const WAIT_SHOWN_AFTER_MS = 500;
 const CONTROLS_OFF =
   "[&_:is(button,a,input,textarea,[role=slider]):not(:is(button,a,[role=slider])_*)]:opacity-40";
 
-/** True once `waiting` has lasted; false again at once when it ends. */
-function useSlow(waiting: boolean): boolean {
-  const [slow, setSlow] = useState(false);
-  if (!waiting && slow) setSlow(false);
+/**
+ * True once `waiting` has lasted; false again at once when it ends. Counted
+ * for each `key`: the next bottle's wait is its own (R-366).
+ */
+function useSlow(waiting: boolean, key: string): boolean {
+  const [slow, setSlow] = useState<string | null>(null);
+  if (!waiting && slow !== null) setSlow(null);
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setSlow(true), WAIT_SHOWN_AFTER_MS);
+    const timer = setTimeout(() => setSlow(key), WAIT_SHOWN_AFTER_MS);
     return () => clearTimeout(timer);
-  }, [waiting]);
-  return waiting && slow;
+  }, [waiting, key]);
+  return waiting && slow === key;
 }
 
 /**
@@ -170,7 +173,7 @@ export function useItemPaneSource(
   }, [client, data, error, fresh, itemId, itemType, key]);
 
   const waiting = !answered;
-  const slow = useSlow(waiting && !pause);
+  const slow = useSlow(waiting && !pause, key);
   return { state, refresh, waiting, slow };
 }
 

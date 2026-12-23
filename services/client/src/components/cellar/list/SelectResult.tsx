@@ -7,12 +7,19 @@ import { BatchLine } from "@/components/batch/BatchLine";
 import { BatchProgress } from "@/components/batch/BatchProgress";
 import {
   canResumeBatch,
+  failedWords,
   isBatchMoving,
   resumeWords,
 } from "@/components/batch/batch-words";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { isStopped, refusedWords } from "./select-words";
+import {
+  againWords,
+  checkingWords,
+  goneWords,
+  isStopped,
+  refusedWords,
+} from "./select-words";
 import type { ListLine } from "./useListAdd";
 import type { SelectActs } from "./useSelectActs";
 
@@ -51,7 +58,10 @@ function PlainLine({
 
 /** Whether this screen has a line of its own to say, so its strip is drawn. */
 export const hasOwnLine = (acts: SelectActs, list: ListLine | null): boolean =>
-  list !== null || acts.act?.phase === "refused" || acts.own !== null;
+  list !== null ||
+  acts.act?.phase === "refused" ||
+  acts.act?.phase === "lost" ||
+  acts.own !== null;
 
 /**
  * What this screen's last act came to, with its Undo (Select-phone `moved`,
@@ -94,19 +104,36 @@ export function SelectResult({
       </PlainLine>
     );
   }
-  if (acts.act?.phase === "refused") {
+  const { act, own, last } = acts;
+  if (act?.phase === "refused" || act?.phase === "lost") {
+    const refused = act.phase === "refused";
     return (
       <PlainLine
-        title={refusedWords(acts.act)}
-        sub="Nothing has changed"
+        title={refused ? refusedWords(act) : "Couldn’t reach the server"}
+        sub={refused ? (act.why ?? "Nothing has changed") : checkingWords(act)}
         failed
       >
-        <Button onClick={acts.retry}>Try again</Button>
+        <TryAgain acts={acts} />
+        {/* A lost one closes itself: what became of it is being asked. */}
+        {refused && (
+          <IconButton aria-label="Close" onClick={acts.dismiss}>
+            <Close aria-hidden />
+          </IconButton>
+        )}
       </PlainLine>
     );
   }
-  const { own, last } = acts;
   if (own === null) return null;
+  // Nothing went, and nothing can: the batch's own line has no words for it.
+  if (own.stuck === true && own.bottlesDone === 0) {
+    return (
+      <PlainLine title={failedWords(own) ?? goneWords(acts.gone)} failed>
+        <IconButton aria-label="Close" onClick={last.dismiss}>
+          <Close aria-hidden />
+        </IconButton>
+      </PlainLine>
+    );
+  }
   return (
     <>
       <BatchLine
@@ -120,8 +147,22 @@ export function SelectResult({
       />
       {/* While selecting, the bar has the progress and what failed. */}
       {!selecting && <GoOn acts={acts} className="px-4 py-2" />}
+      {acts.gone > 0 && (selecting || own.stuck !== true) && (
+        <Problem words={goneWords(acts.gone)} />
+      )}
       {last.problem !== null && <Problem words={last.problem} />}
     </>
+  );
+}
+
+/** Goes by the ticks: the same bottles again, or the ones ticked now. */
+export function TryAgain({ acts }: { acts: SelectActs }) {
+  const { act, again } = acts;
+  if (act === null || again === null || again.picks.length === 0) return null;
+  return (
+    <Button className="tabular shrink-0" onClick={acts.retry}>
+      {againWords(act, again)}
+    </Button>
   );
 }
 
@@ -142,8 +183,7 @@ export function GoOn({
   acts: SelectActs;
   className?: string;
 }) {
-  const { last } = acts;
-  const { batch } = last;
+  const { last, own: batch } = acts;
   if (batch === null) return null;
   return (
     <div className={cn("bg-raised empty:hidden", className)}>

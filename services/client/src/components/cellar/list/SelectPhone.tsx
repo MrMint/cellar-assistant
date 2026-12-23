@@ -10,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { formatCount } from "./model";
+import { TryAgain } from "./SelectResult";
 import type { HeadWords } from "./select-words";
 import { actCount, type SelectActs } from "./useSelectActs";
 
@@ -27,7 +28,7 @@ export function AllButton({
   all: boolean;
   /** Bottles on show. */
   total: number;
-  /** Bottles ticked: Clear drops the ones out of sight too. */
+  /** Bottles ticked, on show or not: with none on show Clear drops them. */
   count: number;
   disabled: boolean;
   busy?: boolean;
@@ -138,17 +139,22 @@ export const SelectSays = ({ words }: { words: HeadWords }) => (
 
 /** The act under way or what failed of it, where the buttons were. */
 export function SelectWorking({ acts }: { acts: SelectActs }) {
-  const { act, own, last } = acts;
+  const { act, own, last, again } = acts;
   if (own !== null) {
+    // Other bottles are ticked than the ones that failed: a new act.
+    const other = again !== null && !again.same;
     return (
-      <BatchProgress
-        batch={own}
-        short
-        busy={last.busy}
-        onStop={() => void last.stop()}
-        onResume={() => void last.resume()}
-        className="w-full"
-      />
+      <div className="flex w-full items-center gap-2">
+        <BatchProgress
+          batch={own}
+          short
+          busy={last.busy}
+          onStop={() => void last.stop()}
+          onResume={other ? undefined : () => void last.resume()}
+          className="min-w-0 flex-1"
+        />
+        {other && <TryAgain acts={acts} />}
+      </div>
     );
   }
   if (act?.phase !== "sending") return null;
