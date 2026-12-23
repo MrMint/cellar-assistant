@@ -3623,7 +3623,10 @@ const ItemOnboardingRun = ({
             });
             const { name } = filed.item;
             notify(
-              addedWords(name, into !== null),
+              addedWords(name, into !== null, {
+                itemType: filed.item.type,
+                quantity: filed.count,
+              }),
               bottle === undefined || onUndoFiled === undefined
                 ? {}
                 : { undo: () => onUndoFiled({ name, href, bottle }) },

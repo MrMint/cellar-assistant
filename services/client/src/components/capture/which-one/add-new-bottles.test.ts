@@ -1,5 +1,5 @@
 /** R-343, R-344: "Add new" into a cellar, over the API's side of its batch. */
-import { beforeEach, describe, expect, test } from "bun:test";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { type DocumentNode, getOperationAST } from "graphql";
 import type { Client } from "urql";
@@ -15,7 +15,14 @@ import {
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
 import { addNewBottles, finishDraft } from "./add-new";
-import type { Unsaved } from "./unsaved";
+import { sayUnsaved, type Unsaved } from "./unsaved";
+
+const toasts: string[] = [];
+const realNotify = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...realNotify,
+  notify: (message: string) => toasts.push(message),
+}));
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
 type Row = Record<string, unknown>;
@@ -422,6 +429,21 @@ describe("typed, and the catalog has it already (R-426 to R-428, LB28)", () => {
       ...more,
     };
   };
+
+  test("what was lost, in one line", () => {
+    const said = (code: boolean, details: boolean) => {
+      toasts.length = 0;
+      sayUnsaved("BEER", { code, details });
+      return toasts;
+    };
+    expect(said(false, false)).toEqual([]);
+    expect(said(true, false)).toEqual([
+      "This beer was already in the catalog. Your barcode wasn’t saved.",
+    ]);
+    expect(said(true, true)).toEqual([
+      "This beer was already in the catalog. Your barcode and details weren’t saved.",
+    ]);
+  });
 
   test("a drink of its own says nothing", async () => {
     expect(

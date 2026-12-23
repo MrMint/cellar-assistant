@@ -2880,7 +2880,9 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     return id;
   };
   const undo = async () => {
-    const added = toasts.find((t) => t.title === "Added Vigneto Rosso");
+    const added = toasts.find(
+      (t) => t.title === "Added 3 bottles of Vigneto Rosso",
+    );
     assert.ok(added?.undo, JSON.stringify(toasts));
     await act(async () => added.undo?.());
     await flush();

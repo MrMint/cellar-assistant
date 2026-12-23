@@ -83,7 +83,11 @@ mock.module("@/components/capture/which-one/add-batch", () => ({
     writes.push({ batchId, quantity });
     return answers.shift();
   },
+  countAfterLoss: async () => counts.shift() ?? null,
 }));
+
+/** What each look after a lost answer finds; none is one that failed too. */
+let counts: (number | null)[] = [];
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
@@ -95,6 +99,7 @@ beforeEach(() => {
   mutations.length = 0;
   writes = [];
   answers = [];
+  counts = [];
   pushed.length = 0;
   summaryVintage = null;
   host = document.createElement("div");
@@ -335,6 +340,27 @@ describe("the add sheet while its cellars are read again (R-342)", () => {
     assert.equal(writes.length, 3);
     assert.equal(writes[1]?.batchId, writes[0]?.batchId);
     assert.deepEqual(writes[2], { batchId: "batch", quantity: 6 });
+  });
+
+  test("R-422: Make it n whose answer is lost says no number until it is counted", async () => {
+    const lost = { ok: false, error: { code: "TRANSPORT", reason: null } };
+    await draw(list("home"));
+    answers = [
+      { ok: true, data: { id: "batch", bottlesDone: 1, cellars: [] } },
+      lost,
+      lost,
+    ];
+    await press("6");
+    await press("Add 6 beers");
+    assert.match(text(), /1 beer went into home cellar the first time/);
+    // It went through: the look finds six, and there is nothing left to do.
+    counts = [4];
+    await press("Make it 6");
+    assert.match(text(), /4 beers went into home cellar/);
+    counts = [null];
+    await press("Make it 6");
+    assert.match(text(), /Checking how many are in home cellar/);
+    assert.doesNotMatch(text(), /4 beers went/);
   });
 
   test("a cellar that is gone can't be added to; opening again starts over", async () => {

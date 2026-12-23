@@ -48,6 +48,8 @@ export function SteadyTaps({
   const steady = (event: MouseEvent) => {
     // A key, or a script: it names its control, wherever that stands.
     if (event.detail === 0) return;
+    // So does a screen reader's press that gives no place at all.
+    if (event.clientX === 0 && event.clientY === 0) return;
     const at = performance.now();
     const control =
       event.target instanceof Element
