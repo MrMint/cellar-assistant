@@ -149,6 +149,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  window.sessionStorage.clear();
 });
 
 const two = [place("a", "Alpha Café"), place("b", "Bravo Bar")];

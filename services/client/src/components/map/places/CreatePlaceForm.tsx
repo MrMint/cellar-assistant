@@ -60,6 +60,7 @@ import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
 import { NEW_PLACE_KINDS } from "@/components/capture/new-place";
+import { leaveSaved, leaveTo } from "@/components/make/leave";
 import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -680,7 +681,9 @@ export function CreatePlaceForm({
             tone: "success",
             description: UNDER_REVIEW_LINE,
           });
-          navigate.push(`/places/${edit.placeId}`);
+          // Back, not on to the page again: its Back would reopen this form
+          // (R-525).
+          leaveSaved(navigate, `/places/${edit.placeId}`);
         } else {
           setServerError({
             error: result.error,
@@ -772,7 +775,7 @@ export function CreatePlaceForm({
               </h1>
               <IconButton
                 aria-label="Back to place"
-                onClick={() => navigate.push(`/places/${edit.placeId}`)}
+                onClick={() => leaveTo(navigate, `/places/${edit.placeId}`)}
               >
                 <Close />
               </IconButton>

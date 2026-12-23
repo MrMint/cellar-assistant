@@ -45,7 +45,7 @@ export function ItemFacts({
   editHref?: string | null;
   /**
    * The page, not the pane: from `md` the board's facts card (Cellars-desktop
-   * `item`, H5C-item-3) — five columns, Maker the first fact, no heading
+   * `item`, H5C-item-3) — five columns, fewer in a narrow window (R-531), Maker the first fact, no heading
    * drawn, and no Maker / Edit details rows (the maker link sits under the
    * title, Edit details in More).
    */
@@ -84,7 +84,8 @@ export function ItemFacts({
         <dl
           className={cn(
             "grid grid-cols-2 gap-x-3 gap-y-4",
-            wide && "md:grid-cols-5 md:gap-y-3",
+            wide &&
+              "md:grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] md:gap-y-3",
           )}
         >
           {wide && maker !== null && (

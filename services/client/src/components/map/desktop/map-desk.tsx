@@ -12,6 +12,7 @@ import { notify } from "@/components/app/notify";
 import type { Band } from "@/components/app/parts/Rank";
 import { feedback } from "@/lib/feedback";
 import { sortPlaces } from "../core/map-places";
+import { readDeskReturn } from "../state/map-return";
 import type { PlaceResult, UserLocation } from "../types";
 
 /** The panel's two views (Map-desktop `places`, `table`; T). */
@@ -160,15 +161,18 @@ export function positionIn(
 const sameIds = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((id, i) => id === b[i]);
 
-function useDeskState(
-  initial?: Partial<Pick<MapDesk, "view" | "sort" | "picks">>,
-) {
+/** What a map opens with: a test's own, or how this history entry left it. */
+type DeskStart = Partial<
+  Pick<MapDesk, "view" | "sort" | "picks" | "pickMode" | "planOpen">
+>;
+
+function useDeskState(initial?: DeskStart) {
   const [view, setView] = useState<MapView>(initial?.view ?? "list");
   const [sort, setSort] = useState<MapSort>(initial?.sort ?? "nearest");
   const [hoveredId, setHovered] = useState<string | null>(null);
   const [picks, setPicks] = useState<readonly string[]>(initial?.picks ?? []);
-  const [planOpen, setPlanOpen] = useState(false);
-  const [pickMode, setPickMode] = useState(false);
+  const [planOpen, setPlanOpen] = useState(initial?.planOpen ?? false);
+  const [pickMode, setPickMode] = useState(initial?.pickMode ?? false);
   const [order, setOrderState] = useState<readonly string[]>([]);
   const [stepper, setStepper] = useState<MapStepper | null>(null);
   const [listLoading, setListLoading] = useState(false);
@@ -253,9 +257,11 @@ export function MapDeskProvider({
   initial,
 }: {
   children: ReactNode;
-  initial?: Partial<Pick<MapDesk, "view" | "sort" | "picks">>;
+  initial?: DeskStart;
 }) {
-  const desk = useDeskState(initial);
+  // R-528: Back from a place's page finds the picks and the view it left.
+  const [start] = useState(() => initial ?? readDeskReturn() ?? undefined);
+  const desk = useDeskState(start);
   return (
     <MapDeskContext.Provider value={desk}>{children}</MapDeskContext.Provider>
   );

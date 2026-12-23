@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronLeft,
@@ -20,7 +28,9 @@ import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { restoreWhenTall } from "@/components/app/scroll-restore";
 import { useNavigate } from "@/components/app/useNavigate";
+import { useUpClick } from "@/components/shell/DesktopBack";
 import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -50,10 +60,12 @@ import { placeGlyph } from "../core/place-glyph";
 import { placePageHref } from "../hooks/map-url";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
+import { readDeskReturn, writeDeskReturn } from "../state/map-return";
 import type { PlaceResult, UserLocation } from "../types";
 import { keepPlaces, keptPlaces } from "./kept-places";
 import { MapSortPopover } from "./MapSortPopover";
 import {
+  type MapDesk,
   type MapView,
   refusePick,
   sortFor,
@@ -133,6 +145,8 @@ export function MapPanel({
   const desk = useMapDesk();
   const navigate = useNavigate();
   const listMap = list.bar !== null;
+  const listHref = `/tier-lists/${list.bar?.id ?? ""}`;
+  const toList = useUpClick(listHref);
   const searching = list.query !== "";
   const table = desk.view === "table" && !listMap;
 
@@ -306,6 +320,7 @@ export function MapPanel({
   // FR-3 (W-D4): the next "In view" page when the column is scrolled near
   // its end; no cap at 500 rows while the server names a next page.
   const scroller = useRef<HTMLDivElement | null>(null);
+  useDeskReturn(desk, scroller);
   const endMark = useEndReached<HTMLDivElement>(
     !hidden && !searching && !fromCache && list.hasMore && !list.loadingMore
       ? list.loadMore
@@ -594,7 +609,8 @@ export function MapPanel({
           <header className="flex items-center gap-1">
             <Button variant="ghost" size="icon" asChild className="-ml-2">
               <Link
-                href={`/tier-lists/${list.bar.id}`}
+                href={listHref}
+                onClick={toList}
                 aria-label={`Back to ${list.bar.name || "the list"}`}
               >
                 <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
@@ -735,6 +751,55 @@ export function MapPanel({
 }
 
 const placeId = (place: PlaceResult) => place.id;
+
+/**
+ * R-528: keeps the picks, the plan, the view and the list's place on the
+ * map's history entry, and puts the list back where Back finds it.
+ */
+function useDeskReturn(
+  { picks, pickMode, planOpen, view, sort }: MapDesk,
+  scroller: RefObject<HTMLDivElement | null>,
+) {
+  const query = useSearchParams()?.toString() ?? "";
+  const top = useRef(0);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    top.current = readDeskReturn()?.top ?? 0;
+    if (el === null || top.current === 0) return;
+    return restoreWhenTall(el, top.current);
+  }, [scroller]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: written again when a filter's replace makes the entry's state anew.
+  useEffect(() => {
+    const keep = () =>
+      writeDeskReturn({
+        picks,
+        pickMode,
+        planOpen,
+        view,
+        sort,
+        top: top.current,
+      });
+    keep();
+    const el = scroller.current;
+    if (el === null) return;
+    let frame = 0;
+    const onScroll = () => {
+      // Hidden under the plan, the list has no place of its own.
+      if (el.clientHeight === 0) return;
+      top.current = Math.round(el.scrollTop);
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        keep();
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [picks, pickMode, planOpen, view, sort, scroller, query]);
+}
 
 function EmptyDisc() {
   return (

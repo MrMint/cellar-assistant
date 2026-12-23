@@ -54,10 +54,10 @@ const HeaderSlotsSetter = createContext<(slots: HeaderSlots) => void>(() => {});
  * and leaving puts back the default (All, "Search items, places, lists").
  */
 const NO_SEARCH: HeaderSearchConfig = {};
-const HeaderSearchContext = createContext<HeaderSearchConfig>(NO_SEARCH);
-const HeaderSearchSetter = createContext<(config: HeaderSearchConfig) => void>(
-  () => {},
-);
+const HeaderSearchContext = createContext<HeaderSearchConfig | null>(NO_SEARCH);
+const HeaderSearchSetter = createContext<
+  (config: HeaderSearchConfig | null) => void
+>(() => {});
 
 /**
  * A page's part of the desktop header: its back control, title, what sits
@@ -90,9 +90,10 @@ export function DesktopHeaderContent({
   actions?: ReactNode;
   /**
    * The header search on this screen: its default scope and placeholder,
-   * or with `onQuery` the screen's own search (F-137).
+   * or with `onQuery` the screen's own search (F-137). `null`: the page draws
+   * its own field, so the header has none (Recipes, R-534).
    */
-  search?: HeaderSearchConfig;
+  search?: HeaderSearchConfig | null;
 }) {
   const slots = useContext(HeaderSlotsContext);
   const setSearch = useContext(HeaderSearchSetter);
@@ -104,7 +105,12 @@ export function DesktopHeaderContent({
   const onQuery = useRef(search?.onQuery);
   onQuery.current = search?.onQuery;
   const claims = search?.onQuery !== undefined;
+  const none = search === null;
   useEffect(() => {
+    if (none) {
+      setSearch(null);
+      return () => setSearch(NO_SEARCH);
+    }
     if (scope === undefined && placeholder === undefined && !claims) return;
     setSearch({
       scope,
@@ -114,7 +120,7 @@ export function DesktopHeaderContent({
         : {}),
     });
     return () => setSearch(NO_SEARCH);
-  }, [setSearch, scope, placeholder, claims, query]);
+  }, [setSearch, none, scope, placeholder, claims, query]);
   return (
     <>
       {slots.lead !== null &&
@@ -145,7 +151,7 @@ export function DesktopHeaderContent({
 /** Gives the pages under the shell the header's slots. */
 export function DesktopHeaderProvider({ children }: { children: ReactNode }) {
   const [slots, setSlots] = useState<HeaderSlots>(NO_SLOTS);
-  const [search, setSearch] = useState<HeaderSearchConfig>(NO_SEARCH);
+  const [search, setSearch] = useState<HeaderSearchConfig | null>(NO_SEARCH);
   return (
     <HeaderSlotsSetter.Provider value={setSlots}>
       <HeaderSlotsContext.Provider value={slots}>
@@ -206,14 +212,19 @@ export function DesktopHeader({
         className="flex min-w-0 flex-1 items-center gap-3"
       />
       <div ref={actions} className="flex shrink-0 items-center gap-3" />
-      <Suspense fallback={<HeaderSearchFrame />}>
-        <HeaderSearch
-          scope={search.scope}
-          placeholder={search.placeholder}
-          query={search.query}
-          onQuery={search.onQuery}
-        />
-      </Suspense>
+      {search !== null && (
+        // R-529: the field gives its room to the title in a narrow window.
+        <div className="contents max-lg:*:w-56 max-[1000px]:*:w-44">
+          <Suspense fallback={<HeaderSearchFrame />}>
+            <HeaderSearch
+              scope={search.scope}
+              placeholder={search.placeholder}
+              query={search.query}
+              onQuery={search.onQuery}
+            />
+          </Suspense>
+        </div>
+      )}
     </header>
   );
 }

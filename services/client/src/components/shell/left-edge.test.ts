@@ -23,6 +23,8 @@ for (const [page, file] of [
     "the lists index, loading",
     "components/tier-list/lists/ListsIndexLoading.tsx",
   ],
+  ["recipes", "app/(authenticated)/recipes/(index)/page.tsx"],
+  ["recipes, loading", "components/recipe/RecipeShells.tsx"],
   ["a list", "components/tier-list/TierListViewPage.tsx"],
   [
     "a list, loading",

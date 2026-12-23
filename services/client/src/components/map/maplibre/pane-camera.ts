@@ -77,10 +77,18 @@ export type PaneMap = {
   getZoom(): number;
 };
 
-/** The map's own box, with the pane over its left (F-244). */
+/**
+ * The map's own box, with the pane over its left (F-244). In a narrow window
+ * the pane covers the whole map: nothing can be moved out from under it, so
+ * it counts as none and the list keeps the places it had (R-530).
+ */
 export function paneViewOf(map: PaneMap, paneWidth: number): PaneView {
   const box = map.getContainer();
-  return { width: box.clientWidth, height: box.clientHeight, paneWidth };
+  return {
+    width: box.clientWidth,
+    height: box.clientHeight,
+    paneWidth: box.clientWidth - paneWidth < 2 * PANE_MARGIN ? 0 : paneWidth,
+  };
 }
 
 /**
