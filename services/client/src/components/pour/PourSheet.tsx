@@ -428,15 +428,30 @@ export function PourSheet({
 
   // After the last pour: your rating and the lists it is on.
   const followUpFor = { type: subject.itemType, itemId: subject.itemId };
+  const asking = open && (step === "rate" || step === "band");
   const [followUp] = useQuery({
     query: PourFollowUpQuery,
     variables: followUpFor,
     requestPolicy: "network-only",
-    pause: !open || (step !== "rate" && step !== "band"),
+    pause: !asking,
   });
+  // H-171: `useQuery` keeps its last answer through a close and a change of
+  // drink, so each opening waits for the server's. A read after that one (the
+  // rating just saved) replaces it in place.
+  const [asked, setAsked] = useState({ asking: false, answered: false });
+  if (asking !== asked.asking) {
+    setAsked({ asking, answered: !asking && asked.answered });
+  } else if (
+    asking &&
+    !asked.answered &&
+    !followUp.fetching &&
+    !followUp.stale
+  ) {
+    setAsked({ asking, answered: true });
+  }
   const rereadFollowUp = useReread(PourFollowUpQuery, followUpFor);
   const followed = unwrapResult(followUp.data?.item, "QueryItemSuccess");
-  const followItem = followed.ok ? followed.data.data : null;
+  const followItem = asked.answered && followed.ok ? followed.data.data : null;
   const kept = followItem?.myReview?.score ?? null;
   const placements = ownPlacements(
     followItem?.tierListEntries.edges.map((edge) => edge.node) ?? [],
@@ -603,7 +618,7 @@ export function PourSheet({
         {open && step === "rate" && (
           <RateStep
             subject={subject}
-            loading={followUp.fetching && followUp.data === undefined}
+            loading={!asked.answered}
             reviewId={followItem?.myReview?.id ?? null}
             kept={kept}
             onRated={() => {
