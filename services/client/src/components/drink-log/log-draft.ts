@@ -31,6 +31,20 @@ export type LogSubject = {
   } | null;
 };
 
+/**
+ * C10: a drink the catalog lacks, from the draft its photo made. The check-in
+ * makes the catalog entry too; there is no item to rate until then.
+ */
+export type LogDraftSubject = {
+  readonly draftId: string;
+  readonly name: string;
+  readonly itemType: ApiItemType;
+};
+
+export const isDraftSubject = (
+  subject: LogSubject | LogDraftSubject,
+): subject is LogDraftSubject => "draftId" in subject;
+
 export type DraftPlace = { readonly id: string; readonly name: string };
 
 export type LogDraft = {

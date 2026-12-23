@@ -305,7 +305,12 @@ function RoutedChrome({
       />
       <PullIndicator state={pull} />
       {tabBar && (
-        <div data-shell-tabbar="" className="contents">
+        // A screen's own bar in its place (Select): it renders a
+        // `data-tabbar-away` marker, and pads for the safe area itself.
+        <div
+          data-shell-tabbar=""
+          className="contents group-has-[[data-tabbar-away]]/shell:hidden"
+        >
           <TabBar className="md:hidden" />
         </div>
       )}
