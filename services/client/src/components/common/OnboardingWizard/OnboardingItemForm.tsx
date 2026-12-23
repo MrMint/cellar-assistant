@@ -103,6 +103,8 @@ export type HeldDrink = Pick<OnboardingDefaults, "values" | "brandName"> & {
 };
 
 export type HalfTyped = {
+  /** The session it fills in. */
+  id: string;
   /** The person changed something that is saved nowhere yet. */
   typed: boolean;
   /**
@@ -861,6 +863,7 @@ export const OnboardingItemForm = ({
   const finish = useRef({ ours: false });
   const busy = isSubmitting || savingLater || checking;
   useImperativeHandle(halfTypedRef, () => ({
+    id: itemOnboardingId,
     typed: halfTyped,
     keep: async () => {
       if ((await look()) === "closed") return "closed";

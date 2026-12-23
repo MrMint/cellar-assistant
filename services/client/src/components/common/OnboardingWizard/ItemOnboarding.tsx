@@ -812,6 +812,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const saysAdded = useAlreadyAdded();
   const alreadyAdded = useRef(saysAdded);
   alreadyAdded.current = saysAdded;
+  /** R-443: whether a check-in whose answer was lost had finished it. */
+  const foundIn = useRef<(id: string) => Promise<boolean>>(async () => false);
   // Two taps before the strip redraws: the first is the one that adds.
   const addingNew = useRef(new Set<string>());
   const addNewEntry = useCallback(
@@ -869,6 +871,11 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })(),
         }));
       } catch (caught) {
+        if (await foundIn.current(entry.id)) {
+          replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
+          notify("It’s checked in already. Add puts in a bottle.");
+          return;
+        }
         const error = await whyRefused(readsSoon(urqlClient), entry.id, caught);
         feedback("refuse");
         replaceEntry(entry.id, (now) => ({ ...now, busy: false }));
@@ -1124,7 +1131,24 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       setEntries((before) => [...before, entry]);
       restart();
     },
+    onFoundIn: (entry) => {
+      if (entryNow(entry.id) !== undefined) {
+        setAsking((now) => (now?.id === entry.id ? null : now));
+        replaceEntry(entry.id, () => entry);
+        return;
+      }
+      // Its form or its draft's page goes, if that is still what is up.
+      captureDrafts.release(entry.id);
+      setEntries((before) => [...before, entry]);
+      if (halfTyped.current?.id !== entry.id && showing.current !== entry.id) {
+        return;
+      }
+      halfTyped.current?.forget();
+      sayTyping(false);
+      restart();
+    },
   });
+  foundIn.current = checks.foundIn;
   const undoLast = useCallback(
     (entry: VisitEntry) =>
       entry.checkIn !== undefined && entry.checkIn.under !== true

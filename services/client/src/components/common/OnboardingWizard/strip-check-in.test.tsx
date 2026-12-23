@@ -587,6 +587,56 @@ describe("a drink the catalog holds, at home", () => {
     assert.match(toasts.join(), /still open/);
   });
 
+  test("R-443: its check-in saved though the answer was lost: checked in, on top of its bottle", async () => {
+    const [knownAnswers, lostLog] = [answers, base.LogDrink];
+    let saved: unknown = null;
+    answers = {
+      ...knownAnswers,
+      LogDrink: (v) => {
+        saved = v.id;
+        lostLog?.(v);
+        return null;
+      },
+      ItemDrinkLog: () => ({
+        item: {
+          __typename: "QueryItemSuccess",
+          data: {
+            __typename: "Wine",
+            id: "w1",
+            checkIns: {
+              totalCount: 1,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              edges: [
+                {
+                  node: {
+                    __typename: "ItemCheckIn",
+                    id: saved,
+                    createdAt: "2026-12-22T10:00:00.000Z",
+                    score: null,
+                    note: null,
+                    tags: [],
+                    place: null,
+                    photo: null,
+                    companionIds: [],
+                  },
+                },
+              ],
+            },
+          },
+        },
+      }),
+    };
+    await shoot();
+    await click(/^Check in Ridge$/);
+    await send();
+    await click(/^Cancel$/);
+    assert.match(strip(), /Checked in/);
+    await click(/^Undo the check-in$/);
+    assert.deepEqual(of("DeleteDrinkLog"), [{ id: saved }]);
+    assert.equal(shelf.size, 1);
+    assert.match(strip(), /Added to Home Cellar/);
+  });
+
   test("with no cellar, it is saved, and Check in is the one button", async () => {
     await shoot({
       ...atBar,
@@ -632,61 +682,171 @@ describe("a drink the catalog lacks", () => {
     assert.match(toasts.join(), /your check-in stays/);
   });
 
-  test("R-386: saved though its answer was lost, the next is another, and Undo takes that one only", async () => {
-    const checkInNew = base.CheckInNewDrink;
-    answers = {
-      ...base,
-      CheckInNewDrink: (v) => {
-        checkInNew?.(v);
-        return null;
-      },
-      ItemDrinkLog: () => ({
-        item: {
-          __typename: "QueryItemSuccess",
-          data: {
-            __typename: "Wine",
-            id: "made-1",
-            checkIns: {
-              totalCount: 1,
-              pageInfo: { hasNextPage: false, endCursor: null },
-              edges: [
-                {
-                  node: {
-                    __typename: "ItemCheckIn",
-                    id: newCheckIn?.checkInId,
-                    createdAt: "2026-12-22T10:00:00.000Z",
-                    score: null,
-                    note: null,
-                    tags: [],
-                    place: null,
-                    photo: null,
-                    companionIds: [],
+  describe("saved, though its answer was lost", () => {
+    /** The server saves it and nobody hears; `saves` false: it never got there. */
+    const unheard = (saves = true) => {
+      const checkInNew = base.CheckInNewDrink;
+      answers = {
+        ...base,
+        CheckInNewDrink: (v) => {
+          if (saves) checkInNew?.(v);
+          return null;
+        },
+        ConfirmNeedsDetailsDraft: (v) =>
+          draft.status === "CONFIRMED"
+            ? { confirmItemOnboarding: refused }
+            : base.ConfirmNeedsDetailsDraft?.(v),
+        DraftItem: (v) => ({
+          itemOnboarding: {
+            ...session(v.onboardingId),
+            itemId: newCheckIn === null ? null : "made-1",
+          },
+        }),
+        ItemDrinkLog: () => ({
+          item: {
+            __typename: "QueryItemSuccess",
+            data: {
+              __typename: "Wine",
+              id: "made-1",
+              checkIns: {
+                totalCount: 1,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                edges: [
+                  {
+                    node: {
+                      __typename: "ItemCheckIn",
+                      id: newCheckIn?.checkInId,
+                      createdAt: "2026-12-22T10:00:00.000Z",
+                      score: null,
+                      note: null,
+                      tags: [],
+                      place: { __typename: "Place", ...BAR, displayName: null },
+                      photo: null,
+                      companionIds: [],
+                    },
                   },
-                },
-              ],
+                ],
+              },
             },
           },
-        },
-      }),
+        }),
+      };
     };
-    await shoot(atBar);
-    await click(/^Check in Sotol$/);
-    await send();
-    await click(/^Cancel$/);
-    await click(/^Check in Sotol$/);
-    assert.match(page(), /Already checked in\. This adds another\./);
-    await send();
-    assert.equal(of("CheckInNewDrink").length, 1);
-    const [log] = of("LogDrink") as { id: string; input: Variables }[];
-    assert.deepEqual(log.input.item, { type: "WINE", id: "made-1" });
-    assert.match(strip(), /Checked in/);
-    await click(/^Undo the check-in$/);
-    assert.deepEqual(
-      (of("DeleteDrinkLog") as { id: string }[]).map(({ id }) => id),
-      [log.id],
-    );
-    assert.equal(draft.status, "CONFIRMED", "its draft stays finished");
-    assert.ok(button(/^Check in Sotol$/));
+    const lose = async () => {
+      await shoot(atBar);
+      await click(/^Check in Sotol$/);
+      await send();
+      assert.match(page(), /Try again/);
+      await click(/^Cancel$/);
+    };
+
+    test("R-443: Cancel, and the strip says it is checked in; Add puts in a bottle", async () => {
+      unheard();
+      await lose();
+      assert.match(strip(), /Checked in/);
+      gone(/^Add new Sotol$/);
+      gone(/^Check in Sotol$/);
+      await click(/^Add Sotol$/);
+      assert.equal(shelf.size, 1);
+      assert.equal(of("ConfirmNeedsDetailsDraft").length, 0);
+    });
+
+    test("R-443: its Undo takes back the drink too, and it can be sent anew", async () => {
+      unheard();
+      await lose();
+      const [first] = of("CheckInNewDrink") as { input: Variables }[];
+      await click(/^Undo the check-in$/);
+      assert.deepEqual(of("UndoBatch"), [{ id: first?.input.batchId }]);
+      assert.equal(draft.status, "NEEDS_DETAILS");
+      await click(/^Check in Sotol$/);
+      assert.doesNotMatch(page(), /Already checked in/);
+      await send();
+      const again = (of("CheckInNewDrink") as { input: Variables }[]).at(-1);
+      assert.notEqual(again?.input.batchId, first?.input.batchId);
+    });
+
+    test("R-443: Add new before that is known: nothing is refused, and Add is next", async () => {
+      unheard();
+      holds.DraftItem = new Promise<void>(() => {});
+      await lose();
+      delete holds.DraftItem;
+      await click(/^Add new Sotol$/);
+      assert.match(strip(), /Checked in/);
+      assert.match(toasts.join(), /checked in already/);
+      assert.equal(shelf.size, 0);
+      assert.ok(button(/^Add Sotol$/), page());
+    });
+
+    test("R-443: never saved, the strip asks as before", async () => {
+      unheard(false);
+      await lose();
+      assert.ok(button(/^Check in Sotol$/), page());
+      await click(/^Add new Sotol$/);
+      assert.equal(shelf.size, 1);
+    });
+
+    test("R-386: opened again, the next is another; each Undo takes one", async () => {
+      unheard();
+      holds.DraftItem = new Promise<void>(() => {});
+      await lose();
+      delete holds.DraftItem;
+      await click(/^Check in Sotol$/);
+      assert.match(page(), /Already checked in\. This adds another\./);
+      await send();
+      assert.equal(of("CheckInNewDrink").length, 1);
+      const [log] = of("LogDrink") as { id: string; input: Variables }[];
+      assert.deepEqual(log.input.item, { type: "WINE", id: "made-1" });
+      assert.match(strip(), /Checked in/);
+      await click(/^Undo the check-in$/);
+      assert.deepEqual(
+        (of("DeleteDrinkLog") as { id: string }[]).map(({ id }) => id),
+        [log.id],
+      );
+      assert.equal(draft.status, "CONFIRMED", "its draft stays finished");
+      assert.match(strip(), /Checked in/, "the first is still there");
+      await click(/^Undo the check-in$/);
+      assert.equal(of("UndoBatch").length, 1);
+      assert.equal(draft.status, "NEEDS_DETAILS");
+      assert.ok(button(/^Add new Sotol$/));
+    });
+
+    test("R-443: from a draft's own form: the strip has it, then the camera", async () => {
+      unheard();
+      draft = {
+        itemType: "BEER",
+        detectedItemType: "BEER",
+        status: "NEEDS_DETAILS",
+        cellarId: "home",
+        draftFields: { name: "Sotol", attributes: { style: "LAGER" } },
+        confirmedFields: ["name", "style"],
+      };
+      await drawn({
+        type: "BEER",
+        resumeId: "11111111-1111-4111-8111-111111111111",
+      });
+      await click(/^Check in$/);
+      const sheet = [
+        ...document.querySelectorAll<HTMLButtonElement>(
+          '[role="dialog"] button',
+        ),
+      ].filter((b) => b.textContent === "Check in");
+      await act(async () => sheet.at(-1)?.click());
+      await flush();
+      await click(/^Cancel$/);
+      assert.equal(document.querySelector('[name="name"]'), null, page());
+      assert.match(strip(), /Checked in/);
+    });
+
+    test("R-443: opened again and put away, the strip says so", async () => {
+      unheard();
+      holds.DraftItem = new Promise<void>(() => {});
+      await lose();
+      delete holds.DraftItem;
+      await click(/^Check in Sotol$/);
+      await click(/^Cancel$/);
+      assert.match(strip(), /Checked in/);
+      gone(/^Add new Sotol$/);
+    });
   });
 
   test("checked in, Add puts in a bottle of what it made", async () => {

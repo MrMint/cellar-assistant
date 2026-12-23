@@ -43,6 +43,8 @@ export type StripCheckIn = {
   placed?: boolean;
   /** Added after it: the bottle is the last thing done, so Undo's first. */
   under?: boolean;
+  /** The one before it, found saved after a lost answer: its Undo's next. */
+  was?: StripCheckIn;
 };
 
 export type StripEntry = {
