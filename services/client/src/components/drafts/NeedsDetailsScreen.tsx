@@ -47,6 +47,10 @@ import {
   failedDraftDoors,
 } from "@/components/capture/which-one/resume-failed";
 import { SteadyTaps } from "@/components/capture/which-one/SteadyTaps";
+import {
+  readUnsaved,
+  sayUnsaved,
+} from "@/components/capture/which-one/unsaved";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -132,6 +136,7 @@ import {
   statusLine,
   type Typed,
   typedHere,
+  typedOf,
   verbAria,
   waitsToRead,
   whenLabel,
@@ -1224,9 +1229,19 @@ export function NeedsDetailsScreen({
         if (filed.ok) {
           const ours = unheard.current.delete(id);
           const { itemType, itemId, alreadyFinished } = filed.data;
-          return alreadyFinished && !ours
-            ? { finished: finishedHref({ type: itemType, itemId }) }
-            : { done: filed.data };
+          if (alreadyFinished && !ours) {
+            return { finished: finishedHref({ type: itemType, itemId }) };
+          }
+          // LB28: what the drink didn't take, when the catalog had it.
+          void readUnsaved(client, {
+            onboardingId: id,
+            item: { id: itemId, type: itemType },
+            typed: typedOf(row.draft, plan),
+          }).then(
+            (unsaved) => sayUnsaved(itemType, unsaved),
+            () => {},
+          );
+          return { done: filed.data };
         }
         const { code, reason } = filed.error;
         if (code === "TRANSPORT") {

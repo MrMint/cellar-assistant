@@ -111,6 +111,7 @@ const run = ({
           read.push(input);
           return {
             defaults: labelRead,
+            wasRead: !typed && extractionError === undefined,
             itemOnboardingId: resumeId ?? "onb",
             confidence,
             ...(labelSent === undefined ? {} : { labelSent }),
@@ -378,6 +379,23 @@ describe("a typed draft's kind is the person's to choose (F-4)", () => {
     actor.send({ type: "SET_TYPE", itemType: "BEER" });
     assert.equal(actor.getSnapshot().context.itemType, "BEER");
     assert.ok(actor.getSnapshot().matches("form"));
+  });
+
+  test("R-454: so is a photo's that couldn't be read", async () => {
+    const { actor } = run({
+      confidence: 0,
+      resumeId: "onb-failed",
+      labelSent: true,
+      storedFrontLabel: "stored-front",
+      extractionError: {
+        kind: "nothing-read",
+        title: "Too blurry to read",
+      } as AiOutcome,
+    });
+    const state = await settled(actor);
+    assert.ok(state.matches("form"));
+    actor.send({ type: "SET_TYPE", itemType: "BEER" });
+    assert.equal(actor.getSnapshot().context.itemType, "BEER");
   });
 
   test("a label read keeps the kind it was read as", async () => {

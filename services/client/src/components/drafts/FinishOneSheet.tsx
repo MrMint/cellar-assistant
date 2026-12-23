@@ -61,12 +61,13 @@ const filled = (value: unknown): boolean =>
  * F-3 (WALK-A-2): whether the label was read, so `Read from the label` is
  * only said when it is true. A photo alone is not a read: a read that failed
  * (the model unreachable, nothing read) leaves a draft with its picture and
- * no fields. A read leaves at least one field. (`ItemOnboarding.defaults`,
- * the model's own proposal, would say it exactly; the draft fragment does not
- * carry it.)
+ * no fields, and R-453: fields typed by hand over it are the person's. A read
+ * that found something says how sure it was (`confidence`).
  */
 export const labelRead = (row: Pick<DraftRow, "draft" | "fields">): boolean =>
-  row.draft.imageId !== null && Object.values(row.fields).some(filled);
+  row.draft.imageId !== null &&
+  row.draft.confidence != null &&
+  Object.values(row.fields).some(filled);
 
 /** A cellar the draft can go into: the `Add to` choice. */
 export type DraftCellar = { readonly id: string; readonly name: string };
