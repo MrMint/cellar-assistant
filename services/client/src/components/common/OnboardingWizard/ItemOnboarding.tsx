@@ -38,6 +38,7 @@ import {
 import { captureDrafts } from "@/components/capture/drafts";
 import { defaultCaptureCellarId } from "@/components/capture/home-cellar";
 import { useTakeBack } from "@/components/capture/import/take-back";
+import { markPhotos } from "@/components/capture/lost-photo";
 import {
   CaptureFileUrlQuery,
   ClassifyCapturePhotoMutation,
@@ -104,6 +105,7 @@ import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useOnHide } from "@/hooks/useOnHide";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { isOffered, useAiCapabilities } from "@/lib/ai/capabilities";
+import { useSession } from "@/lib/api/auth-client";
 import { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
@@ -520,6 +522,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const [asking, setAsking] = useState<VisitEntry | null>(null);
   const [kind, setKind] = useState<ApiItemType | undefined>(undefined);
   const urqlClient = useClient();
+  const userId = useSession().session?.user?.id ?? null;
   const refresh = useBackgroundRefresh();
   const [, classify] = useMutation(ClassifyCapturePhotoMutation);
   const leftReads = useLeftReads();
@@ -632,6 +635,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })),
         },
         {
+          userId,
           leftReads,
           openToFinish: () => navigate.push(TO_FINISH_HREF),
           onKept: () => {
@@ -642,6 +646,15 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       );
     }
   });
+  // R-513: the strip's photos that no draft holds yet.
+  const unsent = entries.filter(
+    ({ photo, status, toRead }) =>
+      photo !== undefined && (status === "routing" || toRead === true),
+  ).length;
+  useEffect(
+    () => (unsent > 0 ? markPhotos(userId, unsent) : undefined),
+    [unsent, userId],
+  );
   // F-11 (CC-3): the move waits for the photos still in flight on the strip.
   const pendingMove = entries.find((entry) => entry.moveTo !== undefined);
   const inFlight =
@@ -1786,6 +1799,7 @@ const ItemOnboardingRun = ({
   onCheckIn?: (entry: VisitEntry) => void;
 }) => {
   const urqlClient = useClient();
+  const userId = useSession().session?.user?.id ?? null;
   const saveDraft = useDraftWrite(SaveDraftMutation);
   const leftReads = useLeftReads();
   const navigate = useNavigate();
@@ -1967,6 +1981,11 @@ const ItemOnboardingRun = ({
   };
   const uploading = state.value === "upload";
   useEffect(() => (uploading ? holdPage() : undefined), [uploading]);
+  // R-513: hidden first, a phone closes it without asking.
+  useEffect(
+    () => (uploading ? markPhotos(userId) : undefined),
+    [uploading, userId],
+  );
   // LB36: a label read that is no draft yet, so nothing lists it.
   const { frontLabel, frontLabelFileId } = context;
   const unkept =
@@ -2007,6 +2026,7 @@ const ItemOnboardingRun = ({
         sending: sent,
       },
       {
+        userId,
         leftReads,
         openToFinish: () => navigate.push(TO_FINISH_HREF),
         onKept: refresh,

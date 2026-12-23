@@ -915,6 +915,32 @@ describe("R-452: left before the label photo is up", () => {
     assert.equal(asks(), false);
   });
 
+  for (const strip of [false, true]) {
+    test(`R-513: marked until it is up, ${strip ? "from the strip" : "from the camera"}`, async () => {
+      const marks = () =>
+        Object.keys(localStorage).filter((key) => key.startsWith("ca.photo."));
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: async (_: string, run: () => Promise<void>) => run(),
+        },
+      });
+      viewer = "ana";
+      try {
+        const { release, restore } = await leave(0, strip);
+        assert.equal(marks().length, 1);
+        assert.match(marks()[0] ?? "", /:ana:/);
+        release();
+        await settle(() => titles().includes("Kept in To finish"));
+        restore();
+        assert.deepEqual(marks(), []);
+      } finally {
+        viewer = null;
+        Reflect.deleteProperty(navigator, "locks");
+      }
+    });
+  }
+
   test("so is one still with the photo router, in the kind it says", async () => {
     answers.ClassifyCapturePhoto = () => ({
       classifyCapturePhoto: {
