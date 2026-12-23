@@ -199,7 +199,10 @@ describe("the sheet's words", () => {
   });
 
   test("Rate a drink here and Scan menu open Add at the place", () => {
-    assert.equal(placeAddHref("p 1", "bottle"), "/add?mode=bottle&place=p+1");
+    assert.equal(
+      placeAddHref("p 1", "bottle"),
+      "/add?mode=bottle&place=p+1&at=page",
+    );
     assert.equal(placeAddHref("p1", "menu"), "/add?mode=menu&place=p1");
   });
 });

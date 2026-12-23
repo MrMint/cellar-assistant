@@ -27,7 +27,8 @@ import {
  * match waits for Check in or Add. Menu keeps `useWhere`'s wider guess.
  *
  * Sure is one of three:
- * - ＋ was pressed on that place's own page (LB13);
+ * - ＋ was pressed on that place's own page (LB13), or Home's "Rate a drink
+ *   here" named it (LB30);
  * - it was picked by hand in Home's where sheet, and the pick still counts;
  * - a position read in this visit, good to 50 m, is within 25 m of a place
  *   of yours, none of your cellars is that near too, and nothing else was

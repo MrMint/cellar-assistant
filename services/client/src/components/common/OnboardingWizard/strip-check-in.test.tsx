@@ -1011,6 +1011,59 @@ describe("where and when it was (R-374)", () => {
     assert.equal(logs()[0]?.input.placeId, BAR.id);
   });
 
+  describe("a photo that landed in the cellar (R-440)", () => {
+    const realNow = Date.now;
+    afterEach(() => {
+      Date.now = realNow;
+    });
+    /** One carried in, as the desktop's webcam hands it over. */
+    const carried = async (props: Partial<Props>) => {
+      await drawn({ initialPhoto: readNow.photo, ...props });
+      await click(/^Read this label$/);
+      await flush();
+    };
+    const checkIn = async () => {
+      await click(/^Check in Ridge$/);
+      await send();
+      return logs()[0]?.input;
+    };
+
+    test("at a shop", async () => {
+      await shoot({ contextPlace: PUB });
+      assert.equal(shelf.size, 1);
+      assert.equal((await checkIn())?.placeId, PUB.id);
+    });
+
+    test("the second photo at a bar, after an Add", async () => {
+      await shoot(atBar);
+      await click(/^Add Ridge$/);
+      known();
+      await pickPhoto();
+      assert.equal(shelf.size, 2);
+      const input = await checkIn();
+      assert.equal(input?.placeId, BAR.id);
+      assert.equal(input?.drankAt, undefined, "picked from the library: Now");
+    });
+
+    test("from the webcam, checked in hours later", async () => {
+      const taken = new Date(realNow()).toISOString();
+      await carried({ contextPlace: BAR, initialPhotoTakenAt: taken });
+      assert.equal(shelf.size, 1);
+      Date.now = () => realNow() + 3 * 60 * 60 * 1000;
+      const input = await checkIn();
+      assert.equal(input?.placeId, BAR.id);
+      assert.equal(input?.drankAt, taken);
+    });
+
+    test("picked from the library, it stays Now", async () => {
+      await carried({ contextPlace: BAR });
+      Date.now = () => realNow() + 3 * 60 * 60 * 1000;
+      const input = await checkIn();
+      assert.equal(input?.placeId, BAR.id);
+      assert.equal(input?.drankAt, undefined);
+    });
+  });
+
   test("a draft finished later: its own place and time", async () => {
     saved({
       photoTakenAt: TAKEN,

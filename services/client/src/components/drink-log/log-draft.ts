@@ -411,7 +411,7 @@ export const whenLabel = (
   const at = new Date(drankAt);
   if (Number.isNaN(at.getTime())) return "Now";
   const time = new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   }).format(at);
   if (sameDay(at, now)) return `Today, ${time}`;

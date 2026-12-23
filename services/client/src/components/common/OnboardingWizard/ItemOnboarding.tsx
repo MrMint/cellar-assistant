@@ -222,6 +222,8 @@ export type ItemOnboardingProps = {
    * camera's place with the type row, and read on "Read this label".
    */
   initialPhoto?: string;
+  /** When it was taken; absent when only picked, as from the library. */
+  initialPhotoTakenAt?: string;
   /**
    * The read said "menu" (`surfaceKind`): switch to Menu mode with the same
    * photo. Without it, the photo is carried to `/add?mode=menu`.
@@ -1589,6 +1591,7 @@ const ItemOnboardingRun = ({
   leading,
   modeRow,
   initialPhoto,
+  initialPhotoTakenAt,
   onScanAsMenu,
   onRestart,
   strip,
@@ -2497,6 +2500,8 @@ const ItemOnboardingRun = ({
       ...(context.displayImageDataUrl === undefined
         ? {}
         : { photo: context.displayImageDataUrl }),
+      // R-440: a check-in on it is still where and when it was shot.
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
       ...(context.cellarId === undefined
         ? {}
         : { cellarId: context.cellarId, cellarName }),
@@ -2536,6 +2541,7 @@ const ItemOnboardingRun = ({
     context.imageError,
     context.catalogMatch,
     context.displayImageDataUrl,
+    context.shot,
     context.resumed,
     context.sessionOpen,
     context.filedMatch,
@@ -3139,7 +3145,12 @@ const ItemOnboardingRun = ({
                 >
                   <Button
                     onClick={() =>
-                      handleOnComplete({ frontLabelDataUrl: carried })
+                      handleOnComplete({
+                        frontLabelDataUrl: carried,
+                        ...(initialPhotoTakenAt === undefined
+                          ? {}
+                          : { photoTakenAt: initialPhotoTakenAt }),
+                      })
                     }
                   >
                     <Scan aria-hidden />
