@@ -35,6 +35,7 @@ of steps:
 | `board` | the board's file stem (`Cellar` for `Cellar.dc.html`, found anywhere under the boards dir) |
 | `step` | a value of the board's state enum: the first of `start` / `show` / `state`, or the entry's `prop` |
 | `route` | the live path, or `null` for a board-only step. Placeholders: `{item:}` `{cellar:<owner>/<name>}` `{tierList:}` `{place:}` `{recipe:}` `{user:<key>}` `{scan:latest}` |
+| `why` | with `route: null` only: what keeps any route from showing the step |
 | `viewport` | `phone` or `desktop`. It must agree with the board's frame: a `$preview` width of 900 or more is desktop |
 | `theme` | `dark` or `light` to shoot one theme only. The default is every theme the board's `theme` enum draws |
 | `props` | other board props to set. Unset props stay at their defaults, and `props.width` overrides the frame width |
@@ -71,7 +72,7 @@ the app reads them at mount. Put them first in a setup, before the tap that open
 | `geolocation deny` | `getCurrentPosition` / `watchPosition` fail `PERMISSION_DENIED`; the permission reads `denied` |
 | `ai off` | every `/api/graphql` answer carrying `aiCapabilities` has each flag false: the app's AI-off state (`lib/ai/capabilities.ts`). A server-rendered page that reads capabilities on the server is not reached |
 | `ai scenario <name>` | no stub: the stack's scripted AI provider (`AI_PROVIDER=fixture`, L74) answers from scenario `<name>` of `services/actors/src/lib/ai/fixture-answers.json` from here on (`sure`, `add-new`, `needs-you`, `ask-kind`, `bad-photo`, `queue`, …). With no decider key the same scenario also scripts the decision seams (`fixture-decider.ts`), so photo routing, the duplicate check and flavour profiles are on: `route-label` (LABEL, wine, then the sure Norton read), `route-menu` (MENU, then the three-line menu), `route-recipe` (RECIPE; nothing read from it), `route-other` (OTHER, so the client asks), `is-this` (the Los Arcos read, one non-exact candidate, Reposado, at p 0.93), `which-one` (the same read, Blanco 0.55 before Reposado 0.35, neither sure) and `flavour-profile` (successive items profile bold, light, middling). Every step starts with no scenario, so a read without one answers "nothing here" and a decision abstains. Needs the lane booted with `AI_PROVIDER=fixture bun run dev:bootstrap`; put it before the shutter tap |
-| `api hold` | every GraphQL query the page sends waits unanswered: its loading state. Mutations pass |
+| `api hold` | every GraphQL query the page sends waits unanswered: its loading state. Mutations pass. The page reloads, so put it before any tap or `choose` |
 | `api fail` | every GraphQL query the page sends answers 503: its error state. Mutations pass |
 | `network offline` | the browser goes offline where it stands (no reload): the offline banner and offline sheets. End such a setup on anything but `wait`/`until`, which reload per theme |
 | `storage <key> = <value>` | `localStorage[key]` is `value` (placeholders filled), then the page reloads: what the app keeps per browser, like Home's last cellar (`ca-where-last-cellar`, H5-82) |

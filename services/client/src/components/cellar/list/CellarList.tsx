@@ -125,6 +125,7 @@ import { useKeepPlace } from "./useKeepPlace";
 import { useListAdd } from "./useListAdd";
 import { usePicks } from "./usePicks";
 import { usePutBack } from "./usePutBack";
+import { useSecondTap } from "./useSecondTap";
 import { MOST_BOTTLES, useSelectActs } from "./useSelectActs";
 import { useSelectLayer } from "./useSelectLayer";
 import { STAYED_PARAM, stayedHref, useStayed } from "./useStayed";
@@ -968,6 +969,15 @@ export function CellarList({
       picked.length > 0 &&
       batchState(acts.own) === "failed" &&
       canResumeBatch(acts.own));
+  useSecondTap(
+    !selecting
+      ? "none"
+      : working
+        ? "working"
+        : picked.length === 0
+          ? "all"
+          : "actions",
+  );
   const allButton = (className?: string) => (
     <AllButton
       all={allPicked}

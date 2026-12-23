@@ -8,10 +8,12 @@
  * `demo` and `full` already have the other two: Lakeside Tap House is test's with no cellar near
  * (`place`), and Lantern Row Cocktail Bar is in the catalog, someone else's, with nothing of
  * test's within 25 m (`unsaved`). The one direct write approves the two places, as `scale` does
- * for its own: only an admin can.
+ * for its own: only an admin can. The other renews the canning dates Drink tonight reads at Lake
+ * House Fridge (`lib/closing.ts`).
  */
 import { fixtureId, gql, run } from "../lib/api.ts";
 import { ownCellar } from "../lib/boards-seed.ts";
+import { renewClosing } from "../lib/closing.ts";
 import { db, exists, runStage, sql, userIdFor } from "../lib/db.ts";
 import type { StageInfo } from "../types.ts";
 
@@ -99,6 +101,10 @@ async function main(): Promise<void> {
     );
     console.log(`[where] ${p.cellar} is at ${p.name}`);
   }
+  const renewed = await renewClosing((text, values) =>
+    db().$client.query(text, values),
+  );
+  if (renewed === 0) throw new Error("no canning date to renew");
 }
 
 if (import.meta.main) await runStage("where", main);

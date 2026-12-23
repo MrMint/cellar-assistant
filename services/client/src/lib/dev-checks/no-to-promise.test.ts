@@ -49,6 +49,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "entries, before the list is narrowed to them. Each caller's `live` " +
       "(its effect's flag) drops a late answer.",
   },
+  "cellar/list/useListAdd.ts": {
+    calls: 1,
+    reason:
+      "After an Undo of Add to list whose answer was lost, the retry says the " +
+      "history has moved: one read of the list's redo step tells whether the " +
+      "first try did it. The hook's busy flag (`working`) is the gate, so " +
+      "there is never a second one.",
+  },
   "cellar/list/useSelectActs.ts": {
     calls: 1,
     reason:

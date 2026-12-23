@@ -297,6 +297,13 @@ describe("parseManifest", () => {
     );
   });
 
+  it("takes why on a step with no route, and on no other", () => {
+    const why = "caught mid-air";
+    assert.deepEqual(problemsOf(manifest(entry({ route: null, why }))), []);
+    for (const bad of [{ why }, { route: null, why: " " }])
+      assert.match(problemsOf(manifest(entry(bad)))[0] ?? "", /^.*why says/);
+  });
+
   it("refuses a step listed twice, and a file that is not a manifest", () => {
     assert.match(
       problemsOf(manifest(entry(), entry()))[0] ?? "",

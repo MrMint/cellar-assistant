@@ -99,6 +99,11 @@ export function SelectResult({
             Undo
           </Button>
         )}
+        {list.again !== null && (
+          <Button className="shrink-0" disabled={listBusy} onClick={list.again}>
+            Try again
+          </Button>
+        )}
         <IconButton aria-label="Close" onClick={onListDismiss}>
           <Close aria-hidden />
         </IconButton>

@@ -123,6 +123,36 @@ export const FIXTURES: readonly Fixture[] = [
     runs: [{ stage: "many-import" }],
   },
   {
+    name: "batch-running",
+    line: "to-finish-many with Add all part way: 311 of 402 bottles in, and it stays there",
+    base: "to-finish-many",
+    runs: [{ stage: "batch", args: ["--running"] }],
+  },
+  {
+    name: "batch-stopped",
+    line: "to-finish-many with Add all stopped at 248 of 402 bottles",
+    base: "to-finish-many",
+    runs: [{ stage: "batch", args: ["--stopped"] }],
+  },
+  {
+    name: "batch-part-failed",
+    line: "to-finish-many with Add all over, 55 of its 402 bottles not in",
+    base: "to-finish-many",
+    runs: [{ stage: "batch", args: ["--part-failed"] }],
+  },
+  {
+    name: "batch-done",
+    line: "to-finish-many with all 402 bottles added, four of them poured since",
+    base: "to-finish-many",
+    runs: [{ stage: "batch", args: ["--poured"] }],
+  },
+  {
+    name: "batch-import-part",
+    line: "import-many with the file's import over, 107 of its 321 bottles not in",
+    base: "import-many",
+    runs: [{ stage: "batch", args: ["--import", "--part-failed"] }],
+  },
+  {
     name: "cellars-at-places",
     line: "full with Lake House Fridge at a place of its own and Home Cellar beside a bar of test's",
     base: "full",
@@ -142,7 +172,7 @@ export const FIXTURES: readonly Fixture[] = [
   },
   {
     name: "tonight-all-skipped",
-    line: "cellars-at-places with every drink at Lake House Fridge put away for the night",
+    line: "cellars-at-places with every drink in every cellar put away for the night",
     base: "cellars-at-places",
     runs: [{ stage: "tonight", args: ["--left", "0"] }],
   },

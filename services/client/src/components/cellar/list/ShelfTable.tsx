@@ -823,7 +823,14 @@ function Checkbox({
 }) {
   return (
     // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
-    <label className="flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink">
+    <label
+      // Shift-click would stretch the text selection to here, and the browser
+      // then drops the click (R-413).
+      onMouseDown={(event) => {
+        if (event.shiftKey) event.preventDefault();
+      }}
+      className="flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink"
+    >
       <PickInput name={label} mark={mark} onToggle={onToggle} />
       <PickBox mark={mark} />
     </label>

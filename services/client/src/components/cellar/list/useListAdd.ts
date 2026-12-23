@@ -1,10 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useClient } from "urql";
 import {
   type TierListPick,
+  type Unanswered,
   useTierListActions,
 } from "@/components/tier-list/actions";
+import { TierListRedoQuery } from "@/components/tier-list/queries";
 import { feedback } from "@/lib/feedback";
 import { formatCount } from "./model";
 import type { KindPicks } from "./picks";
@@ -18,21 +21,42 @@ export type ListLine = {
   sub: string | null;
   /** Takes the add back off the list; null when nothing went on. */
   undo: (() => void) | null;
+  /** Sends what has no answer yet once more; null when there is none. */
+  again: (() => void) | null;
   /** The line is about something that didn't happen. */
   failed: boolean;
 };
 
-type Adds = {
+type List = { id: string; name: string };
+
+/** One press of Add to list, and how far it has got. */
+type Add = {
+  list: List;
+  kind: KindPicks;
+  /** Each with its row's id, so a call sent again adds nothing twice. */
+  entries: readonly TierListPick[];
+  /** The first entry no answer has come for. */
+  at: number;
   added: number;
   skipped: number;
   /** The edits it made, first to last: Undo takes them back last to first. */
   edits: number[];
-  error: string | null;
+  /** Some went on with an edit that can't be named: no Undo is whole. */
+  unnamed: boolean;
 };
+
+/** Why an add ended early. */
+type Failure = { error: string; unanswered?: Unanswered };
+
+const pressKey = (list: List, kind: KindPicks): string =>
+  JSON.stringify([list.id, kind.picks.map((p) => [p.id, p.band]).sort()]);
 
 /**
  * Select's Add to list. A list is no batch (LB5): each kind goes on a list of
  * its own, with that list's own Undo, and its line stays until the next act.
+ * An answer that is lost is asked for again before anything is said, with the
+ * same row ids: the list answers for those it has as it did the first time
+ * (R-412).
  */
 export function useListAdd({
   onAdded,
@@ -42,53 +66,93 @@ export function useListAdd({
 }): {
   line: ListLine | null;
   busy: boolean;
-  add: (list: { id: string; name: string }, kind: KindPicks) => void;
+  add: (list: List, kind: KindPicks) => void;
   dismiss: () => void;
 } {
+  const client = useClient();
   const { addItemsToTierListAction, undoAction } = useTierListActions();
   const [line, setLine] = useState<ListLine | null>(null);
   const [busy, setBusy] = useState(false);
   const working = useRef(false);
+  // Pressed again once its line is away, one with no answer is still itself.
+  const unanswered = useRef(new Map<string, Add>());
 
-  const write = async (
-    listId: string,
-    picks: readonly TierListPick[],
-  ): Promise<Adds> => {
-    const done: Adds = { added: 0, skipped: 0, edits: [], error: null };
-    for (let at = 0; at < picks.length; at += ENTRIES_PER_CALL) {
-      const result = await addItemsToTierListAction(
-        listId,
-        picks.slice(at, at + ENTRIES_PER_CALL),
-      );
-      if (!result.success) return { ...done, error: result.error };
-      done.added += result.added;
-      done.skipped += result.skipped;
-      if (result.editSeq !== null) done.edits.push(result.editSeq);
-    }
-    return done;
-  };
-
-  const undo = async (
-    list: { id: string; name: string },
-    edits: readonly number[],
-  ) => {
-    if (working.current) return;
+  const begin = (): boolean => {
+    if (working.current) return false;
     working.current = true;
     setBusy(true);
-    let left = edits.length;
-    for (const seq of [...edits].reverse()) {
-      const undone = await undoAction(list.id, seq);
-      if (!undone.success) break;
-      left -= 1;
-    }
+    return true;
+  };
+  const end = () => {
     working.current = false;
     setBusy(false);
-    if (left > 0) {
+  };
+
+  const write = async (add: Add): Promise<Failure | null> => {
+    while (add.at < add.entries.length) {
+      const some = add.entries.slice(add.at, add.at + ENTRIES_PER_CALL);
+      let result = await addItemsToTierListAction(add.list.id, some);
+      if (!result.success && result.unanswered === "lost")
+        result = await addItemsToTierListAction(add.list.id, some);
+      if (!result.success) return result;
+      add.at += some.length;
+      add.added += result.added;
+      add.skipped += result.skipped;
+      if (result.editSeq !== null) add.edits.push(result.editSeq);
+      else if (result.added > 0) add.unnamed = true;
+    }
+    return null;
+  };
+
+  /** Whether an edit is taken back, however the answer to that went. */
+  const takeBack = async (list: List, seq: number): Promise<true | Failure> => {
+    let undone = await undoAction(list.id, seq);
+    if (!undone.success && undone.unanswered === "lost")
+      undone = await undoAction(list.id, seq);
+    if (undone.success) return true;
+    if (undone.moved === true) {
+      const { data } = await client
+        .query(
+          TierListRedoQuery,
+          { id: list.id },
+          { requestPolicy: "network-only" },
+        )
+        .toPromise();
+      if (
+        data?.tierList.__typename === "TierList" &&
+        data.tierList.editHistory?.redo?.seq === seq
+      )
+        return true;
+    }
+    return undone;
+  };
+
+  const undo = async (list: List, edits: readonly number[]) => {
+    if (!begin()) return;
+    // One of this list's pressed again starts over: what it had is coming off.
+    for (const [key, add] of Array.from(unanswered.current))
+      if (add.list.id === list.id) unanswered.current.delete(key);
+    let left = edits.length;
+    let failure: Failure | null = null;
+    for (const seq of [...edits].reverse()) {
+      const undone = await takeBack(list, seq);
+      if (undone !== true) {
+        failure = undone;
+        break;
+      }
+      left -= 1;
+    }
+    end();
+    if (failure !== null) {
       feedback("refuse");
+      const lost = failure.unanswered === "lost";
       setLine({
-        title: "Couldn’t undo that",
-        sub: `They are still on ${list.name}`,
+        title: lost ? "Couldn’t reach the server" : "Couldn’t undo that",
+        sub: lost
+          ? `They may still be on ${list.name}`
+          : `They are still on ${list.name}`,
         undo: () => void undo(list, edits.slice(0, left)),
+        again: null,
         failed: true,
       });
       return;
@@ -98,8 +162,62 @@ export function useListAdd({
       title: `Taken off ${list.name}`,
       sub: null,
       undo: null,
+      again: null,
       failed: false,
     });
+  };
+
+  const run = async (add: Add) => {
+    if (!begin()) return;
+    const { list, kind } = add;
+    const failure = await write(add);
+    end();
+    const { added, skipped, edits } = add;
+    const undoAdd =
+      edits.length === 0 || add.unnamed ? null : () => void undo(list, edits);
+    const key = pressKey(list, kind);
+    if (failure !== null) {
+      feedback("refuse");
+      const lost = failure.unanswered === "lost";
+      if (failure.unanswered === undefined) unanswered.current.delete(key);
+      else unanswered.current.set(key, add);
+      // What did go on is said, and can be taken off again.
+      setLine({
+        title:
+          added > 0
+            ? `Added ${formatCount(added)} of ${formatCount(kind.picks.length)} to ${list.name}`
+            : lost
+              ? "Couldn’t reach the server"
+              : "Couldn’t add them",
+        sub: !lost
+          ? failure.error
+          : added > 0
+            ? "Couldn’t reach the server for the rest"
+            : `They may be on ${list.name} already`,
+        // Under one that may have gone on since, no edit can be taken back.
+        undo: lost ? null : undoAdd,
+        again: failure.unanswered === undefined ? null : () => void run(add),
+        failed: true,
+      });
+      return;
+    }
+    unanswered.current.delete(key);
+    const facts = [
+      ...(skipped > 0 ? [`${formatCount(skipped)} already there`] : []),
+      ...(kind.unrated > 0 ? [`${formatCount(kind.unrated)} not rated`] : []),
+    ];
+    feedback("success");
+    setLine({
+      title:
+        added === 0
+          ? `Already on ${list.name}`
+          : `Added ${formatCount(added)} to ${list.name}`,
+      sub: added === 0 ? null : facts.join(" · ") || null,
+      undo: undoAdd,
+      again: null,
+      failed: false,
+    });
+    onAdded(kind);
   };
 
   return {
@@ -107,46 +225,20 @@ export function useListAdd({
     busy,
     dismiss: () => setLine(null),
     add: (list, kind) => {
-      if (working.current || kind.picks.length === 0) return;
-      working.current = true;
-      setBusy(true);
-      void write(list.id, kind.picks).then(
-        ({ added, skipped, edits, error }) => {
-          working.current = false;
-          setBusy(false);
-          const undoAdd =
-            edits.length === 0 ? null : () => void undo(list, edits);
-          if (error !== null) {
-            feedback("refuse");
-            // What did go on is said, and can be taken off again.
-            setLine({
-              title:
-                added > 0
-                  ? `Added ${formatCount(added)} of ${formatCount(kind.picks.length)} to ${list.name}`
-                  : "Couldn’t add them",
-              sub: error,
-              undo: undoAdd,
-              failed: true,
-            });
-            return;
-          }
-          const facts = [
-            ...(skipped > 0 ? [`${formatCount(skipped)} already there`] : []),
-            ...(kind.unrated > 0
-              ? [`${formatCount(kind.unrated)} not rated`]
-              : []),
-          ];
-          feedback("success");
-          setLine({
-            title:
-              added === 0
-                ? `Already on ${list.name}`
-                : `Added ${formatCount(added)} to ${list.name}`,
-            sub: added === 0 ? null : facts.join(" · ") || null,
-            undo: undoAdd,
-            failed: false,
-          });
-          onAdded(kind);
+      if (kind.picks.length === 0) return;
+      void run(
+        unanswered.current.get(pressKey(list, kind)) ?? {
+          list,
+          kind,
+          entries: kind.picks.map((pick) => ({
+            ...pick,
+            tierListItemId: crypto.randomUUID(),
+          })),
+          at: 0,
+          added: 0,
+          skipped: 0,
+          edits: [],
+          unnamed: false,
         },
       );
     },

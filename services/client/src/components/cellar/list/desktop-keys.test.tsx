@@ -387,6 +387,24 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.equal(bar(), null);
   });
 
+  test("R-413: a shift-press on a row's box doesn't stretch the text selection", async () => {
+    await press("t");
+    const label = container.querySelector(
+      '[data-slot="cellar-table-row"][data-key="b2"] label',
+    );
+    assert.ok(label);
+    const down = (shiftKey: boolean) =>
+      label.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          shiftKey,
+        }),
+      );
+    assert.equal(down(true), false, "prevented: the browser keeps the click");
+    assert.equal(down(false), true);
+  });
+
   test("F-262 (FR-24, walk-b N6): Esc out of select mode returns focus to Select, never <body>", async () => {
     await press("j");
     await press("x");
