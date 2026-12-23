@@ -2575,10 +2575,11 @@ export class UserActor
   }
 
   /**
-   * B11: the newest batch of the last day that is running, or that an undo
-   * still has something to do for: an entry it did, or one that stayed because
-   * its old cellar is deleted (B13; one that stayed because somebody changed
-   * the bottle stays for good). `BottleBatchJobActor` writes both tables; its
+   * B11: the newest batch that is running or stopped, or that an undo still
+   * has something to do for: an entry it did, or one that stayed because its
+   * old cellar is deleted (B13; one that stayed because somebody changed the
+   * bottle stays for good). An undo's day is counted as `undo` itself counts
+   * it, from when the run ended (H-176). `BottleBatchJobActor` writes both tables; its
    * key is the batch, so finding one by person is a read from here.
    */
   async lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null> {
@@ -2599,7 +2600,11 @@ export class UserActor
       select j.id from public.jobs j
       where j.kind = 'bottle-batch'
         and j.created_by = ${this.key}::uuid
-        and j.created_at > now() - make_interval(hours => ${BATCH_UNDO_HOURS})
+        and (j.status in ('running', 'cancelled')
+             or coalesce(case when j.cursor->'value'->>'phase' = 'UNDO'
+                  then (j.cursor->'value'->>'ranAt')::timestamptz
+                  else j.finished_at
+                end, now()) > now() - make_interval(hours => ${BATCH_UNDO_HOURS}))
         and j.payload->>'action' in (${sql.join(
           actions.map((action) => sql`${action}`),
           sql`, `,
@@ -2607,7 +2612,7 @@ export class UserActor
         and exists (
           select 1 from public.batch_entries e
           where e.batch_id = j.id
-            and (j.status = 'running' or e.status = 'DONE'
+            and (j.status in ('running', 'cancelled') or e.status = 'DONE'
                  or (e.status = 'STAYED' and e.code = 'CELLAR_GONE'))
             and (${cellarId}::uuid is null
                  or e.from_cellar_id = ${cellarId}::uuid

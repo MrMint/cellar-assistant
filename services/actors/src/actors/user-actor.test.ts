@@ -3113,7 +3113,13 @@ describe.skipIf(skip)("lastBatch", () => {
     createdBy: string,
     hoursAgo: number,
     entries: readonly Entry[],
-    more: { action?: string; status?: string; kind?: string } = {},
+    more: {
+      action?: string;
+      status?: string;
+      kind?: string;
+      /** When the run ended, of one an undo has begun on. */
+      ranHoursAgo?: number;
+    } = {},
   ): Promise<string> => {
     const [job] = await db
       .insert(jobs)
@@ -3122,7 +3128,25 @@ describe.skipIf(skip)("lastBatch", () => {
         status: more.status ?? "completed",
         payload: { action: more.action ?? "MOVE" },
         createdBy,
-        createdAt: new Date(Date.now() - hoursAgo * 3_600_000),
+        // `hoursAgo` the run ended; it was begun long before.
+        createdAt: new Date(Date.now() - (hoursAgo + 30) * 3_600_000),
+        finishedAt:
+          more.status === "running" || more.status === "pending"
+            ? null
+            : new Date(Date.now() - hoursAgo * 3_600_000),
+        ...(more.ranHoursAgo === undefined
+          ? {}
+          : {
+              cursor: {
+                batch: 0,
+                value: {
+                  phase: "UNDO",
+                  ranAt: new Date(
+                    Date.now() - more.ranHoursAgo * 3_600_000,
+                  ).toISOString(),
+                },
+              },
+            }),
       })
       .returning({ id: jobs.id });
     if (job === undefined) throw new Error("no job");
@@ -3184,6 +3208,30 @@ describe.skipIf(skip)("lastBatch", () => {
         status: "running",
       });
       expect(await last()).toBe(running);
+      expect(await last()).toBe(running);
+    });
+  });
+
+  it("counts the day from when the run ended, as Undo does (H-176)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const last = () => actor.lastBatch(userCtx(me, "r"), {});
+      const stayed = { status: "STAYED", code: "CELLAR_GONE" };
+      // An undo that ended an hour ago, of a run that ended yesterday.
+      await seedBatch(db, me, 1, [stayed], { ranHoursAgo: 24.1 });
+      expect(await last()).toBeNull();
+      const undone = await seedBatch(db, me, 1, [stayed], { ranHoursAgo: 23 });
+      expect(await last()).toBe(undone);
+      const stopped = await seedBatch(db, me, 90, [{ status: "PENDING" }], {
+        status: "cancelled",
+      });
+      expect(await actor.lastBatch(userCtx(me, "r"), {})).toBe(undone);
+      await db.delete(jobs).where(eq(jobs.id, undone));
+      expect(await last()).toBe(stopped);
+      const running = await seedBatch(db, me, 80, [{ status: "PENDING" }], {
+        status: "running",
+      });
       expect(await last()).toBe(running);
     });
   });

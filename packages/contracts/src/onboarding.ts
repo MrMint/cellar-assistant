@@ -104,6 +104,23 @@ export const draftBottleId = (
   return `${id.slice(0, 14)}8${id.slice(15, -8)}${(mixed >>> 0).toString(16).padStart(8, "0")}`;
 };
 
+/**
+ * The batches a client adds this draft's bottles as (`addBottles`), the first
+ * to try first: one that was undone keeps its id, so the next add takes the
+ * next. Indexes 127 down to 107, which no bottle of the draft has.
+ *
+ * Client and server both rely on this list: the client names its batch from
+ * it, and finishing the draft another way is refused while one of these has
+ * bottles in a cellar.
+ */
+export const draftBatchIds = (
+  onboardingId: string,
+  reopenCount: number,
+): string[] =>
+  Array.from({ length: 21 }, (_, tried) =>
+    draftBottleId(onboardingId, reopenCount, 127 - tried),
+  );
+
 export const isOnboardingStatus = (value: string): value is OnboardingStatus =>
   (ONBOARDING_STATUSES as readonly string[]).includes(value);
 
