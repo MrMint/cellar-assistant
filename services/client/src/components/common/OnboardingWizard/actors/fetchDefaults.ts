@@ -414,6 +414,7 @@ const readOf = (
   defaults: formDefaultsFromOnboarding(itemType, onboarding.defaults),
   itemOnboardingId: onboarding.id,
   confidence: onboarding.confidence ?? 0,
+  wasRead: hasRead(onboarding.defaults),
   // A resumed draft sends no ids; the session remembers what it read.
   labelSent:
     sent ||

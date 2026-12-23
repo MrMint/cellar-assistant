@@ -147,7 +147,7 @@ export function useWhichOne({
     aimed !== null && refusedBy.has(aimed)
       ? null
       : draftCellarId({ cellarId: aimed }, open);
-  const { count, setCount, stop } = useDraftCount(
+  const { count, setCount, sendNow, stop } = useDraftCount(
     onboardingId,
     onboarding?.quantity,
   );
@@ -255,6 +255,7 @@ export function useWhichOne({
   const choose = async (item: CandidateItem) => {
     if (busy !== null || placing !== null || onboarding === null) return;
     if (count === null) return;
+    sendNow();
     if (
       target === null &&
       cellars !== undefined &&

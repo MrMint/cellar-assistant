@@ -56,9 +56,15 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
 let lookAlikes = 2;
 let quantity = 1;
 const batches = batchServer({ put: () => {}, take: (ids) => ids });
-const sent: { operationName: string; variables: Record<string, unknown> }[] =
-  [];
-globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
+const sent: {
+  operationName: string;
+  variables: Record<string, unknown>;
+  keepalive: boolean;
+}[] = [];
+globalThis.fetch = (async (
+  url: unknown,
+  init?: { body?: string; keepalive?: boolean },
+) => {
   // urql sends a query as a GET (`?query=&variables=`), a mutation as a POST.
   const search = new URL(String(url)).searchParams;
   const parsed = (
@@ -73,7 +79,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
     operationName: /(?:query|mutation)\s+(\w+)/.exec(parsed.query)?.[1] ?? "",
     variables: parsed.variables,
   };
-  sent.push(body);
+  sent.push({ ...body, keepalive: init?.keepalive === true });
   const data =
     body.operationName === "WhichOne" || body.operationName === "DraftNow"
       ? {
@@ -116,6 +122,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { WhichOneInline } = await import("./WhichOneInline");
+const { useWhichOne } = await import("./useWhichOne");
 
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
@@ -224,6 +231,50 @@ describe("WhichOneInline (add-which)", () => {
       await new Promise((resolve) => setTimeout(resolve, 20));
     });
     assert.deepEqual(toasts, ["Added 3 bottles of Corralejo Reposado"]);
+  });
+
+  test("R-457: the number picked goes before anything else at the tap", async () => {
+    let state: ReturnType<typeof useWhichOne> | undefined;
+    const Asked = () => {
+      state = useWhichOne({
+        active: true,
+        onboardingId: "ob-1",
+        cellarId: "c1",
+        close: () => {},
+      });
+      return null;
+    };
+    await act(async () => {
+      root.render(
+        <Provider
+          value={
+            new Client({
+              url: "http://localhost/graphql",
+              exchanges: [fetchExchange],
+            })
+          }
+        >
+          <Asked />
+        </Provider>,
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => state?.setCount(6));
+    sent.length = 0;
+    const row = state?.rows[0];
+    assert.ok(row);
+    await act(async () => {
+      void state?.choose(row.item);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    assert.deepEqual(
+      [sent[0]?.operationName, sent[0]?.variables],
+      ["SaveOnboardingDraft", { input: { onboardingId: "ob-1", quantity: 6 } }],
+    );
+    assert.equal(sent[0]?.keepalive, true);
+    assert.equal([...batches.batches.values()].at(-1)?.entries.length, 6);
   });
 
   test("Back and Finish later write nothing", async () => {
