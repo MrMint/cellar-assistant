@@ -374,6 +374,8 @@ test("Select: a filter chosen meanwhile stays after Back, and one Back leaves th
   await select.click();
   await open.click();
   await expect(open).toHaveAttribute("aria-pressed", "true");
+  // Pressed at once; the address is written a moment later.
+  await expect(page).toHaveURL(filtered);
   await page.goBack();
   await expect(select).toBeVisible();
   await expect(page).toHaveURL(filtered);
