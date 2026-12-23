@@ -24,6 +24,10 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+mock.module("./BottomSheet", () => ({
+  BottomSheet: ({ children }: { children?: unknown }) => children,
+}));
+
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { AppBar } = await import("./AppBar");
 const { More } = await import("./icons");
@@ -77,5 +81,23 @@ describe("AppBar title (F-23)", () => {
           html.indexOf('aria-label="More actions"'),
       "title, then the gap, then the actions",
     );
+  });
+});
+
+describe("AppBar overflow icons (R-498)", () => {
+  const menu = (icon?: typeof More) =>
+    renderToStaticMarkup(
+      <AppBar
+        title="A place"
+        overflow={[{ label: "Edit place", icon, onSelect: () => {} }]}
+      />,
+    );
+
+  test("an item's icon leads its label", () => {
+    assert.match(menu(More), /<li><button[^>]*><svg.*?<\/svg>Edit place</);
+  });
+
+  test("an item with none is its label alone", () => {
+    assert.match(menu(), /<li><button[^>]*>Edit place</);
   });
 });
