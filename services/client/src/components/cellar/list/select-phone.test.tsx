@@ -57,9 +57,14 @@ let batch: Record<string, unknown> | null = null;
 let went: string[] = [];
 /** The one list, its rows' ids, its last edit and the one Undo took back. */
 let hasList = true;
+/** What the list is now, beside what is on it. */
+let listNow: Record<string, unknown> = {};
+let edits = 0;
 const onList: string[] = [];
 let seq = 0;
 let redo: number | null = null;
+/** Rows someone else put on it, which an Undo leaves. */
+let others: string[] = [];
 const start = Date.now();
 const answer = (op: string, variables: Record<string, unknown>): unknown => {
   const input = (variables.input ?? variables) as Record<string, unknown>;
@@ -188,6 +193,12 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
       };
     case "AddTierList":
       hasList = true;
+      listNow = {
+        name: input.name,
+        description: input.description ?? null,
+        privacy: input.privacy,
+        ...listNow,
+      };
       return { createTierList: { __typename: "TierList", id: "tl" } };
     case "AddItemsToTierList": {
       const ids = (input.entries as { tierListItemId: string }[]).map(
@@ -196,6 +207,7 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
       if (!ids.every((id) => onList.includes(id))) {
         onList.push(...ids);
         seq += 1;
+        edits += 1;
       }
       return {
         addTierListItems: {
@@ -218,6 +230,7 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
         };
       redo = variables.expectedSeq as number;
       onList.length = 0;
+      onList.push(...others);
       return {
         undoTierListEdit: {
           __typename: "TierListHistoryStep",
@@ -232,6 +245,30 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
           id: "tl",
           editHistory: { redo: redo === null ? null : { seq: redo } },
         },
+      };
+    case "TierListAsMade":
+      return {
+        tierList: {
+          __typename: "TierList",
+          id: "tl",
+          itemCount: onList.length,
+          editHistory: { editCount: edits },
+          ...listNow,
+        },
+      };
+    case "DeleteTierList":
+      hasList = false;
+      return { deleteTierList: { __typename: "DeletedTierList", id: "tl" } };
+    case "CellarListMyReview":
+      return {
+        item: {
+          __typename: "QueryItemSuccess",
+          data: { __typename: "Beer", id: variables.itemId, myReview: null },
+        },
+      };
+    case "AddItemReview":
+      return {
+        addItemReview: { __typename: "ItemReview", id: input.reviewId },
       };
     case "GetCellars":
       return {
@@ -370,6 +407,9 @@ beforeEach(async () => {
   split = null;
   batch = null;
   hasList = true;
+  listNow = {};
+  edits = 0;
+  others = [];
   onList.length = 0;
   seq = 0;
   redo = null;
@@ -1229,6 +1269,101 @@ describe("Add to list, its answer lost (R-412)", () => {
     await settle(100);
     assert.match(dock(), /Added 1 to My beers/);
     assert.equal(onList.length, 1);
+  });
+
+  const makeOne = async () => {
+    hasList = false;
+    await draw({ bottles: [bottle(1, { rating: 4 })] });
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-list"));
+    await settle();
+    await tap(slot("cellar-select-new-list"));
+    await settle(100);
+    await tap(named(/^Create list$/));
+    await settle(100);
+    assert.match(dock(), /Added 1 to My beers/);
+  };
+  const deletes = () => sent.filter((s) => s.op === "DeleteTierList").length;
+
+  test("Undo takes the list made in the same step away too (R-617)", async () => {
+    await makeOne();
+    await tap(named(/^Undo/));
+    await settle();
+    assert.equal(deletes(), 1);
+    assert.match(dock(), /Deleted My beers/);
+  });
+
+  for (const [what, change] of [
+    ["something else is on it", () => (others = ["theirs"])],
+    ["it was edited since", () => (edits += 2)],
+    ["it was renamed since", () => (listNow = { ...listNow, name: "Mine" })],
+    [
+      "it was shared since",
+      () => (listNow = { ...listNow, privacy: "PUBLIC" }),
+    ],
+  ] as const)
+    test(`but not when ${what}`, async () => {
+      await makeOne();
+      change();
+      await tap(named(/^Undo/));
+      await settle();
+      assert.equal(deletes(), 0);
+      assert.match(dock(), /Taken off My beers/);
+    });
+
+  test("a list that was there before stays", async () => {
+    await addTwo();
+    await tap(named(/^Undo/));
+    await settle();
+    assert.equal(deletes(), 0);
+    assert.match(dock(), /Taken off My beers/);
+  });
+});
+
+describe("Add to list with nothing rated (R-615)", () => {
+  test("offers to rate one, then the lists for it", async () => {
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(box("b2"));
+    await tap(slot("cellar-select-list"));
+    await settle();
+    await tap(named(/^Rate Demo Ale 1$/));
+    await settle(100);
+    const choices = slot("cellar-rate-choices");
+    assert.ok(choices);
+    assert.equal(slot("cellar-select-list-sheet"), null);
+    await tap(
+      [...choices.querySelectorAll<HTMLElement>("button, input")].at(-1),
+    );
+    await settle(100);
+    assert.equal(sent.filter((s) => s.op === "AddItemReview").length, 1);
+    // Both are still ticked, and the rated one can go on a list now.
+    assert.equal(head(), "2 selected");
+    assert.match(
+      slot("cellar-select-list-sheet")?.textContent ?? "",
+      /1 goes in, 1 isn’t rated/,
+    );
+    assert.ok(slot("cellar-select-list-target"));
+  });
+
+  test("put away without stars, the ticks stay and nothing is written", async () => {
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-list"));
+    await settle();
+    await tap(slot("cellar-select-rate"));
+    await settle(100);
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await settle(100);
+    assert.equal(slot("cellar-rate-choices"), null);
+    assert.equal(slot("cellar-select-list-sheet"), null);
+    assert.equal(head(), "1 selected");
+    assert.equal(sent.length, 0);
   });
 });
 

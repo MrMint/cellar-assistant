@@ -63,6 +63,7 @@ type MapProps = {
   ref: React.Ref<unknown>;
   onLoad: () => void;
   onMoveStart: (event: { originalEvent?: unknown }) => void;
+  onClick: (event: unknown) => void;
 };
 let mapProps: MapProps | null = null;
 function FakeMap(props: MapProps) {
@@ -184,10 +185,11 @@ mock.module("../actions", () => ({
   ...realActions,
   usePlaceActions: () => placeActions,
 }));
+const shownPanes: string[] = [];
 const isManualSelectionRef = { current: false };
 mock.module("../hooks/useMapPlaceSelection", () => ({
   useMapPlaceSelection: () => ({
-    handleSelectPlace: noop,
+    handleSelectPlace: (place: { id: string }) => shownPanes.push(place.id),
     handleCloseDrawer: noop,
     isManualSelectionRef,
   }),
@@ -198,16 +200,26 @@ mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
 }));
 const STOP = { id: "s1", location: { coordinates: [-93, 45] } };
 let planOpen = false;
+/** Places picked for a plan, and whether picking has begun. */
+let picked: string[] = [];
+let pickMode = false;
+let toggled: string[] = [];
 mock.module("../desktop/map-desk", () => ({
   refusePick: noop,
+  isPicking: (desk: { picks: string[]; pickMode: boolean }) =>
+    desk.picks.length > 0 || desk.pickMode,
   useMapDesk: () => ({
-    picks: planOpen ? [STOP.id] : [],
+    picks: planOpen ? [STOP.id] : picked,
+    pickMode,
     remember: noop,
     placeOf: () => (planOpen ? STOP : undefined),
     settlePicks: noop,
     hoveredId: null,
     planOpen,
-    togglePick: () => true,
+    togglePick: (id: string) => {
+      toggled.push(id);
+      return true;
+    },
     setHovered: noop,
     setPlanOpen: noop,
   }),
@@ -290,6 +302,10 @@ beforeEach(() => {
   opened = [];
   placeId = null;
   planOpen = false;
+  picked = [];
+  pickMode = false;
+  toggled = [];
+  shownPanes.length = 0;
   selected = null;
   wide = false;
   gone = false;
@@ -675,5 +691,46 @@ describe("R-585: a plan that comes back with its place pane", () => {
     await open();
     await act(async () => answerPlace(place));
     assert.deepEqual(moves, [{ how: "pan" }]);
+  });
+});
+
+describe("a click on a pin while a route is planned (R-614)", () => {
+  const clickPin = (id: string, keys: { metaKey?: boolean } = {}) =>
+    act(async () =>
+      mapProps?.onClick({
+        point: { x: 0, y: 0 },
+        originalEvent: { metaKey: false, ctrlKey: false, ...keys },
+        features: [
+          {
+            layer: { id: "place-pins" },
+            properties: { id, name: "Demo Bar", category: "bar" },
+            geometry: { type: "Point", coordinates: [-93, 45] },
+          },
+        ],
+      }),
+    );
+
+  for (const [when, set] of [
+    ["none is picked yet", () => (pickMode = true)],
+    ["some are picked", () => (picked = ["p1", "p2"])],
+    ["the plan is open", () => (planOpen = true)],
+  ] as const)
+    test(`picks it when ${when}`, async () => {
+      wide = true;
+      set();
+      await open();
+      await clickPin("p9");
+      assert.deepEqual(toggled, ["p9"]);
+      assert.deepEqual(shownPanes, []);
+    });
+
+  test("with no route planned it opens the place; ⌘-click still picks", async () => {
+    wide = true;
+    await open();
+    await clickPin("p9");
+    assert.deepEqual(shownPanes, ["p9"]);
+    assert.deepEqual(toggled, []);
+    await clickPin("p8", { metaKey: true });
+    assert.deepEqual(toggled, ["p8"]);
   });
 });

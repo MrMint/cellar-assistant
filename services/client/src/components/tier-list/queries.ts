@@ -460,6 +460,32 @@ export const TierListRedoQuery = graphql(
 );
 
 /**
+ * Whether a list made a moment ago is still as it was made: Undo of the step
+ * that made it takes it away only then (R-617).
+ */
+export const TierListAsMadeQuery = graphql(
+  `
+    query TierListAsMade($id: ID!) {
+      tierList(id: $id) {
+        __typename
+        ... on TierList {
+          id
+          name
+          description
+          privacy
+          itemCount
+          editHistory {
+            editCount
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * L12 / MC-quota: write this list's Insights now — the panel sends it once,
  * when it sees `insightsStatus: IDLE` on a list of 3+ entries the viewer
  * owns. Idempotent server-side (a no-op from any other status), creator
