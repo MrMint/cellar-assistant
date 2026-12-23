@@ -98,8 +98,11 @@ mock.module("./sure-place", () => ({
 }));
 /** The cellar visited last, before the list says it is the viewer's. */
 let lastCellar: string | null = null;
+/** What was picked in Home's where sheet. */
+let pick: import("./where").WherePick | undefined;
 mock.module("./where", () => ({
   lastCellarNow: () => lastCellar,
+  useWherePick: () => pick,
   useWhereOf: () => page,
   useWhereCellarsRead: () => {
     readCalls += 1;
@@ -202,6 +205,7 @@ describe("AddDialog", () => {
     page = { cellarId: "friends-cellar" };
     sureOf = undefined;
     lastCellar = null;
+    pick = undefined;
     started.length = 0;
     added.length = 0;
     running = null;
@@ -560,6 +564,65 @@ describe("AddDialog", () => {
         await choose([jpg("a.jpg")]);
         await show({ cellars: MINE });
         assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+      });
+    });
+
+    describe("R-620: dropped on Home, they go where its where-block says", () => {
+      const at = Date.now();
+      const bar = { id: "p1", name: "Bar" };
+      for (const [why, picked, place, into] of [
+        [
+          "the cellar picked",
+          { kind: "cellar", id: "office", at },
+          undefined,
+          "office",
+        ],
+        [
+          "a cellar picked, near a place",
+          { kind: "cellar", id: "office", at },
+          bar,
+          "office",
+        ],
+        ["Not at a place", { kind: "none", at }, undefined, "home"],
+        ["a place picked", { kind: "place", ...bar, at }, undefined, "home"],
+        ["near a place, nothing picked", undefined, bar, "home"],
+        ["nothing picked", undefined, undefined, "beach"],
+        [
+          "a picked cellar no longer theirs",
+          { kind: "cellar", id: "gone", at },
+          undefined,
+          "beach",
+        ],
+      ] as const) {
+        test(why, async () => {
+          page = place === undefined ? {} : { place };
+          lastCellar = "beach";
+          pick = picked;
+          const start = { files: [jpg("a.jpg")] };
+          await show({}, { start });
+          pick = undefined;
+          await show(
+            {
+              cellars: [
+                ...MINE,
+                { id: "office", name: "Office" },
+                { id: "beach", name: "Beach House" },
+              ],
+            },
+            { start },
+          );
+          assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: into }]);
+        });
+      }
+
+      test("chosen in Add itself, they are for the cellar it stands for", async () => {
+        page = {};
+        lastCellar = "basement";
+        pick = { kind: "none", at };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "basement" }]);
       });
     });
 

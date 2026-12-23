@@ -49,7 +49,12 @@ import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
 import { type SurePlace, SurePlaceProbe } from "./sure-place";
 import { WebcamCapture } from "./WebcamCapture";
-import { lastCellarNow, useWhereCellarsRead, useWhereOf } from "./where";
+import {
+  lastCellarNow,
+  useWhereCellarsRead,
+  useWhereOf,
+  useWherePick,
+} from "./where";
 
 /** Label · Menu · Recipe, the dialog's tabs (Add-desktop `add`). */
 export type AddTab = "label" | "menu" | "recipe";
@@ -146,6 +151,7 @@ export function AddDialog({
   // through the client, as the where sheet reads them.
   const read = useWhereCellarsRead();
   const where = useWhereOf(read.cellars);
+  const pick = useWherePick();
   // Check-in-from-add: Label names a place only when it is sure of it, as on
   // phones; Menu keeps the wider guess. A match never waits here (C13).
   const [sure, setSure] = useState<SurePlace | undefined>();
@@ -183,15 +189,31 @@ export function AddDialog({
    * The last one visited isn't trusted until the list is in (`whereCellar`),
    * so it is taken as it is, and checked against the list then.
    */
-  const hold = (files: readonly File[], choice: string | null) => {
-    const from = {
-      carried,
-      here: where.cellarId ?? lastCellarNow() ?? undefined,
-    };
+  const hold = (
+    files: readonly File[],
+    choice: string | null,
+    here: string | null = where.cellarId ?? lastCellarNow(),
+  ) => {
+    const from = { carried, here: here ?? undefined };
     setHeld((was) => [
       ...was,
       ...files.map((file) => ({ file, choice, from })),
     ]);
+  };
+  /**
+   * R-620: dropped on Home, they go where its where-block says, as they do
+   * once the list is in (`shownDropCellar`): the cellar picked, if it is still
+   * theirs; at a place, or at none, the home cellar.
+   */
+  const holdDropped = (files: readonly File[]) => {
+    const isAtPlace =
+      pick?.kind === "place" ||
+      pick?.kind === "none" ||
+      where.place !== undefined;
+    const choice = pick?.kind === "cellar" ? pick.id : null;
+    // Null, not undefined: no cellar here, so the last one isn't asked for.
+    if (isAtPlace) hold(files, choice, null);
+    else hold(files, choice);
   };
   /** The `start` whose files are taken already. */
   const taken = useRef<OpenAddOptions | undefined>(undefined);
@@ -274,7 +296,7 @@ export function AddDialog({
     }
     if (start?.files !== undefined && taken.current !== start) {
       taken.current = start;
-      hold(photosOnly(start.files), null);
+      holdDropped(photosOnly(start.files));
     }
   }, [open, start]);
   // A run starts wherever the dialog is by now, closed too; the one-photo
