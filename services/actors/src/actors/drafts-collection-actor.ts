@@ -37,6 +37,7 @@ import {
   NON_VINTAGE,
   requireReverseEdgeBatch,
   sanitiseFieldConfidence,
+  storedCandidatesOf,
   toFinishReasonOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
@@ -196,17 +197,25 @@ export const toFinishDrafts = async (
 /** A drink as the match compares it: a catalog row, or one a draft will make. */
 type Namesake = Pick<
   LookAlikeRow,
-  "item_type" | "item_id" | "name" | "vintage"
+  "item_type" | "item_id" | "name" | "vintage" | "brand"
 >;
 
 type MatchedDraft = Pick<
   ItemOnboardingDto,
-  "id" | "itemType" | "draftFields" | "vintageAnswer"
+  "id" | "itemType" | "draftFields" | "vintageAnswer" | "defaults"
 >;
 
-/** What a draft is matched by: its kind, name and year. */
+/** A maker as compared, folded as names are; none is "". */
+const makerOf = (brand: string | null | undefined): string =>
+  normalisedName(brand ?? "");
+
+/** What a draft is matched by: its kind, name, maker and year. */
 const drinkOf = (draft: MatchedDraft) => {
-  const { name = "", attributes } = fieldsOf(
+  const {
+    name = "",
+    brandName,
+    attributes,
+  } = fieldsOf(
     draft.draftFields === null ? null : JSON.parse(draft.draftFields),
   );
   const type = draft.itemType;
@@ -217,7 +226,10 @@ const drinkOf = (draft: MatchedDraft) => {
       : type === "WINE" && draft.vintageAnswer === "NON_VINTAGE"
         ? NON_VINTAGE
         : vintageOf(attributes?.[key]);
-  return { type, name, key, vintage };
+  // "None of these" and a lookup that found nothing are both stored as `[]`,
+  // so either is taken as the answer: a double is mild, the wrong drink isn't.
+  const noneOfThese = storedCandidatesOf(draft.defaults)?.length === 0;
+  return { id: draft.id, type, name, brandName, key, vintage, noneOfThese };
 };
 type Drink = ReturnType<typeof drinkOf>;
 
@@ -225,19 +237,27 @@ const namesakeKey = (type: string, name: string): string =>
   `${type}\0${normalisedName(name)}`;
 
 /**
- * The one drink a draft already is, by the import's exact match (D9,
- * `verdictOf`): one of its kind has its name, case, spacing and accents
- * aside, and its year. Unlike a sheet's blank year, a wine draft's "No
- * vintage" is an answer, so it finds the wine with no year.
+ * The one drink a draft already is (D9, LB20): of its kind, with its name, year
+ * and maker, both named alike or both unnamed; names compare with case, spacing
+ * and accents aside. Two such are no answer. After "None of these" only a drink
+ * `made` in the same batch counts, never one the catalog had before.
+ *
+ * Unlike a sheet's blank year (`verdictOf`), a wine draft's "No vintage" is an
+ * answer, so it finds the wine with no year.
  */
 const sameDrink = (
-  { type, key, vintage }: Drink,
+  { type, brandName, key, vintage, noneOfThese }: Drink,
   namesakes: readonly Namesake[],
+  made: ReadonlySet<string>,
 ): Namesake | null => {
   const agrees = (row: Namesake): boolean =>
     key === null || sameVintage(type, { [key]: vintage }, row.vintage);
-  const kept =
-    vintage === undefined ? namesakes : namesakes.filter((row) => agrees(row));
+  const kept = namesakes.filter(
+    (row) =>
+      makerOf(row.brand) === makerOf(brandName) &&
+      (!noneOfThese || made.has(row.item_id)) &&
+      (vintage === undefined || agrees(row)),
+  );
   const [only] = kept;
   return kept.length === 1 && only !== undefined && agrees(only) ? only : null;
 };
@@ -258,7 +278,11 @@ const namesakesOf = async (
     );
     return sql`
       select ${type}::text as item_type, t.id::text as item_id, t.name,
-             ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage
+             ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
+             (select b.name from public.item_brands ib
+              join public.brands b on b.id = ib.brand_id
+              where ${ARCS.itemBrands.column(type, "ib")} = t.id
+              order by ib.is_primary desc, b.name asc limit 1) as brand
       from ${ITEM_TABLES[type]} t
       where t.id in (
         select same.id
@@ -284,20 +308,24 @@ const namesakesOf = async (
 
 /**
  * The catalog drink each draft already is, by draft id; one the catalog lacks
- * is left out. `CONFIRM_DRAFTS` asks it before each drink it makes, so the
- * second draft of a new drink finds the first's, as {@link newDrinksIn} counts.
+ * is left out. `CONFIRM_DRAFTS` asks it before each drink it makes, with the
+ * ids of the drinks it `made` so far, so the second draft of a new drink finds
+ * the first's, as {@link newDrinksIn} counts.
  */
 export const catalogDrinksOf = async (
   db: DbOrTx,
   drafts: readonly MatchedDraft[],
+  made: Iterable<string> = [],
 ): Promise<ReadonlyMap<string, ItemRef>> => {
-  const drinks = drafts.map((draft) => ({ id: draft.id, ...drinkOf(draft) }));
+  const drinks = drafts.map(drinkOf);
+  const madeIds = new Set([...made].map((id) => id.toLowerCase()));
   const namesakes = await namesakesOf(db, drinks);
   return new Map(
     drinks.flatMap((drink) => {
       const found = sameDrink(
         drink,
         namesakes.get(namesakeKey(drink.type, drink.name)) ?? [],
+        madeIds,
       );
       return found === null
         ? []
@@ -311,14 +339,15 @@ const newDrinksIn = async (
   db: DbOrTx,
   drafts: readonly MatchedDraft[],
 ): Promise<number> => {
-  const drinks = drafts.map((draft) => ({ id: draft.id, ...drinkOf(draft) }));
+  const drinks = drafts.map(drinkOf);
   const namesakes = await namesakesOf(db, drinks);
-  let made = 0;
+  // A draft counted stands for the drink it makes, by its own id.
+  const made = new Set<string>();
   for (const drink of drinks) {
     const key = namesakeKey(drink.type, drink.name);
     const known = namesakes.get(key) ?? [];
-    if (sameDrink(drink, known) !== null) continue;
-    made += 1;
+    if (sameDrink(drink, known, made) !== null) continue;
+    made.add(drink.id);
     namesakes.set(key, [
       ...known,
       {
@@ -326,10 +355,11 @@ const newDrinksIn = async (
         item_id: drink.id,
         name: drink.name,
         vintage: drink.vintage ?? null,
+        brand: drink.brandName ?? null,
       },
     ]);
   }
-  return made;
+  return made.size;
 };
 
 export class DraftsCollectionActor

@@ -239,6 +239,9 @@ scrolling on `/map` itself. Layout only — `components/shell/AppShell.tsx`
 keeps the GraphQL provider and the install prompt and renders this inside
 (S1 wires it, and deletes `SideNavigationBar` / `ConditionalPaddingWrapper`).
 It also records in-app history for `AppBar`'s Back.
+A screen with a bar of its own in the tab bar's place (Select) renders a
+`data-tabbar-away` element anywhere in the page: the tab bar is gone while it
+is mounted, and that bar pads for the safe area itself.
 
 **`TabBar` / `SideRail`** — no props beyond `className`. Five labelled
 destinations from `nav.ts`: Home `/` · Cellar `/cellars` · ＋ · Map `/map` ·
@@ -367,6 +370,13 @@ part of its name.
 
 **`FilterChip`** — `<FilterChip selected={on} onClick={toggle} count={12}>Open</FilterChip>`.
 `aria-pressed`; selected is ink, not brass; zero counts hidden.
+
+**`CountRow`** — `<CountRow value={count} onChange={setCount} noun="beers" />`.
+How many: 6, 12, then − number ＋, 1 to 99. `value` is null while the field is
+blank or 0, so the button under it (which repeats the number: "Add 6 bottles")
+waits for one. It writes nothing and never focuses its field. The line under it
+is always there ("99 at most"); `line` puts a failed save in it, `busy` holds
+the row.
 
 **`SortChip`** — `<SortChip options={[{ value: "open", label: "Open first" }, …]} value={sort} onValueChange={setSort} />`.
 "Sort by: Open first ▾", shaped like a `FilterChip`: a sheet of `radio`

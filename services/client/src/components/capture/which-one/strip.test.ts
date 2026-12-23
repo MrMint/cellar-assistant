@@ -3,6 +3,7 @@ import {
   countLine,
   isToFinish,
   leadLine,
+  offers,
   rowAction,
   rowLabel,
   type StripEntry,
@@ -151,5 +152,40 @@ describe("the router on the strip (decisions I)", () => {
     expect(isToFinish(e("i", "isthis"))).toBe(true);
     const order = stripOrder([e("r", "routing"), e("i", "isthis")]);
     expect(order.map((x) => x.id)[0]).toBe("i");
+  });
+});
+
+describe("a match to answer, and counted adds (C2, Q1)", () => {
+  const answer = e("m", "answer", {
+    name: "Geuze",
+    maker: "Boon",
+    itemType: "BEER",
+  });
+
+  test("it comes first and is counted by itself", () => {
+    const all = [e("w", "which"), e("a", "added"), answer];
+    expect(stripOrder(all).map(({ id }) => id)).toEqual(["m", "w", "a"]);
+    expect(stripSum(all)).toBe("1 to answer");
+    expect(countLine(all)).toBe("1 to answer · 1 to finish · 1 added");
+    expect(isToFinish(answer)).toBe(true);
+  });
+
+  test("its row has the name, and two buttons in place of one", () => {
+    expect(leadLine(answer)).toEqual({
+      name: "Geuze",
+      status: "Beer · Boon",
+      action: null,
+    });
+    expect(rowAction(answer)).toBeNull();
+    expect(rowLabel(1, 3, answer)).toContain("not saved yet");
+    expect(offers(answer)).toEqual(["check-in", "add"]);
+    expect(offers(e("n", "new"))).toEqual(["check-in", "add-new"]);
+    expect(offers(e("a", "added"))).toEqual([]);
+  });
+
+  test("an add of six counts six", () => {
+    expect(stripSum([e("a", "added", { count: 6 }), e("b", "added")])).toBe(
+      "7 added",
+    );
   });
 });

@@ -86,6 +86,20 @@ describe("the place of a place's page (V1-9)", () => {
   });
 });
 
+describe("the cellar of a cellar's page (A1)", () => {
+  afterEach(() => {
+    path = `/places/${PLACE}`;
+  });
+  test("every bottle and Drink soon are no cellar", async () => {
+    for (const page of ["all", "drink-soon", "add"]) {
+      path = `/cellars/${page}`;
+      assert.equal((await whereNow())?.cellarId, undefined, page);
+    }
+    path = "/cellars/c1/items";
+    assert.equal((await whereNow())?.cellarId, "c1");
+  });
+});
+
 describe("the live location moves where you are (VL-1)", () => {
   const OLD = { id: "p-old", name: "Old Bar", lat: 43, lng: -89 };
   const NEW = { id: "p-new", name: "New Bar", lat: 45, lng: -93 };

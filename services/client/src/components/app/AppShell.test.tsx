@@ -139,3 +139,17 @@ describe("FRESH-41: one app bar holds the transition name", () => {
     );
   });
 });
+
+describe("S8: a screen's own bar in the tab bar's place", () => {
+  test("a data-tabbar-away marker hides the shell's tab bar", () => {
+    const source = readFileSync(
+      new URL("./AppShell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      source,
+      /data-shell-tabbar=""\s+className="contents group-has-\[\[data-tabbar-away\]\]\/shell:hidden"/,
+    );
+    assert.match(source, /group\/shell/);
+  });
+});
