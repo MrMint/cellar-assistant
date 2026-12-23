@@ -49,14 +49,51 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     if (lose !== "before" && !rows.has(logs.id)) rows.set(logs.id, logs.input);
     if (lose !== undefined) throw new TypeError("Failed to fetch");
   }
+  const body = sent.at(-1) ?? "";
+  if (/query ItemDrinkLog\(/.test(body)) {
+    await reads;
+    if (unread) throw new TypeError("Failed to fetch");
+    return new Response(
+      JSON.stringify({
+        data: {
+          item: {
+            __typename: "QueryItemSuccess",
+            data: {
+              __typename: "Wine",
+              id: "made",
+              checkIns: {
+                totalCount: rows.size,
+                pageInfo: { hasNextPage: false, endCursor: null },
+                edges: [...rows.keys()].map((id) => ({
+                  node: loggedRow(id).entry,
+                })),
+              },
+            },
+          },
+        },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }
   const data =
     logs !== null
       ? { logDrink: loggedRow(logs.id) }
-      : /CheckInNewDrink/.test(sent.at(-1) ?? "")
-        ? { answer: batch() }
-        : /UpdateDrinkLog/.test(sent.at(-1) ?? "")
-          ? { updateDrinkLog: { __typename: "ItemCheckIn", id: "entry" } }
-          : {};
+      : /query DraftItem\(/.test(body)
+        ? {
+            itemOnboarding: {
+              __typename: "ItemOnboarding",
+              id: "draft",
+              status: rows.size > 0 ? "CONFIRMED" : "NEEDS_DETAILS",
+              reopenCount: 0,
+              itemType: "BEER",
+              itemId: rows.size > 0 ? "made" : null,
+            },
+          }
+        : /CheckInNewDrink/.test(sent.at(-1) ?? "")
+          ? { answer: batch() }
+          : /UpdateDrinkLog/.test(sent.at(-1) ?? "")
+            ? { updateDrinkLog: { __typename: "ItemCheckIn", id: "entry" } }
+            : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -69,6 +106,9 @@ const rows = new Map<string, Logged["input"]>();
 /** What becomes of each next one: lost on its way, or its answer. */
 let lostLogs: ("before" | "answer")[] = [];
 let refuse = false;
+/** What a read of the check-ins waits for, and whether it fails. */
+let reads: Promise<void> | undefined;
+let unread = false;
 const loggedRow = (id: string) => {
   const row = rows.get(id) ?? {};
   return {
@@ -151,6 +191,8 @@ beforeEach(() => {
   rows.clear();
   lostLogs = [];
   refuse = false;
+  reads = undefined;
+  unread = false;
   window.sessionStorage.clear();
 });
 const sheet = async (extra: Partial<Props> = {}) => {
@@ -359,6 +401,7 @@ describe("R-373: a drink the catalog has, after a lost answer", () => {
     await sheet({ ...fromAdd });
     await press(button("Check in"));
     await sheet({ ...fromAdd, open: false });
+    unread = true;
     await sheet({ ...fromAdd });
     await press(button("Check in"));
     await render(null);
@@ -411,6 +454,7 @@ describe("R-373: a drink the catalog has, after a lost answer", () => {
     await sheet();
     await press(button("Check in"));
     await render(null);
+    unread = true;
     await sheet();
     lostLogs = ["answer"];
     await press(button("Check in"));
@@ -436,6 +480,172 @@ describe("R-373: a drink the catalog has, after a lost answer", () => {
     await sheet({ ...fromAdd });
     await press(button("Check in"));
     assert.notEqual(ids()[0], ids()[1]);
+  });
+});
+
+describe("R-386: opened again after a lost answer", () => {
+  const ids = () => logged().map((body) => JSON.parse(body).variables.id);
+  const said = () =>
+    /.* · Already checked in\. This adds another\./.exec(
+      document.body.textContent ?? "",
+    )?.[0];
+  const lose = async (how: "before" | "answer", props: Partial<Props> = {}) => {
+    lostLogs = [how];
+    await sheet(props);
+    await press(button("Check in"));
+    await render(null);
+  };
+
+  test("saved: it says when, and a press is another glass", async () => {
+    for (const props of [{}, { head: {}, keepAs: "photo-1" }]) {
+      rows.clear();
+      sent.length = 0;
+      await lose("answer", props);
+      await sheet(props);
+      assert.match(said() ?? "", /\d\d:\d\d/);
+      // Not known again, it is still known from before.
+      await render(null);
+      unread = true;
+      await sheet(props);
+      assert.ok(said());
+      await press(button("Check in"));
+      assert.equal(rows.size, 2);
+      assert.equal(sent.filter((b) => b.includes("UpdateDrinkLog")).length, 0);
+      await render(null);
+      await sheet(props);
+      assert.equal(said(), undefined);
+      await render(null);
+      unread = false;
+    }
+  });
+
+  test("another glass whose answer is lost too is sent once", async () => {
+    await lose("answer");
+    await lose("answer");
+    assert.equal(rows.size, 2);
+    unread = true;
+    await sheet();
+    await press(button("Check in"));
+    assert.equal(rows.size, 2);
+    assert.equal(ids()[1], ids()[2]);
+  });
+
+  test("not saved: a press sends the same one", async () => {
+    await lose("before");
+    await sheet();
+    assert.equal(said(), undefined);
+    await press(button("Check in"));
+    assert.equal(ids()[0], ids()[1]);
+  });
+
+  test("a press before the answer sends the same one", async () => {
+    await lose("answer");
+    let answer = () => {};
+    reads = new Promise((resolve) => {
+      answer = resolve;
+    });
+    lostLogs = ["answer"];
+    await sheet();
+    await press(button("Check in"));
+    assert.equal(ids()[0], ids()[1]);
+    await act(async () => {
+      answer();
+      await new Promise((r) => setTimeout(r, 20));
+    });
+    assert.equal(said(), undefined);
+    await press(button("Check in"));
+    assert.equal(rows.size, 1);
+  });
+
+  test("Clear drops it", async () => {
+    unread = true;
+    await lose("answer", { startPhoto: START });
+    await sheet({ startPhoto: START });
+    await press(button("Earlier…"));
+    await press(button("Clear"));
+    await press(button("Check in"));
+    assert.notEqual(ids()[0], ids()[1]);
+    assert.equal(rows.size, 2);
+  });
+
+  test("Clear after a try in this opening drops that too", async () => {
+    lostLogs = ["answer"];
+    await sheet();
+    await press(button("Earlier…"));
+    await press(button("Check in"));
+    await press(button("Clear"));
+    await press(button("Check in"));
+    assert.equal(rows.size, 2);
+  });
+
+  test("deleted since, it is not said and not sent again", async () => {
+    await lose("answer");
+    await sheet();
+    await render(null);
+    const [first] = ids();
+    rows.clear();
+    await sheet();
+    assert.equal(said(), undefined);
+    await press(button("Check in"));
+    assert.notEqual(ids()[1], first);
+  });
+
+  test("a new drink's: the next is another of the drink it made", async () => {
+    const props = {
+      subject: { draftId: item, name: "New", itemType: "BEER" as const },
+      head: {},
+    };
+    lost = 1;
+    await sheet(props);
+    await press(button("Check in"));
+    const first = sent.find((body) => body.includes("CheckInNewDrink"));
+    rows.set(JSON.parse(first ?? "{}").variables.input.checkInId, {});
+    await render(null);
+    const saved: unknown[] = [];
+    await sheet({ ...props, onSaved: (entry) => saved.push(entry) });
+    assert.ok(said());
+    lostLogs = ["answer"];
+    await press(button("Check in"));
+    await press(button("Try again"));
+    assert.equal(rows.size, 2);
+    assert.deepEqual(JSON.parse(logged()[0] ?? "{}").variables.input.item, {
+      type: "BEER",
+      id: "made",
+    });
+    assert.deepEqual((saved[0] as { drink?: unknown }).drink, {
+      id: "made",
+      type: "BEER",
+    });
+  });
+});
+
+describe("R-387: what was edited elsewhere meanwhile", () => {
+  const patches = () =>
+    sent
+      .filter((body) => body.includes("UpdateDrinkLog"))
+      .map((body) => JSON.parse(body).variables.input);
+  const edit = (change: Record<string, unknown>) => {
+    for (const [id, row] of rows) rows.set(id, { ...row, ...change });
+  };
+
+  test("stays when nothing was changed here", async () => {
+    lostLogs = ["answer"];
+    await sheet();
+    await press(button("Check in"));
+    edit({ note: "Cherry", score: 4.5, placeId: "p9" });
+    await press(button("Check in"));
+    assert.deepEqual(patches(), []);
+  });
+
+  test("stays beside what was changed here", async () => {
+    lostLogs = ["answer"];
+    await sheet({ startPhoto: START });
+    await press(button("Check in"));
+    edit({ note: "Cherry", score: 4.5 });
+    await press(button("Photo: 1 photo"));
+    await press(button("Remove photo"));
+    await press(button("Check in"));
+    assert.deepEqual(patches(), [{ photoFileId: null }]);
   });
 });
 

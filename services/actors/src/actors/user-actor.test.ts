@@ -18,6 +18,7 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type {
   ActorError,
+  BatchAction,
   Ctx,
   ItemRef,
   Page,
@@ -27,6 +28,7 @@ import {
   adminCtx,
   anonymousCtx,
   ConflictError,
+  draftFinishBatchId,
   ForbiddenError,
   NO_AI_CAPABILITIES,
   NotFoundError,
@@ -3119,14 +3121,20 @@ describe.skipIf(skip)("lastBatch", () => {
       kind?: string;
       /** When the run ended, of one an undo has begun on. */
       ranHoursAgo?: number;
+      id?: string;
+      only?: readonly string[] | null;
     } = {},
   ): Promise<string> => {
     const [job] = await db
       .insert(jobs)
       .values({
+        ...(more.id === undefined ? {} : { id: more.id }),
         kind: more.kind ?? "bottle-batch",
         status: more.status ?? "completed",
-        payload: { action: more.action ?? "MOVE" },
+        payload: {
+          action: more.action ?? "MOVE",
+          ...(more.only === undefined ? {} : { only: more.only }),
+        },
         createdBy,
         // `hoursAgo` the run ended; it was begun long before.
         createdAt: new Date(Date.now() - (hoursAgo + 30) * 3_600_000),
@@ -3209,6 +3217,50 @@ describe.skipIf(skip)("lastBatch", () => {
       });
       expect(await last()).toBe(running);
       expect(await last()).toBe(running);
+    });
+  });
+
+  it("passes over one drink's own Add new, not To finish's Add of one (R-385)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const cellarId = randomUUID();
+      const last = (actions: readonly BatchAction[]) =>
+        actor.lastBatch(userCtx(me, "r"), { cellarId, actions });
+      const list = () => last(["MOVE", "FINISH", "CONFIRM_DRAFTS", "IMPORT"]);
+      const toFinish = () => last(["CONFIRM_DRAFTS", "IMPORT"]);
+      const bottle = { ...done, to: cellarId };
+      const many = await seedBatch(db, me, 5, [bottle, bottle], {
+        action: "CONFIRM_DRAFTS",
+        only: null,
+      });
+      const move = await seedBatch(db, me, 4, [bottle, bottle]);
+
+      // Add new, also after an Undo, and one still going or cut short.
+      for (const [reopenCount, status] of [
+        [0, "completed"],
+        [3, "completed"],
+        [0, "running"],
+        [0, "cancelled"],
+      ] as const) {
+        const draft = randomUUID();
+        await seedBatch(db, me, 1, Array(6).fill(bottle), {
+          action: "CONFIRM_DRAFTS",
+          status,
+          id: draftFinishBatchId(draft, reopenCount),
+          only: [draft.toUpperCase()],
+        });
+        expect(await list()).toBe(move);
+        expect(await toFinish()).toBe(many);
+        expect(await actor.lastBatch(userCtx(me, "r"), {})).toBe(move);
+      }
+
+      const one = await seedBatch(db, me, 1, [bottle], {
+        action: "CONFIRM_DRAFTS",
+        only: [randomUUID()],
+      });
+      expect(await list()).toBe(one);
+      expect(await toFinish()).toBe(one);
     });
   });
 
