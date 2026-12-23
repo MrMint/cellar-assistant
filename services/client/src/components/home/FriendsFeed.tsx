@@ -235,7 +235,7 @@ const useFeed = ({
   initialHasMore: boolean;
   initialArgs: FeedArgs;
   /** A newer first page of `initialArgs`, once there is one to take (R-408). */
-  follow?: Seed | null;
+  follow?: Seed;
 }) =>
   usePagedConnection({
     query: HomeFriendsFeedQuery,
@@ -266,7 +266,7 @@ const useFeed = ({
       hasNextPage: initialHasMore,
     },
     initialArgs,
-    followInitial: follow != null,
+    followInitial: follow !== undefined,
   });
 
 type Seed = Page<FeedNode>;
@@ -385,12 +385,14 @@ export function FriendsFeed({
     initialCursor,
     initialHasMore,
   );
+  // Only what came while everyone was shown: going back to All reads anew.
+  const [follow, setFollow] = useState(seed);
   const feed = useFeed({
     initialNodes,
     initialCursor,
     initialHasMore,
     initialArgs: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
-    follow: author === "All" ? seed : null,
+    follow,
   });
   const now = useMountedNow();
   const rows = useRows(feed.rows, viewerId, now, feed.hasNextPage);
@@ -402,7 +404,8 @@ export function FriendsFeed({
     if (seen.current === seed) return;
     seen.current = seed;
     refill();
-    if (author !== "All") {
+    if (author === "All") setFollow(seed);
+    else {
       void reset(
         { authors: AUTHORS_OF_CHIP[author], kinds: [] },
         { fresh: true },
