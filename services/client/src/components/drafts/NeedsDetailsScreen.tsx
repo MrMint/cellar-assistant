@@ -48,6 +48,7 @@ import {
 } from "@/components/capture/which-one/resume-failed";
 import { SteadyTaps } from "@/components/capture/which-one/SteadyTaps";
 import {
+  keepCode,
   readUnsaved,
   sayUnsaved,
 } from "@/components/capture/which-one/unsaved";
@@ -1318,7 +1319,9 @@ export function NeedsDetailsScreen({
 
   // LB31: its check-in makes the drink and finishes the draft; Undo takes
   // both back, and the draft with them.
-  const finishing = useFinishCheckIn((row, { entryId, batchId }) =>
+  const finishing = useFinishCheckIn((row, { entryId, batchId }) => {
+    // R-469: it may have been filed as a drink the catalog had.
+    void keepCode(client, { onboardingId: row.draft.id });
     takeOff(rows.find((r) => r.draft.id === row.draft.id) ?? row, {
       said: "Checked in",
       write: async () => ({ done: null }),
@@ -1348,8 +1351,8 @@ export function NeedsDetailsScreen({
           };
         }
       },
-    }),
-  );
+    });
+  });
   const checkIn = ({ draft: { id } }: DraftRow, edits: Edits) => {
     const row = rows.find((r) => r.draft.id === id);
     if (row === undefined) return;

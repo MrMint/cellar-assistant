@@ -1157,6 +1157,182 @@ describe("typed under the name of a drink the catalog has (R-441)", () => {
     assert.match(page(), /New to the catalog/);
   });
 
+  test("what it was said not to be goes with the save, and the check-in (R-468)", async () => {
+    catalog(ale("b1"));
+    await typed();
+    await click(/^Check in$/);
+    await click(/^Not this$/);
+    await click(/^Check in$/);
+    await sendOver();
+    const saves = of("SaveOnboardingDraft") as { input: Variables }[];
+    const [made] = of("CheckInNewDrink") as { input: Variables }[];
+    for (const input of [...saves.map((s) => s.input), made?.input]) {
+      assert.equal((input?.fields as Variables)?.noneOfThese, true);
+    }
+    assert.ok(saves.length > 0);
+  });
+
+  test("and with an Add's save; another name's says nothing", async () => {
+    catalog(ale("b1"));
+    await typed();
+    await click(/^Add a beer$/);
+    await click(/^Not this$/);
+    await click(/^Add a beer$/);
+    const saves = () =>
+      (of("SaveOnboardingDraft") as { input: { fields: Variables } }[]).map(
+        ({ input }) => input.fields.noneOfThese,
+      );
+    assert.deepEqual(saves(), [true], page());
+  });
+
+  test("a name typed after it is another drink's", async () => {
+    catalog(ale("b1"));
+    await typed();
+    await click(/^Add a beer$/);
+    await click(/^Not this$/);
+    await put("name", "Something else");
+    await click(/^Add a beer$/);
+    const [save] = of("SaveOnboardingDraft") as {
+      input: { fields: Variables };
+    }[];
+    assert.equal(save?.input.fields.noneOfThese, undefined);
+  });
+
+  describe("with a code in hand (R-469, LB28)", () => {
+    const CODE = "00036000291452";
+    const TYPED = "036000291452";
+    const at = (query: string) =>
+      window.history.replaceState(null, "", `/add${query}`);
+    afterEach(() => at(""));
+    const LOST =
+      "This beer was already in the catalog. Your barcode wasn’t saved.";
+    /** The catalog's one, with the code it has; `mine` can be given one. */
+    const coded = (held: string | null, mine = true) => {
+      catalog(ale("b1"));
+      answers = {
+        ...answers,
+        ItemSummary: () => ({
+          item: {
+            __typename: "QueryItemSuccess",
+            data: { __typename: "Beer", id: "b1", barcode: held },
+          },
+        }),
+        EnsureBarcode: (v) => ({
+          ensureBarcode: {
+            __typename: "Barcode",
+            barcodeCode: v.code,
+            type: null,
+          },
+        }),
+        LinkBarcodeItem: (v) => ({
+          linkBarcodeItem: mine
+            ? {
+                __typename: "LinkedBarcodeItem",
+                barcodeCode: v.code,
+                outboxRowId: "1",
+                item: { __typename: "Beer", id: "b1", type: "BEER", name: "x" },
+              }
+            : { __typename: "ActorError", code: "FORBIDDEN", message: "no" },
+        }),
+      };
+    };
+    const typeCode = async () => {
+      const labels = [...document.querySelectorAll("label")];
+      const id = labels.find((l) => l.textContent === "Barcode")?.htmlFor;
+      const field = document.getElementById(id ?? "") as HTMLInputElement;
+      assert.ok(field, page());
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(
+          HTMLInputElement.prototype,
+          "value",
+        )?.set?.call(field, TYPED);
+        field.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await flush();
+    };
+    const said = () => toasts.filter((line) => /barcode/.test(line));
+    const ways: [string, () => Promise<void>][] = [
+      [
+        "Yes: add",
+        async () => {
+          await click(/^Add a beer$/);
+          await click(/^Yes: add, Ferryman Amber$/);
+        },
+      ],
+      [
+        "Add on the row under the name",
+        async () => {
+          assert.ok(await row(), page());
+          await click(/^Add, Ferryman Amber$/);
+        },
+      ],
+      [
+        "Yes: check in",
+        async () => {
+          await click(/^Check in$/);
+          await click(/^Yes: check in, Ferryman Amber$/);
+          await sendOver();
+        },
+      ],
+    ];
+    const hands: [string, () => Promise<void>][] = [
+      [
+        "typed",
+        async () => {
+          await typed({});
+          await typeCode();
+        },
+      ],
+      [
+        "scanned",
+        async () => {
+          at(`?barcode=${TYPED}`);
+          await typed({ barcode: TYPED });
+        },
+      ],
+    ];
+    for (const [way, go] of ways) {
+      for (const [how, open] of hands) {
+        test(`${way}: a ${how} one goes on the person's own drink`, async () => {
+          coded(null);
+          await open();
+          await go();
+          await flush();
+          assert.deepEqual(of("LinkBarcodeItem"), [
+            { code: CODE, itemId: "b1", itemType: "BEER" },
+          ]);
+          assert.deepEqual(said(), []);
+        });
+
+        test(`${way}: a ${how} one it can't take is said once`, async () => {
+          coded(null, false);
+          await open();
+          await go();
+          await flush();
+          assert.deepEqual(said(), [LOST]);
+        });
+      }
+    }
+
+    test("one that has another code keeps it, and it is said", async () => {
+      coded("4006381333931");
+      await hands[0]?.[1]();
+      await ways[0]?.[1]();
+      await flush();
+      assert.deepEqual(of("LinkBarcodeItem"), []);
+      assert.deepEqual(said(), [LOST]);
+    });
+
+    test("one that has this code says nothing", async () => {
+      coded(CODE);
+      await hands[0]?.[1]();
+      await ways[0]?.[1]();
+      await flush();
+      assert.deepEqual(of("LinkBarcodeItem"), []);
+      assert.deepEqual(said(), []);
+    });
+  });
+
   test("with two of the name, it can't say which, so it isn't asked", async () => {
     catalog(ale("b1"), ale("b2"));
     await typed();
@@ -1252,6 +1428,92 @@ describe("the rest of the visit", () => {
     assert.ok(button(/^Check in Boon Oude$/), page());
     await click(/^Add Boon Oude$/);
     assert.equal(shelf.size, 1);
+  });
+});
+
+describe("a draft with a code, filed as a drink the catalog has (R-469)", () => {
+  const LOST =
+    "This wine was already in the catalog. Your barcode wasn’t saved.";
+  const said = () => toasts.filter((line) => /barcode/.test(line));
+  const candidate = (id: string, name: string) => ({
+    __typename: "E",
+    node: { __typename: "N", confidence: 0.9, item: wine(id, name) },
+  });
+  const likes = (...edges: ReturnType<typeof candidate>[]) => {
+    answers = {
+      ...base,
+      ResolveOnboardingCandidate: () => ({
+        resolveItemOnboardingCandidate: {
+          __typename: "ItemOnboardingCandidateResolution",
+        },
+      }),
+    };
+    draft = {
+      barcode: "036000291452",
+      defaults: { name: "Boon", wine: { style: "RED", vintage: 2019 } },
+      candidates: { __typename: "C", edges },
+    };
+  };
+
+  test("a known photo's Add and Check in", async () => {
+    for (const name of [/^Add Ridge$/, /^Check in Ridge$/]) {
+      toasts.length = 0;
+      known();
+      draft = { ...draft, barcode: "036000291452" };
+      await shoot(atBar);
+      await click(name);
+      if (name.source.includes("Check")) await send();
+      await flush();
+      assert.deepEqual(said(), [LOST], name.source);
+      await act(async () => root.render(null));
+    }
+  });
+
+  test("Is this it?, added at once", async () => {
+    likes(candidate("c1", "Boon Oude"));
+    await shoot();
+    await click(/^Finish$/);
+    await click(/^Yes: add/);
+    await flush();
+    assert.equal(shelf.size, 1, page());
+    assert.deepEqual(said(), [LOST]);
+  });
+
+  test("Which one?, added at once", async () => {
+    likes(candidate("c1", "Boon Oude"), candidate("c2", "Boon Kriek"));
+    await shoot();
+    await click(/^Finish$/);
+    await click(/Boon Oude/);
+    await flush();
+    assert.equal(shelf.size, 1, page());
+    assert.deepEqual(said(), [LOST]);
+  });
+
+  test("a new drink's check-in that went on the catalog's", async () => {
+    for (const status of ["MATCHED", "CONFIRMED"]) {
+      toasts.length = 0;
+      unknown();
+      draft = { ...draft, barcode: "036000291452" };
+      await shoot(atBar);
+      const { CheckInNewDrink } = answers;
+      answers = {
+        ...answers,
+        CheckInNewDrink: (v) => {
+          const made = CheckInNewDrink?.(v);
+          draft = { ...draft, status, itemId: "made-1" };
+          return made;
+        },
+      };
+      await click(/^Check in Sotol$/);
+      await send();
+      await flush();
+      assert.deepEqual(
+        said(),
+        [status === "MATCHED" ? LOST : "Your barcode wasn’t saved."],
+        status,
+      );
+      await act(async () => root.render(null));
+    }
   });
 });
 

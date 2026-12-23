@@ -5,6 +5,7 @@ import { useClient, useMutation } from "urql";
 import { notify } from "@/components/app/notify";
 import { FRESH_MS } from "@/components/capture/sure-place";
 import { askAgain } from "@/components/capture/where";
+import { keepCode } from "@/components/capture/which-one/unsaved";
 import type { KeptSend } from "@/components/drink-log/kept-draft";
 import {
   LogDrinkSheet,
@@ -104,6 +105,7 @@ const drinkOf = ({
   item,
   defaults,
   details,
+  code,
 }: VisitEntry): Partial<VisitEntry> => ({
   ...(name === undefined ? {} : { name }),
   ...(maker === undefined ? {} : { maker }),
@@ -112,6 +114,7 @@ const drinkOf = ({
   ...(item === undefined ? {} : { item }),
   ...(defaults === undefined ? {} : { defaults }),
   ...(details === undefined ? {} : { details }),
+  ...(code === undefined ? {} : { code }),
 });
 
 /** What Undo leaves as it is, said once it is done. */
@@ -223,6 +226,21 @@ export function useStripCheckIn({
         bottle: withoutDraft(entry.bottle),
         bottleWas: entry.bottle,
       };
+    }
+    if (!entry.closed) {
+      // R-469: what was checked in may be a drink the catalog had: picked, or
+      // what its new drink was filed as, which its draft says.
+      const picked =
+        batchId === undefined && drink === undefined ? entry.item : undefined;
+      void keepCode(client, {
+        ...(picked === undefined
+          ? { onboardingId: entry.id }
+          : {
+              item: picked,
+              ...(entry.noDraft === true ? {} : { onboardingId: entry.id }),
+            }),
+        ...(entry.code === undefined ? {} : { code: entry.code }),
+      });
     }
     if (drink !== undefined && batchId === undefined) {
       // Its first check-in made the drink and finished the draft. Undo takes

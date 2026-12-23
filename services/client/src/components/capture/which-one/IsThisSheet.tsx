@@ -5,6 +5,7 @@ import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { CountRow } from "@/components/app/CountRow";
 import {
+  keepCode,
   readUnsaved,
   sayUnsaved,
 } from "@/components/capture/which-one/unsaved";
@@ -249,6 +250,7 @@ export function IsThisSheet({
           candidates: [row.item],
           quantity: count ?? 1,
         });
+        void keepCode(client, { onboardingId, item: row.item });
         stop();
         refresh();
         feedback("success");
