@@ -93,7 +93,7 @@ export function RatingInput({
       data-slot="rating-input"
       data-disabled={disabled ? "" : undefined}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1",
+        "flex max-w-full flex-wrap items-center gap-x-3 gap-y-1",
         disabled && "opacity-40",
         className,
       )}

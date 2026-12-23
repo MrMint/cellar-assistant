@@ -802,63 +802,59 @@ export function CaptureCamera({
       )}
 
       {/* The shoot row (R8 §5): five fixed slots, Photos · Type it ·
-          shutter · (empty) · Done, so nothing moves between states. Large
-          text leaves no width for five, so there it is two rows: Photos and
-          Type it over the shutter and Done (H-190). */}
-      <div className="@container/shoot">
-        <div
-          data-slot="shoot-row"
-          className="grid grid-cols-5 items-center justify-items-center px-2 pt-2 pb-4 @max-[20rem]/shoot:grid-cols-3"
-        >
-          <div className="flex size-16 items-center justify-center @max-[20rem]/shoot:max-w-full">
-            {library && !off && (
-              <DockSlot
-                glyph={<PhotoLibrary />}
-                word="Photos"
-                label="Choose from your photos"
-                onClick={openLibrary}
-              />
-            )}
-          </div>
-          <div className="flex min-h-16 items-center justify-center @max-[20rem]/shoot:col-start-3 @max-[20rem]/shoot:max-w-full">
-            {leftAction}
-          </div>
-          {noShutter ? (
-            <div
-              data-slot="shutter-slot"
-              className="size-[76px] @max-[20rem]/shoot:col-start-2"
+          shutter · (empty) · Done, so nothing moves between states. The
+          slots grow with the text but never past their fifth of the row, or
+          Done would be cut (H-190). It stays one row: a second would push the
+          shutter off the foot of the screen. */}
+      <div
+        data-slot="shoot-row"
+        className="grid grid-cols-5 items-center justify-items-center px-[8px] pt-2 pb-4"
+      >
+        <div className="flex size-16 max-w-full items-center justify-center">
+          {library && !off && (
+            <DockSlot
+              glyph={<PhotoLibrary />}
+              word="Photos"
+              label="Choose from your photos"
+              onClick={openLibrary}
             />
-          ) : (
-            <button
-              type="button"
-              aria-label={shutterLabel}
-              aria-disabled={shutterOff || undefined}
-              onClick={() => {
-                if (!shutterOff) shoot();
-              }}
-              data-slot="shutter"
-              data-off={shutterOff || undefined}
-              className={cn(
-                "flex size-[76px] items-center justify-center rounded-full outline-none @max-[20rem]/shoot:col-start-2 transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
-                // D15: a dimmed shutter is a raised disc in an ink-3 ring,
-                // never an opacity, and never the `disabled` attribute (RA-4).
-                shutterOff
-                  ? "border-[3px] border-ink-3"
-                  : "border-4 border-ink active:scale-95",
-              )}
-            >
-              <span
-                className={cn(
-                  "size-[60px] rounded-full",
-                  shutterOff ? "bg-raised" : "bg-act",
-                )}
-              />
-            </button>
           )}
-          <div className="size-16 @max-[20rem]/shoot:hidden" />
-          <div className="flex min-h-16 items-center justify-center @max-[20rem]/shoot:max-w-full">
-            {rightAction}
-          </div>
+        </div>
+        <div className="flex min-h-16 max-w-full items-center justify-center">
+          {leftAction}
+        </div>
+        {noShutter ? (
+          <div data-slot="shutter-slot" className="size-[76px]" />
+        ) : (
+          <button
+            type="button"
+            aria-label={shutterLabel}
+            aria-disabled={shutterOff || undefined}
+            onClick={() => {
+              if (!shutterOff) shoot();
+            }}
+            data-slot="shutter"
+            data-off={shutterOff || undefined}
+            className={cn(
+              "flex size-[76px] items-center justify-center rounded-full outline-none transition-transform duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 motion-reduce:active:scale-100",
+              // D15: a dimmed shutter is a raised disc in an ink-3 ring,
+              // never an opacity, and never the `disabled` attribute (RA-4).
+              shutterOff
+                ? "border-[3px] border-ink-3"
+                : "border-4 border-ink active:scale-95",
+            )}
+          >
+            <span
+              className={cn(
+                "size-[60px] rounded-full",
+                shutterOff ? "bg-raised" : "bg-act",
+              )}
+            />
+          </button>
+        )}
+        <div className="size-16 max-w-full" />
+        <div className="flex min-h-16 max-w-full items-center justify-center">
+          {rightAction}
         </div>
       </div>
 

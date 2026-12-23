@@ -368,15 +368,16 @@ describe("the dock (J-23)", () => {
     assert.equal(row?.children.length, 5);
   });
 
-  test("H-190: at large text the shoot row is two rows, so Done is not cut", async () => {
+  test("H-190: at large text no slot is wider than its fifth of the row", async () => {
     setPermission("granted");
-    await mount(<CaptureCamera onCapture={() => {}} />);
+    await mount(
+      <CaptureCamera onCapture={() => {}} rightAction={<b>Done</b>} />,
+    );
     const row = container.querySelector('[data-slot="shoot-row"]');
-    assert.match(row?.className ?? "", /@max-\[20rem\]\/shoot:grid-cols-3/);
-    assert.match(row?.parentElement?.className ?? "", /@container\/shoot/);
-    const [, , shutter, empty] = [...(row?.children ?? [])];
-    assert.match(shutter?.className ?? "", /@max-\[20rem\]\/shoot:col-start-2/);
-    assert.match(empty?.className ?? "", /@max-\[20rem\]\/shoot:hidden/);
+    assert.match(row?.className ?? "", /\bgrid-cols-5\b/);
+    const [photos, left, , , right] = [...(row?.children ?? [])];
+    for (const slot of [photos, left, right])
+      assert.match(slot?.className ?? "", /\bmax-w-full\b/);
   });
 
   test("ADD-60: the AI-off pill over a live shutter", async () => {
