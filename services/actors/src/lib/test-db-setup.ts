@@ -17,6 +17,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import {
   createOwnDatabases,
+  installStampByTheClock,
   testDatabaseName,
   testDatabaseUrl,
 } from "./testing.ts";
@@ -136,6 +137,7 @@ export const setup = async (): Promise<(() => void) | undefined> => {
     console.log(`[harness] ${result.stdout.trim().split("\n").at(-1) ?? ""}`);
     try {
       await createOwnDatabases();
+      await installStampByTheClock();
     } catch (error) {
       // vitest runs no teardown for a setup that threw.
       dropRunDatabase(runDb);

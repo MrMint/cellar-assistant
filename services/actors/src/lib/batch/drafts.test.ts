@@ -59,6 +59,7 @@ import {
   createActor,
   resolveTestDatabase,
   seedUser,
+  stampByTheClock,
   testDelivery,
   withTestDb,
 } from "../testing.ts";
@@ -79,24 +80,10 @@ afterAll(closeTestDb);
 
 const client = new DaprClient({ daprHost: "127.0.0.1", daprPort: "3502" });
 
-/**
- * `now()` is one instant for a whole transaction, which a test is; in
- * production each actor's write has its own. So the `updated_at` triggers
- * read the clock here, and a stamp moves with every write as it does there.
- */
+/** A stamp moves with every write here, as it does in production. */
 const withDb = (fn: (db: DbOrTx) => Promise<void>): Promise<void> =>
   withTestDb(async (db) => {
-    for (const name of [
-      "set_current_timestamp_updated_at",
-      "trigger_set_updated_at",
-    ]) {
-      await db.execute(
-        sql.raw(`
-        create or replace function public.${name}() returns trigger
-        language plpgsql as $$
-        begin new.updated_at := clock_timestamp(); return new; end $$`),
-      );
-    }
+    await stampByTheClock(db);
     await db.execute(sql`
       insert into public.wine_style (value) values ('RED'), ('WHITE')
       on conflict do nothing

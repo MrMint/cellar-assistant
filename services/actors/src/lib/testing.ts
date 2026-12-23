@@ -192,6 +192,58 @@ export const createOwnDatabases = (): Promise<void> =>
     }
   });
 
+/**
+ * The setting {@link stampByTheClock} turns on, for one transaction, in the
+ * function every `updated_at` trigger calls.
+ */
+const STAMP_SETTING = "cellar_test.stamp_by_the_clock";
+
+const STAMP_FUNCTION = `
+  create or replace function public.set_current_timestamp_updated_at()
+  returns trigger language plpgsql as $$
+  begin
+    new.updated_at = case
+      when current_setting('${STAMP_SETTING}', true) = 'on'
+        then clock_timestamp()
+      else now()
+    end;
+    return new;
+  end $$`;
+
+/**
+ * Teach the run's database {@link stampByTheClock}. Called once by
+ * `test-db-setup.ts`, after the files with a database of their own got theirs:
+ * `updated-at-triggers.test.ts` tests the function as production has it.
+ */
+export const installStampByTheClock = async (): Promise<void> => {
+  const client = new Client({ connectionString: testDatabaseUrl() });
+  await client.connect();
+  try {
+    await client.query(STAMP_FUNCTION);
+  } finally {
+    await client.end();
+  }
+};
+
+/**
+ * For the rest of `db`'s transaction, the `updated_at` triggers read the clock.
+ *
+ * `now()` is one instant for a whole transaction, which a test is; in
+ * production each actor's write has its own. A test that needs a stamp to move
+ * with every write, as it does there, calls this first.
+ *
+ * It takes no lock. Replacing the function inside a test's transaction does,
+ * until the rollback, so two files that did so ran one behind the other and
+ * passed the 5 s test timeout.
+ */
+export const stampByTheClock = async (db: DbOrTx): Promise<void> => {
+  // A database somebody else manages never got the function above.
+  if (process.env.ACTORS_TEST_RUN_DATABASE_URL === undefined) {
+    await db.execute(sql.raw(STAMP_FUNCTION));
+  }
+  await db.execute(sql`select set_config(${STAMP_SETTING}, 'on', true)`);
+};
+
 let db: Db | undefined;
 
 /** The shared pool. One per test file; close it in `afterAll`. */

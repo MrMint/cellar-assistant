@@ -45,6 +45,7 @@ import {
   createActor,
   refusalOf,
   seedUser,
+  stampByTheClock,
   testDelivery,
   withTestDb,
 } from "../lib/testing.ts";
@@ -106,12 +107,7 @@ type World = {
 };
 
 const world = async (db: DbOrTx): Promise<World> => {
-  await db.execute(sql`select pg_advisory_xact_lock(714_2026)`);
-  await db.execute(sql`
-    create or replace function public.set_current_timestamp_updated_at()
-    returns trigger language plpgsql as $$
-    begin new.updated_at = clock_timestamp(); return new; end $$
-  `);
+  await stampByTheClock(db);
   const cellars = new Map<string, CellarActor>();
   const jobActors = new Map<string, BottleBatchJobActor>();
   const calls: string[] = [];
