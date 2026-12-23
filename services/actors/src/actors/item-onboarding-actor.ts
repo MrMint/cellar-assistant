@@ -1224,28 +1224,56 @@ type DraftAnswers = {
   readonly fields: SaveDraftFields;
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
-  readonly noneOfThese: boolean;
+  /** What it says of the catalog's drinks the draft may be. */
+  readonly match: MatchAnswer;
 };
 
 /**
- * R-468: "Not this", said on the form to the catalog's drink of its name. It
- * comes among a save's or a check-in's fields, which are JSON.
+ * LB42: only the person answers a match, so a save leaves it as it is.
+ * `none` is their "Not this"; a drink is the one the page told them it is.
  */
-const saysNoneOfThese = (fields: unknown): boolean =>
-  isPlainObject(fields) && fields.noneOfThese === true;
+type MatchAnswer = "kept" | "none" | OnboardingCandidateDto["item"];
+
+/**
+ * It comes among a save's or a check-in's fields, which are JSON:
+ * `noneOfThese` (R-468), or `match` with the drink's kind and id (R-510).
+ * 1.12.0 says neither, and counts on its save dropping what was asked (LB18).
+ */
+const matchAnswerOf = (fields: unknown, stored: unknown): MatchAnswer => {
+  const said = isPlainObject(fields) ? fields : {};
+  if (said.noneOfThese === true) return "none";
+  const [named] =
+    storedCandidatesOf({
+      [CATALOG_CANDIDATES_KEY]: [said.match],
+    }) ?? [];
+  if (named !== undefined) return named.item;
+  return said.noneOfThese === false || storedCandidatesOf(stored) === null
+    ? "kept"
+    : "none";
+};
+
+/** A draft's stored lookup, as that answer leaves it. */
+const lookupAs = (match: MatchAnswer) =>
+  match === "kept"
+    ? {}
+    : match === "none"
+      ? { [CATALOG_CANDIDATES_KEY]: [] }
+      : {
+          [CATALOG_CANDIDATES_KEY]: [{ ...match, confidence: 1 }],
+          [DUPLICATE_CHECKED_KEY]: true,
+        };
 
 /**
  * What the draft's form says, as the row's columns hold it. Another kind than
- * the row's takes only the attributes it has. Answering is describing the
- * bottle yourself, so a stored lookup becomes `[]`, "None of these"
- * (MC-whichone), and the row stops asking "Which one?"; one that never had a
- * lookup keeps none, unless the form says `noneOfThese` itself. A chosen kind
- * is kept beside the read (C-1, FR-18).
+ * the row's takes only the attributes it has. "None of these" makes a stored
+ * lookup `[]` (MC-whichone), and the row stops asking "Which one?"; whatever
+ * else is saved leaves it (LB42). A chosen kind is kept beside the read (C-1,
+ * FR-18).
  */
 const answeredColumns = async (
   db: DbOrTx,
   row: OnboardingRow,
-  { itemType, noneOfThese, ...said }: DraftAnswers,
+  { itemType, match, ...said }: DraftAnswers,
 ) => {
   let { fields, vintageAnswer } = said;
   let confirmedFields = [...said.confirmedFields];
@@ -1260,14 +1288,13 @@ const answeredColumns = async (
       vintageAnswer = "vintage" in attributes ? "VINTAGE" : "UNANSWERED";
     }
   }
-  const answeredNone = noneOfThese || storedCandidatesOf(row.defaults) !== null;
   return {
-    ...(!answeredNone && itemType === null
+    ...(match === "kept" && itemType === null
       ? {}
       : {
           defaults: {
             ...(isPlainObject(row.defaults) ? row.defaults : {}),
-            ...(answeredNone ? { [CATALOG_CANDIDATES_KEY]: [] } : {}),
+            ...lookupAs(match),
             ...(itemType === null ? {} : { [CHOSEN_ITEM_TYPE_KEY]: itemType }),
           },
         }),
@@ -1326,7 +1353,7 @@ export const draftForCheckIn = async (
     ]),
     vintageAnswer:
       vintageAnswer ?? (dated ? "VINTAGE" : vintageAnswerOf(row.vintageAnswer)),
-    noneOfThese: saysNoneOfThese(checkIn.fields),
+    match: matchAnswerOf(checkIn.fields, row.defaults),
   });
   return {
     row: {
@@ -2345,7 +2372,7 @@ export class ItemOnboardingActor
       fields: draftFieldsOf(input.fields),
       confirmedFields: confirmedFieldsOf(input.confirmedFields),
       vintageAnswer,
-      noneOfThese: saysNoneOfThese(input.fields),
+      match: matchAnswerOf(input.fields, row.defaults),
     });
     // FR-1: every draft set aside is listed until it is finished or deleted,
     // whatever the floor says. Beer, coffee, sake and tea need only a name to
