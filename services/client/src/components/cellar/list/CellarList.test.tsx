@@ -214,10 +214,17 @@ describe("F-261: before the page hydrates at a desk", () => {
       /<div[^>]*><div[^>]*data-slot="search-field"/,
     )?.[0];
     assert.ok(field, "the phone field is in the server markup");
-    // R-579: too narrow for "Search" beside the rest, it has its own row.
-    assert.match(field, /class="@container /);
-    assert.match(field, /max-\[359px\]:basis-full/);
-    assert.match(html, /class="[^"]*max-\[359px\]:flex-wrap/);
+    // R-579, R-583: with no room for "Search" beside the rest, whatever the
+    // arrangement and the width, it has its own row.
+    assert.match(field, /class="[^"]*\bgrow basis-29\b/);
+    assert.match(
+      html,
+      /class="flex flex-wrap [^"]*"><div[^>]*><div[^>]*data-slot="search-field"/,
+    );
+    assert.match(
+      html,
+      /data-slot="cellar-list-controls"(?:(?!data-slot="search-field").)*data-slot="cellar-arrange"/s,
+    );
     assert.doesNotMatch(html, /placeholder:text-transparent/);
     assert.match(field, /class="[^"]*\bmd:hidden\b/);
   });

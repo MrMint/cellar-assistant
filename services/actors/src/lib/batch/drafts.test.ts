@@ -3099,6 +3099,43 @@ describe("CHECK_IN_NEW", () => {
     });
   });
 
+  it("R-582: a draft filed onto a catalog drink names it, until it is undone", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const same = {
+        noCellar: true,
+        draftFields: {
+          name: `Known ${me}`,
+          attributes: { vintage: "2019-01-01", style: "RED" },
+        },
+      };
+      await seedDraft(db, me, same);
+      await batchOf(db, me, 1, 0);
+      const [known] = await winesOf(db, me);
+      const id = await seedDraft(db, me, same);
+      const itemIdOf = async () => {
+        const draft = createActor(ItemOnboardingActor, id, db);
+        return (await (await activate(draft)).get(ctxOf(me))).itemId;
+      };
+      expect(await itemIdOf()).toBeNull();
+
+      const { deps } = depsOf(db);
+      const run = runOf(me, checkIn(id));
+      const entries = await open(deps, run);
+      const results = await runDraftPage(deps, run, entries);
+      expect(results).toMatchObject([{ status: "DONE", created: null }]);
+      expect((await draftRow(db, id)).status).toBe("MATCHED");
+      expect(await itemIdOf()).toBe(known?.id);
+
+      await undoDraftPage(deps, run, stored(entries, results));
+      expect(await itemIdOf()).toBeNull();
+      // Closed by hand onto another drink, it doesn't name the old one.
+      const draft = await activate(createActor(ItemOnboardingActor, id, db));
+      await draft.closeAsMatched(ctxOf(me));
+      expect(await itemIdOf()).toBeNull();
+    });
+  });
+
   it("refuses what it would refuse later, before anything is written", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);

@@ -1150,14 +1150,34 @@ export const codeGivenTo = (defaults: unknown): string | null => {
   return typeof id === "string" ? id : null;
 };
 
-const withCodeGiven = (
+/**
+ * R-582, kept beside it: the catalog drink a batch filed this draft onto. A
+ * check-in puts no bottle in a cellar, so nothing else says which it was.
+ */
+const FILED_ONTO_KEY = "filedOnto";
+
+const filedOnto = (defaults: unknown): string | null => {
+  const id = (isPlainObject(defaults) ? defaults : {})[FILED_ONTO_KEY];
+  return typeof id === "string" ? id : null;
+};
+
+const withMatch = (
   defaults: unknown,
-  itemId: string | null,
-): Record<string, unknown> | null => {
-  const { [CODE_GIVEN_KEY]: _, ...rest } = isPlainObject(defaults)
-    ? defaults
-    : {};
-  if (itemId !== null) return { ...rest, [CODE_GIVEN_KEY]: itemId };
+  itemId: string,
+  givesCode: boolean,
+): Record<string, unknown> => ({
+  ...withoutMatch(defaults),
+  [FILED_ONTO_KEY]: itemId,
+  ...(givesCode ? { [CODE_GIVEN_KEY]: itemId } : {}),
+});
+
+/** The defaults of a match undone: neither key, and `null` with none left. */
+const withoutMatch = (defaults: unknown): Record<string, unknown> | null => {
+  const {
+    [CODE_GIVEN_KEY]: _code,
+    [FILED_ONTO_KEY]: _filed,
+    ...rest
+  } = isPlainObject(defaults) ? defaults : {};
   return Object.keys(rest).length === 0 ? null : rest;
 };
 
@@ -1193,9 +1213,7 @@ const unfiled = (row: OnboardingRow) => ({
           [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
         },
       }
-    : codeGivenTo(row.defaults) !== null
-      ? { defaults: withCodeGiven(row.defaults, null) }
-      : {}),
+    : { defaults: withoutMatch(row.defaults) }),
   reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
 });
 
@@ -1703,10 +1721,21 @@ export class ItemOnboardingActor
    * (`item_onboarding_id`). A finish undone leaves its item behind with the
    * same link, so the id `confirm` derives for this finish is looked for
    * first; a caller's own id is told apart only when nothing was undone.
+   *
+   * R-582: or the catalog drink a batch filed it onto, while that is there.
    */
   async #itemMade(row: OnboardingRow): Promise<string | null> {
-    if (row.status !== "CONFIRMED") return null;
     const table = ITEM_TABLES[onboardingRowToDto(row).itemType];
+    if (row.status === "MATCHED") {
+      const id = filedOnto(row.defaults);
+      if (id === null) return null;
+      const [known] = await this.db
+        .select({ id: table.id })
+        .from(table)
+        .where(eq(table.id, id));
+      return known?.id ?? null;
+    }
+    if (row.status !== "CONFIRMED") return null;
     const made = and(
       eq(table.itemOnboardingId, this.key),
       eq(table.createdById, row.userId),
@@ -2859,8 +2888,8 @@ export class ItemOnboardingActor
               [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
             },
           }
-        : codeGivenTo(row.defaults) !== null
-          ? { defaults: withCodeGiven(row.defaults, null) }
+        : row.status === "MATCHED"
+          ? { defaults: withoutMatch(row.defaults) }
           : {};
     await this.tx(async (tx) => {
       await tx
@@ -3029,8 +3058,8 @@ export class ItemOnboardingActor
       }
     }
     const given =
-      known !== null && giveCode
-        ? { defaults: withCodeGiven(row.defaults, known.id) }
+      known !== null
+        ? { defaults: withMatch(row.defaults, known.id, giveCode) }
         : {};
     const brandId =
       brandName === null ? null : (await this.#resolveBrand(ctx, brandName)).id;

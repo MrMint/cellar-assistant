@@ -400,6 +400,8 @@ export function MapLibreRenderer({
   });
 
   // Deep link: URL placeId → fetch + fly
+  // R-585: the place whose pane the plan's fit left room for before it opened.
+  const planFittedForRef = useRef<string | null>(null);
   useMapDeepLink({
     mapRef,
     detailDrawerRef,
@@ -409,6 +411,7 @@ export function MapLibreRenderer({
     insets,
     isManualSelectionRef,
     handMovesRef,
+    planFittedForRef,
   });
 
   // The dock rests at two and a half rows; a search lifts it to full.
@@ -1101,6 +1104,8 @@ export function MapLibreRenderer({
   planStopsRef.current = planStops;
   const deskPaneOpenRef = useRef(deskPaneOpen);
   deskPaneOpenRef.current = deskPaneOpen;
+  const linkedPlaceRef = useRef(searchParams.placeId);
+  linkedPlaceRef.current = searchParams.placeId;
   useEffect(() => {
     if (!planOpen || !mapReady) return;
     const map = mapRef.current;
@@ -1110,7 +1115,11 @@ export function MapLibreRenderer({
     const lats = stops.map((stop) => stop.location.coordinates[1] ?? 0);
     // The plan's view is not the pane's to undo as it closes.
     paneCameraRef.current = null;
-    const paneWidth = deskPaneOpenRef.current ? DETAIL_PANEL_WIDTH : 0;
+    // R-585: a page that comes back with both opens the pane after this fit.
+    const comingPlace = deskPaneOpenRef.current ? null : linkedPlaceRef.current;
+    planFittedForRef.current = comingPlace;
+    const paneWidth =
+      deskPaneOpenRef.current || comingPlace !== null ? DETAIL_PANEL_WIDTH : 0;
     map.fitBounds(
       [
         [Math.min(...lngs), Math.min(...lats)],

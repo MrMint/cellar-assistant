@@ -88,12 +88,8 @@ export function ListToolbar({
       <div
         // LB33: while the field is in use it takes the row, and the rest goes
         // under it, so what is typed can be read.
-        className={cn(
-          // R-579: under 360 it always does: "Search" would not fit beside them.
-          "flex items-center gap-2 max-[359px]:flex-wrap md:order-2 md:ml-auto",
-          "max-md:has-[input:not(:placeholder-shown)]:flex-wrap",
-          typing && "max-md:flex-wrap",
-        )}
+        // R-579, R-583: so it does where "Search" would not fit beside them.
+        className="flex flex-wrap items-center gap-2 md:order-2 md:ml-auto"
         onFocus={(event) => {
           if (event.target instanceof HTMLInputElement) setTyping(true);
         }}
@@ -109,7 +105,7 @@ export function ListToolbar({
           // false, so CSS hides it from md until then.
           <div
             className={cn(
-              "@container min-w-0 flex-1 max-[359px]:basis-full has-[input:not(:placeholder-shown)]:basis-full md:hidden",
+              "min-w-0 grow basis-29 has-[input:not(:placeholder-shown)]:basis-full md:hidden",
               typing && "basis-full",
             )}
           >
@@ -125,18 +121,24 @@ export function ListToolbar({
             />
           </div>
         )}
-        {select}
-        {arrange}
-        {/* FI2-23: the Finished diary has no tiles to toggle. */}
-        {onView !== undefined && (
-          <SegmentedControl
-            aria-label="View"
-            value={view}
-            onValueChange={onView}
-            options={desktop ? DESK_VIEWS : VIEWS}
-            className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
-          />
-        )}
+        {/* One box, so they go under the field together. */}
+        <div
+          data-slot="cellar-list-controls"
+          className="flex max-w-full items-center gap-2"
+        >
+          {select}
+          {arrange}
+          {/* FI2-23: the Finished diary has no tiles to toggle. */}
+          {onView !== undefined && (
+            <SegmentedControl
+              aria-label="View"
+              value={view}
+              onValueChange={onView}
+              options={desktop ? DESK_VIEWS : VIEWS}
+              className="w-[92px] shrink-0 [&_[role=radio]>span:not(:has(svg))]:sr-only"
+            />
+          )}
+        </div>
       </div>
       {statusLabel !== null && (
         <button
