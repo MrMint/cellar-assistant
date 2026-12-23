@@ -1120,6 +1120,20 @@ describe("importing a file", () => {
     assert.match(cells[1]?.style.right ?? "", /--w-status.*--w-maker/);
   });
 
+  test("R-598: a header reached by the keyboard is scrolled clear of the pinned columns", async () => {
+    wide = true;
+    await open();
+    await load("Name,Producer,Kind,Qty,Rack\nAlpha,Uno,Beer,2,A1\n");
+    const header = document.body.querySelectorAll<HTMLElement>(
+      "thead tr:first-child button",
+    )[4];
+    assert.ok(header);
+    const asked: unknown[] = [];
+    header.scrollIntoView = (options) => void asked.push(options);
+    act(() => header.focus());
+    assert.deepEqual(asked, [{ block: "nearest", inline: "nearest" }]);
+  });
+
   test("R-603: coffee and tea are added in bags, a mixed file in bottles", async () => {
     await open();
     await load("Name,Kind,Qty\nAlpha,Coffee,2\n");

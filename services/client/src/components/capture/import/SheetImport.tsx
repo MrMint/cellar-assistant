@@ -1156,7 +1156,17 @@ function SheetTable({
   const { widths, minWidth, cells } = useMemo(() => layoutOf(map), [map]);
   const isPinned = (column: number) => cells[column]?.className === PINNED;
   return (
-    <div className="min-h-0 overflow-auto">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only scrolls to the button that took the focus.
+    <div
+      className="min-h-0 overflow-auto"
+      // The browser's own scroll to the focus ignores scroll-margin, and so
+      // leaves a button under the pinned columns.
+      onFocus={({ target }) => {
+        if (target.matches(":focus-visible")) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }}
+    >
       <table
         aria-label={`Preview of ${fileName}`}
         className={cn(
@@ -1175,8 +1185,8 @@ function SheetTable({
         <thead className="sticky top-0 z-10 bg-surface-1">
           <tr>
             {map.map((field, column) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
               <th
+                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
                 key={column}
                 scope="col"
                 className={cn(
