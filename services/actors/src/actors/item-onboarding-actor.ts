@@ -2832,6 +2832,7 @@ export class ItemOnboardingActor
         bottleIds,
         // `confirm`'s: the onboarding flow is the manual add path.
         bottle: { sourceType: "manual" },
+        labelFileId: row.frontLabelImageId,
         afterStamp: written.stamp,
       },
     };

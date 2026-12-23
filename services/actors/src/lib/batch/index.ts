@@ -40,6 +40,7 @@ export {
   removeBottles,
   requireBottleCount,
 } from "./bottles.ts";
+export { withLabel } from "./label.ts";
 
 /** What a handler works with. */
 export type BatchDeps = {

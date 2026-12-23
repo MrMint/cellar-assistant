@@ -43,7 +43,6 @@ import {
   NotFoundError,
   parseDrankAt,
   type StoredBatchEntry,
-  userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { DRAFT_KINDS } from "@cellar-assistant/contracts/draft-needs";
@@ -70,21 +69,17 @@ import {
   type ParsedBatchRow,
   parseBatchRows,
 } from "../cellar-import.ts";
-import { correlationId } from "../telemetry.ts";
 import { requireUuid } from "../uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../visibility.ts";
 import { ADD_BEGUN } from "./bottles.ts";
 import type { BatchDeps } from "./index.ts";
+import { takeBackDrink, userOf, withLabel } from "./label.ts";
 
 type Handler = BatchHandler<DraftsPayload, BatchDeps>;
 type ConfirmRun = BatchRun<BatchPayloadOf<"CONFIRM_DRAFTS">>;
 type SetRun = BatchRun<BatchPayloadOf<"SET_DRAFTS">>;
 type ImportRun = BatchRun<BatchPayloadOf<"IMPORT">>;
 type CheckInRun = BatchRun<BatchPayloadOf<"CHECK_IN_NEW">>;
-
-/** The runner as themselves, for a method that acts as its viewer (LB19). */
-const userOf = (ctx: Ctx, actorUserId: string): Ctx =>
-  userCtx(actorUserId, correlationId(ctx));
 
 /** A row's own values as the `jsonb` column will hold them. */
 const jsonOf = (value: object): { readonly [key: string]: BatchJson } =>
@@ -474,12 +469,13 @@ const finishDraft = async (
   const answer = await draft.claimForBatch({ batchId, actorUserId, checkIn });
   if (answer.claimed === null) return failed(answer.code);
   const { claimed } = answer;
-  const { item, exists, cellarId, bottleIds, afterStamp } = claimed;
+  const { item, exists, cellarId, bottleIds, afterStamp, labelFileId } =
+    claimed;
 
   let refusal: { code: BatchEntryCode } | null = null;
   try {
     await makeDrink(deps, run, claimed);
-    const code = await put(claimed);
+    const code = await put(await withLabel(deps, run, claimed));
     if (code !== null) refusal = { code };
   } catch (error) {
     if (!isRefusal(error)) throw error;
@@ -488,13 +484,7 @@ const finishDraft = async (
   if (refusal !== null) {
     // Nothing went in, so nothing is left: no drink nobody has, and the draft
     // on To finish as it was.
-    if (!exists) {
-      await deps
-        .actors(run.ctx)(ItemActorDescriptor, itemActorId(item))
-        .takeBackCreated({
-          actorUserId,
-        });
-    }
+    await takeBackDrink(deps, run, exists ? null : item, labelFileId);
     const reopened = await draft.reopenFromBatch({
       batchId,
       actorUserId,
@@ -631,7 +621,10 @@ const importRow = async (
   const outcome = await finishDraft(deps, run, draftId, {
     keep: true,
     put: (claimed) =>
-      fileBottles(deps, run, { ...claimed, bottle: { sourceType: "import" } }),
+      fileBottles(deps, run, {
+        ...claimed,
+        bottle: { ...claimed.bottle, sourceType: "import" },
+      }),
   });
   return outcome.status === "DONE"
     ? { ...outcome, subjectId: draftId }
@@ -857,6 +850,7 @@ const undoFinish = async (
     .select({
       status: itemOnboardings.status,
       batchId: itemOnboardings.batchId,
+      labelFileId: itemOnboardings.frontLabelImageId,
     })
     .from(itemOnboardings)
     .where(
@@ -874,12 +868,7 @@ const undoFinish = async (
   }
   const kept = await takeOut();
   if (kept !== null) return stayed(kept);
-  if (entry.created !== null) {
-    // A drink somebody has used since stays in the catalog, quietly (D10).
-    await deps
-      .actors(run.ctx)(ItemActorDescriptor, itemActorId(entry.created))
-      .takeBackCreated({ actorUserId });
-  }
+  await takeBackDrink(deps, run, entry.created, draft.labelFileId);
   return deps
     .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
     .reopenFromBatch({

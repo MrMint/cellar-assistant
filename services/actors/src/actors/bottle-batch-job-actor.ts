@@ -94,6 +94,7 @@ import {
   requireBottleCount,
   runPage,
   undoPage,
+  withLabel,
 } from "../lib/batch/index.ts";
 import { actorDb, type DbOrTx } from "../lib/db.ts";
 import { requireSignedIn, requireViewer } from "../lib/guards.ts";
@@ -771,9 +772,10 @@ export class BottleBatchJobActor
     );
     // Before the bottles, so that none is there without its entry knowing.
     await store([...kept, ...added]);
+    const { bottle } = await withLabel(this.deps, run, claimed);
     const answers = await addBottles(this.deps, run, claimed.cellarId, {
       item: claimed.item,
-      bottle: claimed.bottle,
+      bottle,
       ids: added,
       openId: null,
     });

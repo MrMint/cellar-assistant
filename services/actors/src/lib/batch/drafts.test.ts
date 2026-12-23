@@ -30,6 +30,7 @@ import {
   beers,
   cellarItems,
   checkIns,
+  itemImage,
   itemOnboardings,
   jobs,
   outbox,
@@ -109,7 +110,25 @@ const depsOf = (db: DbOrTx, death: Death | null = null) => {
     if (type === "CellarActor") {
       return activate(createActor(CellarActor, id, db));
     }
-    if (type === "ItemActor") return activate(createActor(ItemActor, id, db));
+    if (type === "ItemActor") {
+      return activate(
+        new ItemActor(
+          client,
+          new ActorId(id),
+          db,
+          async (_ctx, fileId) => {
+            const { rows } = await db.execute<{ verified: string | null }>(sql`
+              select verified_at::text as verified from public.files
+              where id = ${fileId}`);
+            return { id: fileId, verifiedAt: rows[0]?.verified ?? null };
+          },
+          undefined,
+          undefined,
+          undefined,
+          () => Promise.resolve(),
+        ),
+      );
+    }
     if (type === "CheckInActor") {
       return activate(createActor(CheckInActor, id, db));
     }
@@ -911,6 +930,224 @@ describe("CONFIRM_DRAFTS, run", () => {
         null,
       ]);
       expect(await winesOf(db, me)).toHaveLength(1);
+    });
+  });
+});
+
+describe("the label photo of a draft added in bulk (R-333)", () => {
+  const seedLabel = async (
+    db: DbOrTx,
+    userId: string,
+    verified = true,
+  ): Promise<string> => {
+    const id = randomUUID();
+    await db.execute(sql`
+      insert into public.files (id, bucket, key, uploaded_by, verified_at)
+      values (${id}, 'b', ${id}, ${userId},
+              ${verified ? sql`now()` : sql`null::timestamptz`})`);
+    return id;
+  };
+  const photosOf = (db: DbOrTx, fileId: string) =>
+    db.select().from(itemImage).where(eq(itemImage.fileId, fileId));
+
+  it("goes on the drink and its bottles, once, and out again with Undo", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      const label = await seedLabel(db, me);
+      const id = await seedDraft(db, me, {
+        cellarId,
+        quantity: 2,
+        frontLabelImageId: label,
+      });
+      // The page dies once the photo is on, and is run again.
+      const { deps } = depsOf(db, { at: "before", method: "addMany" });
+      const run = runOf(me, confirmAll(1, 2));
+      const entries = await open(deps, run);
+      await expect(runDraftPage(deps, run, entries)).rejects.toThrow();
+      const results = await runDraftPage(deps, run, entries);
+      const [wine] = await winesOf(db, me);
+      const photos = await photosOf(db, label);
+      expect(photos).toMatchObject([
+        { wineId: wine?.id, userId: me, isPublic: true },
+      ]);
+      expect(
+        (await bottlesIn(db, cellarId)).map((b) => b.displayImageId),
+      ).toEqual([photos[0]?.id, photos[0]?.id]);
+      // B8: the photo's own models wait as the drink's do.
+      const { rows } = await db.execute<{ method: string }>(sql`
+        select method from public.outbox
+        where target_id = ${itemActorId({ type: "WINE", id: wine?.id ?? "" })}
+          and run_after <= now()`);
+      expect(rows).toEqual([]);
+
+      const done = stored(entries, results);
+      for (let i = 0; i < 2; i += 1) {
+        expect(await undoDraftPage(deps, run, done)).toMatchObject([
+          { status: "UNDONE" },
+        ]);
+      }
+      expect(await winesOf(db, me)).toEqual([]);
+      expect(await photosOf(db, label)).toEqual([]);
+      expect((await draftRow(db, id)).frontLabelImageId).toBe(label);
+    });
+  });
+
+  /** A second draft of a drink the catalog has: matched, not made. */
+  const matched = async (db: DbOrTx) => {
+    const me = await seedUser(db);
+    const cellarId = await seedCellar(db, me);
+    const fields = {
+      name: `Same ${me}`,
+      attributes: { vintage: "2019-01-01", style: "RED" },
+    };
+    await seedDraft(db, me, { cellarId, draftFields: fields });
+    await batchOf(db, me, 1, 1);
+    const label = await seedLabel(db, me);
+    await seedDraft(db, me, {
+      cellarId,
+      draftFields: fields,
+      frontLabelImageId: label,
+    });
+    return { me, cellarId, label };
+  };
+
+  it("goes on a drink the catalog had, and out again", async () => {
+    await withDb(async (db) => {
+      const { me, label } = await matched(db);
+      const { deps, run, entries, results } = await batchOf(db, me, 1, 1);
+      expect(results).toMatchObject([{ status: "DONE", created: null }]);
+      expect(await photosOf(db, label)).toHaveLength(1);
+      await undoDraftPage(deps, run, entries);
+      expect(await photosOf(db, label)).toEqual([]);
+      expect(await winesOf(db, me)).toHaveLength(1);
+    });
+  });
+
+  it("stays where another bottle shows it", async () => {
+    await withDb(async (db) => {
+      const { me, label, cellarId } = await matched(db);
+      const { deps, run, entries } = await batchOf(db, me, 1, 1);
+      const [photo] = await photosOf(db, label);
+      const mine = entries[0]?.bottleIds ?? [];
+      const other = (await bottlesIn(db, cellarId)).find(
+        ({ id }) => !mine.includes(id),
+      );
+      await db
+        .update(cellarItems)
+        .set({ displayImageId: photo?.id ?? null })
+        .where(eq(cellarItems.id, other?.id ?? ""));
+      expect(await undoDraftPage(deps, run, entries)).toMatchObject([
+        { status: "UNDONE" },
+      ]);
+      expect(await photosOf(db, label)).toHaveLength(1);
+    });
+  });
+
+  it("is not added a second time to a drink that has it", async () => {
+    await withDb(async (db) => {
+      const { me, label, cellarId } = await matched(db);
+      const [wine] = await winesOf(db, me);
+      const own = randomUUID();
+      await db.insert(itemImage).values({
+        id: own,
+        userId: me,
+        fileId: label,
+        isPublic: true,
+        wineId: wine?.id ?? "",
+      });
+      const { deps, run, entries } = await batchOf(db, me, 1, 1);
+      expect(await photosOf(db, label)).toHaveLength(1);
+      const mine = entries[0]?.bottleIds ?? [];
+      expect(
+        (await bottlesIn(db, cellarId)).find(({ id }) => mine.includes(id)),
+      ).toMatchObject({ displayImageId: own });
+      await undoDraftPage(deps, run, entries);
+      expect(await photosOf(db, label)).toHaveLength(1);
+    });
+  });
+
+  it("keeps the drink somebody else gave a photo of theirs", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const friend = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      const label = await seedLabel(db, me);
+      await seedDraft(db, me, { cellarId, frontLabelImageId: label });
+      const { deps, run, entries } = await batchOf(db, me, 1, 1);
+      const [wine] = await winesOf(db, me);
+      await db.insert(itemImage).values({
+        userId: friend,
+        fileId: await seedLabel(db, friend),
+        isPublic: true,
+        wineId: wine?.id ?? "",
+      });
+      expect(await undoDraftPage(deps, run, entries)).toMatchObject([
+        { status: "UNDONE" },
+      ]);
+      expect(await winesOf(db, me)).toHaveLength(1);
+    });
+  });
+
+  it("never stops the bottle where it can't be attached", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      await seedDraft(db, me, {
+        cellarId,
+        frontLabelImageId: await seedLabel(db, me, false),
+      });
+      const { results } = await batchOf(db, me, 1, 1);
+      expect(results).toMatchObject([{ status: "DONE", bottles: 1 }]);
+      expect(await bottlesIn(db, cellarId)).toMatchObject([
+        { displayImageId: null },
+      ]);
+    });
+  });
+
+  it("is on the bottles of a changed number too", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      const label = await seedLabel(db, me);
+      await seedDraft(db, me, { cellarId, frontLabelImageId: label });
+      const w = jobWorld(db);
+      const job = await w.job(randomUUID());
+      const ctx = userCtx(me, "r");
+      await job.start(ctx, { payload: confirmAll(1, 1), call: { page: 0 } });
+      await job.setBottleCount(ctx, { quantity: 3 });
+      const [photo] = await photosOf(db, label);
+      expect(
+        (await bottlesIn(db, cellarId)).map((b) => b.displayImageId),
+      ).toEqual([photo?.id, photo?.id, photo?.id]);
+    });
+  });
+
+  it("goes on the drink of a check-in", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const label = await seedLabel(db, me);
+      const draftId = await seedDraft(db, me, { frontLabelImageId: label });
+      const w = jobWorld(db);
+      const ctx = userCtx(me, "r");
+      const batchId = randomUUID();
+      await through(w, ctx, batchId, {
+        payload: {
+          action: "CHECK_IN_NEW",
+          draftId,
+          itemType: null,
+          fields: null,
+          confirmedFields: null,
+          vintageAnswer: null,
+          checkInId: randomUUID(),
+          log: { score: 4 },
+        },
+        call: { page: 0 },
+      });
+      expect(await photosOf(db, label)).toHaveLength(1);
+      await through(w, ctx, batchId);
+      expect(await photosOf(db, label)).toEqual([]);
+      expect(await winesOf(db, me)).toEqual([]);
     });
   });
 });

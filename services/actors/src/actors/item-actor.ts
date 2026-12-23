@@ -924,11 +924,12 @@ export class ItemActor
    * The row is locked first. A foreign key's insert takes a share of that
    * lock, so a bottle or a log being added now either is seen here or finds
    * the drink gone. Its vector, brand links and flavour profile are its own
-   * and go with it. Follow-ups still queued find nothing and stop quietly.
+   * and go with it, and so does the one photo the batch gave it (`imageId`).
+   * Follow-ups still queued find nothing and stop quietly.
    */
   async takeBackCreated(
     ctx: Ctx,
-    input: { readonly actorUserId: string },
+    input: { readonly actorUserId: string; readonly imageId?: string | null },
   ): Promise<TakeBackCreatedResult> {
     requireBatchRunner(ctx, input.actorUserId, "takeBackCreated");
     const ref = this.#itemRef();
@@ -939,6 +940,13 @@ export class ItemActor
     if (this.#requireItem().row.createdById !== input.actorUserId) {
       return { outcome: "kept" };
     }
+    const photo =
+      this.aggregate.kind === "item" && input.imageId != null
+        ? this.aggregate.images.find(
+            ({ id, userId }) =>
+              id === input.imageId && userId === input.actorUserId,
+          )
+        : undefined;
     const outcome = await this.tx(async (tx) => {
       const table = ITEM_TABLES[ref.type];
       const [row] = await tx
@@ -949,8 +957,22 @@ export class ItemActor
         .where(eq(table.id, ref.id))
         .for("update");
       if (row === undefined) return "gone" as const;
-      if (row.edited || (await isItemNamed(tx, ref, input.actorUserId)))
+      if (
+        row.edited ||
+        (await isItemNamed(tx, ref, input.actorUserId, photo?.id ?? null))
+      ) {
         return "kept" as const;
+      }
+      if (photo !== undefined) {
+        await tx.delete(itemImage).where(eq(itemImage.id, photo.id));
+        // As `detachImage` does: a stranger may no longer read the file.
+        await enqueueOutbox(
+          tx,
+          OUTBOX_TARGETS["FileActor.referentsChanged"],
+          { targetId: photo.fileId },
+          { attributeTo: ctx },
+        );
+      }
       await tx.delete(itemVectors).where(VECTORS.where(ref));
       await tx.delete(itemBrands).where(BRANDS.where(ref));
       // One arm per table, as in `create`: the single-writer scan.
@@ -979,6 +1001,9 @@ export class ItemActor
       return "removed" as const;
     });
     if (outcome !== "kept") this.setAggregate(null);
+    if (outcome === "removed" && photo !== undefined) {
+      await this.#referentsChanged(ctx, photo.fileId);
+    }
     return { outcome };
   }
 
@@ -1235,6 +1260,7 @@ export class ItemActor
     }
 
     await requireVerifiedFile(this.#verifyFile, ctx, fileId, "an item image");
+    const delayMs = input.followUpDelayMs ?? undefined;
 
     await this.tx(async (tx) => {
       const displayBefore = await this.#vectorDisplayFileIdIn(
@@ -1256,9 +1282,9 @@ export class ItemActor
       // private one leaves the eligible set as it was (`vectorDisplayFileId`).
       const displayAfter = await this.#vectorDisplayFileIdIn(tx, aggregate.ref);
       if (displayAfter !== displayBefore) {
-        await this.#enqueueImageRegenerate(tx, ctx, aggregate.ref);
+        await this.#enqueueImageRegenerate(tx, ctx, aggregate.ref, delayMs);
       }
-      await this.#enqueueImageEmbed(tx, ctx, imageId);
+      await this.#enqueueImageEmbed(tx, ctx, imageId, delayMs);
       // Its blurred stand-in, off the request path: a download and a resize
       // are not worth making the upload wait for, and a photo `sharp` cannot
       // read must not fail the attach.
@@ -1266,7 +1292,7 @@ export class ItemActor
         await enqueueOutbox(
           tx,
           OUTBOX_TARGETS["ItemActor.generatePlaceholder"],
-          { targetId: this.key, payload: { imageId } },
+          { targetId: this.key, payload: { imageId }, delayMs },
           { attributeTo: ctx },
         );
       }
@@ -1384,14 +1410,7 @@ export class ItemActor
     ctx: Ctx,
     ref: ItemRef,
   ): Promise<void> {
-    const { rows: held } = await tx.execute<{ readonly id: string }>(sql`
-      select id from public.outbox
-      where target_actor = 'ItemActor' and target_id = ${this.key}
-        and method = 'regenerateVector' and status = 'pending'
-        and run_after > now()
-      limit 1
-    `);
-    if (held.length > 0) return;
+    if (await this.#regenerateHeld(tx)) return;
     await enqueueOutbox(
       tx,
       OUTBOX_TARGETS["ItemActor.regenerateVector"],
@@ -1403,18 +1422,33 @@ export class ItemActor
     );
   }
 
+  /** Whether one is held back already, which will read what is there then. */
+  async #regenerateHeld(tx: DbOrTx): Promise<boolean> {
+    const { rows: held } = await tx.execute<{ readonly id: string }>(sql`
+      select id from public.outbox
+      where target_actor = 'ItemActor' and target_id = ${this.key}
+        and method = 'regenerateVector' and status = 'pending'
+        and run_after > now()
+      limit 1
+    `);
+    return held.length > 0;
+  }
+
   async #enqueueImageRegenerate(
     tx: DbOrTx,
     ctx: Ctx,
     ref: ItemRef,
+    delayMs?: number,
   ): Promise<void> {
     if (embeddingModel()?.acceptsImages !== true) return;
+    if (await this.#regenerateHeld(tx)) return;
     await enqueueOutbox(
       tx,
       OUTBOX_TARGETS["ItemActor.regenerateVector"],
       {
         targetId: this.key,
         payload: { reason: "image", itemType: ref.type, itemId: ref.id },
+        delayMs,
       },
       { attributeTo: ctx },
     );
@@ -1431,12 +1465,13 @@ export class ItemActor
     tx: DbOrTx,
     ctx: Ctx,
     imageId: string,
+    delayMs?: number,
   ): Promise<void> {
     if (imageEmbeddingKey(embeddingModel()) === null) return;
     await enqueueOutbox(
       tx,
       OUTBOX_TARGETS["ItemActor.embedImage"],
-      { targetId: this.key, payload: { imageId } },
+      { targetId: this.key, payload: { imageId }, delayMs },
       { attributeTo: ctx },
     );
   }
@@ -1457,12 +1492,16 @@ export class ItemActor
     ctx: Ctx,
     payload: EmbedItemImagePayload,
   ): Promise<EmbedItemImageResult> {
-    const aggregate = this.#requireItem();
     requirePrivileged(
       ctx,
       `only a system or admin caller may embed an image of ${this.key}`,
     );
     const imageId = requireUuid(payload?.imageId, "imageId");
+    // Taken back since, with its photo (`takeBackCreated`).
+    if (this.aggregate === null) {
+      return { imageId, skipped: true, reason: "the item is gone" };
+    }
+    const aggregate = this.#requireItem();
     const image = aggregate.images.find((row) => row.id === imageId);
     if (image === undefined) {
       return { imageId, skipped: true, reason: "image is not on this item" };
@@ -1528,12 +1567,15 @@ export class ItemActor
     ctx: Ctx,
     payload: GenerateItemImagePlaceholderPayload,
   ): Promise<GenerateItemImagePlaceholderResult> {
-    const aggregate = this.#requireItem();
     requirePrivileged(
       ctx,
       `only a system or admin caller may generate a placeholder for ${this.key}`,
     );
     const imageId = requireUuid(payload?.imageId, "imageId");
+    if (this.aggregate === null) {
+      return { imageId, skipped: true, reason: "the item is gone" };
+    }
+    const aggregate = this.#requireItem();
     const image = aggregate.images.find((row) => row.id === imageId);
     if (image === undefined) {
       return { imageId, skipped: true, reason: "image is not on this item" };
@@ -2383,12 +2425,14 @@ const parseReviewText = (text: string | null | undefined): unknown => {
  * `CHECK_IN_NEW` of `actorUserId`'s takes out both, and putting that log back
  * by itself is refused from then on, as for any drink that has gone.
  *
- * `batch_entries` is left out: the batch that made the item is asking.
+ * `batch_entries` is left out: the batch that made the item is asking, and so
+ * is `imageId`, the photo that batch gave it.
  */
 const isItemNamed = async (
   tx: DbOrTx,
   ref: ItemRef,
   actorUserId: string,
+  imageId: string | null,
 ): Promise<boolean> => {
   const named = (
     [
@@ -2406,7 +2450,11 @@ const isItemNamed = async (
     ] as const
   ).map((arc): SQL => {
     const { table } = ARCS[arc];
-    return sql`exists (select 1 from ${table} where ${ARCS[arc].where(ref)})`;
+    const own =
+      arc === "itemImage" && imageId !== null
+        ? sql` and ${itemImage.id} <> ${imageId}`
+        : sql``;
+    return sql`exists (select 1 from ${table} where ${ARCS[arc].where(ref)}${own})`;
   });
   const { rows } = await tx.execute<{ readonly named: boolean }>(sql`
     select ${sql.join(named, sql` or `)}

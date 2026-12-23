@@ -454,6 +454,8 @@ export type ClaimedDraft = {
   /** The ids `confirm` would give them, one per bottle. */
   readonly bottleIds: readonly string[];
   readonly bottle: BatchBottleFields;
+  /** The draft's label photo (a `files.id`), which its drink gets. */
+  readonly labelFileId: string | null;
   readonly afterStamp: WriteStamp;
 };
 
