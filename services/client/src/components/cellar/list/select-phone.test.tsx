@@ -1179,6 +1179,21 @@ describe("Add to list, its answer lost (R-412)", () => {
     assert.equal(onList.length, 0);
   });
 
+  test("that Undo pressed twice at once asks as often as pressed once", async () => {
+    await addTwo();
+    lose = "after";
+    const undo = named(/^Undo/);
+    assert.ok(undo);
+    await act(async () => {
+      undo.click();
+      undo.click();
+    });
+    await settle();
+    // The lost one and its one retry.
+    assert.equal(sent.filter((s) => s.op === "UndoTierListEdit").length, 2);
+    assert.match(dock(), /Taken off My beers/);
+  });
+
   test("no list of the kind: New list makes one, and they go on it (YB-12)", async () => {
     hasList = false;
     await draw({ bottles: [bottle(1, { rating: 4 })] });
