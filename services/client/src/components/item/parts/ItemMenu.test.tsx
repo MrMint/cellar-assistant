@@ -336,6 +336,76 @@ for (const from of ["phone", "desktop"] as const) {
   });
 }
 
+test("R-543: without keys the desktop menu draws none", async () => {
+  wide = true;
+  await act(async () =>
+    root.render(
+      <ItemMenu
+        open
+        onOpenChange={() => {}}
+        itemId="item-1"
+        itemType="WINE"
+        itemName="Krug"
+        editHref={null}
+        addableCellars={[{ id: "c-1", name: "Garage" }]}
+        held={1}
+        selected={null}
+        myReview={null}
+        trigger={<button type="button">More</button>}
+        keys={false}
+      />,
+    ),
+  );
+  const menu = document.querySelector('[role="menu"]');
+  expect(menu).not.toBeNull();
+  expect(menu?.querySelector("kbd, [data-slot=kbd]")).toBeNull();
+  wide = false;
+});
+
+test("R-543: over a pane, the open menu's keys are its own", async () => {
+  wide = true;
+  const reached: string[] = [];
+  await act(async () =>
+    root.render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: the app element.
+      <div onKeyDown={(event) => reached.push(event.key)}>
+        <ItemMenu
+          open
+          onOpenChange={() => {}}
+          itemId="item-1"
+          itemType="WINE"
+          itemName="Krug"
+          editHref={null}
+          addableCellars={[{ id: "c-1", name: "Garage" }]}
+          held={1}
+          selected={null}
+          myReview={null}
+          trigger={<button type="button">More</button>}
+          keys={false}
+        />
+      </div>,
+    ),
+  );
+  const lines = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ];
+  const type = (key: string) =>
+    act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+  lines[0]?.focus();
+  await type("ArrowDown");
+  expect(document.activeElement === lines[1]).toBe(true);
+  await type("ArrowUp");
+  await type("ArrowUp");
+  expect(document.activeElement === lines.at(-1)).toBe(true);
+  await type("h");
+  expect(reached).toEqual([]);
+  wide = false;
+});
+
 test("R-498: every line of the desktop More menu leads with its icon", async () => {
   wide = true;
   await act(async () =>

@@ -93,6 +93,21 @@ describe("desktop item sections", () => {
     assert.doesNotMatch(pane, /md:hidden/);
   });
 
+  test("R-540: Your rating and its date stay one line; the figures go under it if they must", () => {
+    const cells = tasteCells({
+      mine: 4,
+      friends: { average: 3.8, count: 3 },
+      everyone: { average: 4, count: 4 },
+    });
+    const page = renderToStaticMarkup(
+      <TasteHeader cells={cells} ratedAt="2026-11-26T12:00:00Z" wide />,
+    );
+    assert.match(page, /data-testid="taste-header" class="[^"]*flex-wrap/);
+    const you = /<a[^>]*data-cell="you"[^>]*>/.exec(page)?.[0] ?? "";
+    assert.match(you, /whitespace-nowrap/);
+    assert.match(you, /shrink-0/);
+  });
+
   test("Friends and everyone: the heading and two rows from md", () => {
     const reviews = [
       {

@@ -254,6 +254,17 @@ describe("ListTile, the whole tile is the link (OWNER-1)", () => {
     await render(due, { ownerName: "Sam" });
     assert.doesNotMatch(container.textContent ?? "", /Past its best/);
   });
+
+  test("R-541: the badge has the tile's width when nothing is in the corner", async () => {
+    const wide = () =>
+      container
+        .querySelector('[data-slot="cellar-list-tile"]')
+        ?.className.includes("max-w-[calc(100%-1rem)]");
+    await render(bottle, null);
+    assert.equal(wide(), true);
+    await render({ ...bottle, count: 2 }, null);
+    assert.equal(wide(), false);
+  });
 });
 
 describe("ListRow", () => {

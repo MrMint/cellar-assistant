@@ -10,6 +10,7 @@ import { blockNoun } from "@/components/cellar/bottle-state";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { RatePourProvider } from "@/components/pour/rate-pour";
 import { Button } from "@/components/ui/button";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { useReread } from "@/hooks/useReread";
 import {
   failureFromTransport,
@@ -315,22 +316,31 @@ export function ItemPaneMenu({
   const data = state.phase === "ready" ? state.data : null;
   // H-169: one item's menu never comes up again on the next.
   if (data === null && open) setOpen(false);
+  // R-543: from md a menu at its button, as on the item's page.
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const popover = desktop && data !== null;
   const Trigger = plain ? IconButton : GlassDisc;
+  const trigger = (
+    <Trigger
+      aria-label="More actions"
+      aria-haspopup={desktop ? "menu" : "dialog"}
+      disabled={data === null || waiting}
+      // H-173: off at once, and drawn so only when the wait is long.
+      className={cn(waiting && !slow && "disabled:opacity-100")}
+      // The menu's own trigger opens and closes it.
+      onClick={popover ? undefined : () => setOpen(true)}
+    >
+      <More aria-hidden />
+    </Trigger>
+  );
   return (
     <>
-      <Trigger
-        aria-label="More actions"
-        aria-haspopup="dialog"
-        disabled={data === null || waiting}
-        // H-173: off at once, and drawn so only when the wait is long.
-        className={cn(waiting && !slow && "disabled:opacity-100")}
-        onClick={() => setOpen(true)}
-      >
-        <More aria-hidden />
-      </Trigger>
+      {!popover && trigger}
       {data !== null && (
         <PaneRefreshProvider value={refresh}>
           <ItemMenu
+            trigger={popover ? trigger : undefined}
+            keys={false}
             open={open}
             onOpenChange={setOpen}
             itemId={data.item.itemId}

@@ -1153,6 +1153,13 @@ export function LogDrinkSheet({
           >
             Cancel
           </Button>
+          {/* R-536: an edit's Discard, here so it never moves the stars. A
+              new check-in's Clear all is on the stars' line (R-493). */}
+          {older === null && written && !isNew && (
+            <Button variant="outline" disabled={saving} onClick={clear}>
+              Discard
+            </Button>
+          )}
           <Button
             className="min-w-0 flex-1 md:flex-none"
             disabled={
@@ -1242,17 +1249,8 @@ export function LogDrinkSheet({
           </div>
         </div>
       )}
-      {open && older === null && written && !isNew && (
-        // A kept draft can be thrown away; a new check-in's Clear all is on the
-        // stars' line (R-493). ITEM-32: no pull up, or the scroller cuts the button's top edge.
-        <div className="flex items-center justify-end gap-3 pt-1 pb-2">
-          {restored && (
-            <p className="t-cap m-0 mr-auto text-ink-2">Your draft</p>
-          )}
-          <Button variant="outline" disabled={saving} onClick={clear}>
-            Discard
-          </Button>
-        </div>
+      {open && older === null && written && !isNew && restored && (
+        <p className="t-cap m-0 pb-2 text-ink-2">Your draft</p>
       )}
       {open && isNew && (
         <p role="status" className="sr-only">

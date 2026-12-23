@@ -21,6 +21,8 @@ type MenuProps = {
   nextUp?: { id: string; cellarId: string; isOwner: boolean } | null;
   noun?: string;
   held?: number;
+  trigger?: unknown;
+  keys?: boolean;
 };
 const menus: MenuProps[] = [];
 /** H-169's tests: the real menu, urql client and graphcache. */
@@ -111,6 +113,38 @@ describe("the pane's menu (F-123)", () => {
       root.render(<ItemPaneMenu source={ready} />);
     });
     assert.equal(menus.at(-1)?.cellarId ?? null, null);
+  });
+});
+
+describe("the pane's menu on a desk (R-543)", () => {
+  const was = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = was;
+  });
+  const screenIs = (desk: boolean) => {
+    window.matchMedia = ((query: string) => ({
+      matches: desk && query.includes("min-width"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  };
+
+  test("is a menu at its button from md, and takes no keys from the shelf", async () => {
+    screenIs(true);
+    await act(async () => {
+      root.render(<ItemPaneMenu source={ready} />);
+    });
+    assert.ok(menus.at(-1)?.trigger);
+    assert.equal(menus.at(-1)?.keys, false);
+  });
+
+  test("on a phone it is the sheet", async () => {
+    screenIs(false);
+    await act(async () => {
+      root.render(<ItemPaneMenu source={ready} />);
+    });
+    assert.ok(menus.at(-1)?.trigger === undefined);
   });
 });
 

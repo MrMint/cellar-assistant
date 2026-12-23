@@ -237,6 +237,11 @@ export const ListTile = memo(function ListTile({
             ? "[&_.t-quote]:pt-14"
             : "[&_.t-quote]:pt-6"
           : picking && "[&_.t-quote]:pt-9",
+        // R-541: with nothing in the corner the badge has the tile's width,
+        // and beside ×N what that leaves.
+        bottle.count > 1 || picking
+          ? "[&_[data-slot=cellar-tile-face]>.t-micro]:max-w-[calc(100%-3.25rem)]"
+          : "[&_[data-slot=cellar-tile-face]>.t-micro]:max-w-[calc(100%-1rem)]",
         picked
           ? "rounded-md outline-2 outline-ink outline-offset-2"
           : selectionClass(selected),

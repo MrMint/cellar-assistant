@@ -119,7 +119,8 @@ function ScanPrompt({ question }: { question: string }) {
     >
       <span
         aria-hidden
-        className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2"
+        // At 320 its room is the question's, or "somewhere" is cut in two.
+        className="flex size-10 shrink-0 items-center justify-center rounded-md bg-raised text-ink-2 max-[359px]:hidden"
       >
         <Scan strokeWidth={ICON_STROKE} className="size-5" />
       </span>

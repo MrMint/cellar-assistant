@@ -62,8 +62,10 @@ interface ClientSearchInterfaceProps {
   openWith?: ScanMode | null;
 }
 
+// R-542: under 360 px the segments, the glyph and Cancel give up what the
+// field's word needs.
 const SEGMENT =
-  "flex min-h-11 w-[60px] shrink-0 flex-col items-center justify-center gap-0.5 border-edge border-l text-ink transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 disabled:opacity-40";
+  "flex min-h-11 w-[60px] max-[359px]:w-12 shrink-0 flex-col items-center justify-center gap-0.5 border-edge border-l text-ink transition-transform duration-(--ca-dur-micro) ease-standard active:scale-97 motion-reduce:active:scale-100 disabled:opacity-40";
 
 /**
  * Search's field (KIT § 2 "Search field"; Recipes-Search 01, 08, 33): 44
@@ -276,7 +278,7 @@ export const ClientSearchInterface = ({
           !showToken && "md:hidden",
         )}
       >
-        <span className="flex w-10 shrink-0 items-center justify-end pr-1 text-glyph">
+        <span className="flex w-10 shrink-0 items-center justify-end pr-1 text-glyph max-[359px]:w-8">
           <Search aria-hidden strokeWidth={ICON_STROKE} className="size-5" />
         </span>
         {showToken && (

@@ -20,3 +20,15 @@ test("VD-2: the row holding the score keeps the heart's room and wraps", () => {
   assert.match(row[1], /\[&_:has\(>\.t-score\)\]:pr-10/);
   assert.match(row[1], /\[&_:has\(>\.t-score\)\]:flex-wrap/);
 });
+
+/* Measured in a browser at 320, 360, 375, 390 and 430: the editor's five stars
+   and its score are where the page's own were. */
+test("R-537: the editor's stars are drawn at the page's size, in the page's place", () => {
+  const source = readFileSync(
+    new URL("./ItemPageView.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.match(source, /\[data-slot=stars\]>\*\]:size-11\.5/);
+  assert.match(source, /\[data-star\]_\[data-slot=star\]\]:size-11\.5/);
+  assert.doesNotMatch(source, /min-\[3\d\dpx\]:\[&_\[data-slot=stars\]/);
+});

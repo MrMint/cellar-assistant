@@ -357,9 +357,16 @@ export function ItemPageView({
       // F-120 (FI2-10): the score beside your stars is the board's hero
       // numeral, 64/60 at the thin weight, not the kit's bold t-score.
       // R-479: its line is the stars' 44, so the heart is on it too, and the
-      // stars are drawn 36 wide, 44 apart (the glyph fills 3/4 of its box);
-      // closer at 375, and 24 under that, where the score would wrap.
-      className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display [&_.t-score]:leading-11! [&_[data-testid=your-rating]]:gap-2 min-[375px]:[&_[data-slot=stars]]:-ml-1 min-[375px]:[&_[data-slot=stars]>*]:-mr-1.5 min-[375px]:[&_[data-slot=stars]>*]:size-11.5 min-[390px]:[&_[data-slot=stars]>*]:-mr-0.5"
+      // stars are drawn 36 wide, 44 apart (the glyph fills 3/4 of its box).
+      // R-537: the editor's stars and score stand exactly where these do. Its
+      // stars are targets, so 44 apart at every width; under 390 the numeral
+      // is its usual size, to stay beside them.
+      className={cn(
+        "-mt-2 flex flex-col gap-1.5 [&_[data-testid=your-rating]]:gap-2",
+        "min-[390px]:[&_.t-score]:t-display [&_.t-score]:leading-11!",
+        "[&_[data-slot=stars]]:-my-px [&_[data-slot=stars]]:-ml-1 [&_[data-slot=stars]>*]:-mr-0.5 [&_[data-slot=stars]>*]:size-11.5",
+        "[&_[data-star]_[data-slot=star]]:size-11.5 [&_[data-star]_[data-slot=star]]:max-w-none [&_[role=radiogroup]]:-ml-1",
+      )}
     >
       <TasteHeader
         itemId={item.itemId}
