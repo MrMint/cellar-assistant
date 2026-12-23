@@ -95,11 +95,21 @@ mock.module("@/components/shell/DesktopHeader", () => ({
     return null;
   },
 }));
+const { useKeepUp } = await import("@/components/pour/rate-pour");
 // C2's pane, as a stand-in: this test is about the list's keys, not its body.
 mock.module("@/components/item/ItemPane", () => ({
-  ItemPane: ({ itemId }: { itemId: string }) => (
-    <div data-testid="item-pane" data-item={itemId} />
-  ),
+  ItemPane: ({ itemId }: { itemId: string }) => {
+    const keepUp = useKeepUp();
+    return (
+      <div data-testid="item-pane" data-item={itemId}>
+        <button
+          type="button"
+          data-testid="finish"
+          onClick={() => keepUp?.("f", <p data-testid="kept" />)}
+        />
+      </div>
+    );
+  },
   ItemPaneMenu: () => null,
   useItemPaneSource: () => ({ state: { phase: "loading" }, refresh: () => {} }),
 }));
@@ -145,23 +155,23 @@ const bottle = (i: number): Bottle => ({
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
-beforeEach(async () => {
-  window.localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  await act(async () =>
+const showList = (ids: number[]) =>
+  act(async () =>
     root.render(
       <TooltipProvider>
         <NuqsTestingAdapter hasMemory>
           <CellarList
             source={{ kind: "cellar", id: "c1", name: "Home" }}
-            bottles={[1, 2, 3].map(bottle)}
-            bottleCount={3}
+            bottles={ids.map(bottle)}
+            bottleCount={ids.length}
             capped={false}
             search=""
             status="in-cellar"
-            statusCounts={{ "in-cellar": 3, finished: 0, all: 3 }}
+            statusCounts={{
+              "in-cellar": ids.length,
+              finished: 0,
+              all: ids.length,
+            }}
             needsDetails={0}
             canEdit
           />
@@ -169,6 +179,13 @@ beforeEach(async () => {
       </TooltipProvider>,
     ),
   );
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await showList([1, 2, 3]);
 });
 
 afterEach(async () => {
@@ -313,6 +330,20 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.equal(selected(), "b2");
     assert.ok(pane());
     assert.deepEqual(pushed, []);
+  });
+
+  test("R-446: a bottle that leaves the list takes the pane, not what its Finished left up", async () => {
+    await act(async () =>
+      container
+        .querySelector<HTMLAnchorElement>('[data-key="b2"] a[data-slot="link"]')
+        ?.click(),
+    );
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="finish"]')?.click(),
+    );
+    await showList([1, 3]);
+    assert.equal(pane() === null, true);
+    assert.ok(container.querySelector('[data-testid="kept"]'));
   });
 
   test("H-67: a press that selects a tile never scrolls it; the pane opening does", async () => {

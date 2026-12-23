@@ -56,6 +56,7 @@ mock.module("urql", () => ({
           openCellarItem: { __typename: "CellarItem", id: "b-1" },
           emptyCellarItem: { __typename: "CellarItem", id: "b-1" },
           setCellarItemPercentage: undefined,
+          addItemReview: { __typename: "ItemReview", id: "rv-1", score: 5 },
           removeItemFromCellar: { __typename: "RemovedCellarItem", id: "b-1" },
         },
       };
@@ -70,6 +71,9 @@ mock.module("urql", () => ({
       },
     }),
   }),
+}));
+mock.module("@/hooks/useReread", () => ({
+  useReread: () => async () => undefined,
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -101,6 +105,7 @@ const { YourBottles } = await import("./YourBottles");
 const { ItemActionsProvider } = await import("./ItemActions");
 const { PaneRefreshProvider } = await import("./parts/pane-refresh");
 const { useItemActions } = await import("./ItemActions");
+const { RatePourProvider } = await import("@/components/pour/rate-pour");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -140,6 +145,38 @@ const open: {
   percentageRemaining: 60,
 };
 
+/** Renders to re-read the pane, when the block stands in one. */
+let paneReads = 0;
+/** The list the pane stands in: the block goes, and it stays (R-446). */
+const inPane = async (bottles: (typeof open)[] | null) => {
+  await act(async () => {
+    root.render(
+      <RatePourProvider>
+        {bottles !== null && (
+          <PaneRefreshProvider
+            value={() => {
+              paneReads += 1;
+            }}
+          >
+            <ItemActionsProvider
+              subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+              defaultBottle={null}
+            >
+              <YourBottles
+                itemId="t-1"
+                itemType="TEA"
+                itemName="Sencha"
+                bottles={bottles}
+              />
+            </ItemActionsProvider>
+          </PaneRefreshProvider>
+        )}
+      </RatePourProvider>,
+    );
+    await settle();
+  });
+};
+
 const render = async (bottles: (typeof open)[], selectedId?: string) => {
   await act(async () => {
     root.render(
@@ -148,6 +185,7 @@ const render = async (bottles: (typeof open)[], selectedId?: string) => {
         defaultBottle={null}
       >
         <YourBottles
+          itemId="t-1"
           itemType="TEA"
           itemName="Sencha"
           bottles={bottles}
@@ -494,20 +532,46 @@ describe("Finished it? in the block (ITM-28)", () => {
     assert.equal(howWasIt() === undefined, true);
   });
 
-  test("R-409: stars picked keep it open, and Save rates the drink alone", async () => {
-    queryData = {
-      me: { __typename: "UserProfile", id: "u-1" },
-      item: {
-        __typename: "QueryItemSuccess",
-        data: {
-          __typename: "Tea",
-          id: "t-1",
-          myReview: null,
-          myBottleCounts: { edges: [] },
-          tierListEntries: { edges: [] },
-        },
+  test("R-446: the pane goes with the bottle; the toast, its Undo and How was it? stay", async () => {
+    await inPane([empty]);
+    await click(buttonNamed("Finished"));
+    await inPane(null);
+    assert.equal(toasts[0], "Finished. Moved out of the cellar.");
+    assert.deepEqual(dismissed, []);
+    assert.ok(howWasIt());
+    await undoIt();
+    assert.deepEqual(updates, [
+      { cellarId: "c-1", cellarItemId: "b-1", input: { emptyAt: null } },
+    ]);
+    assert.equal(howWasIt() === undefined, true);
+  });
+
+  const unrated = {
+    me: { __typename: "UserProfile", id: "u-1" },
+    item: {
+      __typename: "QueryItemSuccess",
+      data: {
+        __typename: "Tea",
+        id: "t-1",
+        myReview: null,
+        myBottleCounts: { edges: [] },
+        tierListEntries: { edges: [] },
       },
-    };
+    },
+  };
+
+  test("R-447: once rated, what is on screen is read again", async () => {
+    queryData = unrated;
+    await inPane([empty]);
+    await click(buttonNamed("Finished"));
+    await click(howWasIt()?.querySelector<HTMLElement>('input[value="5"]'));
+    paneReads = 0;
+    await click(buttonNamed(/^Save 5/));
+    assert.ok(paneReads > 0);
+  });
+
+  test("R-409: stars picked keep it open, and Save rates the drink alone", async () => {
+    queryData = unrated;
     await finishThenRefresh();
     await click(howWasIt()?.querySelector<HTMLElement>('input[value="5"]'));
     await undoIt();

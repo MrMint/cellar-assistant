@@ -2,7 +2,6 @@
 
 import {
   type ReactNode,
-  useCallback,
   useEffect,
   useRef,
   useState,
@@ -32,6 +31,7 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
 import { NOT_YET_LEVEL, putBackMessage } from "@/components/pour/pour-plan";
+import { useKeepUp } from "@/components/pour/rate-pour";
 import { Button } from "@/components/ui/button";
 import { useReread } from "@/hooks/useReread";
 import {
@@ -46,7 +46,7 @@ import { gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
 import { bottleHref } from "./adapter";
-import { useFinishToast } from "./FinishBottleDialogs";
+import { type FinishHearers, FinishedBottle } from "./FinishedBottle";
 import { openedByFinishing } from "./finish-bottle";
 import { MyBottleCountsQuery } from "./fragments";
 import { type FreshnessItem, localDay, windowLine } from "./freshness";
@@ -57,7 +57,6 @@ import { LoadingButton } from "./LoadingButton";
 import { finishBottle, openBottle } from "./parts/item-writes";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
 import { ThisBottleDialog } from "./ThisBottleDialog";
-import { useFinishBottle } from "./useFinishBottle";
 
 export type YourBottlesProps = {
   itemId: string;
@@ -338,63 +337,23 @@ function BottleRowButton({
 
 /**
  * "Finished it?" in the block (ITM-28, FI2-7). Not yet keeps a drop, with
- * Undo; Finished empties it with N13a's Undo toast and then opens the Pour
- * sheet on "How was it?" (Cellars-Pour `rate`). It stays mounted once the
- * question is answered: the toast and its Undo are its own (R-277).
+ * Undo; Finished is `FinishedBottle`'s.
  */
 function FinishAsk({
-  bottle,
-  asking,
-  gone,
+  busy,
   onNotYet,
-  onFinished,
-  onPutBack,
+  onFinish,
 }: {
-  bottle: BlockBottle;
-  asking: boolean;
-  /** The page has it as finished. */
-  gone: boolean;
+  busy: boolean;
   onNotYet: () => void;
-  onFinished: () => void;
-  /** Its Undo went through (R-409). */
-  onPutBack: () => void;
+  onFinish: () => void;
 }) {
-  const finish = useFinishBottle({
-    cellarId: bottle.cellarId,
-    cellarItemId: bottle.id,
-    onUndone: onPutBack,
-  });
-  useFinishToast(finish, bottle.cellarName ?? undefined);
-  const phase = finish.state.phase;
-  const busy = phase === "finishing";
-  const told = useRef(phase);
-  useEffect(() => {
-    const was = told.current;
-    told.current = phase;
-    if (phase === "finished" && was === "finishing") onFinished();
-  }, [phase, onFinished]);
-  // Put back some other way: this Undo would now change it again.
-  const { dismiss } = finish;
-  const wasGone = useRef(gone);
-  useEffect(() => {
-    if (wasGone.current && !gone && phase === "finished") dismiss();
-    wasGone.current = gone;
-  }, [gone, phase, dismiss]);
-  if (!asking) return null;
   return (
     <div data-slot="finish-ask" className="grid grid-cols-2 gap-3">
       <Button variant="outline" disabled={busy} onClick={onNotYet}>
         Not yet
       </Button>
-      <LoadingButton
-        loading={busy}
-        onClick={() =>
-          finish.finishNow({
-            percentageRemaining: bottle.percentageRemaining,
-            openAt: bottle.openAt,
-          })
-        }
-      >
+      <LoadingButton loading={busy} onClick={onFinish}>
         {busy ? "Finishing" : "Finished"}
       </LoadingButton>
     </div>
@@ -499,17 +458,6 @@ export function YourBottles({
       : bottles.filter((bottle) => bottle.emptyAt === null).length;
   const lead = block.lead;
   const asking = block.asking ? lead : null;
-  const [asked, setAsked] = useState<{
-    itemId: string;
-    bottles: readonly BlockBottle[];
-  }>({ itemId, bottles: [] });
-  if (asked.itemId !== itemId) setAsked({ itemId, bottles: [] });
-  else if (
-    asking !== null &&
-    !asked.bottles.some((bottle) => bottle.id === asking.id)
-  ) {
-    setAsked({ itemId, bottles: [...asked.bottles, asking] });
-  }
   const hasOpen = block.rows.some((row) => row.kind === "open");
   const byId = new Map(bottles.map((bottle) => [bottle.id, bottle]));
   const severalCellars =
@@ -642,18 +590,42 @@ export function YourBottles({
     notify("Kept · a drop left", { undo: () => void undoNotYet() });
   };
 
-  /** Finished in the block: on to "How was it?" in the Pour sheet. */
-  const leadForRate = lead;
-  const onFinished = useCallback(() => {
-    if (leadForRate === null) return;
-    actions?.pour({
-      cellarId: leadForRate.cellarId,
-      cellarItemId: leadForRate.id,
-      openAt: leadForRate.openAt,
-      percentageRemaining: 0,
-      start: "rate",
-    });
-  }, [actions, leadForRate]);
+  /** Finished in the block: it goes on outside it, whatever becomes of it. */
+  const keepUp = useKeepUp();
+  const [finishes, setFinishes] = useState<
+    readonly { readonly key: string; readonly bottle: BlockBottle }[]
+  >([]);
+  const [finishingAsked, setFinishingAsked] = useState(false);
+  const hearers = useRef<FinishHearers>({ onOver: () => {}, changed });
+  hearers.current = {
+    changed,
+    onOver: (failure) => {
+      setFinishingAsked(false);
+      if (failure !== null) failed(`Couldn’t finish this ${noun.one}`, failure);
+    },
+  };
+  const goneIds = finishes
+    .filter(({ bottle }) => (byId.get(bottle.id)?.emptyAt ?? null) !== null)
+    .map(({ key }) => key)
+    .join();
+  useEffect(() => {
+    const gone = new Set(goneIds.split(","));
+    for (const { key, bottle } of finishes) {
+      keepUp?.(
+        key,
+        <FinishedBottle
+          bottle={bottle}
+          subject={{ itemType, itemId, itemName }}
+          gone={gone.has(key)}
+          hearers={hearers}
+        />,
+      );
+    }
+  }, [keepUp, finishes, goneIds, itemType, itemId, itemName]);
+  const onAskedFinish = (bottle: BlockBottle) => {
+    setFinishingAsked(true);
+    setFinishes((now) => [...now, { key: crypto.randomUUID(), bottle }]);
+  };
 
   /** Finish on an open beer: one write, no check-in, with Undo (ITEM-6). */
   const onFinish = async (bottle: BlockBottle) => {
@@ -860,17 +832,13 @@ export function YourBottles({
         {!paired && checkIn}
       </div>
 
-      {asked.bottles.map((bottle) => (
+      {asking !== null && (
         <FinishAsk
-          key={bottle.id}
-          bottle={asking?.id === bottle.id ? asking : bottle}
-          asking={asking?.id === bottle.id}
-          gone={(byId.get(bottle.id)?.emptyAt ?? null) !== null}
-          onNotYet={() => onNotYet(bottle)}
-          onFinished={onFinished}
-          onPutBack={() => actions?.putBack(bottle.id)}
+          busy={finishingAsked}
+          onNotYet={() => void onNotYet(asking)}
+          onFinish={() => onAskedFinish(asking)}
         />
-      ))}
+      )}
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
       )}

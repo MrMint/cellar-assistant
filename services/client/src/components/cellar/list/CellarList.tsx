@@ -38,6 +38,7 @@ import { LANDED_PARAM, parseLanded } from "@/components/capture/batch/landing";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ToFinishRow } from "@/components/drafts/ToFinishRow";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
+import { RatePourProvider } from "@/components/pour/rate-pour";
 import { Button } from "@/components/ui/button";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { now as clockNow } from "@/lib/clock";
@@ -1492,33 +1493,37 @@ export function CellarList({
               )}
             </div>
 
-            {desktop && paneBottle !== undefined && (
-              <div
-                // VK-4: a picked row with no pane open leaves this empty, and
-                // its negative margin then widened the shelf past the gutter.
-                className="sticky -top-4 -my-4 -mr-4 h-[calc(100dvh-4.75rem)] shrink-0 empty:hidden"
-              >
-                <BottlePane
-                  bottle={paneBottle}
-                  cellarId={paneBottle.cellar?.id ?? cellarId ?? undefined}
-                  open={sel.paneOpen}
-                  onClose={sel.closePane}
-                  onPrevious={
-                    (byKey.get(paneBottle.key)?.index ?? 0) > 0
-                      ? sel.previous
-                      : undefined
-                  }
-                  onNext={
-                    (byKey.get(paneBottle.key)?.index ?? order.length) <
-                    order.length - 1
-                      ? sel.next
-                      : undefined
-                  }
-                  onExpand={() => navigate.push(linkOf(paneBottle.href))}
-                  pageHref={linkOf(paneBottle.href)}
-                />
-              </div>
-            )}
+            {/* Around the pane, which goes with a bottle that leaves the list
+                (R-446). */}
+            <RatePourProvider>
+              {desktop && paneBottle !== undefined && (
+                <div
+                  // VK-4: a picked row with no pane open leaves this empty, and
+                  // its negative margin then widened the shelf past the gutter.
+                  className="sticky -top-4 -my-4 -mr-4 h-[calc(100dvh-4.75rem)] shrink-0 empty:hidden"
+                >
+                  <BottlePane
+                    bottle={paneBottle}
+                    cellarId={paneBottle.cellar?.id ?? cellarId ?? undefined}
+                    open={sel.paneOpen}
+                    onClose={sel.closePane}
+                    onPrevious={
+                      (byKey.get(paneBottle.key)?.index ?? 0) > 0
+                        ? sel.previous
+                        : undefined
+                    }
+                    onNext={
+                      (byKey.get(paneBottle.key)?.index ?? order.length) <
+                      order.length - 1
+                        ? sel.next
+                        : undefined
+                    }
+                    onExpand={() => navigate.push(linkOf(paneBottle.href))}
+                    pageHref={linkOf(paneBottle.href)}
+                  />
+                </div>
+              )}
+            </RatePourProvider>
 
             {keysOn && (
               <ShelfKeys
