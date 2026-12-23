@@ -322,7 +322,10 @@ export function useWhichOne({
         });
         // An add that had landed before keeps its own number: say that one.
         const other = filed.count !== undefined && filed.count !== asked;
-        const words = addedWords(item.name, into !== null);
+        const words = addedWords(item.name, into !== null, {
+          itemType: item.type,
+          quantity: other ? 1 : asked,
+        });
         notify(other ? `${words} · ${filed.count} in all` : words, {
           actionLabel: "View",
           undo: () => navigate.push(href),

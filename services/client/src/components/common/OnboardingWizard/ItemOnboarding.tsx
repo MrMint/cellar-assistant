@@ -72,6 +72,10 @@ import {
   LOOKS_LIKE_MENU,
   type StripEntry,
 } from "@/components/capture/which-one/strip";
+import {
+  readUnsaved,
+  sayUnsaved,
+} from "@/components/capture/which-one/unsaved";
 import { useMakeIt } from "@/components/capture/which-one/use-make-it";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
@@ -839,6 +843,13 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               });
         refresh();
         feedback("success");
+        void readUnsaved(urqlClient, {
+          onboardingId: entry.id,
+          item: { id: added.itemId, type: added.itemType },
+        }).then(
+          (unsaved) => sayUnsaved(added.itemType, unsaved),
+          () => {},
+        );
         if (added.itemId !== undefined) {
           const { itemId, itemType } = added;
           const name = defaults.values.name.trim();
@@ -1840,7 +1851,12 @@ const ItemOnboardingRun = ({
     };
   }, []);
   /** Whether the draft, read again, differs from what is on the screen. */
-  const followDraft = (now: DraftNow, read: DefaultValuesResult): boolean => {
+  const followDraft = (
+    now: DraftNow,
+    read: DefaultValuesResult,
+    /** R-423: a typed form back on its own draft. */
+    own = false,
+  ): boolean => {
     const form = halfTyped.current;
     if (form === null) return false;
     const saved = context.savedKind;
@@ -1856,6 +1872,7 @@ const ItemOnboardingRun = ({
     const cellarSaid =
       pinnedCellarId === undefined &&
       (now.cellarId !== context.savedIn || now.noCellar !== context.savedNone);
+    const serverHasNewer = own && form.asSent();
     let changed = false;
     // Now, not at the next render: what is kept next is what it holds.
     flushSync(() => {
@@ -1865,12 +1882,13 @@ const ItemOnboardingRun = ({
         savedKind: now.itemType,
         savedIn: now.cellarId,
         savedNone: now.noCellar,
+        ...(own ? { sessionOpen: true } : {}),
         ...(context.itemOnboardingId === context.filedAs
           ? { reopenCount: now.reopenCount, sessionItemType: now.itemType }
           : {}),
         ...(newKind === undefined ? {} : { itemType: newKind }),
       });
-      if (cellarSaid && !ownPick.current) {
+      if (cellarSaid && (!ownPick.current || serverHasNewer)) {
         send({ type: "SET_CELLAR", cellarId: into, chosen: now.noCellar });
       }
       changed = form.follow({
@@ -1879,16 +1897,76 @@ const ItemOnboardingRun = ({
         otherKind: (newKind ?? itemType) !== (read.itemType ?? now.itemType),
         newKind,
         moved: kindMoved || (cellarSaid && into !== (context.cellarId ?? null)),
+        own,
       });
     });
     return changed;
   };
   const latestFollow = useRef(followDraft);
   latestFollow.current = followDraft;
-  const lookNow = async (shownAgain: boolean): Promise<Looked> => {
-    if (resumeId === undefined || !online || halfTyped.current === null) {
+  // R-423: the draft a typed form became, once a save of it was sent, here or
+  // before the page was left. `known`: the server said what it is by now.
+  const goingOn = useRef<{ id: string; known: boolean } | null>(null);
+  const lookAtOwn = async (shownAgain: boolean): Promise<Looked> => {
+    const own = goingOn.current;
+    if (own === null || (own.known && !shownAgain)) return "same";
+    if (shownAgain && halfTyped.current?.busy) return "same";
+    const { id } = own;
+    const found = await within(
+      (async () => {
+        const now = await readDraftNow(urqlClient, id);
+        const ended = closedDraft(id, now);
+        if (ended !== undefined) return ended;
+        if (now === null) return "none";
+        // Never saved: what was typed is only here.
+        if (now.status !== "NEEDS_DETAILS") return { now, read: null };
+        const read = await readDefaults(
+          {
+            urqlClient,
+            itemType: now.itemType,
+            itemOnboardingId: id,
+            resumed: true,
+          },
+          false,
+        );
+        return read.closed ?? { now, read };
+      })(),
+      LOOK_MS,
+    );
+    if (found === undefined || !here.current || goingOn.current !== own) {
       return "same";
     }
+    own.known = true;
+    if (found === "none") return "same";
+    if ("how" in found) {
+      // A tap finds out for itself, and says so.
+      if (!shownAgain) return found;
+      goingOn.current = null;
+      flushSync(() => {
+        send({ type: "START_FRESH" });
+        halfTyped.current?.clear();
+      });
+      return "changed";
+    }
+    if (found.read !== null) {
+      latestFollow.current(found.now, found.read, true);
+      return "same";
+    }
+    send({
+      type: "FOLLOWED",
+      readAt: found.now.updatedAt,
+      savedKind: found.now.itemType,
+      savedIn: found.now.cellarId,
+      savedNone: found.now.noCellar,
+      reopenCount: found.now.reopenCount,
+      sessionItemType: found.now.itemType,
+      sessionOpen: true,
+    });
+    return "same";
+  };
+  const lookNow = async (shownAgain: boolean): Promise<Looked> => {
+    if (!online || halfTyped.current === null) return "same";
+    if (resumeId === undefined) return lookAtOwn(shownAgain);
     // The draft `readAt` was read from. R-248: another one than the address
     // names when the label was read again as another kind. R-280: not the
     // session a back label was read into, which nobody else has.
@@ -1952,7 +2030,7 @@ const ItemOnboardingRun = ({
     return looking.current;
   };
   useEffect(() => {
-    if (!inForm || resumeId === undefined) return;
+    if (!inForm) return;
     if (!formShown.current) {
       formShown.current = true;
       return;
@@ -1960,7 +2038,7 @@ const ItemOnboardingRun = ({
     void look.current(true).then((found) => {
       if (typeof found === "object") send({ type: "CLOSED", closed: found });
     });
-  }, [inForm, resumeId, send]);
+  }, [inForm, send]);
   // VN-1: another tab or window may have changed it while this one waited.
   useEffect(() => {
     if (!inForm || resumeId === undefined) return;
@@ -3455,6 +3533,26 @@ const ItemOnboardingRun = ({
             onUseTypedMatch={(item) =>
               void addLookAlike({ type: "USE_IMAGE_MATCH", item }, true)
             }
+            {...(resumeId === undefined
+              ? {
+                  onGoOn: (onboardingId: string | null) => {
+                    if (onboardingId === null) {
+                      goingOn.current = null;
+                      send({ type: "START_FRESH" });
+                      return;
+                    }
+                    goingOn.current = { id: onboardingId, known: false };
+                    send({ type: "GO_ON_AS", onboardingId });
+                    void look.current(true);
+                  },
+                  onSaving: () => {
+                    goingOn.current ??= {
+                      id: context.itemOnboardingId,
+                      known: true,
+                    };
+                  },
+                }
+              : {})}
             lookAgain={() => look.current(false)}
             checking={checking}
             inCellar={inCellar}
@@ -3525,7 +3623,10 @@ const ItemOnboardingRun = ({
             });
             const { name } = filed.item;
             notify(
-              addedWords(name, into !== null),
+              addedWords(name, into !== null, {
+                itemType: filed.item.type,
+                quantity: filed.count,
+              }),
               bottle === undefined || onUndoFiled === undefined
                 ? {}
                 : { undo: () => onUndoFiled({ name, href, bottle }) },

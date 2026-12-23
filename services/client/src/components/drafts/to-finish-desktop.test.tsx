@@ -1015,6 +1015,37 @@ describe("the pane's name box", () => {
   });
 });
 
+describe("R-421: a double tap", () => {
+  const tap = (name: string) =>
+    act(async () => {
+      const found = button(name);
+      assert.ok(found, `no ${name}`);
+      found.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX: 900,
+          clientY: 700,
+        }),
+      );
+    });
+
+  test("on the pane's delete takes one draft, not the next one too", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    const first = current();
+    await tap("Delete draft");
+    await flush(5);
+    const next = current();
+    assert.notEqual(next, first);
+    await tap("Delete draft");
+    await flush(5);
+    assert.equal(current(), next);
+  });
+});
+
 describe("Which one? in the pane", () => {
   test("1 adds the first look-alike into the draft's own cellar, not the list's scope; the row leaves", async () => {
     added.length = 0;

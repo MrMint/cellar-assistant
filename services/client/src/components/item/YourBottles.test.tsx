@@ -38,7 +38,10 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 let queryData: unknown;
+/** Reads made again, past the ones a page opens with. */
+let reads = 0;
 mock.module("urql", () => ({
+  createRequest: () => ({ key: 1 }),
   useQuery: ({ pause }: { pause?: boolean }) => [
     { data: pause === true ? undefined : queryData, fetching: false },
     () => {},
@@ -64,8 +67,15 @@ mock.module("urql", () => ({
     },
   ],
   useClient: () => ({
+    // What `useReread` asks of it.
+    operations$: () => {},
+    createRequestOperation: () => ({ key: 1 }),
+    reexecuteOperation: () => {},
     query: () => ({
-      toPromise: async () => ({ data: undefined }),
+      toPromise: async () => {
+        reads += 1;
+        return { data: undefined };
+      },
       subscribe: (see: (answer: object) => void) => {
         see({});
         return { unsubscribe: () => {} };
@@ -250,6 +260,32 @@ describe("R-399: more of it than the page reads", () => {
     assert.match(text("bottle-cellar"), /56 beers/);
     assert.match(text("your-bottles"), /Showing the first 50 of 56 beers/);
     assert.doesNotMatch(text("your-bottles"), /\b50 beers/);
+  });
+
+  test("R-424: one moved to another cellar has them counted again", async () => {
+    const show = (cellarId: string) =>
+      act(async () => {
+        root.render(
+          <ItemActionsProvider
+            subject={{ itemType: "BEER", itemId: "t-1", itemName: "Geuze" }}
+            defaultBottle={null}
+          >
+            <YourBottles
+              itemType="BEER"
+              itemName="Geuze"
+              bottles={[{ ...open, cellarId }]}
+              total={56}
+            />
+          </ItemActionsProvider>,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    await show("c-1");
+    reads = 0;
+    await show("c-1");
+    assert.equal(reads, 0);
+    await show("c-2");
+    assert.equal(reads, 1);
   });
 });
 

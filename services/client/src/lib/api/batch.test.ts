@@ -3,10 +3,12 @@
  * (`makeApiClient`: graphcache, its schema and its updates) over a stubbed
  * transport.
  */
+
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSchema, isObjectType } from "graphql";
+import { MyBottleCountsQuery } from "@/components/item/fragments";
 import { AllBottlesCountsQuery, CellarOpenCountsQuery } from "./all-bottles.ts";
 import {
   addBottles,
@@ -452,6 +454,33 @@ describe("what a settled batch drops from the cache", () => {
   });
 
   describe("what the cellars and drinks themselves hold (R-331)", () => {
+    const Move = graphql(`
+      mutation Move {
+        updateCellarItem(cellarId: "home", cellarItemId: "b1", input: {}) {
+          __typename
+          ... on CellarItem {
+            id
+            cellarId
+          }
+        }
+      }
+    `);
+    const Listed = graphql(`
+      query Listed($itemId: ID!, $type: ItemType!) {
+        item(id: $itemId, type: $type) {
+          __typename
+          ... on QueryItemSuccess {
+            data {
+              __typename
+              id
+              myBottles(first: 1) {
+                totalCount
+              }
+            }
+          }
+        }
+      }
+    `);
     const KINDS = (n: number) => ({
       __typename: "ItemTypeCounts",
       ...COUNTS,
@@ -479,6 +508,10 @@ describe("what a settled batch drops from the cache", () => {
                   myBottles: {
                     __typename: "CellarItemConnection",
                     totalCount: 3,
+                  },
+                  myBottleCounts: {
+                    __typename: "MyBottleCountConnection",
+                    edges: [],
                   },
                 },
               }
@@ -532,6 +565,47 @@ describe("what a settled batch drops from the cache", () => {
     });
     test("a move doesn't say where from: every cellar", async () => {
       expect(await askedAgain("MOVE")).toEqual(["lake", "home", "Drink"]);
+    });
+    test("R-424: a bottle moved on its own counts the drink's bottles again", async () => {
+      for (const [document, asked] of [
+        [MyBottleCountsQuery, 2],
+        [Listed, 1],
+      ] as const) {
+        const c = clientOf(({ name }) =>
+          name === "Move"
+            ? {
+                updateCellarItem: {
+                  __typename: "CellarItem",
+                  id: "b1",
+                  cellarId: "lake",
+                },
+              }
+            : {
+                item: {
+                  __typename: "QueryItemSuccess",
+                  data: {
+                    __typename: "Wine",
+                    id: "w1",
+                    myBottleCounts: {
+                      __typename: "MyBottleCountConnection",
+                      edges: [],
+                    },
+                    myBottles: {
+                      __typename: "CellarItemConnection",
+                      totalCount: 60,
+                    },
+                  },
+                },
+              },
+        );
+        const wine = { itemId: "w1", type: "WINE" } as const;
+        await c.client.query(document, wine);
+        await c.client.mutation(Move, {});
+        await c.client.query(document, wine);
+        expect(c.sent.filter(({ name }) => name !== "Move")).toHaveLength(
+          asked,
+        );
+      }
     });
     test("drafts alone touch neither", async () => {
       expect(await askedAgain("SET_DRAFTS")).toEqual([]);
