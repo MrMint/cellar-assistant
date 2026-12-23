@@ -1274,7 +1274,9 @@ export const OnboardingItemForm = ({
         <div
           className="flex flex-col gap-6 pb-4"
           onFocusCapture={(event) => {
-            if (event.target.matches("input, textarea")) setTypingIn("in");
+            const typing = event.target.matches("input, textarea");
+            // A picker's own search box goes without a blur.
+            setTypingIn((was) => (typing ? "in" : was && "left"));
           }}
           onBlurCapture={() => setTypingIn((was) => was && "left")}
         >

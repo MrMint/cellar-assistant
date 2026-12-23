@@ -165,6 +165,15 @@ test("R-608: the count row isn't back under a tap that leaves a field", async ()
     await new Promise((r) => setTimeout(r, 400));
   });
   assert.equal(aside(), false);
+  // A picker's search box is gone with no blur: the focus is on its button.
+  await act(async () => field().focus());
+  await act(async () => {
+    document
+      .querySelector('[role="combobox"]')
+      ?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 400));
+  });
+  assert.equal(aside(), false);
 });
 
 test("a number that fails its check digit is refused on the field, nothing sent", async () => {
