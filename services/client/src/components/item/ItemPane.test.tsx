@@ -16,26 +16,34 @@ GlobalRegistrator.register({ url: "http://localhost/cellars/c-shelf/items" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 type MenuProps = {
+  open?: boolean;
   cellarId?: string | null;
   nextUp?: { id: string; cellarId: string; isOwner: boolean } | null;
   noun?: string;
   held?: number;
 };
 const menus: MenuProps[] = [];
+/** H-169's tests: the real menu, urql client and graphcache. */
+let live = false;
+const realMenu = { ...(await import("./parts/ItemMenu")) };
 mock.module("./parts/ItemMenu", () => ({
+  ...realMenu,
   ItemMenu: (props: MenuProps) => {
     menus.push(props);
-    return null;
+    return live ? <realMenu.ItemMenu {...(props as never)} /> : null;
   },
 }));
 // The real module under the stand-ins, so any other import still resolves.
-const realUrql = await import("urql");
+const realUrql = { ...(await import("urql")) };
 const client = {};
 let read: Record<string, unknown> = { data: undefined, fetching: true };
 mock.module("urql", () => ({
   ...realUrql,
-  useQuery: () => [read, () => {}],
-  useClient: () => client,
+  useQuery: (args: never) =>
+    // biome-ignore lint/correctness/useHookAtTopLevel: `live` holds for a whole test.
+    live ? realUrql.useQuery(args) : [read, () => {}],
+  // biome-ignore lint/correctness/useHookAtTopLevel: as above.
+  useClient: () => (live ? realUrql.useClient() : client),
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {}, replace: () => {} }),
@@ -43,9 +51,13 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { act } = await import("react");
+const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
-const { ItemPane, ItemPaneMenu } = await import("./ItemPane");
+const { ItemPane, ItemPaneMenu, useItemPaneSource } =
+  await import("./ItemPane");
+const { makeApiClient } = await import("@/lib/api/urql-client");
+const { buildSchema, graphql } = await import("graphql");
+const { readFileSync } = await import("node:fs");
 
 type Source = Parameters<typeof ItemPaneMenu>[0]["source"];
 const ready = {
@@ -180,5 +192,246 @@ describe("a drink that didn't open in the pane (XB-3)", () => {
     assert.match(text, /Can’t open this drink/);
     assert.match(text, /Open the full page/);
     assert.doesNotMatch(text, /Sign in/);
+  });
+});
+
+/**
+ * H-169: Next, then every action before the next bottle's answer lands. The
+ * server answers from the schema: what `rows` says, and empty for the rest.
+ */
+describe("the pane's Next (H-169)", () => {
+  const schema = buildSchema(
+    readFileSync(
+      new URL("../../../../../packages/schema/schema.graphql", import.meta.url),
+      "utf8",
+    ),
+  );
+  type Row = Record<string, unknown>;
+  const names: Record<string, string> = { one: "Ale", two: "Bock" };
+  /** Bottles finished on another device. */
+  let finished: string[] = [];
+  const beer = (id: string): Row => {
+    const bottle: Row = {
+      __typename: "CellarItem",
+      id: `bottle-${id}`,
+      cellarId: "c",
+      percentageRemaining: 100,
+      openAt: null,
+      emptyAt: finished.includes(id) ? "2026-12-01T00:00:00Z" : null,
+      cellar: {
+        __typename: "Cellar",
+        id: "c",
+        name: "Home",
+        createdById: "me",
+      },
+    };
+    return {
+      __typename: "Beer",
+      id,
+      type: "BEER",
+      name: names[id],
+      createdById: "me",
+      score: { __typename: "ItemScore", average: null, count: 0 },
+      myReview: {
+        __typename: "ItemReview",
+        id: `review-${id}`,
+        itemId: id,
+        itemType: "BEER",
+        score: 4,
+        userId: "me",
+      },
+      myBottles: {
+        totalCount: 1,
+        pageInfo: { hasNextPage: false },
+        edges: [{ cursor: "1", node: bottle }],
+      },
+    };
+  };
+  const roots = (v: Row): Row => ({
+    me: { __typename: "Me", id: "me" },
+    myCellars: {
+      __typename: "CellarConnection",
+      pageInfo: { hasNextPage: false },
+      edges: [
+        {
+          cursor: "1",
+          node: {
+            __typename: "Cellar",
+            id: "c",
+            name: "Home",
+            createdById: "me",
+          },
+        },
+      ],
+    },
+    item: { __typename: "QueryItemSuccess", data: beer(String(v.itemId)) },
+  });
+  const wrote: string[] = [];
+  let slow = 0;
+  let down = false;
+  const serve = async (_url: unknown, init?: RequestInit) => {
+    const { query, variables } = JSON.parse(String(init?.body));
+    const isWrite = query.trimStart().startsWith("mutation");
+    if (isWrite) wrote.push(JSON.stringify(variables));
+    const answer = isWrite
+      ? { data: null, errors: [{ message: "no" }] }
+      : await graphql({
+          schema,
+          source: query,
+          variableValues: variables,
+          rootValue: roots(variables),
+          typeResolver: (value) => (value as { __typename: string }).__typename,
+          fieldResolver: (from, _args, _ctx, info) => {
+            const held = (from as Row)[info.fieldName];
+            if (held !== undefined) return held;
+            const type = String(info.returnType);
+            if (!type.endsWith("!")) return null;
+            if (type.startsWith("[")) return [];
+            const bare = type.slice(0, -1);
+            if (bare.endsWith("Connection") || bare === "PageInfo")
+              return { __typename: bare, edges: [], totalCount: 0 };
+            return (
+              { Boolean: false, Int: 0, Float: 0, ID: "x", String: "x" }[
+                bare
+              ] ??
+              (/Date/.test(bare)
+                ? "2026-01-01T00:00:00Z"
+                : { __typename: bare, id: "x" })
+            );
+          },
+        });
+    if (!isWrite) await new Promise((resolve) => setTimeout(resolve, slow));
+    if (down) throw new TypeError("Failed to fetch");
+    return new Response(JSON.stringify(answer), {
+      headers: { "content-type": "application/json" },
+    });
+  };
+
+  let step: (id: string) => void = () => {};
+  const Pane = () => {
+    const [id, setId] = useState("one");
+    step = setId;
+    const source = useItemPaneSource(id, "BEER");
+    return (
+      <>
+        <ItemPaneMenu source={source} cellarId="c" />
+        <ItemPane itemId={id} itemType="BEER" cellarId="c" source={source} />
+      </>
+    );
+  };
+  const wait = (ms: number) =>
+    act(() => new Promise((resolve) => setTimeout(resolve, ms)));
+  const until = async (what: string, done: () => boolean) => {
+    for (let i = 0; i < 200 && !done(); i += 1) await wait(10);
+    assert.ok(done(), `${what}: ${document.body.textContent}`);
+  };
+  const pane = () => document.querySelector('[data-testid="item-pane"]');
+  const more = () =>
+    document.querySelector<HTMLButtonElement>('[aria-label="More actions"]');
+  /** What a tap can reach: `inert` takes a part out, as a browser does. */
+  const reachable = () =>
+    [...document.querySelectorAll<HTMLButtonElement>("button")].filter(
+      (one) => !one.disabled && one.closest("[inert]") === null,
+    );
+  const press = (one: HTMLElement | null | undefined) =>
+    act(async () => {
+      assert.ok(one);
+      one.click();
+    });
+  const next = (id: string) => act(async () => step(id));
+  const menuRow = (words: RegExp) =>
+    reachable().find((one) => words.test(one.textContent ?? ""));
+
+  beforeEach(async () => {
+    live = true;
+    slow = 0;
+    down = false;
+    finished = [];
+    wrote.length = 0;
+    const { client: api } = makeApiClient({ fetch: serve as typeof fetch });
+    await act(async () =>
+      root.render(
+        <realUrql.Provider value={api}>
+          <Pane />
+        </realUrql.Provider>,
+      ),
+    );
+    await until("the first bottle", () => more()?.disabled === false);
+    assert.match(pane()?.textContent ?? "", /Ale/);
+  });
+  afterEach(() => {
+    live = false;
+  });
+
+  const tapEverything = async () => {
+    for (const one of reachable()) if (one.isConnected) await press(one);
+    for (const row of reachable()) if (row.isConnected) await press(row);
+    await wait(20);
+  };
+
+  test("the bottle on screen can be acted on, and its write names it", async () => {
+    await press(more());
+    await until("the menu", () => menuRow(/Mark finished/) !== undefined);
+    await press(menuRow(/Mark finished/));
+    await until("the write", () => wrote.length > 0);
+    assert.match(wrote[0] ?? "", /bottle-one/);
+  });
+
+  test("a bottle not read before: nothing of the last one is there to tap", async () => {
+    slow = 300;
+    await next("two");
+    assert.doesNotMatch(pane()?.textContent ?? "", /Ale/);
+    assert.equal(more()?.disabled, true);
+    await tapEverything();
+    assert.deepEqual(wrote, []);
+    await until("the next bottle", () => more()?.disabled === false);
+    assert.match(pane()?.textContent ?? "", /Bock/);
+    await press(more());
+    await until("the menu", () => menuRow(/Mark finished/) !== undefined);
+    await press(menuRow(/Mark finished/));
+    await until("the write", () => wrote.length > 0);
+    assert.match(wrote.join(), /bottle-two/);
+    assert.doesNotMatch(wrote.join(), /one/);
+  });
+
+  test("a bottle read before is there at once, off until the server has answered", async () => {
+    await next("two");
+    await until("the next bottle", () => more()?.disabled === false);
+    finished = ["one"];
+    names.one = "Ale, renamed";
+    slow = 300;
+    try {
+      await next("one");
+      await wait(20);
+      assert.match(pane()?.textContent ?? "", /Ale/);
+      assert.doesNotMatch(pane()?.textContent ?? "", /renamed/);
+      assert.equal(more()?.disabled, true);
+      await tapEverything();
+      assert.deepEqual(wrote, []);
+      await until("the answer", () => more()?.disabled === false);
+      assert.match(pane()?.textContent ?? "", /renamed/);
+      assert.equal(document.querySelector("[inert]"), null);
+    } finally {
+      names.one = "Ale";
+    }
+  });
+
+  test("an open menu does not come up again on the next bottle", async () => {
+    await press(more());
+    await until("the menu", () => menuRow(/Mark finished/) !== undefined);
+    await next("two");
+    await until("the next bottle", () => more()?.disabled === false);
+    await wait(50);
+    assert.equal(menus.at(-1)?.open, false);
+  });
+
+  test("a next bottle that can't be read says so, with no bottle's actions", async () => {
+    down = true;
+    await next("two");
+    await until("the reason", () =>
+      /Can’t open this drink/.test(pane()?.textContent ?? ""),
+    );
+    assert.equal(more()?.disabled, true);
+    assert.doesNotMatch(pane()?.textContent ?? "", /Ale/);
   });
 });

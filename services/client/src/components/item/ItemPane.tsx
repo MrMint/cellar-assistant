@@ -43,12 +43,19 @@ export type ItemPaneProps = {
 };
 
 /** What the pane reads: its state, and the re-run a write calls. */
-export type ItemPaneSource = { state: State; refresh: () => void };
+export type ItemPaneSource = {
+  state: State;
+  refresh: () => void;
+  /** H-169: an answer kept from before is on screen: nothing acts on it. */
+  waiting?: boolean;
+};
 
 type State =
   | { phase: "loading" }
   | { phase: "error"; message: string }
   | { phase: "ready"; data: ItemPageData };
+
+const LOADING: State = { phase: "loading" };
 
 /**
  * The item's read for the pane, lifted so a menu beside the pane can use it
@@ -72,12 +79,38 @@ export function useItemPaneSource(
     requestPolicy: "cache-and-network",
     pause,
   });
-  const [state, setState] = useState<State>({ phase: "loading" });
+  // H-169: what is held says whose it is, so the item before this one is
+  // never drawn, or written to, as this one.
+  const key = `${itemType}:${itemId}`;
+  const [held, setHeld] = useState({ key, state: LOADING, answered: false });
+  const { state, answered } =
+    held.key === key ? held : { state: LOADING, answered: false };
   const reread = useReread(ItemPageQuery, variables);
   const refresh = useCallback(() => void reread(), [reread]);
-  const { data, error } = result;
+  // `useQuery` keeps its last answer through a change of item.
+  const asked = result.operation?.variables as typeof variables | undefined;
+  const own =
+    asked === undefined || (asked.itemId === itemId && asked.type === itemType);
+  const data = own ? result.data : undefined;
+  const error = own ? result.error : undefined;
+  // Once per showing: has the server answered, or is this the cache's?
+  const [server, setServer] = useState<string | null>(null);
+  if (server !== null && server !== key) setServer(null);
+  else if (
+    server === null &&
+    !result.fetching &&
+    !result.stale &&
+    (data !== undefined || error !== undefined)
+  ) {
+    setServer(key);
+  }
+  const fresh = server === key;
 
   useEffect(() => {
+    const setState = (state: State) => setHeld({ key, state, answered: fresh });
+    setHeld((was) =>
+      was.key === key ? was : { key, state: LOADING, answered: false },
+    );
     if (error !== undefined && data === undefined) {
       setState({
         phase: "error",
@@ -86,7 +119,7 @@ export function useItemPaneSource(
       return;
     }
     if (data === undefined) {
-      setState({ phase: "loading" });
+      setState(LOADING);
       return;
     }
     let live = true;
@@ -112,9 +145,9 @@ export function useItemPaneSource(
     return () => {
       live = false;
     };
-  }, [client, data, error, itemId, itemType]);
+  }, [client, data, error, fresh, itemId, itemType, key]);
 
-  return { state, refresh };
+  return { state, refresh, waiting: !answered };
 }
 
 /**
@@ -132,7 +165,7 @@ export function ItemPane({
   pageHref,
 }: ItemPaneProps) {
   const own = useItemPaneSource(itemId, itemType, source !== undefined);
-  const { state, refresh } = source ?? own;
+  const { state, refresh, waiting = false } = source ?? own;
   if (state.phase === "ready") {
     return (
       <PaneRefreshProvider value={refresh}>
@@ -143,18 +176,23 @@ export function ItemPane({
               <ItemPaneMenu source={own} cellarId={cellarId} plain />
             </div>
           )}
-          <ItemPageView
-            {...state.data}
-            selected={null}
-            cellarId={cellarId ?? null}
-            parent={cellarId === undefined ? "/" : `/cellars/${cellarId}/items`}
-            pane
-            // F-201 (Home-desktop `search`): the pane with no disc chrome is
-            // search's quick look, which leads with Check in and Add to a
-            // list under the title; the shelf's pane (a `source`) keeps the
-            // bottle block's order (Cellars-desktop `shelf-pane`).
-            paneLead={source === undefined}
-          />
+          {/* H-169: an answer kept from before can be read, not acted on. */}
+          <div inert={waiting} aria-busy={waiting || undefined}>
+            <ItemPageView
+              {...state.data}
+              selected={null}
+              cellarId={cellarId ?? null}
+              parent={
+                cellarId === undefined ? "/" : `/cellars/${cellarId}/items`
+              }
+              pane
+              // F-201 (Home-desktop `search`): the pane with no disc chrome is
+              // search's quick look, which leads with Check in and Add to a
+              // list under the title; the shelf's pane (a `source`) keeps the
+              // bottle block's order (Cellars-desktop `shelf-pane`).
+              paneLead={source === undefined}
+            />
+          </div>
           {pageHref !== undefined && (
             <Link
               href={pageHref}
@@ -233,15 +271,17 @@ export function ItemPaneMenu({
   plain?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const { state, refresh } = source;
+  const { state, refresh, waiting = false } = source;
   const data = state.phase === "ready" ? state.data : null;
+  // H-169: one item's menu never comes up again on the next.
+  if (data === null && open) setOpen(false);
   const Trigger = plain ? IconButton : GlassDisc;
   return (
     <>
       <Trigger
         aria-label="More actions"
         aria-haspopup="dialog"
-        disabled={data === null}
+        disabled={data === null || waiting}
         onClick={() => setOpen(true)}
       >
         <More aria-hidden />

@@ -318,7 +318,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
     const given = override[operationName];
     const answer =
       typeof given === "function"
-        ? (given as (v: Record<string, unknown>) => unknown)(variables)
+        ? await (given as (v: Record<string, unknown>) => unknown)(variables)
         : given;
     return new Response(JSON.stringify(answer), {
       status: 200,
@@ -901,6 +901,88 @@ describe("PourSheet", () => {
       tierListId: "t1",
       expectedSeq: 6,
     });
+  });
+
+  test("H-171: How was it? opens on this drink's rating as it is now, never on an older answer", async () => {
+    const scores: Record<string, number> = { w1: 2, w2: 3 };
+    const changes: Record<string, unknown>[] = [];
+    let refuse = false;
+    override = {
+      PourFollowUp: async (v: Record<string, unknown>) => ({
+        data: {
+          me: { id: await new Promise((r) => setTimeout(r, 30, "me")) },
+          item: {
+            __typename: "QueryItemSuccess",
+            data: {
+              __typename: "Wine",
+              id: v.itemId,
+              myReview: {
+                __typename: "ItemReview",
+                id: `r-${v.itemId}`,
+                score: scores[String(v.itemId)],
+              },
+              tierListEntries: { edges: [] },
+            },
+          },
+        },
+      }),
+      UpdateItemReview: (v: Record<string, unknown>) => {
+        changes.push(v);
+        return {
+          data: {
+            updateItemReview: refuse
+              ? {
+                  __typename: "ForbiddenError",
+                  code: "FORBIDDEN",
+                  message: "Only its writer can change a rating.",
+                }
+              : { __typename: "ItemReview", id: v.reviewId, score: 5 },
+          },
+        };
+      },
+    };
+    const show = (open: boolean, itemId: string) =>
+      render(
+        <PourSheet
+          open={open}
+          onOpenChange={() => {}}
+          bottle={{
+            cellarId: "c1",
+            cellarItemId: "b1",
+            openAt: null,
+            percentageRemaining: 0,
+            start: "rate",
+          }}
+          subject={{ itemType: "WINE", itemId, itemName: itemId }}
+        />,
+      );
+    const waits = async () => {
+      assert.doesNotMatch(document.body.textContent ?? "", /you gave it/);
+      assert.equal(button(/^Keep /), undefined);
+      await flush(80);
+    };
+    await show(true, "w1");
+    await waits();
+    assert.ok(button("Keep 2.0"));
+    await show(false, "w1");
+    scores.w1 = 4;
+    await show(true, "w1");
+    await waits();
+    assert.ok(button("Keep 4.0"));
+    await show(false, "w1");
+    await show(true, "w2");
+    await waits();
+    assert.ok(button("Keep 3.0"));
+
+    // Somebody else's: refused in words, and the sheet stays.
+    refuse = true;
+    await click(document.querySelector('input[type="radio"][value="5"]'));
+    await click(button("Save 5.0"));
+    await flush(80);
+    assert.match(document.body.textContent ?? "", /Only its writer/);
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0]?.itemId, "w2");
+    assert.equal(changes[0]?.reviewId, "r-w2");
   });
 
   test("a band step that cannot read its list says so and moves on (F-158)", async () => {
