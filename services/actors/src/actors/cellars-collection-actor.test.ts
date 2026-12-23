@@ -1341,6 +1341,26 @@ describe.skipIf(skip)("CellarsCollectionActor", () => {
       });
     });
 
+    it("a bottle with nothing left is not offered, and hides no full one", async () => {
+      await withTestDb(async (db) => {
+        const { me, mine } = await seedPeople(db);
+        const [both, gone] = [
+          await seedWine(db, me, "Both"),
+          await seedWine(db, me, "Gone"),
+        ];
+        // The last pour writes 0% and leaves "Finished it?" to be answered.
+        const open = `${inDays(-4)}T12:00:00Z`;
+        await putIn(db, mine, me, both, { open, left: 0 });
+        await putIn(db, mine, me, gone, { open, left: 0 });
+        const full = await putIn(db, mine, me, both, { until: inDays(5) });
+        const actor = await collection(db, me);
+        const { picks } = await actor.drinkTonight(userCtx(me), zone);
+        expect(picks.map((p) => [p.reason, p.bottle.id, p.sameHere])).toEqual([
+          ["CLOSING", full, 1],
+        ]);
+      });
+    });
+
     it("leaves out what I put away, for as long as it lasts, and counts it", async () => {
       await withTestDb(async (db) => {
         const { me, partner, mine } = await seedPeople(db);

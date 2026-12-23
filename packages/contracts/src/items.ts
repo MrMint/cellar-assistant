@@ -496,6 +496,8 @@ export type AttachItemImageInput = {
   readonly placeholder?: string | null;
   /** Mint it to make the call idempotent (§8.4). */
   readonly imageId?: string | null;
+  /** A batch's: its models wait this long, as `create`'s do (B8). */
+  readonly followUpDelayMs?: number | null;
 };
 
 export type AddItemReviewInput = {
@@ -793,10 +795,11 @@ export type InternalItemActorInterface = {
   /**
    * Undo of a drink a batch made, if `actorUserId` made it and nothing uses
    * it: no bottle, log, review, list, recipe, menu line or suggestion (D10).
+   * `imageId` is the photo the batch gave it, which goes with it.
    */
   takeBackCreated(
     ctx: Ctx,
-    input: { readonly actorUserId: string },
+    input: { readonly actorUserId: string; readonly imageId?: string | null },
   ): Promise<TakeBackCreatedResult>;
 };
 

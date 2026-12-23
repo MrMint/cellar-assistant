@@ -18,8 +18,8 @@ import type { AiJob } from "./ai-jobs";
 import { ContinueSection } from "./ContinueShelf";
 import { CountDoor } from "./CountDoor";
 import { openBottlesFromNodes } from "./continue";
-import { DrinkTonight } from "./DrinkTonight";
-import { type TonightAnswer, threePicks, tonightAnswer } from "./drink-tonight";
+import { DrinkTonightHere } from "./DrinkTonight";
+import { firstTonight, hasTonight, tonightAnswer } from "./drink-tonight";
 import { ActivityLoadError, FriendsFeed } from "./FriendsFeed";
 import { HomeInbox } from "./HomeInbox";
 import { isNewPerson, itemCountLine } from "./landing";
@@ -94,35 +94,23 @@ const readNearby = cache(async () => {
 });
 
 /**
- * How long Home waits for Drink tonight. What comes under the row is not drawn
- * before its answer, so a read this late draws no row this time (T3).
- */
-export const TONIGHT_WAIT_MS = 2000;
-
-/**
  * Drink tonight's three, for every cellar of yours: which one you are at is
  * known only in the browser (T2). The rest of the list stays here; the sheet
- * reads it as it opens.
+ * reads it as it opens. Whose tonight it is takes their zone: before their
+ * browser has written it nothing is read, and the row asks from there (R-352).
  */
-const readTonight = cache(async (): Promise<TonightAnswer | null> => {
-  const timeZone = (await getTimeZoneFromCookie()) ?? "UTC";
-  const read = async () => {
-    const data = await apiServerQuery(DrinkTonightQuery, {
+const readTonight = cache(async () => {
+  const zone = await getTimeZoneFromCookie();
+  const read = async (timeZone: string) =>
+    tonightAnswer(
+      await apiServerQuery(DrinkTonightQuery, { timeZone, cellarId: null }),
+      await requestNow(),
       timeZone,
-      cellarId: null,
-    });
-    const answer = tonightAnswer(data, await requestNow(), timeZone);
-    return answer && { ...answer, bottles: threePicks(answer.bottles) };
+    );
+  return {
+    zone,
+    first: zone === null ? null : await firstTonight(read(zone)),
   };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), TONIGHT_WAIT_MS);
-  });
-  try {
-    return await Promise.race([read().catch(() => null), late]);
-  } finally {
-    clearTimeout(timer);
-  }
 });
 
 /**
@@ -229,11 +217,9 @@ export function WhereSection() {
 
 /** Drink tonight's row; nothing when nothing fits, or the read failed. */
 export async function TonightSection() {
-  const first = await readTonight();
-  if (first === null || (first.bottles.length === 0 && first.skipped === 0)) {
-    return null;
-  }
-  return <DrinkTonight first={first} />;
+  const { first, zone } = await readTonight();
+  if (zone !== null && !hasTonight(first)) return null;
+  return <DrinkTonightHere first={first} zone={zone} />;
 }
 
 /** The To finish row (HOM-5), and the AI jobs the shell's watcher follows. */

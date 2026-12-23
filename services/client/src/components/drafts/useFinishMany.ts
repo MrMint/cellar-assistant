@@ -240,12 +240,14 @@ export function useFinishMany({
     else if (!current && sawMoving.current !== batch.id) refresh();
   }, [status]);
 
+  // Only a confirm's drinks are drafts here; an import's rows never were.
+  const confirming = batch !== null && batch.action === "CONFIRM_DRAFTS";
   const rest =
-    batch === null || state === "done" || state === "undone"
+    !confirming || state === "done" || state === "undone"
       ? 0
       : batch.drinksTotal - batch.drinksDone;
   const moving = batch !== null && isBatchMoving(batch.status);
-  // A stopped batch's rest is ready too: one Add at a time, and its own first.
+  // A stopped confirm's rest is ready too: one Add at a time, and its own first.
   const showReady =
     summary !== null &&
     !moving &&
@@ -261,7 +263,7 @@ export function useFinishMany({
           0,
           summary.total -
             // Counted out already once the page has been read again.
-            (batch !== null && (moving || !current) && state !== "undone"
+            (confirming && (moving || !current) && state !== "undone"
               ? Math.max(0, batch.drinksDone - before)
               : 0),
         );

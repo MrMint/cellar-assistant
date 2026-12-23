@@ -282,6 +282,70 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
       });
     });
 
+    it("R-336: is sure only of the same maker's drink, and says whose each is", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const seedBy = async (maker: string | null, name: string) => {
+          const id = await seedWine(db, owner, name, "2019-01-01");
+          if (maker !== null) {
+            await db.execute(sql`
+              with b as (insert into public.brands (name) values (${maker}) returning id)
+              insert into public.item_brands (brand_id, wine_id, is_primary)
+              select id, ${id}::uuid, true from b`);
+          }
+          return id;
+        };
+        const reserva = await seedBy("Quillmarsh Bodega", "Ossuary Reserva");
+        const nobody = await seedBy(null, "Wrenfield Unsigned");
+        const mine = await seedBy("Thornwick Estate", "Tollgate Malbec");
+        await seedBy("Hollow Estate", "Tollgate Malbec");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ask = async (name: string, maker?: string | null) => {
+          const [match] = await actor.importMatches(userCtx(owner, "m"), [
+            {
+              rowIndex: 0,
+              name,
+              itemType: "WINE",
+              vintage: 2019,
+              ...(maker === undefined ? {} : { maker }),
+            },
+          ]);
+          const [first] = match?.candidates ?? [];
+          return [match?.status, first?.itemId, first?.maker];
+        };
+
+        expect(await ask("Ossuary Reserva", "quillmarsh  bodega")).toEqual([
+          "MATCH",
+          reserva,
+          "Quillmarsh Bodega",
+        ]);
+        expect(await ask("Ossuary Reserva", "Another House")).toEqual([
+          "CHECK",
+          reserva,
+          "Quillmarsh Bodega",
+        ]);
+        expect((await ask("Ossuary Reserva", ""))[0]).toBe("CHECK");
+        expect((await ask("Wrenfield Unsigned", "Another House"))[0]).toBe(
+          "CHECK",
+        );
+        expect(await ask("Wrenfield Unsigned", "")).toEqual([
+          "MATCH",
+          nobody,
+          undefined,
+        ]);
+        // Two of one name and year: its maker says which.
+        expect((await ask("Tollgate Malbec"))[0]).toBe("CHECK");
+        expect(await ask("Tollgate Malbec", "Thornwick Estate")).toEqual([
+          "MATCH",
+          mine,
+          "Thornwick Estate",
+        ]);
+        // A client that sends none is answered as before.
+        expect((await ask("Ossuary Reserva"))[0]).toBe("MATCH");
+      });
+    });
+
     it("F-4: finds the asked vintage among more same-name vintages than it reads", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);

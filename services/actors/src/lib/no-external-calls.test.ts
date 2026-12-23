@@ -127,6 +127,8 @@ const GUARDED: readonly Guarded[] = [
     file: "item-actor.ts",
     imports: [
       ...SHARED_IMPORTS,
+      // Pure: the limits a name and a year have, shared with the client.
+      "@cellar-assistant/contracts/draft-needs",
       "../lib/embedding-client.ts",
       "../lib/file-verification.ts",
       // X09: `friendshipsOf` / `friendIdsOf` for `friendsScore` — Drizzle

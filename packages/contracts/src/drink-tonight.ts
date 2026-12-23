@@ -147,7 +147,7 @@ export const tonightEndsAt = (now: Date, timeZone: string): Date => {
   return new Date(calendar.instant(tomorrow, DRINK_TONIGHT_SKIP_UNTIL_HOUR));
 };
 
-/** A bottle that is not finished, as the rule needs it. */
+/** A bottle with something left in it, as the rule needs it. */
 export type TonightBottle = {
   readonly id: string;
   readonly cellarId: string;
