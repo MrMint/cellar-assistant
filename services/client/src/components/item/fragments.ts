@@ -288,10 +288,14 @@ export const MyBottleCountsQuery = graphql(
         data {
           __typename
           id
-          myBottleCounts {
-            cellarId
-            sealed
-            open
+          myBottleCounts(first: 100) {
+            edges {
+              node {
+                cellarId
+                sealed
+                open
+              }
+            }
           }
         }
       }

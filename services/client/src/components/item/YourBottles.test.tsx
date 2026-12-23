@@ -215,7 +215,9 @@ describe("R-399: more of it than the page reads", () => {
         data: {
           __typename: "Beer",
           id: "t-1",
-          myBottleCounts: [{ cellarId: "c-1", sealed: 56, open: 0 }],
+          myBottleCounts: {
+            edges: [{ node: { cellarId: "c-1", sealed: 56, open: 0 } }],
+          },
         },
       },
     };

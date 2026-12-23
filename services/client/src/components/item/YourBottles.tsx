@@ -478,7 +478,8 @@ export function YourBottles({
   }, [drawn, partial, recount]);
   const counts =
     counted?.item?.__typename === "QueryItemSuccess"
-      ? (counted.item.data?.myBottleCounts ?? null)
+      ? (counted.item.data?.myBottleCounts.edges.map(({ node }) => node) ??
+        null)
       : null;
   const block = partial
     ? countedBlock(

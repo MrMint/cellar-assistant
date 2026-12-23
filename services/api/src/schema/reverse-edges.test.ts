@@ -907,17 +907,19 @@ describe("Item.myBottles / CellarItem.cellar (X09)", () => {
       "CellarActor.bottlesOf": many as never,
     });
     const doc = `{ item(type: WINE, id: "${W1}") { ... on QueryItemSuccess { data {
-         myBottleCounts { cellarId sealed open }
+         myBottleCounts(first: 100) { edges { node { cellarId sealed open } } }
        } } } }`;
     const result = await run(doc, testContext(invoke, viewer));
     expect(result.errors).toBeUndefined();
     expect(result.data).toEqual({
       item: {
         data: {
-          myBottleCounts: [
-            { cellarId: CELLAR, sealed: 129, open: 1 },
-            { cellarId: CELLAR_2, sealed: 2, open: 1 },
-          ],
+          myBottleCounts: {
+            edges: [
+              { node: { cellarId: CELLAR, sealed: 129, open: 1 } },
+              { node: { cellarId: CELLAR_2, sealed: 2, open: 1 } },
+            ],
+          },
         },
       },
     });

@@ -43,14 +43,16 @@ export function useMakeIt(): (
       onCount(now);
       if (now === count) return null;
       if (now === null) {
+        const again = () =>
+          window.setTimeout(() => void lookAgain(), LOOK_AGAIN_MS);
         const lookAgain = async () => {
           if (!isNewest()) return;
           const found = await countAfterLoss(client, batchId, count);
           if (!isNewest()) return;
-          if (found === null) window.setTimeout(lookAgain, LOOK_AGAIN_MS);
+          if (found === null) again();
           else onCount(found);
         };
-        window.setTimeout(lookAgain, LOOK_AGAIN_MS);
+        again();
       }
       return makeItProblem(null);
     },

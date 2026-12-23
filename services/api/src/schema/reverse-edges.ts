@@ -60,6 +60,7 @@ import {
   itemActorId,
   mapPage,
   NotFoundError,
+  offsetPage,
   orderOwnBottles,
   parseItemActorId,
   REVERSE_EDGE_MAX_PARENTS,
@@ -525,33 +526,46 @@ const MyBottleCountType = builder
     }),
   });
 
+const MyBottleCountConnection = builder.connectionObject(
+  { type: MyBottleCountType, name: "MyBottleCountConnection" },
+  { name: "MyBottleCountEdge" },
+);
+
+const loadBottleCounts = async (
+  keys: readonly string[],
+  context: ApiContext,
+): Promise<(Connection<MyBottleCount> | Error)[]> => {
+  const viewerId = context.ctx.viewerId;
+  if (viewerId === null) return emptyEdges<MyBottleCount>(keys);
+  const parsed = keys.map(parseOwnBottlesKey);
+  const found = await ownBottlesOf(parsed, viewerId, context);
+  return found.map((bottles, index) => {
+    if (bottles instanceof Error) return bottles;
+    try {
+      return connectionFromPage(
+        offsetPage(
+          countByCellar(bottles),
+          toPageArgs(parsed[index]?.args ?? {}),
+        ),
+      );
+    } catch (cause) {
+      return cause instanceof Error ? cause : new Error(String(cause));
+    }
+  });
+};
+
 builder.interfaceField(ItemInterface, "myBottleCounts", (t) =>
-  t.loadableList({
-    type: MyBottleCountType,
+  t.loadable({
+    type: MyBottleCountConnection,
     description:
       "How many of this you have, for each cellar you created or co-own that " +
       "holds one: every bottle still in the cellar counted, where a page of " +
       "`myBottles` stops at its `first`. Empty for an anonymous viewer. Two " +
       "batched hops per request, as `myBottles`.",
-    resolve: (item) => itemActorId(item),
-    load: async (
-      keys: string[],
-      context: ApiContext,
-    ): Promise<(readonly MyBottleCount[] | Error)[]> => {
-      const viewerId = context.ctx.viewerId;
-      if (viewerId === null) return keys.map(() => []);
-      const found = await ownBottlesOf(
-        keys.map((key) => {
-          const ref = parseItemActorId(key);
-          return ref === null ? null : { ref, status: "ACTIVE" };
-        }),
-        viewerId,
-        context,
-      );
-      return found.map((bottles) =>
-        bottles instanceof Error ? bottles : countByCellar(bottles),
-      );
-    },
+    args: t.arg.connectionArgs(),
+    resolve: (item, args) => ownBottlesKey(itemActorId(item), "ACTIVE", args),
+    load: (keys: string[], context: ApiContext) =>
+      loadBottleCounts(keys, context),
   }),
 );
 

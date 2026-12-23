@@ -26,11 +26,15 @@ const node = (
             ? []
             : [{ node: { brand: { name: opts.maker } } }],
       },
-      myBottleCounts: (opts.cellars ?? []).map((cellarId) => ({
-        cellarId,
-        sealed: opts.sealed ?? 1,
-        open: opts.open ?? 0,
-      })),
+      myBottleCounts: {
+        edges: (opts.cellars ?? []).map((cellarId) => ({
+          node: {
+            cellarId,
+            sealed: opts.sealed ?? 1,
+            open: opts.open ?? 0,
+          },
+        })),
+      },
     },
   },
 });

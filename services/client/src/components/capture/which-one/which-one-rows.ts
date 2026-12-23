@@ -16,8 +16,11 @@ type CandidateNode = {
     vintage?: unknown;
     brands: { edges: readonly { node: { brand: { name: string } } }[] };
     /** By cellar, every one counted (R-399). */
-    myBottleCounts?:
-      readonly { cellarId: string; sealed: number; open: number }[] | null;
+    myBottleCounts?: {
+      edges: readonly {
+        node: { cellarId: string; sealed: number; open: number };
+      }[];
+    } | null;
     images?: {
       edges: readonly { node: { file: { url: string | null } | null } }[];
     };
@@ -56,9 +59,9 @@ export const candidateRows = (
     const maker = node.item.brands.edges[0]?.node.brand.name ?? null;
     const year = yearOf(node.item.vintage);
     const photo = node.item.images?.edges[0]?.node.file?.url ?? null;
-    const here = node.item.myBottleCounts?.find(
-      (count) => count.cellarId === cellarId,
-    );
+    const here = node.item.myBottleCounts?.edges.find(
+      ({ node: count }) => count.cellarId === cellarId,
+    )?.node;
     const bottlesHere = here === undefined ? 0 : here.sealed + here.open;
     return {
       ...(photo === null ? {} : { photo }),
