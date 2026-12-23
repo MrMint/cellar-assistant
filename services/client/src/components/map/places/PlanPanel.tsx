@@ -257,7 +257,7 @@ export function PlanPanel({
         >
           <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
         </IconButton>
-        <h2 className="t-title m-0 flex-1 font-light text-ink">Plan</h2>
+        <h2 className="t-title m-0 flex-1 text-ink">Plan</h2>
       </header>
       <div className="flex flex-col gap-4 px-4 pb-4">
         <div className="flex items-baseline justify-between gap-2">

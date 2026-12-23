@@ -29,7 +29,7 @@ import {
   QuickLook,
   type QuickLookItem,
 } from "@/components/app/overlays/QuickLook";
-import { Stars } from "@/components/app/parts/Stars";
+import { formatKitScore, Stars } from "@/components/app/parts/Stars";
 import { SCROLLER_SELECTOR } from "@/components/app/TabBar";
 import { useNavigate } from "@/components/app/useNavigate";
 import { batchState, canResumeBatch } from "@/components/batch/batch-words";
@@ -767,7 +767,16 @@ export function CellarList({
             <BottlePhoto bottle={bottle} sizes="100vw" />
           </div>
         ),
-        extra: <Stars value={bottle.rating} size="lg" />,
+        extra: (
+          <div className="flex items-center gap-2">
+            <Stars value={bottle.rating} size="lg" />
+            {bottle.rating !== null && (
+              <span aria-hidden className="t-section tabular text-ink">
+                {formatKitScore(bottle.rating)}
+              </span>
+            )}
+          </div>
+        ),
         href: bottle.href,
       })),
     [order],

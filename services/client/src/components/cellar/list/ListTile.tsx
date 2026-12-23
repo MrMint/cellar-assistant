@@ -230,10 +230,13 @@ export const ListTile = memo(function ListTile({
         // hold to peek (touch audit 12), as the row tile has.
         "touch-none-select relative scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && !flat && "col-span-2",
-        // The box, and ×N under it, stand in the note's corner: the note starts
-        // under them.
-        picking &&
-          (bottle.count > 1 ? "[&_.t-quote]:pt-14" : "[&_.t-quote]:pt-9"),
+        // The box, ×N, or ×N under the box stands in the note's corner: the
+        // note starts under them (R-475).
+        bottle.count > 1
+          ? picking
+            ? "[&_.t-quote]:pt-14"
+            : "[&_.t-quote]:pt-6"
+          : picking && "[&_.t-quote]:pt-9",
         picked
           ? "rounded-md outline-2 outline-ink outline-offset-2"
           : selectionClass(selected),

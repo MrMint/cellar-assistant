@@ -247,7 +247,7 @@ export const cellarCountLine = (
  * (`h-s`, the same 24/28 300).
  */
 export const CELLAR_FORM_TITLE =
-  "t-title m-0 min-w-0 flex-1 wrap-break-word font-light tracking-[-0.015em] text-ink";
+  "t-title m-0 min-w-0 flex-1 wrap-break-word text-ink";
 
 /**
  * F-76: a field's label. `t-head` on a phone (Cellars-Shelves `add`); from

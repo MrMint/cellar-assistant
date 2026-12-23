@@ -117,7 +117,7 @@ function NothingYet({ cards }: { cards: readonly IndexCard[] }) {
       data-slot="cellars-nothing-yet"
       className="flex flex-col items-start gap-3 pt-6 md:pt-12"
     >
-      <p className="t-title m-0 text-ink md:font-light">
+      <p className="t-title m-0 text-ink">
         {finished ? `Nothing left in ${where}` : `Nothing in ${where} yet`}
       </p>
       <Button
@@ -361,7 +361,7 @@ export function Cellars({
   useIndexKeys(openNew);
   const mine = uniqueCellarCards(sections.MINE.page.rows, userId);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 md:px-4">
       <CellarsDesktopHeader
         current="cellars"
         actions={<NewCellarButton onOpen={openNew} />}

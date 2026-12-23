@@ -121,7 +121,7 @@ describe("F-83 / FI3-25: Lists index", () => {
         mine={false}
       />,
     );
-    assert.match(html, /<h3 class="[^"]*\bt-title font-light\b/);
+    assert.match(html, /<h3 class="[^"]*\bt-title\b/);
     assert.doesNotMatch(html, /<h3 class="[^"]*\bt-head\b/);
   });
 

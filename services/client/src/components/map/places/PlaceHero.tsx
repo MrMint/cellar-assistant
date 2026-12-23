@@ -296,7 +296,7 @@ export function PlaceHero({
         // The board's hero is 248 tall (Places-Place R8), not the 300 photo,
         // and the name is 34/38 300, as on the item page (Refined).
         className={cn(
-          "[&>div:first-child]:h-[248px] [&_h1]:font-light [&_h1]:text-[34px] [&_h1]:leading-[38px]",
+          "[&>div:first-child]:h-[248px] [&_h1]:t-large",
           className,
         )}
         title={name}

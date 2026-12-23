@@ -8,6 +8,7 @@ import { Link } from "@/components/app/Link";
 import { canGoBack } from "@/components/app/nav-history";
 import { useNavigate } from "@/components/app/useNavigate";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { cn } from "@/lib/utils";
 
@@ -43,18 +44,14 @@ export function ListDeskHeader({
   search: HeaderSearchConfig;
   actions?: ReactNode;
 }) {
-  const navigate = useNavigate();
   return (
     <DesktopHeaderContent
       back={
-        <Link
+        <DesktopBack
           href="/cellars"
-          aria-label={back ? "Back" : "Cellars"}
-          onClick={backClick(back, navigate.back)}
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-        >
-          <ChevronLeft aria-hidden className="size-6" />
-        </Link>
+          label={back ? "Back" : "Cellars"}
+          history={back}
+        />
       }
       // CELLAR-38: one line here, so the pointer reads the rest.
       title={<span title={title}>{title}</span>}

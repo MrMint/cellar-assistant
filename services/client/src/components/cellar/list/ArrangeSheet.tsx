@@ -215,7 +215,7 @@ export function ArrangeSheet({
               data-slot="cellar-arrange-title"
               className="flex items-center justify-between gap-2 pt-3"
             >
-              <p aria-hidden className="t-title font-light">
+              <p aria-hidden className="t-title">
                 Arrange
               </p>
               {jumpButton}

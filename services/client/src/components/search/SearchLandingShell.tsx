@@ -12,7 +12,7 @@ export function SearchLandingShell() {
   return (
     <LoadingShell
       label="search"
-      className="mx-auto flex w-full max-w-[720px] flex-col gap-6"
+      className="mx-auto flex w-full max-w-[720px] flex-col gap-6 md:mx-0 md:px-4"
     >
       {/* From md the header holds the field (J-41): no second box here. */}
       <div

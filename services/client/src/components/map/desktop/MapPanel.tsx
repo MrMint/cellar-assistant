@@ -606,7 +606,7 @@ export function MapPanel({
               ) : list.bar.name === "" ? (
                 <Skeleton className="h-6 w-2/3 rounded-sm" />
               ) : (
-                <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
+                <h2 className="t-title m-0 line-clamp-2 text-ink">
                   {list.bar.name}
                 </h2>
               )}
@@ -627,7 +627,7 @@ export function MapPanel({
           </header>
         ) : (
           <div className="flex items-center gap-2">
-            <h2 className="t-title m-0 flex-1 font-light text-ink">Map</h2>
+            <h2 className="t-title m-0 flex-1 text-ink">Map</h2>
             <SegmentedControl
               aria-label="View"
               size="sm"
@@ -684,12 +684,12 @@ export function MapPanel({
         <OfflineStrip placed className="-mb-3" />
         {!emptyList && !offlineEmpty && (
           <div className="flex min-h-11 items-center gap-3">
-            <h2 className="t-title m-0 font-light text-ink">
+            <h2 className="t-title m-0 text-ink">
               {searching ? "Places" : "In view"}
             </h2>
             {/* DSB-15: a count only once there is one; a zero is a claim. */}
             {!loading && !list.failed && (
-              <span className="t-title tabular font-light text-ink-2">
+              <span className="t-title tabular text-ink-2">
                 {inViewCountText(count)}
                 {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
               </span>
