@@ -11,15 +11,11 @@ import {
   finishLaterToast,
   TO_FINISH_HREF,
 } from "@/components/common/OnboardingWizard/draft-save";
-import { holdPage } from "@/components/common/OnboardingWizard/left-photo";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
-import type { CaptureQueue, CaptureRow } from "./captures";
+import type { CaptureQueue } from "./captures";
 import { landing } from "./landing";
-import { currentCaptures } from "./registry";
+import { currentCaptures, isGoing } from "./registry";
 import { takeOut } from "./take-out";
-
-const isGoing = ({ status }: CaptureRow): boolean =>
-  status === "waiting" || status === "reading";
 
 /**
  * R-512 (LB36): Add was left while its run still had photos to send or read.
@@ -46,14 +42,6 @@ export const watchLeftRun = (
     said = words;
     void notify(words, { ...options, id });
   };
-  let release: (() => void) | undefined;
-  const hold = (sending: boolean) => {
-    if (sending) release ??= holdPage();
-    else {
-      release?.();
-      release = undefined;
-    }
-  };
   let unsubscribe = () => {};
   const look = () => {
     const { rows: all, stopped } = queue.snapshot();
@@ -62,7 +50,6 @@ export const watchLeftRun = (
     const isSending = rows.some(
       (row) => isGoing(row) && row.sent !== true && row.kept !== true,
     );
-    hold(isSending);
     if (stopped === null || isReading ? rows.some(isGoing) : false) {
       say(
         isSending
@@ -105,7 +92,6 @@ export const watchLeftRun = (
   look();
   return () => {
     unsubscribe();
-    hold(false);
     // One that ended has its say.
     const going = queue
       .snapshot()

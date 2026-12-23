@@ -21,7 +21,8 @@ export type LeftReads = {
   readonly drop: Run<typeof DiscardNeedsDetailsDraftMutation>;
 };
 
-const OUTLIVES = { fetchOptions: { keepalive: true } } as const;
+/** A request the page may go before the end of. */
+export const OUTLIVES = { fetchOptions: { keepalive: true } } as const;
 
 type Start = {
   readonly onboardingId: string;
@@ -77,6 +78,19 @@ const keepAsPageGoes = ({ keep }: LeftReads, { onboardingId, input }: Start) =>
 /** The most a browser takes from breaking a request off to leaving. */
 const LEAVING_MS = 2_000;
 
+/**
+ * `go` when the page goes, until the end of it. After a request that was
+ * `lost`, a little longer: a browser on its way to another address breaks the
+ * request off before it says the page goes.
+ */
+export const watchPage = (go: () => void): ((lost: boolean) => void) => {
+  const stop = whenPageGoes(go);
+  return (lost) => {
+    if (lost) setTimeout(stop, LEAVING_MS);
+    else stop();
+  };
+};
+
 type SettleAdd = Run<typeof SettleAddMutation>;
 
 /**
@@ -90,7 +104,7 @@ export const watchAdd = (
   add: VariablesOf<typeof SettleAddMutation>["add"],
 ): { settled: () => Promise<boolean>; end: (lost: boolean) => void } => {
   let sent: Promise<boolean> | undefined;
-  const stop = whenPageGoes(() => {
+  const end = watchPage(() => {
     sent = settle({ add, save: { onboardingId } }, OUTLIVES).then(
       ({ data }) => {
         const saved = unwrapResult(data?.saveDraft, "ItemOnboarding");
@@ -101,31 +115,23 @@ export const watchAdd = (
   });
   return {
     settled: async () => (await sent) ?? false,
-    end: (lost) => {
-      if (lost) setTimeout(stop, LEAVING_MS);
-      else stop();
-    },
+    end,
   };
 };
 
-/**
- * Watches over one read. `end` says whether the page went meanwhile. A read
- * whose connection was `lost` is watched a little longer: a browser on its way
- * to another address breaks the request off before it says the page goes.
- */
+/** Watches over one read. `end` says whether the page went meanwhile. */
 export const watchRead = (
   reads: LeftReads,
   start: Start,
 ): { end: (lost: boolean) => boolean } => {
   let went = false;
-  const stop = whenPageGoes(() => {
+  const end = watchPage(() => {
     went = true;
     keepAsPageGoes(reads, start);
   });
   return {
     end: (lost) => {
-      if (lost) setTimeout(stop, LEAVING_MS);
-      else stop();
+      end(lost);
       return went;
     },
   };

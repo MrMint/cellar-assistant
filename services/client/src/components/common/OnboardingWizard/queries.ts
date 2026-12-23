@@ -295,6 +295,30 @@ export const SettleAddMutation = graphql(
 );
 
 /**
+ * R-565: {@link SettleAddMutation} for the one bottle of a sure match. The
+ * same bottle id again adds nothing twice.
+ */
+export const SettleBottleMutation = graphql(
+  `
+  mutation SettleBottle(
+    $cellarId: ID!
+    $input: AddCellarItemInput!
+    $save: SaveDraftInput!
+  ) {
+    addItemToCellar(cellarId: $cellarId, input: $input) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * F-9 (FR-2, CC-4): whether the duplicate check answered for this read —
  * only then may Which one say `Sure` or `Likely` (`which-one/checked.ts`).
  */
