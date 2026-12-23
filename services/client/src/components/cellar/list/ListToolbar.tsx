@@ -139,6 +139,7 @@ export function ListToolbar({
 /** Open and the kinds, then a wine's styles once Wine is chosen. */
 export function ListFilters({
   bottles,
+  keep = false,
   counts,
   wineStyles,
   filter,
@@ -146,6 +147,8 @@ export function ListFilters({
   onFilter,
 }: {
   bottles: readonly ListBottle[];
+  /** All bottles keeps the strip, at 0, when a search finds nothing. */
+  keep?: boolean;
   counts: ReturnType<typeof stripCounts>;
   wineStyles: ReturnType<typeof wineStyleCounts>;
   filter: ListFilter;
@@ -157,7 +160,7 @@ export function ListFilters({
     <>
       {/* Cellars-Shelves `no-match`: a search that finds
                           nothing here draws no strip. */}
-      {bottles.length > 0 && ( // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
+      {(keep || bottles.length > 0) && ( // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form fieldset.
         <div
           role="group"
           aria-label="Show only"

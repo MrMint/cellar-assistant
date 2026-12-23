@@ -957,11 +957,12 @@ export function CellarList({
                       onStatusClear={() => void setStatus(null)}
                       filters={
                         // Cellars-Shelves `no-match`: a search that finds nothing here
-                        // draws no strip.
+                        // draws no strip. All bottles' board keeps it.
                         body === undefined &&
-                        !(searching && empty) && (
+                        (all || !(searching && empty)) && (
                           <ListFilters
                             bottles={bottles}
+                            keep={all}
                             counts={counts}
                             wineStyles={wineStyles}
                             filter={filter}

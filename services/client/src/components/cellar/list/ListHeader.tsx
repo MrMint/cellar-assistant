@@ -101,17 +101,28 @@ export function ListTitle({
           // CELLAR-38: a long name takes two lines, or three
           // with Edit on the line below (V3-25).
           title={
-            <h1
-              className={cn(
-                "t-screen m-0 ml-1 text-ink",
-                long ? "line-clamp-3" : "line-clamp-2",
-              )}
-            >
-              {title}
-            </h1>
+            back ? (
+              // All-bottles: the count sits under the name beside Back, in the
+              // button's own height, so the row keeps its height without it.
+              <div className="ml-1 flex min-w-0 flex-col">
+                <h1 className="t-screen m-0 truncate text-ink leading-6.5">
+                  {title}
+                </h1>
+                {meta}
+              </div>
+            ) : (
+              <h1
+                className={cn(
+                  "t-screen m-0 ml-1 text-ink",
+                  long ? "line-clamp-3" : "line-clamp-2",
+                )}
+              >
+                {title}
+              </h1>
+            )
           }
         />
-        {!long && meta}
+        {!long && !back && meta}
       </div>
       {long && <div className="flex min-w-0 flex-1 flex-col">{meta}</div>}
       {action}

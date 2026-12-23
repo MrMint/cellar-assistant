@@ -38,7 +38,7 @@ export function OpenSwitch({
         onChange(!on);
       }}
       className={cn(
-        "flex h-[46px] min-w-26 shrink-0 items-center gap-1.5 rounded-md border pr-2 pl-2.5 text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised",
+        "flex h-[calc(2.75rem+2px)] min-w-26 shrink-0 items-center gap-1.5 rounded-md border pr-2 pl-2.5 text-ink outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2 active:bg-raised",
         on ? "border-ink bg-sel" : "border-edge-2",
       )}
     >
@@ -147,7 +147,7 @@ export function KindStrip({
       data-slot="cellar-kinds"
       className="@container -mr-4 min-w-0 flex-1 overflow-x-auto pr-4 [scrollbar-width:none] md:mr-0 md:flex-initial md:pr-0 md:[container-type:normal]"
     >
-      <div className="flex h-[46px] w-max rounded-md border border-edge-2">
+      <div className="flex w-max rounded-md border border-edge-2">
         {cell("ALL", "All", all, value === null, () => {
           if (value === null) return;
           feedback("tick");

@@ -184,7 +184,22 @@ describe("a search on the shelf", () => {
       <CellarList {...props({ search: "zzqx", bottles: [] })} />,
     );
     assert.doesNotMatch(none, /to-finish/);
-    assert.doesNotMatch(none, /data-slot="count-filters"/);
+    assert.doesNotMatch(none, /data-slot="(count-filters|cellar-kinds)"/);
+    assert.match(textOf(none), /No bottle matches “zzqx”/);
+  });
+
+  test("All bottles keeps Open and the kinds when a search finds nothing", () => {
+    const none = render(
+      <CellarList
+        {...props({
+          source: { kind: "all", cellars: [{ id: "c1", name: "Home" }] },
+          search: "zzqx",
+          bottles: [],
+        })}
+      />,
+    );
+    assert.match(none, /data-slot="cellar-kinds"/);
+    assert.match(none, /data-slot="cellar-open-switch"/);
     assert.match(textOf(none), /No bottle matches “zzqx”/);
   });
 });
