@@ -1266,6 +1266,18 @@ describe("Add to list, its answer lost (R-412)", () => {
     assert.equal(onList.length, 1);
   });
 
+  test("R-626: New list is offered under the lists there are", async () => {
+    await draw({ bottles: [bottle(1, { rating: 4 })] });
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-list"));
+    await settle();
+    assert.ok(slot("cellar-select-list-target"), "the list there is");
+    await tap(slot("cellar-select-new-list"));
+    await settle(100);
+    assert.ok(named(/^Create list$/));
+  });
+
   const makeOne = async () => {
     hasList = false;
     await draw({ bottles: [bottle(1, { rating: 4 })] });

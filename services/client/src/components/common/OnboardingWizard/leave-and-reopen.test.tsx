@@ -4483,6 +4483,43 @@ describe("a draft deleted somewhere else (VN-2)", () => {
   });
 });
 
+test("R-622: Undo on the sheet leaves by the way every add does, off the sheet's own entry", async () => {
+  read = lager();
+  await openDraft(newDraft());
+  await click(button(/\|Add a beer/), "Add");
+  assert.match(shownText(), /added/);
+  replaced.length = 0;
+  await click(button(/Undo/), "Undo");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 60));
+  });
+  assert.deepEqual(
+    replaced.map(({ href, onSheet }) => [href.split("?")[0], onSheet]),
+    [["/to-finish", false]],
+  );
+});
+
+test("R-625: Finish later goes back to To finish when it was opened there", async () => {
+  const { recordNavigation } = await import("@/components/app/nav-history");
+  for (const [from, to] of [
+    ["/to-finish", "/to-finish"],
+    ["/friends", `/cellars/${HOME}/items`],
+  ] as const) {
+    window.sessionStorage.clear();
+    replaced.length = 0;
+    recordNavigation(from);
+    recordNavigation("/add");
+    read = lager();
+    await openDraft(newDraft());
+    await click(button(/Finish later/), "Finish later");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    assert.equal(replaced.at(-1)?.href, to);
+    await render(null);
+  }
+});
+
 describe("a drink added with no bottle (VN-3)", () => {
   test("Undo brings its draft back as the form held it", async () => {
     const id = newDraft();

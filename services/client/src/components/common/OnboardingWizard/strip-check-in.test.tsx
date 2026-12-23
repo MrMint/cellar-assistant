@@ -16,10 +16,11 @@ GlobalRegistrator.register({ url: "http://localhost/add" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 delete (Element.prototype as { animate?: unknown }).animate;
 
+const replaced: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
     push: () => {},
-    replace: () => {},
+    replace: (href: string) => replaced.push(href),
     back: () => {},
     refresh: () => {},
     prefetch: () => {},
@@ -1137,6 +1138,29 @@ describe("typed under the name of a drink the catalog has (R-441)", () => {
     // R-613: no photo was taken.
     assert.ok(button(/^Done$/));
   });
+
+  for (const isPhone of [false, true])
+    test(`R-623: from a barcode's page on a ${isPhone ? "phone, the code is spent" : "desktop, the page stays up to say it"}`, async () => {
+      const { holdPhoneAdd } = await import("@/components/capture/add/cold-add");
+      const letGo = isPhone ? holdPhoneAdd() : () => {};
+      const code = "012345678905";
+      window.history.replaceState(null, "", `/add?mode=bottle&barcode=${code}`);
+      try {
+        catalog(ale("b1"));
+        replaced.length = 0;
+        await typed({ barcode: code });
+        assert.ok(await row(), page());
+        await click(/^Check in, Ferryman Amber$/);
+        await sendOver();
+        assert.match(strip(), /Checked in/);
+        assert.ok(button(/^Undo the check-in$/));
+        assert.equal(/barcode/.test(window.location.search), !isPhone);
+        assert.doesNotMatch(page(), /barcode is saved with it/);
+      } finally {
+        letGo();
+        window.history.replaceState(null, "", "/add");
+      }
+    });
 
   test("R-607: its Undo leaves a draft that names it, and asks about it", async () => {
     catalog(ale("b1"));

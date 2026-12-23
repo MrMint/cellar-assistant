@@ -54,6 +54,9 @@ const candidate = (id: string, name: string, cellarId: string | null) => ({
 });
 
 let lookAlikes = 2;
+/** How sure the label's read was; null: none was read. */
+let confidence: number | null = 0.95;
+let isRanked = false;
 let quantity = 1;
 /** R-457: when the page goes, and what the server makes of the draft then. */
 let leaves: "ResolveOnboardingCandidate" | "AddBottles" | null = null;
@@ -87,12 +90,21 @@ globalThis.fetch = (async (
     window.dispatchEvent(new Event("pagehide"));
   }
   const data =
-    body.operationName === "WhichOne" || body.operationName === "DraftNow"
+    body.operationName === "WhichOneChecked"
+      ? {
+          itemOnboarding: {
+            __typename: "ItemOnboarding",
+            id: "ob-1",
+            duplicateChecked: isRanked,
+          },
+        }
+      : body.operationName === "WhichOne" || body.operationName === "DraftNow"
       ? {
           itemOnboarding: {
             __typename: "ItemOnboarding",
             id: "ob-1",
             status: "PENDING",
+            confidence,
             reopenCount: 0,
             cellarId: "c-other",
             quantity,
@@ -145,6 +157,8 @@ beforeEach(() => {
   sent.length = 0;
   toasts.length = 0;
   lookAlikes = 2;
+  confidence = 0.95;
+  isRanked = false;
   quantity = 1;
   leaves = null;
   settledAs = "MATCHED";
@@ -188,6 +202,18 @@ const button = (name: string): HTMLButtonElement => {
 };
 
 describe("WhichOneInline (add-which)", () => {
+  test("R-628: how sure the label's match is; nothing of one the person picked", async () => {
+    isRanked = true;
+    await render({ onBack: () => {} });
+    assert.match(container.textContent ?? "", /Sure/);
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    confidence = null;
+    await render({ onBack: () => {} });
+    assert.match(container.textContent ?? "", /Corralejo Reposado/);
+    assert.doesNotMatch(container.textContent ?? "", /Sure/);
+  });
+
   test("the best match is the one primary; the rest are outlined", async () => {
     await render({ onBack: () => {} });
     const best = button("Add, Corralejo Reposado");

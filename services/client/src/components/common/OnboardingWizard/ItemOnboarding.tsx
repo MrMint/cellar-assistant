@@ -17,13 +17,22 @@ import { useClient, useMutation, useQuery } from "urql";
 import { BottomSheet } from "@/components/app/BottomSheet";
 import { ErrorState } from "@/components/app/EmptyState";
 import { Camera, ErrorIcon, Scan, Warning } from "@/components/app/icons";
-import { canGoBack } from "@/components/app/nav-history";
+import {
+  canGoBack,
+  pageBehind,
+  previousPathOutside,
+} from "@/components/app/nav-history";
 import { notify } from "@/components/app/notify";
-import { afterHistorySettles } from "@/components/app/overlays/layers";
+import {
+  afterHistorySettles,
+  overlayEntries,
+} from "@/components/app/overlays/layers";
 import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { TypeChip } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
+import { phoneAddHeld } from "@/components/capture/add/cold-add";
 import { DoneButton } from "@/components/capture/add/DoneButton";
+import { settleCheckedIn } from "@/components/capture/batch/registry";
 import { CaptureCamera } from "@/components/capture/CaptureCamera";
 import {
   CaptureHeader,
@@ -807,7 +816,15 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         // F-212: a resumed draft lands back on To finish, where it now is.
         if (filed.away === true) return;
         const landing = undoLanding(filed.bottle);
-        if (landing.to === "href") navigate.replace(landing.href);
+        if (landing.to !== "href") return;
+        // From the add page as every way out of it goes (R-622). From the
+        // drink's page, gone now with its bottle, in its place.
+        landOn(
+          overlayEntries() > 0
+            ? navigate
+            : { ...navigate, push: navigate.replace },
+          landing.href,
+        );
       } catch (error) {
         feedback("refuse");
         notify(
@@ -1194,13 +1211,23 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     askedBarcode,
     askedCellar,
   ]);
+  // R-623: on a desktop this page is up only for the draft or the barcode in
+  // its address, so a check-in leaves that there: the strip says it, and
+  // undoes it, on this page. Shown again, the page follows its address anew.
+  const staysUp = useRef(false);
+  useOnHide(() => {
+    if (!staysUp.current) return;
+    staysUp.current = false;
+    followed.current = "";
+  });
+  const onlyForAddress = pathname === "/add" && !phoneAddHeld();
   const nextRun = useCallback(() => {
     if (latestRun.current !== run) return;
     // Drop `?draft=`: the next run is a new bottle, still for Want to try
     // when Add came from there (H-47).
     // R-249: once the sheet closing now is off the history, or the finished
     // draft's address stays under this one.
-    if (resumeId !== undefined) {
+    if (resumeId !== undefined && !staysUp.current) {
       afterHistorySettles(() =>
         navigate.replace(props.want === true ? ADD_WANTED_HREF : pathname),
       );
@@ -1213,7 +1240,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     // H-78: the barcode in hand went with the drink this run put away.
     if (latestRun.current === run) {
       setSpentBarcode(searched);
-      spendAddressBarcode();
+      if (!staysUp.current) spendAddressBarcode();
     }
     nextRun();
   }, [run, nextRun, searched]);
@@ -1231,6 +1258,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       ? {}
       : { contextPlace: props.contextPlace }),
     onCheckedIn: (entry) => {
+      if (entry.status === "checked") settleCheckedIn(entry.id);
       setAsking(null);
       if (entryNow(entry.id) !== undefined) {
         replaceEntry(entry.id, () => entry);
@@ -1242,9 +1270,11 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       sayTyping(false);
       captureDrafts.release(entry.id);
       setEntries((before) => [...before, entry]);
+      staysUp.current = onlyForAddress;
       restart();
     },
     onFoundIn: (entry) => {
+      if (entry.status === "checked") settleCheckedIn(entry.id);
       if (entryNow(entry.id) !== undefined) {
         setAsking((now) => (now?.id === entry.id ? null : now));
         replaceEntry(entry.id, () => entry);
@@ -1258,6 +1288,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       }
       halfTyped.current?.forget();
       sayTyping(false);
+      staysUp.current = onlyForAddress;
       restart();
     },
   });
@@ -3224,9 +3255,13 @@ const ItemOnboardingRun = ({
     if (context.cellarId !== undefined) {
       rememberCapturePrefs({ cellarId: context.cellarId });
     }
+    // R-625: opened from To finish, it goes back there for the next one.
+    const behind = pageBehind(overlayEntries());
+    const cameFrom =
+      behind?.path ?? previousPathOutside(window.location.pathname);
     const landsOn =
-      context.cellarId === undefined
-        ? "/to-finish"
+      context.cellarId === undefined || cameFrom === TO_FINISH_HREF
+        ? TO_FINISH_HREF
         : `/cellars/${context.cellarId}/items`;
     const toast = finishLaterToast({
       cellarName,

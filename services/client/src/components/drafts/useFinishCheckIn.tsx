@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useClient } from "urql";
+import { settleCheckedIn } from "@/components/capture/batch/registry";
 import { askAgain } from "@/components/capture/where";
 import type { WhichOneRow } from "@/components/capture/which-one/which-one-rows";
 import {
@@ -47,7 +48,7 @@ export type FinishedCheckIn = Pick<FoundCheckIn, "entryId" | "batchId">;
  * checked in as that drink (R-510), and its draft is the caller's to close.
  */
 export function useFinishCheckIn(
-  onCheckedIn: (row: Row, made: FinishedCheckIn, known?: KnownDrink) => void,
+  say: (row: Row, made: FinishedCheckIn, known?: KnownDrink) => void,
 ): {
   readonly checkIn: (
     row: Row,
@@ -63,6 +64,10 @@ export function useFinishCheckIn(
   const client = useClient();
   const [checking, setChecking] = useState<Checking | null>(null);
   const [open, setOpen] = useState(false);
+  const onCheckedIn: typeof say = (row, ...made) => {
+    settleCheckedIn(row.draft.id);
+    say(row, ...made);
+  };
   const told = useRef(onCheckedIn);
   told.current = onCheckedIn;
   /** What lets go of each draft's look for a check-in not heard of. */

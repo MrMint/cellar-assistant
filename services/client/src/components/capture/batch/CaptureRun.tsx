@@ -11,6 +11,7 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
 import {
   AlreadyAddedError,
+  DraftClosedError,
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { TO_FINISH_HREF } from "@/components/common/OnboardingWizard/draft-save";
@@ -36,6 +37,7 @@ import {
   MAX_BATCH,
   runCountLine,
 } from "./captures";
+import { useFinishedRows } from "./finished-rows";
 import { photosOnly } from "./photos-only";
 import { CaptureRunToFinishQuery } from "./queries";
 import { useCaptureSnapshot, useFinishRun } from "./useCaptures";
@@ -95,6 +97,11 @@ export const rowLines = (row: CaptureRow): RowLines => {
         title: name ?? row.fileName,
         status: row.draftDone === true ? "Undone, back in To finish" : "Undone",
       });
+    case "over":
+      return withMeta({
+        title: name ?? row.fileName,
+        status: row.reason ?? "Finished",
+      });
   }
 };
 
@@ -114,6 +121,7 @@ const RANK: Record<CaptureRow["status"], number> = {
   waiting: 1,
   added: 2,
   undone: 2,
+  over: 2,
 };
 
 export const runOrder = (rows: readonly CaptureRow[]): CaptureRow[] =>
@@ -175,6 +183,7 @@ export function CaptureRun({
   const finish = useFinishRun();
   const confirmOnboarding = useDraftWrite(ConfirmNeedsDetailsDraftMutation);
   const refresh = useBackgroundRefresh();
+  const finished = useFinishedRows(queue);
   const [asking, setAsking] = useState<string | null>(null);
   const replacing = useRef<string | null>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -188,7 +197,7 @@ export function CaptureRun({
     requestPolicy: "cache-first",
   });
   const earlier = useRef<number | null>(null);
-  if (earlier.current === null && data !== undefined) {
+  if (earlier.current === null && data !== undefined && finished.isLooked) {
     earlier.current = Math.max(
       0,
       data.toFinishCount - rows.filter(isToFinish).length,
@@ -242,6 +251,8 @@ export function CaptureRun({
       setUnsent(left);
       if (left > 0) return;
     }
+    // R-621: what was finished elsewhere isn't kept in To finish.
+    await finished.settled();
     finish(queue);
     onDone?.();
   };
@@ -302,6 +313,7 @@ export function CaptureRun({
         alreadyAdded.say(error);
         return;
       }
+      if (error instanceof DraftClosedError) finished.look();
       notify(error instanceof Error ? error.message : "It wasn't added.", {
         tone: "error",
       });
@@ -374,6 +386,7 @@ export function CaptureRun({
       case "reading":
         return <Spinner aria-hidden className="mr-3 size-4 text-ink-2" />;
       case "undone":
+      case "over":
       case "waiting":
         return null;
     }
@@ -410,8 +423,11 @@ export function CaptureRun({
             });
             notify(`Added ${filed.item.name}`);
           }}
-          // Its bottle is in already, and not this run's to take back out.
-          onFinished={() => queue.settle(row.id, { status: "added" })}
+          // Its bottle is in already; the look says which, for Undo.
+          onFinished={() => {
+            queue.settle(row.id, { status: "added" });
+            finished.look();
+          }}
           onNoneOfThese={() => {
             queue.settle(row.id, { status: "what" });
             navigate.push(

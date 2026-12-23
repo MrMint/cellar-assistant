@@ -48,6 +48,10 @@ type Named = Exclude<Field, "skip">;
 const headersOf = (words: string): ReadonlySet<string> =>
   new Set(words.split(/\s+/).filter((word) => word !== ""));
 
+/** What coffee and tea come in, counted as bottles are (R-624). */
+const BAGS = "bags beutel tuten sachets sacs bolsas sacchetti buste sacos";
+const BAG = "bag tute sachet sac bolsa sacchetto busta saco";
+
 /** Header words for a number: of bottles, or only of the row. */
 const NUMBER_WORDS = headersOf("# number numero");
 
@@ -70,12 +74,14 @@ const LESS_SURE: Readonly<
   ],
   bottles: [
     headersOf(`
-      bottles btls bots flaschen bouteilles botellas bottiglie garrafas`),
+      bottles btls bots flaschen bouteilles botellas bottiglie garrafas
+      ${BAGS}`),
     new Set([
       ...NUMBER_WORDS,
       ...headersOf(`
         bottle btl bot amount amt unit menge flasche bouteille botella
-        bottiglia unita garrafa`),
+        bottiglia unita garrafa
+        ${BAG}`),
     ]),
   ],
 };
@@ -143,12 +149,13 @@ const HEADER_WORDS: Readonly<Record<Named, ReadonlySet<string>>> = {
     quantite qte bouteilles bouteille nb nbre unites
     cantidad cant botellas botella unidades uds existencias
     quantita qta bottiglie bottiglia numero pezzi unita giacenza
-    quantidade qtd qtde garrafas garrafa`),
+    quantidade qtd qtde garrafas garrafa
+    ${BAG} ${BAGS}`),
 };
 
 /** "No. of bottles", "Anzahl Flaschen", "Nb de bouteilles", "N° botellas". */
 const NUMBER_OF_BOTTLES =
-  /^(n|no|nr|nb|nbre|number|nombre|numero|anzahl|quantity|quantite|cantidad|quantita|quantidade)(of|der|de|di)?(bottles|flaschen|bouteilles|botellas|bottiglie|garrafas)$/;
+  /^(n|no|nr|nb|nbre|number|nombre|numero|anzahl|quantity|quantite|cantidad|quantita|quantidade)(of|der|de|di)?(bottles|flaschen|bouteilles|botellas|bottiglie|garrafas|bags|beutel|tuten|sachets|sacs|bolsas|sacchetti|buste|sacos)$/;
 
 const anyOf = (words: string) =>
   [...headersOf(words)].sort((a, b) => b.length - a.length).join("|");

@@ -10,6 +10,7 @@
 import { holdPage } from "@/components/common/OnboardingWizard/left-photo";
 import { onForgetKeptDrafts } from "@/lib/drafts/use-kept-draft";
 import {
+  CHECKED_IN,
   type CaptureDeps,
   type CaptureQueue,
   type CaptureRow,
@@ -131,6 +132,19 @@ export const beginSitting = (): void => {
 export const sittingRows = (queue: CaptureQueue): readonly CaptureRow[] => {
   const before = settledBefore.get(queue);
   return queue.snapshot().rows.filter((row) => before?.has(row.id) !== true);
+};
+
+/**
+ * R-621: checked in on the draft's own page or on To finish. The server
+ * doesn't say so of a draft: only that it is finished.
+ */
+export const settleCheckedIn = (onboardingId: string): void => {
+  for (const queue of runs) {
+    for (const row of queue.snapshot().rows) {
+      if (row.onboardingId === onboardingId)
+        queue.settle(row.id, { status: "over", reason: CHECKED_IN });
+    }
+  }
 };
 
 /** Done: the run is over here; reads still going finish into To finish. */
