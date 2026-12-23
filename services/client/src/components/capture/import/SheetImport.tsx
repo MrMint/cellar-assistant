@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -630,6 +631,13 @@ export function SheetImport({
             menu={columnMenu}
           />
         )}
+        {!map.includes("bottles") && (
+          <NoCount
+            map={map}
+            headers={sheet.headers}
+            onPick={(column) => pickField(column, "bottles")}
+          />
+        )}
         {tabs}
         <div className="flex flex-wrap items-center gap-3 empty:hidden">
           {sorted === null && (
@@ -958,6 +966,55 @@ function Columns({
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/** LB35: no column was read as the bottle count, and how to say which is. */
+function NoCount({
+  map,
+  headers,
+  onPick,
+}: {
+  map: readonly Field[];
+  headers: readonly string[];
+  onPick: (column: number) => void;
+}) {
+  // The name's own column can't be it: nothing could go in.
+  const columns = map.flatMap((field, column) =>
+    field === "name" ? [] : [column],
+  );
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-3 md:justify-start">
+      <p className="t-cap min-w-0 text-ink">No bottle count: 1 for each row</p>
+      {columns.length > 0 && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="shrink-0">
+              Pick a column
+              <ChevronDown aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            aria-label="Which column is the bottle count"
+            className="w-70"
+          >
+            {columns.map((column) => (
+              <DropdownMenuItem
+                key={column}
+                className="min-h-11 wrap-anywhere"
+                onSelect={() => {
+                  feedback("detent");
+                  onPick(column);
+                }}
+              >
+                {headers[column] || `Column ${column + 1}`}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }

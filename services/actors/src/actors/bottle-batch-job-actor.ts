@@ -1121,15 +1121,36 @@ export class BottleBatchJobActor
     );
   }
 
-  /** What became of a page. An entry with no answer stays as it was. */
+  /**
+   * What became of a page. An entry with no answer stays as it was. Where an
+   * Undo left some of an entry's bottles (LB34), the entry keeps those and one
+   * of its own says that the others went, so every count is still by status.
+   */
   async #store(
     page: readonly StoredBatchEntry[],
     results: readonly BatchEntryResult[],
   ): Promise<void> {
     const entryOf = new Map(page.map((entry) => [entry.seq, entry]));
+    const went: (NewBatchEntry & { readonly status: BatchEntryStatus })[] = [];
     const rows = results.flatMap((result) => {
       const entry = entryOf.get(result.seq);
       if (entry === undefined) return [];
+      if (result.status === "STAYED" && result.bottleIds !== undefined) {
+        const kept = new Set(result.bottleIds);
+        const gone = entry.bottleIds.filter((id) => !kept.has(id));
+        if (gone.length > 0) {
+          went.push({
+            kind: "BOTTLE",
+            subjectId: null,
+            status: "UNDONE",
+            fromCellarId: entry.fromCellarId,
+            toCellarId: entry.toCellarId,
+            bottles: gone.length,
+            bottleIds: gone,
+            input: null,
+          });
+        }
+      }
       const next = { ...entry, ...definedOf(result) };
       return [
         {
@@ -1150,8 +1171,10 @@ export class BottleBatchJobActor
     if (rows.length === 0) {
       throw new Error(`a page of batch ${this.key} answered for no entry`);
     }
-    await this.tx((tx) =>
-      tx.execute(sql`
+    const nextSeq = went.length === 0 ? 0 : (await this.#totals()).nextSeq;
+    await this.tx(async (tx) => {
+      await this.#insertEntries(tx, nextSeq, went);
+      await tx.execute(sql`
         update public.batch_entries as e
         set status = b.status,
             code = b.code,
@@ -1170,8 +1193,8 @@ export class BottleBatchJobActor
           after_stamp timestamptz, created_item_type text, created_item_id uuid
         )
         where e.batch_id = ${this.key}::uuid and e.seq = b.seq
-      `),
-    );
+      `);
+    });
   }
 }
 

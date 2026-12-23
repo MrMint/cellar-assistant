@@ -61,7 +61,7 @@ export const KIND_WORDS: readonly (readonly [
     "SPIRIT",
     [
       ...["liqueur", "liqueurs", "likör", "liköre", "licor", "licores"],
-      ...["liquore", "liquori"],
+      ...["liquore", "liquori", "kräuterlikör"],
     ],
   ],
   [
@@ -129,6 +129,8 @@ export const KIND_WORDS: readonly (readonly [
       ...["ginebra", "wodka", "aguardiente", "aguardente", "acquavite"],
       ...[
         "schnaps",
+        "obstbrand",
+        "obstler",
         "weinbrand",
         "branntwein",
         "eaux de vie",
@@ -150,6 +152,10 @@ export const KIND_WORDS: readonly (readonly [
       ...["branco", "brancos", "weißwein", "weißweine", "roséwein"],
       ...["mousseux", "spumante", "espumoso", "espumante", "frizzante"],
       ...["schaumwein", "bubbly", "süßwein", "dessertwein", "eiswein"],
+      ...["schaumweine", "perlwein", "roséweine", "süßweine", "rosés"],
+      ...["effervescent", "effervescents", "pétillant", "liquoreux"],
+      ...["espumosos", "espumantes", "spumanti", "rosados", "rosati"],
+      ...["passito"],
       ...["blanc de blancs", "blanc de noirs", "porto", "jerez"],
       ...["red", "white", "rosé", "sparkling", "bubbles"],
       ...["champagne", "cava", "prosecco", "crémant", "franciacorta", "sekt"],
@@ -188,13 +194,21 @@ export const MEANS: Partial<
         ...["branco", "brancos", "weißwein", "weißweine", ...WEISS],
       ],
     ],
-    ["ROSE", ["rosado", "rosato", "roséwein"]],
+    [
+      "ROSE",
+      [
+        ...["rosado", "rosados", "rosato", "rosati", "roséwein", "roséweine"],
+        ...["rosés"],
+      ],
+    ],
     [
       "SPARKLING",
       [
         ...["champagne", "cava", "prosecco", "crémant", "franciacorta"],
         ...["sekt", "pét-nat", "bubbles", "bubbly", "spumante", "espumante"],
         ...["mousseux", "espumoso", "frizzante", "schaumwein"],
+        ...["schaumweine", "perlwein", "effervescent", "effervescents"],
+        ...["pétillant", "espumosos", "espumantes", "spumanti"],
         ...["blanc de blancs", "blanc de noirs"],
       ],
     ],
@@ -203,7 +217,7 @@ export const MEANS: Partial<
       [
         ...["sauternes", "tokaji", "icewine", "ice wine", "eiswein"],
         ...["vin doux", "vino dulce", "vino dolce", "vinho doce", "süßwein"],
-        ...["dessertwein"],
+        ...["dessertwein", "süßweine", "liquoreux", "passito"],
       ],
     ],
   ],
@@ -255,7 +269,7 @@ export const MEANS: Partial<
       "LIQUEURS",
       [
         ...["liqueur", "likör", "liköre", "licor", "licores", "liquore"],
-        ...["liquori"],
+        ...["liquori", "kräuterlikör"],
       ],
     ],
     ["GIN", ["ginebra"]],
