@@ -9,6 +9,7 @@ import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { blockNoun } from "@/components/cellar/bottle-state";
 import { PourBottleLevelQuery } from "@/components/pour/queries";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   BottleFreshnessFragment,
   BottleFreshnessQuery,
@@ -337,7 +338,11 @@ export function ThisBottleDialog({
           Couldn’t load this {noun.one}. Close it and try again.
         </p>
       ) : (
-        <div aria-busy className="h-64" />
+        <div aria-busy className="h-64">
+          <p className="t-body m-0 inline-flex items-center gap-2 text-ink-2">
+            <Spinner aria-hidden /> Loading…
+          </p>
+        </div>
       )}
     </ResponsiveDialog>
   );

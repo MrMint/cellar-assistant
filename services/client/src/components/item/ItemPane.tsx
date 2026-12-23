@@ -88,7 +88,7 @@ export function useItemPaneSource(
   const reread = useReread(ItemPageQuery, variables);
   const refresh = useCallback(() => void reread(), [reread]);
   // `useQuery` keeps its last answer through a change of item.
-  const asked = result.operation?.variables as typeof variables | undefined;
+  const asked = result.operation?.variables;
   const own =
     asked === undefined || (asked.itemId === itemId && asked.type === itemType);
   const data = own ? result.data : undefined;
