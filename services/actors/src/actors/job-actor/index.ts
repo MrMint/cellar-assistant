@@ -105,10 +105,7 @@ import type { DbOrTx } from "../../lib/db.ts";
 import { finalDeliveryFailure } from "../../lib/delivery-attempt.ts";
 import { requireSystem } from "../../lib/guards.ts";
 import { enqueueOutbox } from "../../lib/outbox.ts";
-import {
-  jobRunBatchTarget,
-  type OUTBOX_TARGETS,
-} from "../../lib/outbox-targets.ts";
+import { jobRunBatchTarget, OUTBOX_TARGETS } from "../../lib/outbox-targets.ts";
 import { emit } from "../../lib/telemetry.ts";
 
 export type JobRow = typeof jobs.$inferSelect;
@@ -749,6 +746,26 @@ export abstract class JobActor<
     return enqueueOutbox(
       tx,
       target,
+      { targetId: this.key, payload: { batch } },
+      { attributeTo: ctx },
+    );
+  }
+
+  /**
+   * {@link scheduleBatch} for a `BottleBatchJobActor`, by name. The lookup
+   * above is typed as any job's `runBatch`, so to the API's cost guard
+   * (`model-backed-fields.test.ts`) whoever schedules through it may run the
+   * menu job's model. A person starts a batch of bottles from a mutation that
+   * is charged for no model, so its handle has to say which job it is.
+   */
+  protected async scheduleBottleBatch(
+    tx: DbOrTx,
+    batch: number,
+    ctx: Ctx,
+  ): Promise<string> {
+    return enqueueOutbox(
+      tx,
+      OUTBOX_TARGETS["BottleBatchJobActor.runBatch"],
       { targetId: this.key, payload: { batch } },
       { attributeTo: ctx },
     );
