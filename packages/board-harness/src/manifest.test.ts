@@ -253,6 +253,9 @@ describe("parseManifest", () => {
     assert.match(setupProblem("hover") ?? "", /hover names nothing/);
     assert.match(setupProblem("drag some") ?? "", /drag takes a count/);
     assert.match(setupProblem("drag 0") ?? "", /drag takes a count/);
+    assert.equal(setupProblem("choose cellar-200.csv"), null);
+    for (const wrong of ["choose", "choose nope.csv", "choose ../package.json"])
+      assert.match(setupProblem(wrong) ?? "", /choose takes a file/);
     assert.match(
       setupProblem("swipe left") ?? "",
       /swipe is not a setup action/,
