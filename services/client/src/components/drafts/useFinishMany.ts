@@ -8,8 +8,10 @@ import {
   batchState,
   isBatchMoving,
 } from "@/components/batch/batch-words";
-import { type Batch, useBatch } from "@/components/batch/useBatch";
+import type { Batch } from "@/components/batch/useBatch";
 import { BATCH_POLL_MS } from "@/components/batch/useBatchPolling";
+import { useLastBatch } from "@/components/batch/useLastBatch";
+import { useReread } from "@/hooks/useReread";
 import {
   BatchEntriesQuery,
   type BatchResult,
@@ -51,6 +53,8 @@ import type { AddNote } from "./ReadyPanel";
 
 const FRESH = { requestPolicy: "network-only" } as const;
 const PAGE = 100;
+/** As `useLastBatch` asks it: what comes back reaches it too. */
+const LAST = { cellarId: null, actions: [...FINISH_BATCHES] };
 /** Two minutes: after that the page's next read says how it went. */
 const POLLS = 60;
 const NOTHING_ADDED = "Nothing was added.";
@@ -101,7 +105,11 @@ const readPage = async (
   };
 };
 
-/** The same batch once it has stopped moving: a set is over in a page or two. */
+/**
+ * The same batch once it has stopped moving: a set is over in a page or two.
+ * Not `useBatch`: a set's toast, and an Undo of several sets, go on after the
+ * page has gone, where a hook hears nothing.
+ */
 const settled = async (
   client: Client,
   batch: BottleBatch,
@@ -189,22 +197,18 @@ export function useFinishMany({
       : (many?.summary ?? null);
 
   // The newest batch there is: this page's own, or one read with the page.
-  const [shown, setShown] = useState<BottleBatch | null>(many?.batch ?? null);
+  const live = useLastBatch({
+    actions: FINISH_BATCHES,
+    start: many?.batch ?? null,
+  });
+  const askLast = useReread(LastBatchQuery, LAST);
   const read = many?.batch ?? null;
-  if (
-    read !== null &&
-    read.id !== shown?.id &&
-    (shown === null || read.createdAt > shown.createdAt)
-  ) {
-    setShown(read);
-  }
-  const live = useBatch(shown?.id ?? null);
-  const batch =
-    live.batch !== null && live.batch.id === shown?.id ? live.batch : shown;
+  const [watched, setWatched] = useState<string | null>(null);
+  // One cellar's view, and one whose counts failed, is the plain list.
+  const batch = many === null && watched === null ? null : live.batch;
   const state = batch === null ? null : batchState(batch);
 
   const [mine, setMine] = useState<string | null>(null);
-  const [watched, setWatched] = useState<string | null>(null);
   if (batch !== null && isBatchMoving(batch.status) && watched !== batch.id) {
     setWatched(batch.id);
   }
@@ -226,16 +230,15 @@ export function useFinishMany({
   if (end.status !== status) setEnd({ status, before: many });
   const current = end.status === status && end.before !== many;
 
-  // Running when the page was read and over when it was asked for: `useBatch`
-  // saw no end to refresh for.
+  // An end `useBatch` never saw coming is one it does not refresh for: over
+  // before it was asked for, or in the write's own answer.
   const sawMoving = useRef<string | null>(null);
-  const heardStatus = live.batch?.status ?? null;
   // biome-ignore lint/correctness/useExhaustiveDependencies: once for each end.
   useEffect(() => {
-    if (heardStatus === null || shown === null) return;
-    if (isBatchMoving(heardStatus)) sawMoving.current = shown.id;
-    else if (!current && sawMoving.current !== shown.id) refresh();
-  }, [heardStatus, shown?.id]);
+    if (batch === null) return;
+    if (isBatchMoving(batch.status)) sawMoving.current = batch.id;
+    else if (!current && sawMoving.current !== batch.id) refresh();
+  }, [status]);
 
   const rest =
     batch === null || state === "done" || state === "undone"
@@ -331,17 +334,12 @@ export function useFinishMany({
     unheard.current = null;
     setMine(started.id);
     setWatched(started.id);
-    setShown(started);
+    live.follow(started);
     setCleared(new Map());
     setNote(null);
-    // Over in one answer: no poll sees it end.
-    if (!isBatchMoving(started.status)) refresh();
   };
   const lastBatch = async (): Promise<BottleBatch | null> => {
-    const { data } = await client
-      .query(LastBatchQuery, { actions: [...FINISH_BATCHES] }, FRESH)
-      .toPromise();
-    const last = data?.me?.lastBatch ?? null;
+    const last = (await askLast())?.me?.lastBatch ?? null;
     return last === null ? null : toBatch(last);
   };
   const add = async (): Promise<boolean> => {
@@ -393,7 +391,7 @@ export function useFinishMany({
       if (reason === "BATCH_RUNNING") {
         const last = await lastBatch();
         if (last !== null && isBatchMoving(last.status)) {
-          setShown(last);
+          live.follow(last);
           notify(`${NOTHING_ADDED} These are still going in.`);
           return true;
         }

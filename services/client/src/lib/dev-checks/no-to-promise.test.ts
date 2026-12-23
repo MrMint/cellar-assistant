@@ -71,11 +71,11 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "answer of a batch opened before this one, and each draft is read by id.",
   },
   "drafts/useFinishMany.ts": {
-    calls: 5,
+    calls: 4,
     reason:
       "The summary after READY_CHANGED, the chooser's pages (a counter drops " +
-      "an older answer, rows merge by id), the last batch, a set's batch until " +
-      "it settles, and an Undo's. The two batch reads go to the shared hook.",
+      "an older answer, rows merge by id), and a set's batch until it settles " +
+      "with what its Undo left in: both outlive the page, so no hook can.",
   },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
