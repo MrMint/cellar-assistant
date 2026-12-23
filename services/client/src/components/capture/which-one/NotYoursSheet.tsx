@@ -41,9 +41,7 @@ export function NotYoursSheet({
         >
           <Lock className="size-7" />
         </span>
-        <h2 className="m-0 text-[24px] leading-[28px] font-light tracking-[-0.015em] text-ink">
-          {sheet.title}
-        </h2>
+        <h2 className="t-title m-0 text-ink">{sheet.title}</h2>
         <p className="t-body m-0 text-ink-2">{sheet.body}</p>
         {/* F-28 (FI1-6): the solid spans the sheet; Close keeps a boundary
             in ink (W1-12, FR-1). */}

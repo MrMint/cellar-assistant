@@ -79,8 +79,7 @@ export function MeLinkRow({ label, href, icon, description }: MeLink) {
  * "Account"), an optional count beside it, then the rows in one card.
  */
 /** The board section title (FI1-14, Shell-Home `.h-m`): 22/26, light, in ink. */
-export const ME_SECTION_HEAD =
-  "m-0 text-[22px] leading-[26px] font-light tracking-[-0.01em] text-ink";
+export const ME_SECTION_HEAD = "t-section m-0 text-ink";
 
 export function MeSection({
   id,

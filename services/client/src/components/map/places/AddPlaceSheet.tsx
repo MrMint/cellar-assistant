@@ -105,7 +105,7 @@ export function AddPlaceSheet({
           <h2
             id="add-place-sheet-title"
             // F-71 (FI1-26): the title is regular weight, as the board's.
-            className="t-title m-0 min-w-0 flex-1 font-normal text-ink"
+            className="t-title m-0 min-w-0 flex-1 text-ink"
           >
             Add a place
           </h2>
@@ -178,7 +178,7 @@ function AddPlaceDialog({
         className="flex max-h-[calc(100%-48px)] flex-col gap-0 overflow-hidden p-0 sm:max-w-140"
       >
         <div className="flex shrink-0 items-center gap-2 px-5 pt-4 pb-3">
-          <DialogTitle className="t-title m-0 min-w-0 flex-1 font-normal text-ink">
+          <DialogTitle className="t-title m-0 min-w-0 flex-1 text-ink">
             Add a place
           </DialogTitle>
           <IconButton

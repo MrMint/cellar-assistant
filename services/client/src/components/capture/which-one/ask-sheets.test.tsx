@@ -68,7 +68,7 @@ describe("Which one? (F-27, FI1-5)", () => {
   });
 
   test("the title is light, not bold (F-189)", () => {
-    expect(askTitleClass(html)).toContain("font-light");
+    expect(askTitleClass(html)).toContain("t-title");
   });
 });
 
@@ -90,7 +90,7 @@ describe("What is it? (F-29, FI1-18)", () => {
   });
 
   test("the title is light, not bold (F-189)", () => {
-    expect(askTitleClass(html)).toContain("font-light");
+    expect(askTitleClass(html)).toContain("t-title");
   });
 
   test("the board's kind order, ink glyphs", () => {

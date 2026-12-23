@@ -65,7 +65,7 @@ export default function Loading() {
             </div>
           </div>
           <ShellBlocks className="flex w-90 shrink-0 flex-col gap-3">
-            <p className="t-title m-0 font-light text-ink-3">Insights</p>
+            <p className="t-title m-0 text-ink-3">Insights</p>
             <Skeleton className="h-32 w-full rounded-md" />
             <Skeleton className="h-40 w-full rounded-md" />
             <Skeleton className="h-24 w-full rounded-md" />

@@ -262,7 +262,7 @@ function Heading({
   const H = level === 2 ? "h2" : "h3";
   return (
     <div className="flex min-h-11 items-center gap-2">
-      <H className="t-title m-0 font-light text-ink">{title}</H>
+      <H className="t-title m-0 text-ink">{title}</H>
       <span className="t-cap tabular text-ink-2">{inViewCountText(count)}</span>
       {action !== undefined && <span className="ml-auto">{action}</span>}
     </div>

@@ -7,7 +7,7 @@ export default function Loading() {
   return (
     <LoadingShell label="your taste profile">
       <Page>
-        <AppBar title="Taste profile" parent="/me" />
+        <AppBar title="Taste profile" parent="/me" sticky />
         <TasteProfileBlocks />
       </Page>
     </LoadingShell>

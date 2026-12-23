@@ -14,7 +14,7 @@ mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({ back: () => {}, push: () => {}, replace: () => {} }),
 }));
 
-const { ItemDesktopBack, ItemMoreButton } = await import("./ItemAppBar");
+const { ItemMoreButton } = await import("./ItemAppBar");
 
 const classesOf = (markup: string): string[] =>
   (/^<(?:button|a)\b[^>]*class="([^"]*)"/.exec(markup)?.[1] ?? "").split(/\s+/);
@@ -30,29 +30,15 @@ const stripTags = (html: string): string => {
 const visibleText = (markup: string) =>
   stripTags(markup.replace(/<span class="sr-only">.*?<\/span>/g, "")).trim();
 
-const back = renderToStaticMarkup(
-  <ItemDesktopBack parent="/cellars/home" label="Back to Home Cellar" />,
-);
 const more = renderToStaticMarkup(<ItemMoreButton />);
 
-describe("the item page's desktop Back and More (F-128)", () => {
-  test("Back shows its word beside the chevron and names where it goes", () => {
-    assert.equal(visibleText(back), "Back");
-    assert.match(back, /aria-label="Back to Home Cellar"/);
-  });
-
-  test("Back and More share one outlined, worded, 44-tall style", () => {
-    for (const [name, markup] of [
-      ["Back", back],
-      ["More", more],
-    ] as const) {
-      const cls = classesOf(markup);
-      assert.ok(cls.includes("border-edge-2"), `${name}: no 3:1 outline`);
-      assert.ok(cls.includes("h-11"), `${name}: not 44 tall`);
-      assert.ok(cls.includes("t-head"), `${name}: not the header word`);
-      assert.ok(cls.includes("rounded-md"), `${name}: not the pill`);
-      assert.ok(!cls.includes("rounded-full"), `${name}: a bare disc`);
-    }
+describe("the item page's desktop More (F-128)", () => {
+  test("More is outlined, worded and 44 tall", () => {
+    const cls = classesOf(more);
+    assert.ok(cls.includes("border-edge-2"), "no 3:1 outline");
+    assert.ok(cls.includes("h-11"), "not 44 tall");
+    assert.ok(cls.includes("t-head"), "not the header word");
+    assert.ok(cls.includes("rounded-md"), "not the pill");
     assert.equal(visibleText(more), "More");
   });
 });

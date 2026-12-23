@@ -1,9 +1,10 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
-import { ItemAppBar, ItemDesktopBack, ItemMoreButton } from "../ItemAppBar";
+import { ItemAppBar, ItemMoreButton } from "../ItemAppBar";
 import { ItemMenu, type ItemMenuProps } from "./ItemMenu";
 
 /**
@@ -34,8 +35,9 @@ export function ItemTop({
     desktop ? (
       <DesktopHeaderContent
         back={
-          <ItemDesktopBack
-            parent={parent}
+          <DesktopBack
+            history
+            href={parent}
             label={cellarName === undefined ? "Back" : `Back to ${cellarName}`}
           />
         }

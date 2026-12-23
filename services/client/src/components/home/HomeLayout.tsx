@@ -156,8 +156,8 @@ export function HomeColumns({
 }
 
 /**
- * A Home section's head: its name in t-head, its count in ink-3, and one
- * trailing action ("See all", "Map") as a 44-tall quiet text button.
+ * A Home section's head: its name in t-section (R-478), its count in ink-3,
+ * and one trailing action ("See all", "Map") as a 44-tall quiet text button.
  */
 export function SectionHead({
   id,
@@ -176,7 +176,7 @@ export function SectionHead({
       {/* The count sits beside the heading, not in it: the heading's name is
           the section's name alone ("Open", as the board's outline has it). */}
       <div className="flex items-baseline gap-2">
-        <h2 id={id} className="t-head m-0 text-ink">
+        <h2 id={id} className="t-section m-0 text-ink">
           {title}
         </h2>
         {count !== undefined && count !== null && (

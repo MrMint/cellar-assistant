@@ -107,6 +107,7 @@ export function ListPageShell({
   controls = [],
   caption = false,
   body = "rows",
+  leading = false,
 }: {
   label: string;
   title?: string;
@@ -118,10 +119,12 @@ export function ListPageShell({
   /** A "N saved" count line above the list. */
   caption?: boolean;
   body?: "rows" | "tiles";
+  /** From `md`, the column starts at the header title's edge (R-483). */
+  leading?: boolean;
 }) {
   return (
     <LoadingShell label={label}>
-      <Page wide={wide} className="gap-4">
+      <Page wide={wide} className={cn("gap-4", leading && "md:mx-0 md:px-4")}>
         <ShellBar title={title} back={back} actions={actions} />
         <ShellBlocks className="flex flex-col gap-4">
           {controls.map((control, i) => (

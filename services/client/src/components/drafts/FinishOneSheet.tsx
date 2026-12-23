@@ -352,7 +352,7 @@ export function FinishOneSheet({
               className="size-[72px] rounded-sm"
             />
             <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-              <p className="t-title m-0 line-clamp-2 wrap-break-word font-light text-ink">
+              <p className="t-title m-0 line-clamp-2 wrap-break-word text-ink">
                 {title}
               </p>
               <AddToButton

@@ -274,7 +274,7 @@ describe("New cellar's type (F-76, H5C-cellara-3)", () => {
     const { CELLAR_FORM_TITLE, CELLAR_FIELD_LABEL } =
       await import("./CellarForm");
     const title = CELLAR_FORM_TITLE.split(" ");
-    assert.ok(title.includes("t-title") && title.includes("font-light"));
+    assert.ok(title.includes("t-title"));
     assert.ok(!title.includes("t-large"), "not the page's large title");
     const label = CELLAR_FIELD_LABEL.split(" ");
     for (const cls of ["t-head", "md:t-cap", "md:text-ink-2"]) {
