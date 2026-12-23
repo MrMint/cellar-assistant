@@ -1089,6 +1089,27 @@ describe("a batch the page opens on", () => {
         assert.ok(named("Add 2 bottles"));
       });
 
+      test("R-546: after an Add of the others, they are still not Add's", async () => {
+        await open(done, { "batch-0": pending("r1", "r2") });
+        const more = batchOf({
+          id: "batch-2",
+          status: "COMPLETED",
+          bottlesTotal: 2,
+          bottlesDone: 2,
+          drinksTotal: 1,
+        });
+        answers.ConfirmDrafts = [{ answer: more }];
+        answers.BottleBatch = [{ bottleBatch: more }];
+        await click(named("Add 2 bottles"));
+        await flush(20);
+        // Read again: another one is ready by now.
+        await show({ many: { batch: asBatch(more), stopped: asBatch(add) } });
+        await flush(20);
+        assert.ok(named("Add the other 6"));
+        assert.match(slot("ready-panel")?.textContent ?? "", /1 of 3 drinks/);
+        assert.ok(named("Add 2 bottles"));
+      });
+
       test("its button counts only what it has left", async () => {
         await open(done, { "batch-0": pending("r1", "x9") });
         assert.match(older() ?? "", /2 of 7 added/);

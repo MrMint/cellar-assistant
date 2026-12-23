@@ -23,7 +23,7 @@ const { createRoot } = await import("react-dom/client");
 const { Provider } = await import("urql");
 const { makeApiClient } = await import("@/lib/api/urql-client");
 const { useBatch } = await import("./useBatch");
-const { useLastBatch } = await import("./useLastBatch");
+const { useLastBatch, useStoppedBatch } = await import("./useLastBatch");
 const { toBatch } = await import("@/lib/api/batch");
 const { batchOf } = await import("./fixture");
 type BottleBatch = import("@/lib/api/batch").BottleBatch;
@@ -35,6 +35,8 @@ let server: Served | null = null;
 let offline = false;
 /** What `me.lastBatch` answers. */
 let last: Served | null = null;
+/** The stopped ones behind it, newest first. */
+let behind: Served[] = [];
 let refuse: string | null = null;
 let sent: { name: string; variables: Record<string, unknown> }[] = [];
 const wire = (batch: Served | null) =>
@@ -68,21 +70,36 @@ const transport = (async (_url: unknown, init: { body: string }) => {
   if (offline) throw new TypeError("Failed to fetch");
   const data =
     name === "BottleBatch"
-      ? { bottleBatch: wire(server) }
+      ? {
+          bottleBatch: wire(
+            behind.find(({ id }) => id === variables.id) ?? server,
+          ),
+        }
       : name === "LastBatch"
         ? { me: { __typename: "Viewer", id: "me", lastBatch: wire(last) } }
-        : {
-            answer:
-              refuse === null
-                ? wire(server)
-                : {
-                    __typename: "ConflictError",
-                    code: "CONFLICT",
-                    reason: refuse,
-                    retryAt: null,
-                    message: "no",
-                  },
-          };
+        : name === "StoppedBatch"
+          ? {
+              me: {
+                __typename: "Viewer",
+                id: "me",
+                stoppedBatch: wire(
+                  behind.find(({ id }) => !variables.except?.includes(id)) ??
+                    null,
+                ),
+              },
+            }
+          : {
+              answer:
+                refuse === null
+                  ? wire(server)
+                  : {
+                      __typename: "ConflictError",
+                      code: "CONFLICT",
+                      reason: refuse,
+                      retryAt: null,
+                      message: "no",
+                    },
+            };
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -107,6 +124,17 @@ let drawn: (string | null)[] = [];
 function LineProbe({ cellarId }: { cellarId?: string }) {
   line = useLastBatch({ cellarId, actions: ["MOVE"] });
   drawn.push(line.batch && `${line.batch.id} ${line.batch.status}`);
+  return null;
+}
+let stopped: ReturnType<typeof useStoppedBatch>;
+function StoppedProbe({
+  read,
+  start,
+}: {
+  read: object;
+  start?: BottleBatch | null;
+}) {
+  stopped = useStoppedBatch({ actions: ["IMPORT"], start, last: null, read });
   return null;
 }
 /** As a write answers it. */
@@ -461,5 +489,55 @@ describe("useLastBatch (R-326)", () => {
     last = null;
     await show(<LineProbe cellarId="lake" />);
     assert.deepEqual([line.batch, line.loading], [null, false]);
+  });
+});
+
+describe("useStoppedBatch: one put away never hides another (LB47)", () => {
+  const stoppedAt = (id: string, hour: number) =>
+    batchOf({
+      id,
+      action: "IMPORT",
+      status: "STOPPED",
+      createdAt: new Date(2026, 11, 22, hour, 0).toISOString(),
+    });
+  const first = stoppedAt("first", 9);
+  const second = stoppedAt("second", 10);
+  const openStopped = async (start: BottleBatch | null = null) => {
+    client = makeApiClient({ fetch: transport }).client;
+    await show(<StoppedProbe read={{}} start={start} />);
+  };
+  beforeEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    behind = [];
+  });
+
+  test("R-545: the older one stays once a later batch is the last", async () => {
+    // The second is the last batch, and was put away.
+    localStorage.setItem("ca-stopped-batch-away", "second");
+    behind = [first];
+    await openStopped();
+    assert.equal(stopped.batch?.id, "first");
+    // Another is the last by now, and both are behind it.
+    behind = [second, first];
+    await show(<StoppedProbe read={{}} start={answered(second)} />);
+    assert.equal(stopped.batch?.id, "first");
+    // The next visit, too.
+    await act(async () => root.unmount());
+    root = createRoot(document.body.appendChild(document.createElement("div")));
+    await openStopped(answered(second));
+    assert.equal(stopped.batch?.id, "first");
+  });
+
+  test("R-545: the newer one's ✕ brings the older in sight, and its own ends it", async () => {
+    behind = [second, first];
+    await openStopped(answered(second));
+    assert.equal(stopped.batch?.id, "second");
+    await act(async () => stopped.dismiss());
+    await settle();
+    assert.equal(stopped.batch?.id, "first");
+    await act(async () => stopped.dismiss());
+    await settle();
+    assert.equal(stopped.batch, null);
   });
 });

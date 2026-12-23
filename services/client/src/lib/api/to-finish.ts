@@ -40,14 +40,17 @@ export const ToFinishSummaryQuery = graphql(`
   }
 `);
 
-/** LB26: a batch stopped with some left, behind the last one. */
+/**
+ * LB26: a batch stopped with some left, behind the last one. `except`: the
+ * ones put away on this device (LB47).
+ */
 export const StoppedBatchQuery = graphql(
   `
-  query StoppedBatch($actions: [BatchAction!]) {
+  query StoppedBatch($actions: [BatchAction!], $except: [ID!]) {
     me {
       __typename
       id
-      stoppedBatch(actions: $actions) {
+      stoppedBatch(actions: $actions, except: $except) {
         ...BottleBatchFields
       }
     }

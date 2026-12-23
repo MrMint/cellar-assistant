@@ -192,6 +192,7 @@ import {
   isPantryKind,
   isWantToTryKind,
   itemActorId,
+  LAST_BATCH_EXCEPT_MAX,
   NotFoundError,
   offsetPage,
   PANTRY_KINDS,
@@ -2588,7 +2589,8 @@ export class UserActor
    * (LB24): its id is its draft's (`draftFinishBatchId`, read back here).
    *
    * LB26: one stopped with some left is not done with because a newer one came,
-   * so `stopped` names the newest of those behind the last.
+   * so `stopped` names the newest of those behind the last, less the ones put
+   * away on the device that asks (`except`, LB47).
    */
   async lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null> {
     this.#requireMe(ctx, "see these batches");
@@ -2604,6 +2606,15 @@ export class UserActor
       asked.length > 0
         ? asked
         : BATCH_ACTIONS.filter((action) => action !== "SET_DRAFTS");
+    const except =
+      args.stopped === true
+        ? (args.except ?? []).map((id) => requireUuid(id, "except"))
+        : [];
+    if (except.length > LAST_BATCH_EXCEPT_MAX) {
+      throw new ValidationError(
+        `except takes at most ${LAST_BATCH_EXCEPT_MAX} batches`,
+      );
+    }
     const last =
       args.stopped === true
         ? await this.lastBatch(ctx, { cellarId, actions })
@@ -2623,6 +2634,14 @@ export class UserActor
           sql`, `,
         )})
         and j.id is distinct from ${last}::uuid
+        ${
+          except.length === 0
+            ? sql``
+            : sql`and j.id not in (${sql.join(
+                except.map((id) => sql`${id}::uuid`),
+                sql`, `,
+              )})`
+        }
         and not coalesce(
           j.payload->>'action' = 'CONFIRM_DRAFTS'
           and j.payload->'only'->1 is null
