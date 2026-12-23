@@ -522,7 +522,8 @@ export type BottleBefore = {
 
 /**
  * On the cellar the bottles are in now. `restore: null` deletes a bottle the
- * batch made. Bottles of one `group` go back together or all stay (D11).
+ * batch made. Bottles of one `group` go back together or all stay: only "Make
+ * it n" asks for that. An add's rows go bottle by bottle (LB34).
  */
 export type UndoManyInput = BatchActor & {
   readonly bottles: readonly {

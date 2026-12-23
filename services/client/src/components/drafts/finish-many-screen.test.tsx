@@ -98,7 +98,11 @@ const batchOf = (over: Partial<Batch> = {}): Batch => ({
 
 type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
-type Answer = Record<string, unknown> | "lost" | Promise<unknown>;
+type Answer =
+  | Record<string, unknown>
+  | "lost"
+  | Promise<unknown>
+  | ((variables: Record<string, unknown>) => Record<string, unknown>);
 /** Each operation's answers, in turn; the last one stands. */
 let answers: Record<string, Answer[]> = {};
 
@@ -177,7 +181,8 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   sent.push({ operationName, variables });
   const queue = answers[operationName] ?? [];
   // A promise is an answer still on its way.
-  const given = await (queue.length > 1 ? queue.shift() : queue[0]);
+  const next = queue.length > 1 ? queue.shift() : queue[0];
+  const given = await (typeof next === "function" ? next(variables) : next);
   if (given === "lost") throw new TypeError("Failed to fetch");
   const needs = variables.needs as string[] | undefined;
   const data =
@@ -406,6 +411,122 @@ describe("to-finish", () => {
     // One of its drinks is in since the page was read.
     assert.match(text(), /5 drinks/);
     assert.ok(named("Stop"));
+  });
+
+  test("R-463: one line says how many were in the catalog and what wasn’t saved", async () => {
+    const done = batchOf({
+      status: "COMPLETED",
+      finishedAt: new Date().toISOString(),
+      bottlesDone: 8,
+      drinksDone: 3,
+    });
+    const entry = (draftId: string) => ({
+      id: `e-${draftId}`,
+      status: "DONE",
+      code: null,
+      cellarItemId: null,
+      draftId,
+      rowIndex: null,
+      bottles: 1,
+    });
+    const now = (id: string, status: string, over = {}) => ({
+      itemOnboarding: {
+        __typename: "ItemOnboarding",
+        ...READY[0],
+        id,
+        status,
+        reopenCount: 0,
+        frontLabelImageId: null,
+        toFinishReason: null,
+        readFailure: null,
+        photoTakenAt: null,
+        place: null,
+        barcode: null,
+        barcodeType: null,
+        confidence: null,
+        matchCount: null,
+        ...over,
+      },
+    });
+    const both = (over = {}) =>
+      ["r1", "r2", "r3"].map((id) =>
+        now(
+          id,
+          id === "r3" ? "CONFIRMED" : "MATCHED",
+          id === "r1"
+            ? { draftFields: { name: "Alder Red", country: "Chile" }, ...over }
+            : over,
+        ),
+      );
+    const byDraft = ({
+      onboardingId,
+    }: Record<string, unknown>): Record<string, unknown> =>
+      both().find(({ itemOnboarding }) => itemOnboarding.id === onboardingId) ??
+      {};
+    answers = {
+      ConfirmDrafts: [{ answer: batchOf() }],
+      BottleBatch: [{ bottleBatch: done }],
+      BatchEntries: [
+        {
+          bottleBatch: {
+            __typename: "BottleBatch",
+            id: "batch-1",
+            entries: {
+              totalCount: 3,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              edges: ["r1", "r2", "r3"].map((id) => ({ node: entry(id) })),
+            },
+          },
+        },
+      ],
+      DraftNow: [byDraft],
+      NeedsDetailsDraftNow: [byDraft],
+      MovedBottle: [
+        {
+          myCellars: {
+            __typename: "CellarConnection",
+            edges: [
+              {
+                __typename: "CellarEdge",
+                node: {
+                  ...HOME,
+                  item: {
+                    __typename: "CellarItem",
+                    id: "b-1",
+                    item: { __typename: "Wine", id: "w-1", type: "WINE" },
+                  },
+                },
+              },
+            ],
+          },
+        },
+      ],
+      ItemSummary: [
+        {
+          item: {
+            __typename: "QueryItemSuccess",
+            data: {
+              __typename: "Wine",
+              id: "w-1",
+              type: "WINE",
+              name: "Alder Red",
+              country: "France",
+              description: null,
+              barcode: null,
+            },
+          },
+        },
+      ],
+    };
+    await show();
+    await click(named("Add 8 bottles"));
+    await flush(2_300);
+    assert.deepEqual(
+      toasts.map(({ message }) => message),
+      [
+        "1 drink was already in the catalog. Your details for it weren’t saved.",
+      ],
+    );
   });
 
   test("no answer: the same tap is sent again with the same id", async () => {

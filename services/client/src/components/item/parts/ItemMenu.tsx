@@ -68,7 +68,7 @@ import {
   removeBottle,
   removeMyRating,
 } from "./item-writes";
-import { paneQuery, useRefreshAfterWrite } from "./pane-refresh";
+import { paneQuery, useIsInPane, useRefreshAfterWrite } from "./pane-refresh";
 
 const ICON = {
   list: Lists,
@@ -225,6 +225,7 @@ export function ItemMenu({
   bar,
 }: ItemMenuProps) {
   const refreshAfterWrite = useRefreshAfterWrite();
+  const isInPane = useIsInPane();
   const navigate = useNavigate();
   const afterClose = useRef<ItemMenuAction | null>(null);
   // A row picked in a menu the turn took away is not run by the next one.
@@ -410,8 +411,10 @@ export function ItemMenu({
       });
       return;
     }
-    // Its URL may name nothing now: on to its cellar, read again.
-    goTo(`/cellars/${from}/items`);
+    // Its page's URL may name nothing now: on to its cellar, read again. A pane
+    // is beside the list it was opened from, which stays (R-462).
+    if (isInPane) afterHistorySettles(refreshAfterWrite);
+    else goTo(`/cellars/${from}/items`);
     const word = noun.charAt(0).toUpperCase() + noun.slice(1);
     notify(`${word} removed`, {
       undo: () => {
