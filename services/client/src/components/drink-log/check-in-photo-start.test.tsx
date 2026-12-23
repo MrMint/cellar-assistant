@@ -147,6 +147,8 @@ const batch = () => ({
   drinksDone: made,
   checkInId: made > 0 ? "entry" : null,
   cellars: { edges: [] },
+  draftsToFinish: 0,
+  stayedDraftCellars: { edges: [] },
 });
 
 const { Client, Provider, fetchExchange } = await import("urql");

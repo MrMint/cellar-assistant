@@ -388,6 +388,34 @@ describe("ItemOnboarding.need (qa2 PR 2)", () => {
   });
 });
 
+describe("ItemOnboarding.matchCount (YC-15)", () => {
+  it("is how many it may be, and null when it asks neither", async () => {
+    const candidate = (id: string) => ({ type: "WINE", id, confidence: 0.6 });
+    const row = (ids: readonly string[]) => ({
+      ...draft,
+      source: "import",
+      reason: "UNFINISHED",
+      defaults: JSON.stringify({ catalogCandidates: ids.map(candidate) }),
+    });
+    const { invoke } = stubSidecar({
+      "DraftsCollectionActor.toFinish": () => [
+        row([CELLAR_ID]),
+        row([CELLAR_ID, STRANGER_ID]),
+        row([]),
+      ],
+    });
+    const result = await run(
+      `{ toFinish(first: 5) { ... on ToFinishConnection {
+           edges { node { matchCount } } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.toFinish).toEqual({
+      edges: [1, 2, null].map((matchCount) => ({ node: { matchCount } })),
+    });
+  });
+});
+
 describe("toFinishMenuMatches (L73)", () => {
   it("asks the viewer's own DraftsCollectionActor and answers one row per scan", async () => {
     const { invoke, calls } = stubSidecar({

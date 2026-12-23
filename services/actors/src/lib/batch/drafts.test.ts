@@ -16,6 +16,7 @@ import {
   type Ctx,
   type DraftsPayload,
   draftBatchIds,
+  draftFinishBatchId,
   type ImportBottleRow,
   ItemActorDescriptor,
   ItemOnboardingActorDescriptor,
@@ -1025,7 +1026,7 @@ describe("CONFIRM_DRAFTS, run", () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
       const cellarId = await seedCellar(db, me);
-      const ids = [];
+      const ids: string[] = [];
       for (let i = 0; i < 4; i += 1) {
         ids.push(await seedDraft(db, me, { cellarId }));
       }
@@ -1039,6 +1040,7 @@ describe("CONFIRM_DRAFTS, run", () => {
           .update(itemOnboardings)
           .set(values)
           .where(eq(itemOnboardings.id, id ?? ""));
+      // R-404: gone since is no failure.
       await set(ids[0], { status: "DISCARDED" });
       await set(ids[1], { vintageAnswer: "UNANSWERED" });
       await set(ids[2], {
@@ -1051,12 +1053,43 @@ describe("CONFIRM_DRAFTS, run", () => {
       const codeOf = (id: string | undefined) =>
         results.find(({ seq }) => seq === seqOf(id))?.code;
       expect(ids.map(codeOf)).toEqual([
-        "CHANGED",
+        "NOT_FOUND",
         "NOT_READY",
         "NOT_READY",
         null,
       ]);
+      expect(results.find(({ seq }) => seq === seqOf(ids[0]))?.status).toBe(
+        "SKIPPED",
+      );
       expect(await winesOf(db, me)).toHaveLength(1);
+    });
+  });
+});
+
+describe("two devices press Add at once (R-404)", () => {
+  it("has nothing to do for a draft the other one put in, and fails none", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      for (let i = 0; i < 4; i += 1) await seedDraft(db, me, { cellarId });
+      const { deps } = depsOf(db);
+      const phone = runOf(me, confirmAll(4, 4));
+      const desk = runOf(me, confirmAll(4, 4));
+      const onPhone = await open(deps, phone);
+      const onDesk = await open(deps, desk);
+      const some = await runDraftPage(deps, phone, onPhone.slice(0, 2));
+      const all = await runDraftPage(deps, desk, onDesk);
+      const rest = await runDraftPage(deps, phone, onPhone.slice(2));
+      const said = (results: readonly BatchEntryResult[]) =>
+        results.map(({ status, code }) => `${status}/${code}`).sort();
+      expect(said([...some, ...rest])).toEqual([
+        "DONE/null",
+        "DONE/null",
+        "SKIPPED/ALREADY_THERE",
+        "SKIPPED/ALREADY_THERE",
+      ]);
+      expect(said(all)).toEqual(said([...some, ...rest]));
+      expect(await bottlesIn(db, cellarId)).toHaveLength(4);
     });
   });
 });
@@ -1138,6 +1171,31 @@ describe("the label photo of a draft added in bulk (R-333)", () => {
     });
     return { me, cellarId, label };
   };
+
+  it("goes on whichever drink one draft by name turns out to be (R-402)", async () => {
+    await withDb(async (db) => {
+      const { me, label } = await matched(db);
+      const [draft] = await db
+        .select()
+        .from(itemOnboardings)
+        .where(eq(itemOnboardings.frontLabelImageId, label));
+      const draftId = draft?.id ?? "";
+      const [had] = await winesOf(db, me);
+      const ctx = userCtx(me, "one");
+      const batchId = draftFinishBatchId(draftId, 0);
+      const w = jobWorld(db);
+      const said = await through(w, ctx, batchId, {
+        payload: confirmAll(1, 1, { only: [draftId] }),
+        call: { page: 0 },
+      });
+      expect(said).toMatchObject({ drinksDone: 1, bottlesDone: 1 });
+      expect(await (await w.job(batchId)).drinkOf(ctx, { draftId })).toEqual({
+        type: "WINE",
+        id: had?.id,
+      });
+      expect(await photosOf(db, label)).toMatchObject([{ wineId: had?.id }]);
+    });
+  });
 
   it("goes on a drink the catalog had, and out again", async () => {
     await withDb(async (db) => {
@@ -2099,6 +2157,128 @@ describe("IMPORT", () => {
         draftsMade: 0,
         draftsStayed: 1,
       });
+    });
+  });
+
+  it("says where the drafts are that an Undo left (R-389)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const cellarId = await seedCellar(db, me);
+      const other = await seedCellar(db, me);
+      const w = jobWorld(db);
+      const batchId = randomUUID();
+      const row = { ...READY, vintage: null };
+      await through(w, ctx, batchId, {
+        payload: importInto(cellarId),
+        call: {
+          page: 0,
+          rows: [
+            { ...row, quantity: 3 },
+            { ...row, rowIndex: 1, name: "Poured", quantity: 2 },
+            { ...row, rowIndex: 2, name: "Batched", quantity: 4 },
+            { ...row, rowIndex: 3, name: "Counted" },
+            { ...row, rowIndex: 4, name: "Untouched" },
+          ],
+        },
+      });
+      const idOf = (rowIndex: number) =>
+        importDraftId(me, cellarId, batchId, rowIndex);
+      const draftOf = (rowIndex: number) =>
+        activate(createActor(ItemOnboardingActor, idOf(rowIndex), db));
+      const attributes = { vintage: "2019-01-01", style: "RED" };
+      const beerId = await seedBeer(db, me);
+      /** Finished by hand; its bottles, which the outbox brings, are here. */
+      const finish = async (rowIndex: number, into: string, name: string) => {
+        const { cellarItemIds } = await (
+          await draftOf(rowIndex)
+        ).confirm(ctx, { name, cellarId: into, attributes });
+        await db.insert(cellarItems).values(
+          cellarItemIds.map((id, n) => ({
+            id,
+            cellarId: into,
+            createdBy: me,
+            beerId,
+            // One of Poured's is drunk by now.
+            emptyAt: name === "Poured" && n === 0 ? new Date() : null,
+          })),
+        );
+      };
+      await finish(0, other, "Barolo Cannubi");
+      await finish(1, cellarId, "Poured");
+      const saved = await draftOf(2);
+      await saved.saveDraft(ctx, {
+        fields: { name: "Batched", attributes },
+        confirmedFields: [],
+        vintageAnswer: "VINTAGE",
+      });
+      await through(w, ctx, randomUUID(), {
+        payload: confirmAll(1, 4, { only: [idOf(2)] }),
+        call: { page: 0 },
+      });
+      await (await draftOf(3)).saveDraft(ctx, { quantity: 6 });
+
+      expect(await through(w, ctx, batchId)).toMatchObject({
+        status: "UNDONE",
+        draftsStayed: 4,
+        draftsToFinish: 1,
+        stayedDraftCellars: [
+          { cellarId, bottles: 5 },
+          { cellarId: other, bottles: 3 },
+        ],
+      });
+    });
+  });
+
+  it("holds a row with no name that waits already, by all it does have (R-394)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const stranger = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const cellarId = await seedCellar(db, me);
+      const theirs = await seedCellar(db, stranger);
+      const row = {
+        rowIndex: 0,
+        itemType: "WINE",
+        name: null,
+        maker: "Bodega Quillmarsh",
+        vintage: 2018,
+        quantity: 3,
+      } as const;
+      const kindless = {
+        rowIndex: 1,
+        itemType: null,
+        name: null,
+        quantity: 2,
+      };
+      await through(jobWorld(db), ctx, randomUUID(), {
+        payload: importInto(cellarId),
+        call: { page: 0, rows: [row, kindless] },
+      });
+      const { itemType: _, ...noKind } = row;
+      const asked = [
+        row,
+        { ...row, maker: "Bodegas Quillmarsh" },
+        { ...kindless, maker: "" },
+        noKind,
+        { ...row, maker: "Bodega Hollow" },
+        { ...row, maker: "" },
+        { ...row, vintage: 2019 },
+        { ...row, vintage: null },
+        { ...row, itemType: "BEER" as const },
+        { ...row, quantity: 1 },
+      ].map((each, rowIndex) => ({ ...each, name: "", rowIndex }));
+      const waiting = async (who: string, cellar: string) =>
+        (
+          await (
+            await activate(createActor(CellarActor, cellar, db))
+          ).importMatches(userCtx(who, "r"), asked)
+        ).map((match) => match.draftWaiting);
+      expect(await waiting(me, cellarId)).toEqual([
+        ...[true, true, true, true],
+        ...[false, false, false, false, false, false],
+      ]);
+      expect(await waiting(stranger, theirs)).toEqual(asked.map(() => false));
     });
   });
 

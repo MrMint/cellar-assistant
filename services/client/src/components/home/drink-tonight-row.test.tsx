@@ -117,6 +117,10 @@ let asked: (string | null)[] = [];
 /** How long a read takes to answer, and whether it does. */
 let slow = 0;
 let offline = false;
+/** How long a write takes to answer. */
+let slowWrite = 0;
+/** Writes answered: each drops the picks, and a read still out with them. */
+let written = 0;
 let zones: string[] = [];
 const sent: string[] = [];
 const answerFor = (cellarId: string | null) => ({
@@ -157,13 +161,18 @@ const client = new Client({
     if (query.includes("query DrinkTonight")) {
       asked.push(variables.cellarId ?? null);
       zones.push(variables.timeZone ?? "");
+      const before = written;
       if (slow > 0) await new Promise((resolve) => setTimeout(resolve, slow));
+      if (written !== before) return reply(null);
       if (offline) throw new TypeError("offline");
       return reply(answerFor(variables.cellarId ?? null));
     }
     const id = variables.item?.id ?? "";
     const name = /mutation (\w+)/.exec(query)?.[1] ?? "";
     sent.push(`${name} ${id}`.trim());
+    if (slowWrite > 0) {
+      await new Promise((resolve) => setTimeout(resolve, slowWrite));
+    }
     if (refuse) {
       return reply({
         answer: { __typename: "RefusedError", code: "FORBIDDEN", message: "" },
@@ -172,6 +181,7 @@ const client = new Client({
     if (name === "SkipTonight") skips.add(id);
     else if (name === "UnskipTonight") skips.delete(id);
     else skips.clear();
+    written += 1;
     return reply({
       answer: { __typename: "TonightSkips", skipped: skips.size },
     });
@@ -242,6 +252,7 @@ beforeEach(() => {
   asked = [];
   slow = 0;
   offline = false;
+  slowWrite = 0;
   zones = [];
   sent.length = 0;
   toasts.length = 0;
@@ -513,6 +524,32 @@ describe("the sheet", () => {
     assert.deepEqual(up(), ["Saison"]);
     assert.equal(status(), "Lake House Fridge");
     assert.equal(skips.size, 0);
+  });
+
+  for (const [order, write, read] of [
+    ["the skip answers first", 0, 100],
+    ["the read would answer first", 100, 0],
+  ] as const) {
+    test(`the last at the picked cellar, ${order}: the others' come up (R-403)`, async () => {
+      picked = { kind: "cellar", id: "c-2", at: 0 };
+      await draw();
+      await tap(row());
+      slowWrite = write;
+      slow = read;
+      await tap(button("Not tonight, Saison"));
+      assert.doesNotMatch(sheet()?.textContent ?? "", /Nothing else tonight/);
+      await settle(400);
+      assert.deepEqual(up(), ["Cloudy", "Rye", "Barolo"]);
+    });
+  }
+
+  test("skipped while the sheet's own read is out: the next still comes up (R-403)", async () => {
+    await draw();
+    slow = 60;
+    await tap(row());
+    await tap(button("Not tonight, Cloudy"));
+    await settle(200);
+    assert.deepEqual(up(), ["Saison", "Rye", "Barolo"]);
   });
 
   describe("the others are still being read (R-371)", () => {

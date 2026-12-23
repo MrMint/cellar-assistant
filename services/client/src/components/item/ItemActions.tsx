@@ -6,12 +6,17 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { LogDrinkSheet } from "@/components/drink-log/LogDrinkSheet";
 import type { LogSubject } from "@/components/drink-log/log-draft";
 import { useDrinkLogFeedback } from "@/components/drink-log/useDrinkLogFeedback";
-import { type PourBottle, PourSheet } from "@/components/pour/PourSheet";
+import {
+  type PourBottle,
+  PourSheet,
+  type PourSheetHandle,
+} from "@/components/pour/PourSheet";
 import { RatePourProvider } from "@/components/pour/rate-pour";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
 
@@ -30,6 +35,8 @@ export type ItemActions = {
   logDrink: (bottle?: LogBottle | null) => void;
   /** Open X03's Pour sheet (open + log + level in one) for this bottle. */
   pour: (bottle: PourBottle) => void;
+  /** R-409: the finished bottle is back, so "How was it?" goes. */
+  putBack: (cellarItemId: string) => void;
   /** Bumped after every saved log or Undo, so "Your log" can re-read. */
   logVersion: number;
   /**
@@ -101,9 +108,14 @@ export function ItemActionsProvider({
     setPouring(true);
   }, []);
 
+  const sheet = useRef<PourSheetHandle>(null);
+  const putBack = useCallback((cellarItemId: string) => {
+    sheet.current?.putBack(cellarItemId);
+  }, []);
+
   const value = useMemo(
-    () => ({ logDrink, pour, logVersion, changed: onChanged }),
-    [logDrink, pour, logVersion, onChanged],
+    () => ({ logDrink, pour, putBack, logVersion, changed: onChanged }),
+    [logDrink, pour, putBack, logVersion, onChanged],
   );
 
   return (
@@ -121,6 +133,7 @@ export function ItemActionsProvider({
           <PourSheet
             // One bottle's finish state and toasts are that bottle's.
             key={pourTarget.cellarItemId}
+            ref={sheet}
             open={pouring}
             onOpenChange={setPouring}
             bottle={pourTarget}

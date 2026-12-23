@@ -5,6 +5,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -227,11 +228,14 @@ const useFeed = ({
   initialCursor,
   initialHasMore,
   initialArgs,
+  follow,
 }: {
   initialNodes: readonly FeedNode[];
   initialCursor: string | null;
   initialHasMore: boolean;
   initialArgs: FeedArgs;
+  /** A newer first page of `initialArgs`, once there is one to take (R-408). */
+  follow?: Seed;
 }) =>
   usePagedConnection({
     query: HomeFriendsFeedQuery,
@@ -256,13 +260,54 @@ const useFeed = ({
         },
       };
     },
-    initial: {
+    initial: follow ?? {
       rows: initialNodes,
       endCursor: initialCursor,
       hasNextPage: initialHasMore,
     },
     initialArgs,
+    followInitial: follow !== undefined,
   });
+
+type Seed = Page<FeedNode>;
+
+/**
+ * R-408: the server's newest first page, as the page is read again after
+ * something was done. Not while the person has scrolled into the list: its
+ * rows would move under them, so it waits until its head is back in sight.
+ */
+const useNewestSeed = (
+  rows: readonly FeedNode[],
+  endCursor: string | null,
+  hasNextPage: boolean,
+): { seed: Seed; head: RefObject<HTMLElement | null> } => {
+  const newest = useMemo<Seed>(
+    () => ({ rows, endCursor, hasNextPage }),
+    [rows, endCursor, hasNextPage],
+  );
+  const [seed, setSeed] = useState(newest);
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (seed === newest) return;
+    const take = () => {
+      if ((head.current?.getBoundingClientRect().top ?? 0) < 0) return false;
+      setSeed(newest);
+      return true;
+    };
+    if (take()) return;
+    const scrolled = () => {
+      if (take()) stop();
+    };
+    const stop = () => window.removeEventListener("scroll", scrolled, true);
+    // Captured: whichever element scrolls.
+    window.addEventListener("scroll", scrolled, {
+      capture: true,
+      passive: true,
+    });
+    return stop;
+  }, [seed, newest]);
+  return { seed, head };
+};
 
 /**
  * The whose chips (O-5, L47): All, You, Friends, 44 tall, one picked. Home
@@ -334,16 +379,39 @@ export function FriendsFeed({
   friendCount: number | null;
   viewerId: string;
 }) {
+  const [author, setAuthor] = useState<AuthorChip>("All");
+  const { seed, head } = useNewestSeed(
+    initialNodes,
+    initialCursor,
+    initialHasMore,
+  );
+  // Only what came while everyone was shown: going back to All reads anew.
+  const [follow, setFollow] = useState(seed);
   const feed = useFeed({
     initialNodes,
     initialCursor,
     initialHasMore,
     initialArgs: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
+    follow,
   });
-  const [author, setAuthor] = useState<AuthorChip>("All");
   const now = useMountedNow();
   const rows = useRows(feed.rows, viewerId, now, feed.hasNextPage);
   const refill = useFill(feed, rows.length, HOME_FEED_ROWS);
+  // The server's page is everyone's: a narrower one is read again itself.
+  const { reset } = feed;
+  const seen = useRef(seed);
+  useEffect(() => {
+    if (seen.current === seed) return;
+    seen.current = seed;
+    refill();
+    if (author === "All") setFollow(seed);
+    else {
+      void reset(
+        { authors: AUTHORS_OF_CHIP[author], kinds: [] },
+        { fresh: true },
+      );
+    }
+  }, [seed, author, refill, reset]);
   const resetting = feed.status === "resetting";
   const desktop = useDesktop();
   const navigate = useNavigate();
@@ -407,7 +475,11 @@ export function FriendsFeed({
   };
 
   return (
-    <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
+    <section
+      ref={head}
+      aria-labelledby="friends-heading"
+      className="flex flex-col gap-2"
+    >
       <SectionHead
         id="friends-heading"
         title="Activity"

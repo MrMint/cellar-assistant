@@ -36,6 +36,7 @@ import {
   BATCH_PAGE_BOTTLES,
   BATCH_UNDO_HOURS,
   type BatchAction,
+  type BatchCellarDto,
   type BatchEntriesArgs,
   type BatchEntryCode,
   type BatchEntryDto,
@@ -56,6 +57,7 @@ import {
   type Ctx,
   type InternalJobActorInterface,
   ItemOnboardingActorDescriptor,
+  type ItemRef,
   isBatchAction,
   keysetPage,
   type NewBatchEntry,
@@ -66,7 +68,7 @@ import {
   userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { batchEntries, jobs } from "@cellar-assistant/db";
+import { batchEntries, itemOnboardings, jobs } from "@cellar-assistant/db";
 import {
   and,
   asc,
@@ -100,6 +102,7 @@ import { actorDb, type DbOrTx } from "../lib/db.ts";
 import { requireSignedIn, requireViewer } from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
 import { correlationId, emit } from "../lib/telemetry.ts";
+import { drinkOfDraft } from "./item-onboarding-actor.ts";
 import {
   type BatchInput,
   type BatchOutcome,
@@ -123,6 +126,14 @@ const HOUR_MS = 3_600_000;
 
 /** Two of these at once for one person would race for the same drafts (B18). */
 const ONE_AT_A_TIME: readonly BatchAction[] = ["CONFIRM_DRAFTS", "IMPORT"];
+
+/**
+ * One draft, named (R-402): it neither waits for those nor holds them up. The
+ * draft's own actor gives it to whichever comes first, and the other leaves it
+ * be (R-404).
+ */
+const isOneDraft = (payload: BottleBatchPayload): boolean =>
+  payload.action === "CONFIRM_DRAFTS" && payload.only?.length === 1;
 
 /** `PENDING` with a `before`: a page that may have written and not been stored. */
 const HALF_SAVED = and(
@@ -297,7 +308,7 @@ export class BottleBatchJobActor
           `page ${missing} of this batch never came; send it before the last`,
         );
       }
-      await this.#requireTurn(viewerId, payload.action);
+      await this.#requireTurn(viewerId, payload);
     }
 
     const stored = await this.#totals();
@@ -376,8 +387,12 @@ export class BottleBatchJobActor
   }
 
   /** B18. */
-  async #requireTurn(viewerId: string, action: BatchAction): Promise<void> {
-    if (!ONE_AT_A_TIME.includes(action)) return;
+  async #requireTurn(
+    viewerId: string,
+    payload: BottleBatchPayload,
+  ): Promise<void> {
+    if (!ONE_AT_A_TIME.includes(payload.action) || isOneDraft(payload)) return;
+    const only = sql`${jobs.payload} -> 'only'`;
     const [other] = await this.db
       .select({ id: jobs.id })
       .from(jobs)
@@ -388,6 +403,8 @@ export class BottleBatchJobActor
           eq(jobs.status, "running"),
           ne(jobs.id, this.key),
           inArray(sql`${jobs.payload} ->> 'action'`, [...ONE_AT_A_TIME]),
+          // Not {@link isOneDraft}.
+          sql`(case jsonb_typeof(${only}) when 'array' then jsonb_array_length(${only}) else 0 end) <> 1`,
         ),
       )
       .limit(1);
@@ -458,10 +475,7 @@ export class BottleBatchJobActor
     ) {
       return this.#dto(job);
     }
-    await this.#requireTurn(
-      requireViewer(ctx, "a batch"),
-      this.payloadOf(job).action,
-    );
+    await this.#requireTurn(requireViewer(ctx, "a batch"), this.payloadOf(job));
     await this.#go(ctx, job, "RUN", async (tx) => {
       if (!retryFailed) return;
       // Looked at anew: what refused it was how it stood then.
@@ -836,6 +850,20 @@ export class BottleBatchJobActor
     return rows.flatMap(({ ids }) => ids);
   }
 
+  async drinkOf(
+    ctx: Ctx,
+    { draftId }: { readonly draftId: string },
+  ): Promise<ItemRef> {
+    this.requireReadableJob(ctx);
+    const [entry] = await this.#entries(eq(batchEntries.subjectId, draftId), {
+      limit: 1,
+    });
+    if (entry === undefined) {
+      throw new NotFoundError(`draft ${draftId} is not in batch ${this.key}`);
+    }
+    return entry.created ?? drinkOfDraft(this.db, draftId, entry.bottleIds);
+  }
+
   async #dto(job: JobRow): Promise<BottleBatchDto> {
     const { bottles, bottleIds, kind, status, subjectId } = batchEntries;
     const sumOf = (which: BatchEntryStatus) =>
@@ -846,6 +874,11 @@ export class BottleBatchJobActor
     const draftsOf = (which: BatchEntryStatus) =>
       sql<number>`(count(*) filter (where ${kind} = 'ROW' and ${status} = ${which} and ${subjectId} is not null and cardinality(${bottleIds}) = 0))::int`;
     const payload = this.payloadOf(job);
+    // A draft skipped went another way (R-404): it is none of this one's.
+    const counted =
+      payload.action === "CONFIRM_DRAFTS"
+        ? sql`${isDrink} and ${status} <> 'SKIPPED'`
+        : isDrink;
     const [sums] = await this.db
       .select({
         bottlesTotal: sql<number>`coalesce(sum(${bottles}), 0)::int`,
@@ -854,7 +887,7 @@ export class BottleBatchJobActor
         bottlesSkipped: sumOf("SKIPPED"),
         bottlesUndone: sumOf("UNDONE"),
         bottlesStayed: sumOf("STAYED"),
-        drinksTotal: sql<number>`(count(*) filter (where ${isDrink}))::int`,
+        drinksTotal: sql<number>`(count(*) filter (where ${counted}))::int`,
         drinksDone: sql<number>`(count(*) filter (where ${isDrink} and ${status} = 'DONE'))::int`,
         draftsMade: draftsOf("DONE"),
         draftsStayed: draftsOf("STAYED"),
@@ -877,8 +910,12 @@ export class BottleBatchJobActor
       .groupBy(batchEntries.toCellarId)
       .orderBy(desc(inCellar), asc(batchEntries.toCellarId));
     const base = jobRowToDto(job);
+    const draftsStayed = sums?.draftsStayed ?? 0;
     return {
       ...base,
+      ...(draftsStayed === 0
+        ? { draftsToFinish: 0, stayedDraftCellars: [] }
+        : await this.#stayedDrafts()),
       status: batchStatusOf(job.status, this.#phaseOf(job)),
       action: payload.action,
       undoableUntil: await this.#undoableUntil(job),
@@ -891,7 +928,7 @@ export class BottleBatchJobActor
       drinksTotal: sums?.drinksTotal ?? 0,
       drinksDone: sums?.drinksDone ?? 0,
       draftsMade: sums?.draftsMade ?? 0,
-      draftsStayed: sums?.draftsStayed ?? 0,
+      draftsStayed,
       locationsCleared:
         payload.action === "MOVE" && payload.location === null
           ? (sums?.locationsCleared ?? 0)
@@ -901,6 +938,68 @@ export class BottleBatchJobActor
         payload.action === "CHECK_IN_NEW" && (sums?.drinksDone ?? 0) > 0
           ? payload.checkInId
           : null,
+    };
+  }
+
+  /**
+   * R-389: where the drafts are that the undo left. A finished draft's bottles
+   * have ids of the draft's own (`draftBottleId`: all but its last 32 bits),
+   * and so have the batches a client adds them as (`draftBatchIds`).
+   */
+  async #stayedDrafts(): Promise<
+    Pick<BottleBatchDto, "draftsToFinish" | "stayedDraftCellars">
+  > {
+    const { bottleIds, kind, status, subjectId } = batchEntries;
+    const left = this.db
+      .select({
+        id: itemOnboardings.id,
+        waiting:
+          sql<boolean>`${itemOnboardings.status} not in ('CONFIRMED', 'MATCHED', 'DISCARDED')`.as(
+            "waiting",
+          ),
+      })
+      .from(batchEntries)
+      .innerJoin(itemOnboardings, eq(itemOnboardings.id, subjectId))
+      .where(
+        this.#mine(
+          and(
+            eq(kind, "ROW"),
+            eq(status, "STAYED"),
+            sql`cardinality(${bottleIds}) = 0`,
+          ),
+        ),
+      )
+      .as("stayed");
+    const [counted] = await this.db
+      .select({
+        waiting: sql<number>`(count(*) filter (where ${left.waiting}))::int`,
+      })
+      .from(left);
+    const { rows } = await this.db.execute<BatchCellarDto>(sql`
+      with own as (
+        select (head || '00000000')::uuid as lo, (head || 'ffffffff')::uuid as hi
+        from (
+          select substr(id::text, 1, 14) || '8' || substr(id::text, 16, 13) as head
+          from ${left} where not waiting
+        ) heads
+      ), ids as (
+        select ci.id from own
+        join public.cellar_items ci on ci.id between own.lo and own.hi
+        union
+        select unnest(e.bottle_ids) from own
+        join public.batch_entries e on e.batch_id between own.lo and own.hi
+      )
+      select ci.cellar_id::text as "cellarId", count(*)::int as bottles
+      from ids join public.cellar_items ci on ci.id = ids.id
+      where ci.empty_at is null
+      group by ci.cellar_id
+      order by 2 desc, 1`);
+    return {
+      draftsToFinish: counted?.waiting ?? 0,
+      stayedDraftCellars: rows.map(({ cellarId, bottles }) => ({
+        cellarId,
+        bottles,
+      })),
     };
   }
 

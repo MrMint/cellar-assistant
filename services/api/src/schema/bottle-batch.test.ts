@@ -53,6 +53,8 @@ const batch: BottleBatchDto = {
   drinksDone: 0,
   draftsMade: 0,
   draftsStayed: 0,
+  draftsToFinish: 0,
+  stayedDraftCellars: [],
   locationsCleared: 1,
   cellars: [{ cellarId: CELLAR, bottles: 1 }],
   checkInId: null,
@@ -396,6 +398,7 @@ describe("reading a batch", () => {
            id action status createdAt finishedAt undoableUntil
            bottlesTotal bottlesDone bottlesFailed bottlesSkipped
            bottlesUndone bottlesStayed drinksTotal drinksDone draftsMade draftsStayed
+           draftsToFinish stayedDraftCellars { edges { node { bottles } } }
            locationsCleared checkInId } }`,
       {
         // Every count its own number, so none can stand in for another.
@@ -411,6 +414,8 @@ describe("reading a batch", () => {
           drinksDone: 7,
           draftsMade: 8,
           draftsStayed: 10,
+          draftsToFinish: 11,
+          stayedDraftCellars: [{ cellarId: CELLAR, bottles: 12 }],
           locationsCleared: 9,
           checkInId: LOG,
         }),
@@ -434,6 +439,8 @@ describe("reading a batch", () => {
       drinksDone: 7,
       draftsMade: 8,
       draftsStayed: 10,
+      draftsToFinish: 11,
+      stayedDraftCellars: { edges: [{ node: { bottles: 12 } }] },
       locationsCleared: 9,
       checkInId: LOG,
     });
@@ -545,6 +552,20 @@ describe("reading a batch", () => {
       cellars: { edges: [{ node: { bottles: 1, cellar: null } }] },
       entries: { edges: [{ node: { id: `${BATCH}:1`, code: "NOT_FOUND" } }] },
     });
+  });
+
+  it("stoppedBatch asks for the one behind the last (LB26)", async () => {
+    const { result, calls } = await run(
+      "{ me { stoppedBatch(actions: [IMPORT]) { id } } }",
+      {
+        "UserActor.lastBatch": () => BATCH,
+        "BottleBatchJobActor.get": () => batch,
+      },
+    );
+    expect(result.data?.me).toEqual({ stoppedBatch: { id: BATCH } });
+    expect(calls.find(({ method }) => method === "lastBatch")?.args[1]).toEqual(
+      { cellarId: null, actions: ["IMPORT"], stopped: true },
+    );
   });
 
   it("lastBatch reads the id UserActor names, and none when it names none", async () => {

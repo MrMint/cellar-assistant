@@ -1049,8 +1049,13 @@ type BottleBatch {
   """Rows of an import that became a draft to finish."""
   draftsMade: Int!
 
-  """Of those, the ones an undo left on To finish: changed since."""
+  """
+  Of those, the ones an undo left: changed since. Some may be in a cellar by now: draftsToFinish and stayedDraftCellars say.
+  """
   draftsStayed: Int!
+
+  """Of draftsStayed, the ones still on To finish."""
+  draftsToFinish: Int!
   drinksDone: Int!
 
   """Drafts or rows; 0 for a batch of bottles."""
@@ -1085,6 +1090,29 @@ type BottleBatch {
   """
   locationsCleared: Int!
   status: BatchStatus!
+
+  """
+  Of draftsStayed, where the bottles are of those since put in a cellar, most first.
+  """
+  stayedDraftCellars(
+    """
+    An `edge.cursor` from a previous page. Opaque and owned by the actor that minted it: cursors are not interchangeable between fields.
+    """
+    after: String
+
+    """**Not supported.** See `last`. Paging is forward-only."""
+    before: String
+
+    """
+    How many edges to return, 1 to 100 inclusive; defaults to 20. Over the cap is a `VALIDATION` error, not a silent clamp.
+    """
+    first: Int
+
+    """
+    **Not supported.** Present because the Relay spec puts it here; passing it is a `VALIDATION` error rather than a silently forward page. Paging is forward-only — use `first`/`after`.
+    """
+    last: Int
+  ): BatchCellarConnection!
 
   """
   Undo works until then, 24 hours on. Null when there is nothing to undo.
@@ -2452,6 +2480,11 @@ input ConfirmItemOnboardingInput {
   itemId: ID
 
   """
+  R-402: its label photo goes on the drink and its bottles, for a caller that doesn't put it there itself. The draft then goes in as `confirmDrafts` adds it, and a drink the catalog has by now is not made again.
+  """
+  keepPhoto: Boolean
+
+  """
   Absent: the saved draft's own name, as it is now. A draft with none is refused.
   """
   name: String
@@ -2478,6 +2511,11 @@ type ConfirmedItemOnboarding {
   """
   alreadyFinished: Boolean!
   barcode: String
+
+  """
+  With `keepPhoto`: the batch it went in as, for `undoBatch`. Null when it was finished some other way before.
+  """
+  batchId: ID
   brandId: ID
   cellarItemId: ID
 
@@ -4665,6 +4703,11 @@ type ItemOnboarding {
   """
   itemId: ID
   itemType: ItemType!
+
+  """
+  How many catalog items a `WHICH_ONE` draft may be: one asks if it is that one, more ask which. Null when it asks neither.
+  """
+  matchCount: Int
 
   """
   What the draft still needs before it can go in, one at a time. Null: it is ready.
@@ -12293,6 +12336,16 @@ type Viewer {
 
   """The viewer's own account settings (H-119)."""
   settings: UserSettings!
+
+  """
+  LB26: behind `lastBatch`, the newest batch that was stopped with some left, or is going on with those: a newer one doesn't put it out of sight. Null when there is none, or when it is the last one itself.
+  """
+  stoppedBatch(
+    actions: [BatchAction!]
+
+    """Only one that touched this cellar."""
+    cellarId: ID
+  ): BottleBatch
 
   """
   X16: for each of the seven list types, how many of them you have rated — what `createTierList(startFrom: RATINGS)` would start with.

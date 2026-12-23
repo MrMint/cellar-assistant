@@ -1,7 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Cellar, ChevronRight, ErrorIcon } from "@/components/app/icons";
+import { IconButton } from "@/components/app/IconButton";
+import { Cellar, ChevronRight, Close, ErrorIcon } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { formatCount } from "@/components/cellar/list/model";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { BatchBar, type BatchBusy } from "./BatchProgress";
 import {
+  alreadyWords,
   type BatchView,
   batchState,
   canResumeBatch,
@@ -36,6 +38,10 @@ export type BatchPanelProps = {
   onStop?: () => void;
   onUndo?: () => void;
   onResume?: () => void;
+  /** What it couldn't put in, by name (R-404). */
+  refused?: ReactNode;
+  /** LB26: ✕ puts away one that was stopped before the last one. */
+  onDismiss?: () => void;
   /** Done: each cellar's line opens it. */
   cellarHref?: (cellarId: string) => string;
   /** One more button after Undo once it is done (the import's Done). */
@@ -93,6 +99,8 @@ export function BatchPanel({
   onStop,
   onUndo,
   onResume,
+  refused,
+  onDismiss,
   cellarHref,
   action,
   surface = true,
@@ -108,12 +116,15 @@ export function BatchPanel({
   // Going on with an undo that gave up is that same Undo.
   const undo =
     onUndo && canUndoBatch(batch, at) && !(resume && undoGaveUp(batch));
+  // Some were in already, by another device: nothing went wrong.
+  const already =
+    state === "done" && batch.bottlesDone > 0 ? alreadyWords(batch) : null;
   const where =
     state === "done" ? batch.cellars.filter((each) => each.bottles > 0) : [];
 
   return (
     <section
-      aria-label="Last batch"
+      aria-label={onDismiss ? "Earlier batch" : "Last batch"}
       data-slot="batch-panel"
       data-state={state}
       className={cn(
@@ -130,9 +141,23 @@ export function BatchPanel({
           aria-live={moving ? "off" : "polite"}
           className="flex flex-col gap-2"
         >
-          <h2 className="t-screen tabular wrap-break-word text-ink">
-            {panelTitle(batch)}
-          </h2>
+          <div className="flex items-start gap-2">
+            <h2 className="t-screen tabular min-w-0 flex-1 wrap-break-word text-ink">
+              {panelTitle(batch)}
+            </h2>
+            {onDismiss && !moving && (
+              <IconButton
+                aria-label="Close"
+                className="-mt-2 -mr-2"
+                onClick={onDismiss}
+              >
+                <Close aria-hidden />
+              </IconButton>
+            )}
+          </div>
+          {already !== null && (
+            <p className="t-cap tabular text-ink-2">{already}</p>
+          )}
           {moving && (
             <p className="t-cap tabular text-ink-2">
               {keepsGoingWords(batch, returned, local)}
@@ -147,6 +172,7 @@ export function BatchPanel({
         </div>
         {(moving || state === "stopped") && <BatchBar batch={batch} />}
       </div>
+      {refused}
       {where.length > 0 && (
         <ul className="flex flex-col divide-y divide-hair">
           {where.map(({ cellar, bottles }) => (

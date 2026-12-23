@@ -1206,6 +1206,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "draftsToFinish",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
             name: "drinksDone",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
@@ -1234,6 +1238,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "ENUM", name: "BatchStatus" },
+            },
+          },
+          {
+            name: "stayedDraftCellars",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchCellarConnection" },
             },
           },
           { name: "undoableUntil", type: { kind: "SCALAR", name: "DateTime" } },
@@ -2781,6 +2792,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           { name: "barcode", type: { kind: "SCALAR", name: "String" } },
+          { name: "batchId", type: { kind: "SCALAR", name: "ID" } },
           { name: "brandId", type: { kind: "SCALAR", name: "ID" } },
           { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },
           {
@@ -5746,6 +5758,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "ENUM", name: "ItemType" },
             },
           },
+          { name: "matchCount", type: { kind: "SCALAR", name: "Int" } },
           { name: "need", type: { kind: "ENUM", name: "DraftNeed" } },
           {
             name: "noCellar",
@@ -16008,6 +16021,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "OBJECT", name: "UserSettings" },
             },
+          },
+          {
+            name: "stoppedBatch",
+            type: { kind: "OBJECT", name: "BottleBatch" },
           },
           {
             name: "tierListTemplates",

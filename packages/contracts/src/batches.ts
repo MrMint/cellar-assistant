@@ -158,7 +158,7 @@ export const BATCH_ENTRY_CODES = [
   "NOT_FOUND",
   /**
    * A move to the cellar it is in, a finish of a finished bottle, a kind for a
-   * draft that has another.
+   * draft that has another, a draft another device put in.
    */
   "ALREADY_THERE",
   /** A draft that still needs something. */
@@ -642,6 +642,10 @@ export type BottleBatchDto = JobDto & {
   readonly draftsMade: number;
   /** Drafts an import made that its undo left, changed since (R-338). */
   readonly draftsStayed: number;
+  /** Of those, the ones To finish still has (R-389). */
+  readonly draftsToFinish: number;
+  /** Where the bottles are of those since put in a cellar, most first. */
+  readonly stayedDraftCellars: readonly BatchCellarDto[];
   /** Moved bottles that had a spot and lost it (B14). */
   readonly locationsCleared: number;
   /**
@@ -674,6 +678,11 @@ export type BatchEntriesArgs = {
 export type LastBatchArgs = {
   readonly cellarId?: string | null;
   readonly actions?: readonly BatchAction[] | null;
+  /**
+   * LB26: not the last one, but the newest before it that was stopped with
+   * some left, or goes on with those.
+   */
+  readonly stopped?: boolean;
 };
 
 /**
@@ -705,6 +714,8 @@ export type BottleBatchActorInterface = JobActorInterface<BottleBatchInput> & {
   entries(ctx: Ctx, args: BatchEntriesArgs): Promise<Page<BatchEntryDto>>;
   /** The bottles made or moved. Its own read, so a poll does not carry them. */
   bottleIds(ctx: Ctx): Promise<readonly string[]>;
+  /** What one of its drafts is in the catalog, or will be once it lands. */
+  drinkOf(ctx: Ctx, input: { readonly draftId: string }): Promise<ItemRef>;
 };
 
 export const BottleBatchJobActorDescriptor: ActorDescriptor<
@@ -728,6 +739,7 @@ export const BottleBatchJobActorDescriptor: ActorDescriptor<
     setBottleCount: { timeoutMs: 30_000, modelBacked: true },
     entries: {},
     bottleIds: {},
+    drinkOf: {},
   },
   internalMethods: {
     // Up to 10 drinks, each an `ItemActor.create`, a brand link and a write.

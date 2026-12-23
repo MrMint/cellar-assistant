@@ -45,6 +45,9 @@ export type BatchView = {
   /** Drafts an import put on To finish, and those its undo left there. */
   readonly draftsMade?: number;
   readonly draftsStayed?: number;
+  /** Of those, the ones still on To finish, and where the others' bottles are. */
+  readonly draftsToFinish?: number;
+  readonly stayedDraftCellars?: BatchView["cellars"];
   readonly locationsCleared: number;
   /** Where the bottles went; `cellar` is null once it is deleted. */
   readonly cellars: readonly {
@@ -198,7 +201,7 @@ export const batchProgress = (
   };
 };
 
-/** "26 of 57", or "Moving 26 of 57". */
+/** "26 of 57", or "Moving 26 of 57", "Adding 60 of 297 bottles". */
 export const progressWords = (batch: BatchView, short = false): string => {
   if (draftsAlone(batch)) {
     return batchState(batch) === "undoing"
@@ -208,7 +211,11 @@ export const progressWords = (batch: BatchView, short = false): string => {
   const { done, total } = batchProgress(batch);
   if (short) return ofTotal(done, total);
   const verb = verbOf(batch);
-  return `${batchState(batch) === "undoing" ? verb.undoing : verb.doing} ${ofTotal(done, total)}`;
+  const words = `${batchState(batch) === "undoing" ? verb.undoing : verb.doing} ${ofTotal(done, total)}`;
+  // Beside a count of drinks, it says that it counts bottles (R-396).
+  return verb === PUT_IN
+    ? `${words} ${total === 1 ? "bottle" : "bottles"}`
+    : words;
 };
 
 /** How many a press of the go-on button takes: the rest, or the failed. */
@@ -302,6 +309,12 @@ export const wasAllThere = (batch: BatchView): boolean =>
   batch.bottlesDone === 0 &&
   batch.bottlesSkipped > 0;
 
+/** "5 already in": the ones another device had put in, beside what went in. */
+export const alreadyWords = (batch: BatchView): string | null =>
+  verbOf(batch) === PUT_IN && batch.bottlesSkipped > 0
+    ? `${formatCount(batch.bottlesSkipped)} ${PUT_IN.already}`
+    : null;
+
 /** The result: "402 bottles added", "Moved 57 to Lake House Fridge". */
 const resultWords = (batch: BatchView): string => {
   if (draftsAlone(batch)) {
@@ -348,27 +361,49 @@ const backWords = (batch: BatchView): string => {
     : "back where they were";
 };
 
+/** The drafts an undo left that To finish still has. */
+const draftsWaiting = (batch: BatchView): number =>
+  batch.draftsToFinish ?? batch.draftsStayed ?? 0;
+
 const undoneWords = (batch: BatchView): string => {
   if (draftsAlone(batch)) {
-    return batch.draftsStayed === batch.drinksTotal
+    if (batch.draftsStayed !== batch.drinksTotal)
+      return "Taken out of To finish";
+    return draftsWaiting(batch) === batch.drinksTotal
       ? "Still in To finish"
-      : "Taken out of To finish";
+      : "Nothing taken out";
   }
   return verbOf(batch) === PUT_IN
     ? `${bottles(batch.bottlesUndone)} ${backWords(batch)}`
     : `${formatCount(batch.bottlesUndone)} ${backWords(batch)}`;
 };
 
-/** What an undo left, and why: bottles, and drafts somebody worked on. */
+/** "5 bottles stayed in My Cellar": of drafts put in a cellar since (R-389). */
+const filedWords = ({ stayedDraftCellars = [] }: BatchView): string | null => {
+  const n = stayedDraftCellars.reduce((sum, each) => sum + each.bottles, 0);
+  if (n === 0) return null;
+  const [first, ...others] = stayedDraftCellars;
+  const where =
+    others.length > 0
+      ? ` in ${stayedDraftCellars.length} cellars`
+      : first?.cellar == null
+        ? ""
+        : ` in ${first.cellar.name}`;
+  return `${bottles(n)} stayed${where}`;
+};
+
+/** What an undo left, and where it is: bottles, and drafts worked on since. */
 const stayedWords = (batch: BatchView): string | null => {
-  const drafts = batch.draftsStayed ?? 0;
+  const drafts = draftsWaiting(batch);
+  const filed = filedWords(batch);
   const stayed = [
     ...(batch.bottlesStayed > 0
       ? [`${formatCount(batch.bottlesStayed)} stayed, poured or moved since`]
       : []),
+    ...(filed === null ? [] : [filed]),
     ...(drafts === 0
       ? []
-      : draftsAlone(batch)
+      : draftsAlone(batch) && filed === null
         ? [`${formatCount(drafts)} stayed, changed since`]
         : [`${formatCount(drafts)} stayed in To finish, changed since`]),
   ];

@@ -25,9 +25,10 @@ window.matchMedia = ((query: string) => ({
   dispatchEvent: () => false,
 })) as unknown as typeof window.matchMedia;
 
+const pushed: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
-    push() {},
+    push: (href: string) => pushed.push(href),
     replace() {},
     refresh() {},
     back() {},
@@ -99,6 +100,9 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
       drinksTotal: ids.length,
       drinksDone: went.length,
       draftsMade: 0,
+      draftsStayed: 0,
+      draftsToFinish: 0,
+      stayedDraftCellars: { __typename: "BatchCellarConnection", edges: [] },
       locationsCleared: 0,
       checkInId: null,
       cellars: {
@@ -418,6 +422,24 @@ const diaryEntry = (id: string) =>
     },
     cellar: { id: "c2", name: "Lake House" },
   }) as unknown as Parameters<typeof AllDiary>[0]["entries"][number];
+
+describe("the way to import a spreadsheet (R-388)", () => {
+  test("⋯ leads there, into this cellar", async () => {
+    pushed.length = 0;
+    await tap(slot("cellar-more"));
+    assert.match(slot("cellar-more-edit")?.textContent ?? "", /Edit cellar/);
+    await tap(slot("cellar-more-import"));
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 400));
+    });
+    assert.deepEqual(pushed, ["/add/import?mode=import&cellar=c1&from=cellar"]);
+  });
+
+  test("not where you may not add", async () => {
+    await draw({ canEdit: false, ownerName: "Sam" });
+    assert.equal(slot("cellar-more"), null);
+  });
+});
 
 describe("selecting on a phone", () => {
   test("Select is beside the name; the head and the bar take their places", async () => {

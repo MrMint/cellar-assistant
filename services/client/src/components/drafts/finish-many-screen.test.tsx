@@ -88,6 +88,8 @@ const batchOf = (over: Partial<Batch> = {}): Batch => ({
   drinksDone: 1,
   draftsMade: 0,
   draftsStayed: 0,
+  draftsToFinish: 0,
+  stayedDraftCellars: { edges: [] },
   locationsCleared: 0,
   checkInId: null,
   cellars: { edges: [{ node: { bottles: 8, cellar: HOME } }] },
@@ -135,6 +137,7 @@ const conflict = (reason: string) => ({
 /** The cache needs every object's type; the answers here leave the lists' out. */
 const LISTS: Record<string, string> = {
   cellars: "BatchCellar",
+  stayedDraftCellars: "BatchCellar",
   needs: "DraftNeedCount",
   entries: "BatchEntry",
   toFinish: "ToFinish",
@@ -267,7 +270,7 @@ MotionGlobalConfig.skipAnimations = true;
 const { Provider } = await import("urql");
 const { makeApiClient } = await import("@/lib/api/urql-client");
 const { resetLayers } = await import("@/components/app/overlays/layers");
-const { toBatch } = await import("@/lib/api/batch");
+const { BottleBatchQuery, toBatch } = await import("@/lib/api/batch");
 const { StayedDialog } = await import("./StayedDialog");
 const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
 
@@ -555,6 +558,197 @@ describe("a batch the page opens on", () => {
         .retryFailed,
       true,
     );
+  });
+
+  const failedEntries = (...ids: string[]) => ({
+    bottleBatch: {
+      __typename: "BottleBatch",
+      id: "batch-1",
+      entries: {
+        totalCount: ids.length,
+        pageInfo: { hasNextPage: false, endCursor: null },
+        edges: ids.map((draftId) => ({
+          node: {
+            __typename: "BatchEntry",
+            id: `e-${draftId}`,
+            status: "FAILED",
+            code: "NOT_READY",
+            cellarItemId: null,
+            draftId,
+            rowIndex: null,
+            bottles: 1,
+          },
+        })),
+      },
+    },
+  });
+  const nowIs = (draft: (typeof READY)[number], status = "NEEDS_DETAILS") => ({
+    itemOnboarding: { ...node(draft).node, status },
+  });
+
+  test("R-404: one it refused is named with what it needs, and later ones can go in", async () => {
+    const dune = ASKING[0] as (typeof ASKING)[number];
+    const batch = batchOf({
+      status: "COMPLETED",
+      bottlesDone: 7,
+      bottlesFailed: 1,
+      drinksDone: 2,
+    });
+    answers = {
+      BottleBatch: [{ bottleBatch: batch }],
+      BatchEntries: [failedEntries("a1")],
+      NeedsDetailsDraftNow: [nowIs(dune)],
+    };
+    await show({
+      many: {
+        batch: asBatch(batch),
+        summary: { ...SUMMARY, readyDrinks: 1, readyBottles: 2 },
+      },
+    });
+    await flush(20);
+    const list = slot("refused-drafts");
+    assert.match(list?.textContent ?? "", /Dune Red.*No year/);
+    // Asked again it would refuse again.
+    assert.ok(named("Try again") === undefined);
+    assert.ok(named("Add 2 bottles"), "what is ready since goes in");
+    await click(list?.querySelector("button"));
+    assert.ok(slot("finish-one"), "a press opens it");
+  });
+
+  test("R-404: what was finished since is no failure", async () => {
+    const batch = batchOf({
+      status: "COMPLETED",
+      bottlesDone: 7,
+      bottlesFailed: 1,
+      drinksDone: 2,
+    });
+    answers = {
+      BottleBatch: [{ bottleBatch: batch }],
+      BatchEntries: [failedEntries("a1")],
+      NeedsDetailsDraftNow: [
+        nowIs(ASKING[0] as (typeof ASKING)[number], "CONFIRMED"),
+      ],
+    };
+    await show({ many: { batch: asBatch(batch) } });
+    await flush(20);
+    assert.match(slot("batch-line")?.textContent ?? "", /7 bottles added/);
+    assert.doesNotMatch(text(), /didn’t go in/);
+  });
+
+  test("R-404: another device put some in: they are in, not failed", async () => {
+    const batch = batchOf({ bottlesDone: 0 });
+    answers = { BottleBatch: [{ bottleBatch: batch }] };
+    await show({ many: { batch: asBatch(batch) } });
+    answers.BottleBatch = [
+      {
+        bottleBatch: {
+          ...batch,
+          status: "COMPLETED",
+          bottlesDone: 3,
+          bottlesSkipped: 5,
+          drinksTotal: 1,
+          drinksDone: 1,
+        },
+      },
+    ];
+    await flush(2300);
+    const panel = slot("batch-panel")?.textContent ?? "";
+    assert.match(panel, /3 bottles added/);
+    assert.match(panel, /5 already in/);
+    assert.ok(named("Try again") === undefined);
+  });
+
+  test("R-405: over here, but running when the page was read: nothing is offered yet", async () => {
+    const running = batchOf();
+    const over = batchOf({
+      status: "COMPLETED",
+      bottlesDone: 8,
+      drinksDone: 3,
+    });
+    // Held from before the page was left.
+    await client
+      .query(BottleBatchQuery, { id: "batch-1" }, {})
+      .toPromise()
+      .catch(() => {});
+    answers = { BottleBatch: [{ bottleBatch: over }] };
+    await client
+      .query(
+        BottleBatchQuery,
+        { id: "batch-1" },
+        { requestPolicy: "network-only" },
+      )
+      .toPromise();
+    refreshed = 0;
+    await show({ many: { batch: asBatch(running) } });
+    assert.ok(slot("ready-panel") === null, "those counts are from before");
+    assert.ok(refreshed > 0, "they are asked for again");
+  });
+
+  test("R-405: a stopped one whose rest went in some other way offers none of it", async () => {
+    await open(
+      { status: "STOPPED" },
+      { summary: { ...SUMMARY, readyDrinks: 0, readyBottles: 0 } },
+    );
+    assert.match(slot("batch-line")?.textContent ?? "", /2 bottles added/);
+    assert.ok(named("Add the other 6") === undefined);
+  });
+
+  describe("R-406: one stopped before the last one", () => {
+    const left = batchOf({
+      id: "batch-0",
+      action: "IMPORT",
+      status: "STOPPED",
+      createdAt: new Date(Date.now() - 3_600_000).toISOString(),
+      bottlesTotal: 400,
+      bottlesDone: 180,
+      drinksTotal: 400,
+      drinksDone: 180,
+    });
+    const both = async () => {
+      localStorage.clear();
+      const last = batchOf({
+        status: "COMPLETED",
+        bottlesDone: 8,
+        drinksDone: 3,
+      });
+      answers = {
+        BottleBatch: [{ bottleBatch: last }],
+        StoppedBatch: [
+          { me: { __typename: "Viewer", id: "u", stoppedBatch: left } },
+        ],
+      };
+      await show({ many: { batch: asBatch(last), stopped: asBatch(left) } });
+    };
+    const older = () =>
+      document.querySelector('[aria-label="Earlier batch"]')?.textContent ??
+      null;
+
+    test("it stays, under the last one's own line, and can go on", async () => {
+      await both();
+      assert.match(slot("batch-line")?.textContent ?? "", /8 bottles added/);
+      assert.match(older() ?? "", /180 of 400 added/);
+      answers.ResumeBatch = [{ answer: { ...left, status: "RUNNING" } }];
+      await click(named("Add the other 220"));
+      assert.equal(
+        sent.find((each) => each.operationName === "ResumeBatch")?.variables.id,
+        "batch-0",
+      );
+    });
+
+    test("✕ puts it away, for the next visit too", async () => {
+      await both();
+      await click(
+        document.querySelector(
+          '[aria-label="Earlier batch"] [aria-label="Close"]',
+        ),
+      );
+      assert.equal(older(), null);
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await show({ many: { stopped: asBatch(left) } });
+      assert.equal(older(), null);
+      localStorage.clear();
+    });
   });
 
   test("Try again goes as it is pressed: focus goes to the batch", async () => {
@@ -1314,6 +1508,30 @@ describe("R-348, R-349: the counts are read again after a save", () => {
     assert.equal(refreshed, 1);
     assert.ok(
       /Alder Red/.test(slot("desktop-pane")?.getAttribute("aria-label") ?? ""),
+    );
+  });
+
+  test("YC-15: one look-alike is one match, in the chip and the pane", async () => {
+    const which = {
+      ...drink("w1", "Gale Red", "c-home", 1, "SEVERAL_MATCHES"),
+      reason: "WHICH_ONE",
+      matchCount: 1,
+    } as unknown as (typeof ASKING)[number];
+    await show({
+      drafts: [which, ...ASKING],
+      many: {
+        summary: {
+          ...SUMMARY,
+          total: 7,
+          needs: [{ need: "SEVERAL_MATCHES", count: 1 }, ...SUMMARY.needs],
+        },
+      },
+    });
+    await click(chip("One match"));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.match(
+      slot("desktop-pane")?.getAttribute("aria-label") ?? "",
+      /^Is this it\? Gale Red/,
     );
   });
 

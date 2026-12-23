@@ -348,6 +348,7 @@ function FinishAsk({
   gone,
   onNotYet,
   onFinished,
+  onPutBack,
 }: {
   bottle: BlockBottle;
   asking: boolean;
@@ -355,10 +356,13 @@ function FinishAsk({
   gone: boolean;
   onNotYet: () => void;
   onFinished: () => void;
+  /** Its Undo went through (R-409). */
+  onPutBack: () => void;
 }) {
   const finish = useFinishBottle({
     cellarId: bottle.cellarId,
     cellarItemId: bottle.id,
+    onUndone: onPutBack,
   });
   useFinishToast(finish, bottle.cellarName ?? undefined);
   const phase = finish.state.phase;
@@ -864,6 +868,7 @@ export function YourBottles({
           gone={(byId.get(bottle.id)?.emptyAt ?? null) !== null}
           onNotYet={() => onNotYet(bottle)}
           onFinished={onFinished}
+          onPutBack={() => actions?.putBack(bottle.id)}
         />
       ))}
       {block.level !== null && !block.asking && (

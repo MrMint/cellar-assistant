@@ -161,7 +161,22 @@ const BottleBatchType = builder
       }),
       draftsStayed: t.exposeInt("draftsStayed", {
         description:
-          "Of those, the ones an undo left on To finish: changed since.",
+          "Of those, the ones an undo left: changed since. Some may be in a " +
+          "cellar by now: draftsToFinish and stayedDraftCellars say.",
+      }),
+      draftsToFinish: t.exposeInt("draftsToFinish", {
+        description: "Of draftsStayed, the ones still on To finish.",
+      }),
+      stayedDraftCellars: t.field({
+        type: BatchCellarConnection,
+        args: { ...t.arg.connectionArgs() },
+        description:
+          "Of draftsStayed, where the bottles are of those since put in a " +
+          "cellar, most first.",
+        resolve: (batch, args) =>
+          connectionFromPage(
+            offsetPage(batch.stayedDraftCellars, toPageArgs(args)),
+          ),
       }),
       locationsCleared: t.exposeInt("locationsCleared", {
         description:
@@ -241,6 +256,32 @@ builder.queryField("bottleBatch", (t) =>
       "old, or is somebody else's.",
     args: { id: t.arg.id({ required: true }) },
     resolve: (_root, args, context) => batchOrNull(String(args.id), context),
+  }),
+);
+
+builder.objectField(Viewer, "stoppedBatch", (t) =>
+  t.field({
+    type: BottleBatchType,
+    nullable: true,
+    description:
+      "LB26: behind `lastBatch`, the newest batch that was stopped with some " +
+      "left, or is going on with those: a newer one doesn't put it out of " +
+      "sight. Null when there is none, or when it is the last one itself.",
+    args: {
+      cellarId: t.arg.id({
+        required: false,
+        description: "Only one that touched this cellar.",
+      }),
+      actions: t.arg({ type: [BatchActionEnum], required: false }),
+    },
+    resolve: async (viewer, args, context) => {
+      const id = await context.actor(UserActorDescriptor, viewer.id).lastBatch({
+        cellarId: present(args.cellarId) ? String(args.cellarId) : null,
+        actions: args.actions ?? null,
+        stopped: true,
+      });
+      return id === null ? null : await batchOrNull(id, context);
+    },
   }),
 );
 

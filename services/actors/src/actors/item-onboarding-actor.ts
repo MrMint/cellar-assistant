@@ -1080,6 +1080,49 @@ export const isClosed = (row: OnboardingRow): boolean =>
 const isFiled = (row: OnboardingRow): boolean =>
   row.status === "CONFIRMED" || row.status === "MATCHED";
 
+/** The drink these bottles are of, when any of them is there. */
+const drinkIn = async (
+  db: DbOrTx,
+  bottleIds: readonly string[],
+): Promise<ItemRef | null> => {
+  if (bottleIds.length === 0) return null;
+  const [filed] = await db
+    .select()
+    .from(cellarItems)
+    .where(inArray(cellarItems.id, [...bottleIds]))
+    .limit(1);
+  return filed === undefined ? null : ARCS.cellarItems.refOf(filed);
+};
+
+/**
+ * What a draft a batch finished was filed as: the drink its bottles are, or,
+ * with none, the one of the catalog it was matched to or the one it made. For
+ * a claim still to land, the one it makes.
+ */
+export const drinkOfDraft = async (
+  db: DbOrTx,
+  draftId: string,
+  bottleIds: readonly string[],
+): Promise<ItemRef> => {
+  const [row] = await db
+    .select()
+    .from(itemOnboardings)
+    .where(eq(itemOnboardings.id, draftId));
+  if (row === undefined) throw new NotFoundError(`draft ${draftId} not found`);
+  const dto = onboardingRowToDto(row);
+  const filed =
+    (await drinkIn(db, bottleIds)) ??
+    (row.status === "MATCHED"
+      ? (await catalogDrinksOf(db, [dto])).get(draftId)
+      : null);
+  return (
+    filed ?? {
+      type: dto.itemType,
+      id: finishItemId(draftId, finishesUndoneOf(row.defaults)),
+    }
+  );
+};
+
 /**
  * An undone finish: the draft as it was finished, its derived ids moved on
  * (F-209), so finishing it again makes its drink and bottles anew.
@@ -2698,7 +2741,10 @@ export class ItemOnboardingActor
       return refusedClaim("NOT_FOUND");
     }
     const repeat = isFiled(held) && held.batchId === batchId;
-    if (!repeat && isClosed(held)) return refusedClaim("CHANGED");
+    if (!repeat && isClosed(held)) {
+      // R-404: filed by another device or way, or thrown away.
+      return refusedClaim(isFiled(held) ? "ALREADY_THERE" : "NOT_FOUND");
+    }
     const { row, answers } =
       input.checkIn == null
         ? { row: held, answers: {} }
@@ -2853,14 +2899,8 @@ export class ItemOnboardingActor
   }
 
   /** The drink this draft's bottles were filed as, once they are. */
-  async #filedAs(bottleIds: readonly string[]): Promise<ItemRef | null> {
-    if (bottleIds.length === 0) return null;
-    const [filed] = await this.db
-      .select()
-      .from(cellarItems)
-      .where(inArray(cellarItems.id, [...bottleIds]))
-      .limit(1);
-    return filed === undefined ? null : ARCS.cellarItems.refOf(filed);
+  #filedAs(bottleIds: readonly string[]): Promise<ItemRef | null> {
+    return drinkIn(this.db, bottleIds);
   }
 
   /**
@@ -2971,16 +3011,21 @@ export class ItemOnboardingActor
       await this.tx(async (tx) => {
         const [match] =
           row.askWhichOne && name !== null
-            ? await matchImportRows(tx, [
-                {
-                  rowIndex: 0,
-                  name,
-                  itemType: row.itemType,
-                  vintage: row.vintage,
-                  // Of look-alikes as near, that maker's first.
-                  ...(row.maker === null ? {} : { maker: row.maker }),
-                },
-              ])
+            ? await matchImportRows(
+                tx,
+                [
+                  {
+                    rowIndex: 0,
+                    name,
+                    itemType: row.itemType,
+                    vintage: row.vintage,
+                    // Of look-alikes as near, that maker's first.
+                    ...(row.maker === null ? {} : { maker: row.maker }),
+                  },
+                ],
+                // R-336: a row that named another maker's drink asks of it too.
+                { otherMakers: true },
+              )
             : [];
         const defaults = {
           ...(row.itemType === null ? { [UNKNOWN_KIND_KEY]: true } : {}),

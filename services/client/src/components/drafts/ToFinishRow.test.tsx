@@ -38,14 +38,14 @@ const link = () => box.querySelector("a");
 describe("ToFinishRow's batch", () => {
   test("says how far it is in place of what else it had to say", async () => {
     await render(
-      <ToFinishRow count={91} needYou={3} batch={{ done: 311, total: 402 }} />,
+      <ToFinishRow count={91} needYou={3} batch="Adding 311 of 402 bottles" />,
     );
-    assert.match(link()?.textContent ?? "", /91.*Adding 311 of 402$/);
+    assert.match(link()?.textContent ?? "", /91.*Adding 311 of 402 bottles$/);
     assert.match(link()?.getAttribute("aria-label") ?? "", /Adding 311 of 402/);
   });
   test("stays while the last ones go in, then goes", async () => {
-    await render(<ToFinishRow count={0} batch={{ done: 1, total: 1402 }} />);
-    assert.equal(link()?.textContent, "Adding 1 of 1,402");
+    await render(<ToFinishRow count={0} batch="Adding 1 of 1,402 bottles" />);
+    assert.equal(link()?.textContent, "Adding 1 of 1,402 bottles");
     await render(<ToFinishRow count={0} />);
     assert.equal(link(), null);
   });

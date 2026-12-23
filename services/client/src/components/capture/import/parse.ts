@@ -43,7 +43,7 @@ export type Sheet = {
 
 export type ParseOutcome =
   | { ok: true; sheet: Sheet }
-  | { ok: false; reason: "empty" | "format" }
+  | { ok: false; reason: "empty" | "format" | "table" }
   /** Not text: what it is, and what to do about it (CAPTURE-19). */
   | { ok: false; reason: "kind"; is: string; fix: string };
 
@@ -174,6 +174,30 @@ export const textOf = (bytes: Uint8Array): string => {
   }
 };
 
+/** A line of writing: it ends as one does, or runs longer than a name. */
+const endsAsWriting = (cells: readonly string[]): boolean =>
+  /[.!?:;,]["”’)]?$/.test(cells.join(",").trim());
+const isSentence = (cells: readonly string[]): boolean =>
+  endsAsWriting(cells) || cells.join(",").length > 100;
+
+/**
+ * A letter or a page of notes saved as text, where each line would become a
+ * drink (R-396): its first line names no columns the rest fill, and that line
+ * or half of the others are sentences. A list of names under one word stays a
+ * list.
+ */
+const isProse = (
+  head: readonly string[],
+  body: readonly (readonly string[])[],
+): boolean => {
+  const fits = body.filter(({ length }) => length === head.length).length;
+  if (head.length > 1 && fits * 2 > body.length) return false;
+  return (
+    (head.length > 1 ? endsAsWriting(head) : isSentence(head)) ||
+    body.filter(isSentence).length * 2 > body.length
+  );
+};
+
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
 export function parseSheet(text: string, fileName: string): ParseOutcome {
   const other = otherKindOf(text, fileName);
@@ -191,6 +215,14 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
   }
   if (head.length < 1 || head.every((cell) => cell.trim() === "")) {
     return { ok: false, reason: "format" };
+  }
+  if (
+    isProse(
+      head,
+      body.map(({ cells }) => cells),
+    )
+  ) {
+    return { ok: false, reason: "table" };
   }
   const width = head.length;
   const read = body.slice(0, MAX_IMPORT_ROWS);

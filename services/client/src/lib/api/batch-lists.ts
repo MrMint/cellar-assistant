@@ -16,7 +16,7 @@
  * or from all where it can't name them (a move says only where to). It names
  * no drinks, so from every drink held.
  *
- * All of them also drop `me.lastBatch`. Undo and "Make it 6" drop what the
+ * All of them also drop `me.lastBatch` and `me.stoppedBatch`. Undo and "Make it 6" drop what the
  * batch itself did.
  */
 import type { Cache, Entity, UpdateResolver } from "@urql/exchange-graphcache";
@@ -238,7 +238,7 @@ export const batchUpdates = (): {
     (result, _args, cache: Cache) => {
       const batch = result[field] as Partial<SeenBatch> | null | undefined;
       if (batch?.__typename !== "BottleBatch") return;
-      dropLists(cache, { query: [], viewer: ["lastBatch"] });
+      dropLists(cache, { query: [], viewer: ["lastBatch", "stoppedBatch"] });
       // Small enough to be over in the same answer: no poll will tell.
       if (!isMoving(batch.status)) dropAfter(cache, batch);
     };

@@ -22,24 +22,33 @@ import { type StyleLists, styleOf } from "./style";
 /**
  * What a row that isn't ready still needs, in the server's order. A
  * `LONG_NAME` is over what an import can carry and stays out; `SHORTEN_NAME`
- * is over what a drink may have, and goes to To finish.
+ * is over what a drink may have, and goes to To finish. `LEFT_OUT` and
+ * `NO_BOTTLES` go nowhere until somebody adds them (R-393).
  */
 export const NEEDS = [
   "LONG_NAME",
+  "LEFT_OUT",
+  "NO_BOTTLES",
   "SEVERAL_MATCHES",
+  "ONE_MATCH",
   "NO_NAME",
   "SHORTEN_NAME",
   "NO_KIND",
+  "NO_STYLE",
   "NO_YEAR",
 ] as const;
 export type RowNeed = (typeof NEEDS)[number];
 
 export const NEED_WORDS: Readonly<Record<RowNeed, string>> = {
   LONG_NAME: "Name too long",
+  LEFT_OUT: "Left out",
+  NO_BOTTLES: "No bottles",
   SEVERAL_MATCHES: "Several matches",
+  ONE_MATCH: "One possible match",
   NO_NAME: "No name",
   SHORTEN_NAME: `Name over ${ITEM_NAME_MAX} characters`,
   NO_KIND: "No kind",
+  NO_STYLE: "No style",
   NO_YEAR: "No year",
 };
 
@@ -50,8 +59,24 @@ export type YearPick = { vintage: number | null };
 export type Picks = {
   kinds: ReadonlyMap<number, KindPick>;
   years: ReadonlyMap<number, YearPick>;
+  /** Rows left out of the file, or put in though it says none. */
+  rows: ReadonlyMap<number, RowPick>;
 };
-export const NO_PICKS: Picks = { kinds: new Map(), years: new Map() };
+export type RowPick = "in" | "out";
+export const NO_PICKS: Picks = {
+  kinds: new Map(),
+  years: new Map(),
+  rows: new Map(),
+};
+
+/** These rows go nowhere: not in, and not to To finish. */
+const STAYS_OUT: readonly (RowNeed | null)[] = [
+  "LONG_NAME",
+  "LEFT_OUT",
+  "NO_BOTTLES",
+];
+export const staysOut = ({ need }: Pick<SortedRow, "need">): boolean =>
+  STAYS_OUT.includes(need);
 
 export type Place = "ready" | "have" | "not-ready";
 
@@ -63,7 +88,7 @@ export type SortedRow = {
   itemType: ApiItemType | null;
   style: string | null;
   vintage: number | null;
-  /** For several matches, the likeliest: "Reserva by Bodega Norton". */
+  /** For a possible match, the likeliest: "Reserva by Bodega Norton". */
   like: string | null;
   /** The year is answered: a year, or "no vintage". */
   yearKnown: boolean;
@@ -74,6 +99,10 @@ export type SortedRow = {
   draftWaiting: boolean;
   /** The file's style, where this app has no word for it. */
   lostStyle: string | null;
+  /** The style was picked here: the file has none this app knows. */
+  stylePicked: boolean;
+  /** The file's words for the kind or style still asked for. */
+  unread: string | null;
 };
 
 /** The server's word for it as this screen has it. */
@@ -119,23 +148,35 @@ export function sortRow(
     style,
     askWhichOne: match?.status === "CHECK",
   });
+  const pick = picks.rows.get(row.rowIndex);
   const need: RowNeed | null = nameTooLong(row.name)
     ? "LONG_NAME"
-    : asked === null
-      ? null
-      : (NEED_OF[asked] ?? null);
-  const [likely] = need === "SEVERAL_MATCHES" ? (match?.candidates ?? []) : [];
-  const [styled] = row.styleWords ?? [];
+    : pick === "out"
+      ? "LEFT_OUT"
+      : row.noBottles === true && pick !== "in"
+        ? "NO_BOTTLES"
+        : asked === null
+          ? null
+          : asked === "SEVERAL_MATCHES" && match?.candidates.length === 1
+            ? "ONE_MATCH"
+            : // Wine, beer or spirit is known: only its style is missing.
+              asked === "NO_KIND" && itemType !== null
+              ? "NO_STYLE"
+              : (NEED_OF[asked] ?? null);
+  const [likely] = isMatchNeed(need) ? (match?.candidates ?? []) : [];
+  // "Wine" and "Beer" are kinds, not styles this app lacks.
+  const [styled] = (row.styleWords ?? []).filter(
+    (words) => words.trim().toLowerCase() !== itemType?.toLowerCase(),
+  );
   return {
     row,
-    place:
-      need === "LONG_NAME"
-        ? "not-ready"
-        : inCellar > 0 || draftWaiting
-          ? "have"
-          : need === null
-            ? "ready"
-            : "not-ready",
+    place: staysOut({ need })
+      ? "not-ready"
+      : inCellar > 0 || draftWaiting
+        ? "have"
+        : need === null
+          ? "ready"
+          : "not-ready",
     need,
     itemType,
     style,
@@ -155,13 +196,16 @@ export function sortRow(
       need === null &&
       read === null &&
       styled !== undefined &&
-      // "Wine" and "Beer" are kinds, not styles this app lacks.
-      styled.trim().toLowerCase() !== itemType?.toLowerCase() &&
       style === null
         ? styled
         : null,
+    stylePicked: found === null && read === null && style !== null,
+    unread: need === "NO_KIND" || need === "NO_STYLE" ? (styled ?? null) : null,
   };
 }
+
+const isMatchNeed = (need: RowNeed | null): boolean =>
+  need === "SEVERAL_MATCHES" || need === "ONE_MATCH";
 
 /** One row as the batch takes it. */
 export const toSend = (sorted: SortedRow): ImportBottleRow => {
@@ -179,7 +223,7 @@ export const toSend = (sorted: SortedRow): ImportBottleRow => {
     ...base,
     ...(style === null ? {} : { style }),
     ...(vintage === null && yearKnown ? { nonVintage: true } : {}),
-    ...(need === "SEVERAL_MATCHES" ? { askWhichOne: true } : {}),
+    ...(isMatchNeed(need) ? { askWhichOne: true } : {}),
   };
 };
 
@@ -232,7 +276,7 @@ export type Sending = {
 
 export function sendingOf(file: SortedFile, addHave: boolean): Sending {
   const going = file.rows.filter(
-    ({ place, need }) => need !== "LONG_NAME" && (place !== "have" || addHave),
+    (row) => !staysOut(row) && (row.place !== "have" || addHave),
   );
   const landing = going.filter(({ need }) => need === null);
   return {

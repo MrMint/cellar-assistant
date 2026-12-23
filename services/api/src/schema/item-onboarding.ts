@@ -17,7 +17,6 @@
 import { randomUUID } from "node:crypto";
 import type {
   ConfirmOnboardingInput as ConfirmOnboardingInputType,
-  ConfirmOnboardingResult,
   ItemOnboardingDto,
   ItemRef,
   ResolveOnboardingResultDto,
@@ -39,6 +38,7 @@ import {
   duplicateCheckedOf,
   ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
+  isWhichOne,
   itemActorId,
   itemAttributeSpec,
   NON_VINTAGE,
@@ -62,6 +62,7 @@ import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
 import { BatchCellarConnection } from "./batch-cellar.ts";
 import { builder } from "./builder.ts";
+import { type FinishedDraft, finishDraft } from "./finish-draft.ts";
 import { ItemInterface, ItemTypeEnum } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { present } from "./patch.ts";
@@ -440,6 +441,16 @@ export const ItemOnboardingType = builder
             ? onboarding.need
             : draftNeedOf(onboarding),
       }),
+      matchCount: t.int({
+        nullable: true,
+        description:
+          "How many catalog items a `WHICH_ONE` draft may be: one asks if it " +
+          "is that one, more ask which. Null when it asks neither.",
+        resolve: (onboarding) =>
+          isWhichOne(onboarding)
+            ? onboardingCandidatesOf(onboarding.defaults).length
+            : null,
+      }),
       place: t.field({
         type: PlaceStubType,
         nullable: true,
@@ -456,7 +467,7 @@ export const ItemOnboardingType = builder
   });
 
 const ConfirmOnboardingResultType = builder
-  .objectRef<ConfirmOnboardingResult>("ConfirmedItemOnboarding")
+  .objectRef<FinishedDraft>("ConfirmedItemOnboarding")
   .implement({
     description:
       "What `confirmItemOnboarding` set in motion. The item, brand link and " +
@@ -495,6 +506,13 @@ const ConfirmOnboardingResultType = builder
           "nothing: the caller's own retry, or another tab or device.",
       }),
       barcode: t.exposeString("barcode", { nullable: true }),
+      batchId: t.id({
+        nullable: true,
+        description:
+          "With `keepPhoto`: the batch it went in as, for `undoBatch`. Null " +
+          "when it was finished some other way before.",
+        resolve: (result) => result.batchId ?? null,
+      }),
     }),
   });
 
@@ -604,6 +622,14 @@ const ConfirmItemOnboardingInput = builder.inputType(
         description:
           "VH-11: with no `cellarId`, the person chose no cellar. Absent " +
           "keeps what the draft has.",
+      }),
+      keepPhoto: t.boolean({
+        required: false,
+        description:
+          "R-402: its label photo goes on the drink and its bottles, for a " +
+          "caller that doesn't put it there itself. The draft then goes in " +
+          "as `confirmDrafts` adds it, and a drink the catalog has by now is " +
+          "not made again.",
       }),
     }),
   },
@@ -785,42 +811,47 @@ builder.mutationField("confirmItemOnboarding", (t) =>
       onboardingId: t.arg.id({ required: true }),
       input: t.arg({ type: ConfirmItemOnboardingInput, required: true }),
     },
-    resolve: (_root, args, context) =>
-      context
-        .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
-        .confirm({
-          itemId:
-            args.input.itemId === undefined || args.input.itemId === null
-              ? null
-              : String(args.input.itemId),
-          name: args.input.name ?? null,
-          description: args.input.description ?? null,
-          country: args.input.country ?? null,
-          attributes:
-            (args.input.attributes as Record<string, unknown> | null) ?? null,
-          brandName: args.input.brandName ?? null,
-          // Absent and `null` differ here (SV-B): absent lets a saved draft's
-          // own cellar stand; `null` files the item into no cellar.
-          ...(args.input.cellarId === undefined
-            ? {}
-            : {
-                cellarId:
-                  args.input.cellarId === null
-                    ? null
-                    : String(args.input.cellarId),
-              }),
-          cellarItemId:
-            args.input.cellarItemId === undefined ||
-            args.input.cellarItemId === null
-              ? null
-              : String(args.input.cellarItemId),
-          ...(args.input.confirmedFields === undefined ||
-          args.input.confirmedFields === null
-            ? {}
-            : { confirmedFields: args.input.confirmedFields }),
-          quantity: args.input.quantity ?? null,
-          noCellar: args.input.noCellar ?? null,
-        } satisfies ConfirmOnboardingInputType),
+    resolve: (_root, args, context): Promise<FinishedDraft> => {
+      const input = {
+        itemId:
+          args.input.itemId === undefined || args.input.itemId === null
+            ? null
+            : String(args.input.itemId),
+        name: args.input.name ?? null,
+        description: args.input.description ?? null,
+        country: args.input.country ?? null,
+        attributes:
+          (args.input.attributes as Record<string, unknown> | null) ?? null,
+        brandName: args.input.brandName ?? null,
+        // Absent and `null` differ here (SV-B): absent lets a saved draft's
+        // own cellar stand; `null` files the item into no cellar.
+        ...(args.input.cellarId === undefined
+          ? {}
+          : {
+              cellarId:
+                args.input.cellarId === null
+                  ? null
+                  : String(args.input.cellarId),
+            }),
+        cellarItemId:
+          args.input.cellarItemId === undefined ||
+          args.input.cellarItemId === null
+            ? null
+            : String(args.input.cellarItemId),
+        ...(args.input.confirmedFields === undefined ||
+        args.input.confirmedFields === null
+          ? {}
+          : { confirmedFields: args.input.confirmedFields }),
+        quantity: args.input.quantity ?? null,
+        noCellar: args.input.noCellar ?? null,
+      } satisfies ConfirmOnboardingInputType;
+      const onboardingId = String(args.onboardingId);
+      return args.input.keepPhoto === true
+        ? finishDraft(context, onboardingId, input)
+        : context
+            .actor(ItemOnboardingActorDescriptor, onboardingId)
+            .confirm(input);
+    },
   }),
 );
 

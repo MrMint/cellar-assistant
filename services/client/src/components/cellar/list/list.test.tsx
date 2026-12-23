@@ -190,6 +190,9 @@ describe("the cellar list", () => {
     assert.doesNotMatch(html, /aria-label="View"/);
     assert.doesNotMatch(html, /data-slot="count-filters"/);
     assert.doesNotMatch(html, /data-slot="cellar-list-count"/);
+    // R-388: a file is most use here, so ⋯ stands beside Edit.
+    assert.match(html, /data-slot="cellar-edit"/);
+    assert.match(html, /aria-label="More for Home"/);
   });
 
   test("CELLAR-15: everything finished: add one, or see the finished", () => {

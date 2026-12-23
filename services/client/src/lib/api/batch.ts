@@ -51,6 +51,19 @@ export const BottleBatchFragment = graphql(`
     drinksDone
     draftsMade
     draftsStayed
+    draftsToFinish
+    stayedDraftCellars(first: 50) {
+      edges {
+        node {
+          bottles
+          cellar {
+            __typename
+            id
+            name
+          }
+        }
+      }
+    }
     locationsCleared
     checkInId
     cellars(first: 50) {
@@ -70,9 +83,15 @@ export const BottleBatchFragment = graphql(`
 
 type BatchFields = ResultOf<typeof BottleBatchFragment>;
 
-/** A batch with its cellars as a plain list: a `BatchView` and more. */
-export type BottleBatch = Omit<BatchFields, "cellars"> & {
-  readonly cellars: readonly BatchFields["cellars"]["edges"][number]["node"][];
+type BatchCellar = BatchFields["cellars"]["edges"][number]["node"];
+
+/** A batch with its cellars as plain lists: a `BatchView` and more. */
+export type BottleBatch = Omit<
+  BatchFields,
+  "cellars" | "stayedDraftCellars"
+> & {
+  readonly cellars: readonly BatchCellar[];
+  readonly stayedDraftCellars: readonly BatchCellar[];
   /** `useBatch` says these two (`BatchView`); the server doesn't. */
   readonly undoFailed?: boolean;
   readonly stuck?: boolean;
@@ -81,6 +100,7 @@ export type BottleBatch = Omit<BatchFields, "cellars"> & {
 export const toBatch = (fields: BatchFields): BottleBatch => ({
   ...fields,
   cellars: fields.cellars.edges.map(({ node }) => node),
+  stayedDraftCellars: fields.stayedDraftCellars.edges.map(({ node }) => node),
 });
 
 /** One batch, by id: null once it is a week old. Poll it with `useBatch`. */

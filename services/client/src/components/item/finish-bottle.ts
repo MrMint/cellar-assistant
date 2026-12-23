@@ -233,6 +233,8 @@ export type FinishDeps = {
   ) => Promise<WriteOutcome>;
   /** Re-read the page (`router.refresh()`). */
   refresh: () => void;
+  /** Undo put it back (R-409). */
+  undone?: () => void;
 };
 
 /** Run after `CONFIRM` or `FINISH_NOW`: empty the bottle. */
@@ -261,6 +263,7 @@ export async function performUndo(
     return;
   }
   deps.dispatch({ type: "UNDONE" });
+  deps.undone?.();
   deps.refresh();
 }
 

@@ -108,18 +108,36 @@ export function useTonight(first: TonightAnswer) {
     [],
   );
 
+  /**
+   * What fits, asked once every write sent is answered. A write's answer drops
+   * the picks from the cache, and one that is out with them (R-403): so a read
+   * a write overtook is sent again.
+   */
+  const ask = useCallback(
+    async (id: string | null, mine: number): Promise<TonightAnswer | null> => {
+      for (;;) {
+        const before = writes.current;
+        await before;
+        if (mine !== reads.current) return null;
+        const answer = await askTonight(client, id).catch(() => null);
+        if (writes.current === before) return answer;
+      }
+    },
+    [client],
+  );
+
   /** Reads again; whether it answered. Nothing it can't answer changes. */
   const read = useCallback(
     async (id: string | null, fresh = false): Promise<boolean> => {
       reads.current += 1;
       const mine = reads.current;
       let from = id;
-      let answer = await askTonight(client, id).catch(() => null);
+      let answer = await ask(id, mine);
       // Nothing left at that cellar, put away or not: every cellar's picks
       // stand (T2). Skips are counted over them all, so they say nothing of it.
       if (id !== null && answer !== null && fits(answer.bottles).length === 0) {
         from = null;
-        answer = await askTonight(client, null).catch(() => null);
+        answer = await ask(null, mine);
       }
       if (mine !== reads.current) return true;
       setReadFor(id);
@@ -137,7 +155,7 @@ export function useTonight(first: TonightAnswer) {
       }));
       return true;
     },
-    [client, fits],
+    [ask, fits],
   );
 
   // The server's answer is new (Home came back, or was refreshed): it stands,
@@ -233,10 +251,12 @@ export function useTonight(first: TonightAnswer) {
       skipped: tonight.skipped + 1,
       was: { bottle, picks: before, pool, cellarId: from },
     });
-    if (picks.length === 0 && from !== null) widen(from, bottle.itemId);
-    void write(() =>
+    const sent = write(() =>
       skipTonight(client, itemOf(bottle), browserTimeZone() ?? "UTC"),
-    ).then((ok) => {
+    );
+    // After the skip is sent, so its read waits for the answer.
+    if (picks.length === 0 && from !== null) widen(from, bottle.itemId);
+    void sent.then((ok) => {
       if (ok) return;
       gone.current.delete(bottle.itemId);
       unwiden(bottle.itemId);
