@@ -1633,6 +1633,7 @@ export function NeedsDetailsScreen({
               (desktop ? (
                 <ReadyCard
                   summary={summary}
+                  chosen={finish.chosen}
                   photos={finish.photos}
                   selected={cardCurrent}
                   onOpen={() => setCardOn(true)}

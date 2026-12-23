@@ -84,6 +84,12 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
     page.locator('[data-slot="draft-row"]', { hasText: name }),
   );
   await expect(row).toBeVisible();
+  // Finish many: the reason is the server's, and a wine with no style has no
+  // kind yet. The same word is the chip that shows the group.
+  await expect(row).toContainText("No kind");
+  await expect(
+    visibleOnly(page.getByRole("button", { name: /^No kind/ })),
+  ).toBeVisible();
 
   const viewport = page.viewportSize();
   const edges = await edgesOf(row);

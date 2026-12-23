@@ -203,11 +203,13 @@ export function ReadyPanel({
 /** Finish-many `desk-to-finish`: the same as a row, its chooser in the pane. */
 export function ReadyCard({
   summary,
+  chosen,
   photos,
   selected,
   onOpen,
 }: {
   summary: ToFinishSummary;
+  chosen: ReadyCount;
   photos: readonly LoadedDraft[];
   selected: boolean;
   onOpen: () => void;
@@ -246,7 +248,7 @@ export function ReadyCard({
           {readyTitle(summary)}
         </span>{" "}
         <span className="t-cap tabular text-ink-2">
-          {bottles(summary.readyBottles)}
+          {bottles(chosen.bottles)}
         </span>
       </span>
     </button>
