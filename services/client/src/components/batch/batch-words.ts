@@ -243,6 +243,16 @@ const onlyDrinksLeft = (batch: BatchView): boolean =>
   batch.bottlesFailed === 0 &&
   drinksLeft(batch) > 0;
 
+/** LB32: "50 bottles not added", for a stopped one; drinks when they hold none. */
+export const notAddedWords = (batch: BatchView): string | null => {
+  if (batchState(batch) !== "stopped") return null;
+  const left = draftsAlone(batch) ? 0 : batchLeft(batch);
+  const [n, one] = left > 0 ? [left, "bottle"] : [drinksLeft(batch), "drink"];
+  return n > 0
+    ? `${formatCount(n)} ${n === 1 ? one : `${one}s`} not added`
+    : null;
+};
+
 /**
  * LB3: "Add the other 154" after a Stop, "Try again" after a failure, "Undo
  * the other 100" after an undo that gave up. With no bottle among what is

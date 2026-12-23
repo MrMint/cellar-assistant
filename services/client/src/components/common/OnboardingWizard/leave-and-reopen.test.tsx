@@ -3164,7 +3164,14 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       answer = resolve;
     });
     try {
-      read = lager();
+      // With a maker the form doesn't ask about the look-alike (LB29).
+      read = lager({
+        draftFields: {
+          name: "Case Lager",
+          brandName: "Demo Brewery",
+          attributes: { style: "LAGER" },
+        },
+      });
       await openDraft(newDraft());
       const add = [
         ...document.querySelectorAll<HTMLButtonElement>("button"),

@@ -1,6 +1,5 @@
 "use client";
 
-import { PLACE_CATEGORY_TIERS } from "@cellar-assistant/contracts/place-categories";
 import { useContext, useEffect, useMemo, useState } from "react";
 import type { Client } from "urql";
 import {
@@ -10,6 +9,7 @@ import {
 } from "@/components/home/landing";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import { now } from "@/lib/clock";
+import { waitsAt } from "./waits-at";
 import {
   askAgain,
   boundsAround,
@@ -27,7 +27,8 @@ import {
  * match waits for Check in or Add. Menu keeps `useWhere`'s wider guess.
  *
  * Sure is one of three:
- * - ＋ was pressed on that place's own page (LB13);
+ * - ＋ was pressed on that place's own page (LB13), or Home's "Rate a drink
+ *   here" named it (LB30);
  * - it was picked by hand in Home's where sheet, and the pick still counts;
  * - a position read in this visit, good to 50 m, is within 25 m of a place
  *   of yours, none of your cellars is that near too, and nothing else was
@@ -41,28 +42,6 @@ export type SurePlace = {
   readonly name: string;
   /** Its kind is one you drink at: a sure match waits there. */
   readonly waits: boolean;
-};
-
-/**
- * Where a drink is drunk, not taken home: the venues a place can be filed
- * under, and what Google and Overture call the same ones. A shop, or no
- * kind, lands.
- */
-export const WAITING_KINDS: ReadonlySet<string> = new Set([
-  ...PLACE_CATEGORY_TIERS.venues,
-  "brewpub",
-  "speakeasy",
-  "night_club",
-  "bistro",
-  "brasserie",
-  "pizzeria",
-]);
-
-export const waitsAt = (kind: string | null | undefined): boolean => {
-  if (kind == null) return false;
-  const slug = kind.toLowerCase();
-  // `espresso_bar`, `italian_restaurant`: the providers' longer names.
-  return WAITING_KINDS.has(slug) || /_(bar|restaurant)$/.test(slug);
 };
 
 /** A position older than this when ＋ opened isn't this visit's. */

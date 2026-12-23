@@ -163,7 +163,12 @@ test("in search's pane, Rate it stays on the toast through Next", async () => {
   );
   await wait(20);
   assert.deepEqual(said, [{ message: "Finished", rate: true }]);
-  // Its pane gone, there is nowhere left to rate it.
+  // R-446: nor does it go with a row that leaves the list, pane and all.
+  await show([row(1)]);
+  await wait(20);
+  assert.equal(host.querySelector("aside") === null, true);
+  assert.deepEqual(said, [{ message: "Finished", rate: true }]);
+  // The search gone, there is nowhere left to rate it.
   await act(async () => root.render(null));
   assert.deepEqual(said.at(-1), { message: "Finished", rate: false });
 });

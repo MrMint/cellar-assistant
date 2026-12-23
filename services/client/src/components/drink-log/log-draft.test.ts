@@ -199,6 +199,11 @@ describe("when", () => {
     assert.match(drankAtProblem("1850-01-01T00:00:00Z", now) ?? "", /1900/);
   });
 
+  test("R-445: the hour has no zero before it on a 12-hour clock", () => {
+    const early = new Date(2026, 9, 8, 1, 39).toISOString();
+    assert.match(whenLabel(early, now, "en-US"), /^Today, 1:39\sAM$/);
+  });
+
   test("the chip says Now, Today, Yesterday, or the day", () => {
     assert.equal(whenLabel(null, now, "en-GB"), "Now");
     assert.equal(

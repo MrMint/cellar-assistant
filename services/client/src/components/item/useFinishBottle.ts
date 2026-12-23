@@ -51,11 +51,14 @@ export function useFinishBottle({
   cellarId,
   cellarItemId,
   onUndone,
+  refresh,
 }: {
   cellarId: string;
   cellarItemId: string;
   /** Undo of the finish went through. */
   onUndone?: () => void;
+  /** What a write re-reads, when it is not the page or pane it stands in. */
+  refresh?: () => void;
 }): FinishBottle {
   const refreshAfterWrite = useRefreshAfterWrite();
   const [state, dispatch] = useReducer(finishReducer, initialFinishState);
@@ -83,7 +86,7 @@ export function useFinishBottle({
         ? { ok: true }
         : { ok: false, message: result.error.message };
     },
-    refresh: () => refreshAfterWrite(),
+    refresh: refresh ?? refreshAfterWrite,
     undone: onUndone,
   };
 

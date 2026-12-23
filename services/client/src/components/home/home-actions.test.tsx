@@ -39,21 +39,26 @@ const cues: string[] = [];
 /** Each operation's answer; a pending promise holds the request open. */
 const answers: Record<string, () => Promise<unknown>> = {};
 
-type Line = { status: string; bottlesDone: number; bottlesTotal: number };
+type Line = {
+  status: string;
+  bottlesDone: number;
+  bottlesTotal: number;
+  action?: string;
+};
 let line: Line | null = null;
+/** One stopped behind the last. */
+let behind: Line | null = null;
+const full = (of: Line | null) =>
+  of && { action: "IMPORT", bottlesFailed: 0, bottlesSkipped: 0, ...of };
 const asked: unknown[] = [];
 mock.module("@/components/batch/useLastBatch", () => ({
   useLastBatch: (options: unknown) => {
     asked.push(options);
-    return {
-      batch: line && {
-        action: "IMPORT",
-        bottlesFailed: 0,
-        bottlesSkipped: 0,
-        ...line,
-      },
-    };
+    return { batch: full(line) };
   },
+  useStoppedBatch: ({ start }: { start: unknown }) => ({
+    batch: start ?? full(behind),
+  }),
 }));
 mock.module("urql", () => ({
   useMutation: (document: {
@@ -114,6 +119,7 @@ beforeEach(() => {
   calls.length = 0;
   asked.length = 0;
   line = null;
+  behind = null;
   toasts.length = 0;
   cues.length = 0;
   for (const key of Object.keys(answers)) delete answers[key];
@@ -227,6 +233,29 @@ describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
       await render(<HomeInbox initialJobs={[]} toFinish={4} key={status} />);
       assert.equal(row()?.textContent, "4 to finish", status);
     }
+  });
+
+  test("R-448 (LB32): a stopped import has the row when nothing else waits", async () => {
+    line = { status: "STOPPED", bottlesDone: 10, bottlesTotal: 60 };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} />);
+    assert.equal(row()?.textContent, "50 bottles not added");
+    assert.equal(row()?.getAttribute("href"), "/to-finish");
+    assert.equal(row()?.querySelector('[role="status"]') === null, true);
+  });
+
+  test("R-448: so has one behind a newer batch; an Add with no draft left has none", async () => {
+    line = {
+      status: "STOPPED",
+      bottlesDone: 1,
+      bottlesTotal: 4,
+      action: "CONFIRM_DRAFTS",
+    };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} key="add" />);
+    assert.equal(row() === null, true);
+    line = { status: "COMPLETED", bottlesDone: 4, bottlesTotal: 4 };
+    behind = { status: "STOPPED", bottlesDone: 59, bottlesTotal: 60 };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} key="behind" />);
+    assert.equal(row()?.textContent, "1 bottle not added");
   });
 
   test("HOM-12 `ai-busy`: a burst of reads spins and says who needs you", async () => {

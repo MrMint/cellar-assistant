@@ -634,6 +634,8 @@ function Pouring({
             kept={kept}
             onRated={() => {
               void rereadFollowUp();
+              // R-447: the page under it shows the rating.
+              onChanged?.();
               if (placements.length > 0) setStep("band");
               else onOpenChange(false);
             }}
@@ -652,6 +654,7 @@ function Pouring({
           open={open}
           placements={placements}
           subject={subject}
+          onChanged={() => onChanged?.()}
           onDone={() => onOpenChange(false)}
         />
       )}
@@ -931,11 +934,13 @@ function BandStep({
   open,
   placements,
   subject,
+  onChanged,
   onDone,
 }: {
   open: boolean;
   placements: readonly ListPlacement[];
   subject: PourSubject;
+  onChanged: () => void;
   onDone: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -952,6 +957,7 @@ function BandStep({
       open={open}
       placement={placement}
       subject={subject}
+      onChanged={onChanged}
       onClose={next}
     />
   );
@@ -961,11 +967,14 @@ function ListBand({
   open,
   placement,
   subject,
+  onChanged,
   onClose,
 }: {
   open: boolean;
   placement: ListPlacement;
   subject: PourSubject;
+  /** Its place on the list moved, went or came back. */
+  onChanged: () => void;
   onClose: () => void;
 }) {
   const [{ data, error: readError, fetching }] = useQuery({
@@ -1038,6 +1047,7 @@ function ListBand({
                 tone: "error",
                 description: historyStepFailure("undo", undone.error),
               });
+            else onChanged();
           })();
         };
 
@@ -1063,6 +1073,7 @@ function ListBand({
       });
       return;
     }
+    onChanged();
     const landed = rankAfterMove(items, placement.entryId, to);
     notify(`Moved to ${bandName(to)} · #${landed} · ${subject.itemName}`, {
       tone: "success",
@@ -1089,6 +1100,7 @@ function ListBand({
       });
       return;
     }
+    onChanged();
     // BandSheet has already closed itself (and moved on to the next list).
     notify(`Removed from ${placement.name}`, {
       undo: undoFor(removed.data.seq, "removal"),
