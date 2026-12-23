@@ -93,17 +93,26 @@ export function useItemPaneSource(
     asked === undefined || (asked.itemId === itemId && asked.type === itemType);
   const data = own ? result.data : undefined;
   const error = own ? result.error : undefined;
-  // Once per showing: has the server answered, or is this the cache's?
+  // Once per showing: has the server answered, or is this the cache's? Heard
+  // from the read itself, not from `result.stale`: another read's answer can
+  // turn this one stale again before React draws it, and graphcache may then
+  // send nothing more, which left the pane off for good. It shares the hook's
+  // request, so nothing is asked twice.
   const [server, setServer] = useState<string | null>(null);
   if (server !== null && server !== key) setServer(null);
-  else if (
-    server === null &&
-    !result.fetching &&
-    !result.stale &&
-    (data !== undefined || error !== undefined)
-  ) {
-    setServer(key);
-  }
+  useEffect(() => {
+    if (pause) return;
+    const heard = client
+      .query(
+        ItemPageQuery,
+        { itemId, type: itemType },
+        { requestPolicy: "cache-and-network" },
+      )
+      .subscribe((answer) => {
+        if (!answer.stale) setServer(key);
+      });
+    return () => heard.unsubscribe();
+  }, [client, itemId, itemType, key, pause]);
   const fresh = server === key;
 
   useEffect(() => {
