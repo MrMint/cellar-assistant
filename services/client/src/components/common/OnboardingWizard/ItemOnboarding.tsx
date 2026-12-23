@@ -289,7 +289,6 @@ const asButtons = (
 /** VN-1: how long a tap waits for the draft to be read again. */
 const LOOK_MS = 4_000;
 
-/** A photo on the strip, with what its Undo or Finish needs. */
 /** Q1: a photo's own add, for the strip's count and "Make it 6". */
 const countOf = ({
   batchId,
