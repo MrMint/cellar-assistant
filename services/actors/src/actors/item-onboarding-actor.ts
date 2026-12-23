@@ -75,9 +75,12 @@
  */
 
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type {
   ActorCategory,
   BatchDraftResult,
+  BatchEntryCode,
+  BatchJson,
   ClaimDraftInput,
   ClaimDraftResult,
   CloseAsMatchedInput,
@@ -87,6 +90,8 @@ import type {
   CreateItemInput,
   Ctx,
   DraftImageBatchFilter,
+  DraftPick,
+  InternalItemOnboardingActorInterface,
   ItemDetailSuggestions,
   ItemLabelReading,
   ItemOnboardingActorInterface,
@@ -152,6 +157,10 @@ import {
   storedCandidatesOf,
   ValidationError,
 } from "@cellar-assistant/contracts";
+import {
+  DRAFT_KINDS,
+  draftNeedOf,
+} from "@cellar-assistant/contracts/draft-needs";
 import { cellarItems, files, itemOnboardings } from "@cellar-assistant/db";
 import {
   and,
@@ -191,8 +200,13 @@ import {
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
-import { requireSignedIn, requireSystem } from "../lib/guards.ts";
+import {
+  requireBatchRunner,
+  requireSignedIn,
+  requireSystem,
+} from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
+import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import type {
   ItemDefaultsProvider,
@@ -216,6 +230,7 @@ import {
 } from "../lib/s3-presign.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../lib/visibility.ts";
+import { catalogDrinksOf } from "./drafts-collection-actor.ts";
 import { requireItemLimits } from "./item-actor.ts";
 
 type OnboardingRow = typeof itemOnboardings.$inferSelect;
@@ -459,7 +474,7 @@ const answered = (
  * in delivery, where Postgres refuses a word that isn't in the kind's own list
  * after `confirm` has said it was added (R-191).
  */
-const attributeFits = async (
+export const attributeFits = async (
   db: DbOrTx,
   type: ItemType,
   key: string,
@@ -977,6 +992,89 @@ const quantityOf = (value: number | null | undefined): number | null => {
 };
 
 /* -------------------------------------------------------------------------- */
+/* Batches (qa2 PR 2)                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * On every write a person makes to a draft themselves: it is no batch's any
+ * more, so a batch's Undo leaves it. (`updated_at` is the trigger's anyway.)
+ */
+const byHand = () => ({ batchId: null, updatedAt: new Date() });
+
+/** What `patchDraft` may change, as a `SET_DRAFTS` entry keeps it (D15). */
+export const draftBeforeOf = (
+  row: Pick<
+    OnboardingRow,
+    | "itemType"
+    | "cellarId"
+    | "noCellar"
+    | "draftFields"
+    | "confirmedFields"
+    | "vintageAnswer"
+    | "displayName"
+    | "displayMaker"
+    | "defaults"
+  >,
+) => ({
+  itemType: row.itemType,
+  cellarId: row.cellarId,
+  noCellar: row.noCellar,
+  draftFields: row.draftFields,
+  confirmedFields: row.confirmedFields,
+  vintageAnswer: row.vintageAnswer,
+  displayName: row.displayName,
+  displayMaker: row.displayMaker,
+  defaults: row.defaults,
+});
+type DraftBefore = ReturnType<typeof draftBeforeOf>;
+
+/** An entry's `before` as {@link draftBeforeOf} wrote it. */
+const storedBefore = (value: BatchJson): DraftBefore => {
+  if (
+    !isPlainObject(value) ||
+    typeof value.itemType !== "string" ||
+    typeof value.vintageAnswer !== "string" ||
+    !Array.isArray(value.confirmedFields)
+  ) {
+    throw new ValidationError("before is not a draft's");
+  }
+  return value as DraftBefore;
+};
+
+/** A write's own `updated_at`, whole: a JS `Date` drops the microseconds. */
+const STAMP = {
+  stamp: sql<string>`${itemOnboardings.updatedAt}::text`,
+} as const;
+
+const refusedClaim = (code: BatchEntryCode): ClaimDraftResult => ({
+  claimed: null,
+  code,
+});
+
+const isClosed = (row: OnboardingRow): boolean =>
+  CLOSED_ONBOARDING_STATUSES.some((status) => status === row.status);
+
+/** A draft whose finish filed something: `reopenDraft` takes that back. */
+const isFiled = (row: OnboardingRow): boolean =>
+  row.status === "CONFIRMED" || row.status === "MATCHED";
+
+/**
+ * An undone finish: the draft as it was finished, its derived ids moved on
+ * (F-209), so finishing it again makes its drink and bottles anew.
+ */
+const unfiled = (row: OnboardingRow) => ({
+  ...(row.status === "CONFIRMED"
+    ? {
+        defaults: {
+          ...(isPlainObject(row.defaults) ? row.defaults : {}),
+          [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
+        },
+      }
+    : {}),
+  reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
+});
+
+/* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
 
@@ -992,7 +1090,7 @@ const requireNoPhotoPlace = (
 
 export class ItemOnboardingActor
   extends EntityActorBase<ItemOnboardingAggregate>
-  implements ItemOnboardingActorInterface
+  implements ItemOnboardingActorInterface, InternalItemOnboardingActorInterface
 {
   static readonly category: ActorCategory =
     ItemOnboardingActorDescriptor.category;
@@ -1912,7 +2010,7 @@ export class ItemOnboardingActor
       ...(quantity === null ? {} : { quantity }),
       ...(asked === undefined ? {} : { cellarId }),
       ...noCellarOf(cellarId, input.noCellar),
-      updatedAt: new Date(),
+      ...byHand(),
     };
     // VM-2: a count or a cellar says nothing of the rest, `Which one?`
     // included, so a page that is behind can't write it over.
@@ -2214,7 +2312,7 @@ export class ItemOnboardingActor
             ? { cellarId: null }
             : {}),
           ...(confirmedFields === null ? {} : { confirmedFields }),
-          updatedAt: new Date(),
+          ...byHand(),
         })
         .where(eq(itemOnboardings.id, this.key));
 
@@ -2315,7 +2413,7 @@ export class ItemOnboardingActor
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
-        .set({ status: "MATCHED", updatedAt: new Date() })
+        .set({ status: "MATCHED", ...byHand() })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
@@ -2374,7 +2472,7 @@ export class ItemOnboardingActor
           ...(row.status === "DISCARDED"
             ? {}
             : { reopenCount: sql`${itemOnboardings.reopenCount} + 1` }),
-          updatedAt: new Date(),
+          ...byHand(),
         })
         .where(eq(itemOnboardings.id, this.key));
     });
@@ -2382,22 +2480,233 @@ export class ItemOnboardingActor
     return onboardingRowToDto(this.requireAggregate().row);
   }
 
-  /* -- batches (qa2 PR 2): `system` only, from `BottleBatchJobActor` ------- */
+  /* -- batches (qa2 PR 2), from `BottleBatchJobActor` ---------------------- */
 
+  /**
+   * D1: closes a ready draft for a batch and answers with everything its
+   * drink and bottles are made from, which the batch then writes itself.
+   * `confirm`'s checks and `confirm`'s ids, without its outbox rows.
+   *
+   * D9: a drink the catalog holds by now is not made twice. The draft closes
+   * `MATCHED` onto it (`exists`), as a person's own "Is it this one?" does.
+   *
+   * The draft's fields stay as they are, so one put back is as it was.
+   */
   async claimForBatch(
     ctx: Ctx,
-    _input: ClaimDraftInput,
+    input: ClaimDraftInput,
   ): Promise<ClaimDraftResult> {
-    requireSystem(ctx, "only a batch calls claimForBatch");
-    return notBuilt("ItemOnboardingActor.claimForBatch");
+    requireBatchRunner(ctx, input.actorUserId, "claimForBatch");
+    if (input.checkIn != null) notBuilt("claimForBatch with checkIn");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return refusedClaim("NOT_FOUND");
+    }
+    const repeat = isFiled(row) && row.batchId === batchId;
+    if (!repeat) {
+      if (isClosed(row)) return refusedClaim("CHANGED");
+      if (draftNeedOf(onboardingRowToDto(row)) !== null) {
+        return refusedClaim("NOT_READY");
+      }
+      if (row.cellarId !== null) {
+        // The panel's `NO_CELLAR`: a co-owner removed since, say.
+        const cellar = await loadCellarAccess(this.db, row.cellarId);
+        if (cellar === null || !isCellarOwner(cellar, row.userId)) {
+          return refusedClaim("NOT_READY");
+        }
+      }
+    }
+    try {
+      return await this.#claim(ctx, row, batchId, repeat);
+    } catch (error) {
+      // What `confirm` would refuse, for the person to put right.
+      if (isActorError(error) && error.code === "VALIDATION") {
+        return refusedClaim("NOT_READY");
+      }
+      if (isActorError(error) && error.code === "CONFLICT") {
+        return refusedClaim("CHANGED");
+      }
+      throw error;
+    }
   }
 
+  async #claim(
+    ctx: Ctx,
+    row: OnboardingRow,
+    batchId: string,
+    repeat: boolean,
+  ): Promise<ClaimDraftResult> {
+    const dto = onboardingRowToDto(row);
+    const { itemType } = dto;
+    const fields = isPlainObject(row.draftFields) ? row.draftFields : {};
+    const words = (key: string): string | null => {
+      const value = fields[key];
+      return typeof value === "string" && value.trim() !== ""
+        ? value.trim()
+        : null;
+    };
+    const name = words("name");
+    if (name === null) throw new ValidationError("item name must not be blank");
+    const attributes = {
+      ...answered(
+        datedAttributes(
+          itemType,
+          isPlainObject(fields.attributes) ? fields.attributes : {},
+        ),
+      ),
+      // "No vintage" is an answer, which the wine's row takes as `null` (X19).
+      ...(itemType === "WINE" && row.vintageAnswer === "NON_VINTAGE"
+        ? { vintage: null }
+        : {}),
+    };
+    const country = words("country");
+    const barcode =
+      row.barcode === null
+        ? null
+        : barcodeActorId(row.barcode, row.barcodeType);
+    const create: CreateItemInput = {
+      name,
+      description: words("description"),
+      country,
+      barcodeCode: barcode,
+      itemOnboardingId: this.key,
+      createdById: row.userId,
+      [ITEM_ATTRIBUTE_KEY[itemType]]: attributes,
+    };
+    const bottleIds =
+      row.cellarId === null
+        ? []
+        : Array.from({ length: row.quantity }, (_, n) =>
+            draftBottleId(this.key, row.reopenCount, n),
+          );
+    if (!repeat) {
+      requireItemLimits(itemType, { name, attributes });
+      await requireItemFits(this.db, itemType, country, attributes);
+      requireItemAttributes(itemType, create);
+      await this.#requireNoBottleYet(bottleIds);
+    }
+
+    // A repeat of a claim that made its own drink goes on making that one.
+    const known =
+      repeat && row.status === "CONFIRMED"
+        ? null
+        : ((repeat ? await this.#filedAs(bottleIds) : null) ??
+          (await catalogDrinksOf(this.db, [dto])).get(this.key) ??
+          null);
+    const status = known === null ? "CONFIRMED" : "MATCHED";
+    const brandName = known === null ? words("brandName") : null;
+    if (known === null && barcode !== null) {
+      await this.#ensureBarcode(ctx, barcode, row.barcodeType);
+    }
+    const brandId =
+      brandName === null ? null : (await this.#resolveBrand(ctx, brandName)).id;
+
+    const [written] = await this.tx((tx) =>
+      repeat && status === row.status
+        ? tx
+            .select(STAMP)
+            .from(itemOnboardings)
+            .where(eq(itemOnboardings.id, this.key))
+        : tx
+            .update(itemOnboardings)
+            .set({ status, batchId, updatedAt: new Date() })
+            .where(eq(itemOnboardings.id, this.key))
+            .returning(STAMP),
+    );
+    await this.reload();
+    if (written === undefined) return refusedClaim("NOT_FOUND");
+    return {
+      claimed: {
+        item: known ?? {
+          type: itemType,
+          id: finishItemId(this.key, finishesUndoneOf(row.defaults)),
+        },
+        exists: known !== null,
+        create,
+        brandId,
+        cellarId: row.cellarId,
+        bottleIds,
+        // `confirm`'s: the onboarding flow is the manual add path.
+        bottle: { sourceType: "manual" },
+        afterStamp: written.stamp,
+      },
+    };
+  }
+
+  /** The drink this draft's bottles were filed as, once they are. */
+  async #filedAs(bottleIds: readonly string[]): Promise<ItemRef | null> {
+    if (bottleIds.length === 0) return null;
+    const [filed] = await this.db
+      .select()
+      .from(cellarItems)
+      .where(inArray(cellarItems.id, [...bottleIds]))
+      .limit(1);
+    return filed === undefined ? null : ARCS.cellarItems.refOf(filed);
+  }
+
+  /**
+   * Undo of a finish this batch made, or of a claim whose bottles could not
+   * go in: the draft is back on To finish as it was. With `discard`, a draft
+   * the batch itself made is deleted instead (as `discardDraft` deletes).
+   *
+   * Told apart by `batch_id`, which every write of the person's own clears,
+   * and not by `afterStamp` where the draft was filed: deleting its cellar
+   * moves `updated_at` too, and says nothing about the finish. A repeat finds
+   * the draft open already.
+   */
   async reopenFromBatch(
     ctx: Ctx,
-    _input: ReopenDraftInput,
+    input: ReopenDraftInput,
   ): Promise<BatchDraftResult> {
-    requireSystem(ctx, "only a batch calls reopenFromBatch");
-    return notBuilt("ItemOnboardingActor.reopenFromBatch");
+    requireBatchRunner(ctx, input.actorUserId, "reopenFromBatch");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return { status: "STAYED", code: "NOT_FOUND", afterStamp: null };
+    }
+    const changed = {
+      status: "STAYED",
+      code: "CHANGED",
+      afterStamp: null,
+    } as const;
+    const target = input.discard ? "DISCARDED" : "NEEDS_DETAILS";
+    if (isClosed(row) ? row.status === target : !input.discard) {
+      return await this.#undone();
+    }
+    if (row.batchId !== batchId || row.status === "DISCARDED") return changed;
+    const [written] = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({
+          status: target,
+          ...(isFiled(row) ? unfiled(row) : {}),
+          batchId: null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            eq(itemOnboardings.batchId, batchId),
+            isFiled(row)
+              ? undefined
+              : sql`${itemOnboardings.updatedAt} = ${input.afterStamp}::timestamptz`,
+          ),
+        )
+        .returning(STAMP),
+    );
+    await this.reload();
+    return written === undefined
+      ? changed
+      : { status: "UNDONE", code: null, afterStamp: written.stamp };
+  }
+
+  async #undone(): Promise<BatchDraftResult> {
+    const [now] = await this.db
+      .select(STAMP)
+      .from(itemOnboardings)
+      .where(eq(itemOnboardings.id, this.key));
+    return { status: "UNDONE", code: null, afterStamp: now?.stamp ?? null };
   }
 
   async openFromBatch(
@@ -2408,20 +2717,185 @@ export class ItemOnboardingActor
     return notBuilt("ItemOnboardingActor.openFromBatch");
   }
 
+  /**
+   * `SET_DRAFTS` (D15): one answer to an open draft, merged into what it
+   * holds and confirmed, as if the person had picked it in the draft's own
+   * form. Nothing else moves: `Which one?` and an unconfirmed name still ask.
+   */
   async patchDraft(
     ctx: Ctx,
-    _input: PatchDraftInput,
+    input: PatchDraftInput,
   ): Promise<BatchDraftResult> {
-    requireSystem(ctx, "only a batch calls patchDraft");
-    return notBuilt("ItemOnboardingActor.patchDraft");
+    requireBatchRunner(ctx, input.actorUserId, "patchDraft");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const refused = (code: BatchEntryCode): BatchDraftResult => ({
+      status: "FAILED",
+      code,
+      afterStamp: null,
+    });
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return refused("NOT_FOUND");
+    }
+    if (isClosed(row)) return refused("CHANGED");
+    // A repeat: this batch's own write is still the draft's last.
+    if (row.batchId === batchId) {
+      return { ...(await this.#undone()), status: "DONE" };
+    }
+    const { pick } = input;
+    if ("cellarId" in pick) {
+      const cellar = await loadCellarAccess(
+        this.db,
+        requireUuid(pick.cellarId, "cellarId"),
+      );
+      if (cellar === null || !isCellarOwner(cellar, row.userId)) {
+        return refused("NOT_FOUND");
+      }
+    }
+    const patch = await this.#picked(row, pick);
+    if (typeof patch === "string") return refused(patch);
+    const [written] = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({ ...patch, batchId, updatedAt: new Date() })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            sql`${itemOnboardings.updatedAt} = ${input.stamp}::timestamptz`,
+          ),
+        )
+        .returning(STAMP),
+    );
+    await this.reload();
+    return written === undefined
+      ? refused("CHANGED")
+      : { status: "DONE", code: null, afterStamp: written.stamp };
   }
 
+  /** What `pick` writes, or why the draft can't take it. */
+  async #picked(
+    row: OnboardingRow,
+    pick: DraftPick,
+  ): Promise<Partial<typeof itemOnboardings.$inferInsert> | BatchEntryCode> {
+    if ("cellarId" in pick) return { cellarId: pick.cellarId, noCellar: null };
+
+    const was = onboardingRowToDto(row).itemType;
+    const type = "kind" in pick ? pick.kind.itemType : was;
+    // A read nobody saved keeps what it read, unconfirmed, beside the answer.
+    const read = isPlainObject(row.defaults) ? row.defaults : {};
+    const saved = isPlainObject(row.draftFields)
+      ? row.draftFields
+      : {
+          name: readWords(row, "name"),
+          description: readWords(row, "description"),
+          country: readWords(row, "country"),
+          brandName: readWords(row, "brandName"),
+          attributes: read,
+        };
+    const had = isPlainObject(saved.attributes) ? saved.attributes : {};
+    const attributes =
+      type === was && row.draftFields !== null
+        ? { ...had }
+        : await attributesAs(this.db, type, had);
+    let vintageAnswer = row.vintageAnswer;
+    let confirmed = row.confirmedFields.filter(
+      (key) => !(key in had) || key in attributes,
+    );
+    const answer = async (key: string, value: unknown): Promise<boolean> => {
+      if (!(await attributeFits(this.db, type, key, value))) return false;
+      requireItemLimits(type, { attributes: { [key]: value } });
+      attributes[key] = value;
+      confirmed = confirmedFieldsOf([...confirmed, key]);
+      return true;
+    };
+    if ("kind" in pick) {
+      if (
+        vintageAnswer === "VINTAGE" &&
+        "vintage" in had &&
+        !("vintage" in attributes)
+      ) {
+        vintageAnswer = "UNANSWERED";
+      }
+      const style = pick.kind.style ?? null;
+      if (
+        style !== null &&
+        !(await answer(DRAFT_KINDS[type].styleKey, style))
+      ) {
+        return "UNKNOWN_STYLE";
+      }
+    } else {
+      const key = VINTAGE_READ_KEY[type];
+      // Coffee and tea have no year.
+      if (key === null) return "FAILED";
+      if (pick.year.nonVintage === true) {
+        delete attributes[key];
+        vintageAnswer = "NON_VINTAGE";
+        confirmed = confirmedFieldsOf([...confirmed, key]);
+      } else {
+        const year = datedAttributes(type, { [key]: pick.year.vintage })[key];
+        if (!(await answer(key, year))) return "FAILED";
+        vintageAnswer = "VINTAGE";
+      }
+    }
+    const draftFields = { ...saved, attributes };
+    return {
+      draftFields,
+      confirmedFields: confirmed,
+      vintageAnswer,
+      displayName: row.displayName ?? readWords(row, "name"),
+      displayMaker: row.displayMaker ?? readWords(row, "brandName"),
+      // FR-18: the chosen kind beside the read, so the row stops asking.
+      ...("kind" in pick
+        ? {
+            itemType: type,
+            defaults: { ...read, [CHOSEN_ITEM_TYPE_KEY]: type },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Undo of {@link patchDraft}: only while its write is still the draft's
+   * last. A repeat finds the draft as it was, and says so.
+   */
   async unpatchDraft(
     ctx: Ctx,
-    _input: UnpatchDraftInput,
+    input: UnpatchDraftInput,
   ): Promise<BatchDraftResult> {
-    requireSystem(ctx, "only a batch calls unpatchDraft");
-    return notBuilt("ItemOnboardingActor.unpatchDraft");
+    requireBatchRunner(ctx, input.actorUserId, "unpatchDraft");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return { status: "STAYED", code: "NOT_FOUND", afterStamp: null };
+    }
+    const before = storedBefore(input.before);
+    // Its old cellar may be deleted by now, which leaves a draft in none.
+    const cellarId =
+      before.cellarId !== null &&
+      (await loadCellarAccess(this.db, before.cellarId)) !== null
+        ? before.cellarId
+        : null;
+    const was = draftBeforeOf({ ...before, cellarId });
+    if (row.batchId === null && isDeepStrictEqual(draftBeforeOf(row), was)) {
+      return await this.#undone();
+    }
+    const [written] = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({ ...was, batchId: null, updatedAt: new Date() })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            eq(itemOnboardings.batchId, batchId),
+            sql`${itemOnboardings.updatedAt} = ${input.afterStamp}::timestamptz`,
+          ),
+        )
+        .returning(STAMP),
+    );
+    await this.reload();
+    return written === undefined
+      ? { status: "STAYED", code: "CHANGED", afterStamp: null }
+      : { status: "UNDONE", code: null, afterStamp: written.stamp };
   }
 
   /**
@@ -2477,7 +2951,7 @@ export class ItemOnboardingActor
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
-        .set({ status: "DISCARDED", updatedAt: new Date() })
+        .set({ status: "DISCARDED", ...byHand() })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();

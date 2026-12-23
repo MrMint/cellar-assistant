@@ -433,6 +433,8 @@ export type ClaimDraftInput = BatchActor & {
 /** A claimed draft: everything its drink and bottles are made from (D1). */
 export type ClaimedDraft = {
   readonly item: ItemRef;
+  /** The catalog had the drink by now, so nothing is made (D9). */
+  readonly exists: boolean;
   readonly create: CreateItemInput;
   readonly brandId: string | null;
   readonly cellarId: string | null;
@@ -590,9 +592,8 @@ export const BottleBatchJobActorDescriptor: ActorDescriptor<
   methods: {
     // One call's entries; a thousand ids are looked up and stored.
     collect: { timeoutMs: 30_000 },
-    // The same, and the first page. Once a page creates drinks (each has an
-    // embedding to come), `start` and `resume` are `modelBacked` and
-    // `model-backed-fields.test.ts` says so.
+    // The same, and the first page. A page of `CONFIRM_DRAFTS` or `IMPORT`
+    // creates drinks, and each queues an embedding.
     start: { timeoutMs: 30_000 },
     get: {},
     cancel: {},

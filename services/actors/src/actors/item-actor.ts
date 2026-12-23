@@ -64,6 +64,7 @@ import type {
   GenerateItemImagePlaceholderResult,
   GenericItemDto,
   GenericItemKind,
+  InternalItemActorInterface,
   ItemActorInterface,
   ItemBrandDto,
   ItemCardDto,
@@ -103,7 +104,6 @@ import {
   itemActorId,
   itemAttributeEntries,
   NotFoundError,
-  notBuilt,
   offsetPage,
   parseItemActorKey,
   requireItemAttributes,
@@ -112,7 +112,9 @@ import {
 import {
   beers,
   brands as brandsTable,
+  checkInTrash,
   coffees,
+  drinkTonightSkips,
   genericItems,
   itemBrands,
   itemImage,
@@ -123,9 +125,10 @@ import {
   sakes,
   spirits,
   teas,
+  tierListHistory,
   wines,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, type SQL, sql } from "@cellar-assistant/db/orm";
 import {
   bypassesPolicy,
   canSeeItemImage,
@@ -159,9 +162,9 @@ import {
   type VerifyFile,
 } from "../lib/file-verification.ts";
 import {
+  requireBatchRunner,
   requirePrivileged,
   requireSignedIn,
-  requireSystem,
 } from "../lib/guards.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import {
@@ -458,7 +461,7 @@ export const requireItemLimits = (
 
 export class ItemActor
   extends EntityActorBase<ItemAggregate>
-  implements ItemActorInterface
+  implements ItemActorInterface, InternalItemActorInterface
 {
   static readonly category: ActorCategory = ItemActorDescriptor.category;
   /**
@@ -910,13 +913,70 @@ export class ItemActor
   /* The item row                                                            */
   /* ---------------------------------------------------------------------- */
 
-  /** qa2 PR 2, `system` only: Undo of a drink a batch made (contract doc). */
+  /**
+   * Undo of a drink a batch made (contract doc, D10). It is deleted only
+   * while nobody has used it: nothing names it, and nobody has edited it
+   * since it was made (`#updateRow` is the one writer of the row, always a
+   * person's change).
+   *
+   * The row is locked first. A foreign key's insert takes a share of that
+   * lock, so a bottle or a log being added now either is seen here or finds
+   * the drink gone. Its vector, brand links and flavour profile are its own
+   * and go with it. Follow-ups still queued find nothing and stop quietly.
+   */
   async takeBackCreated(
     ctx: Ctx,
-    _input: { readonly actorUserId: string },
+    input: { readonly actorUserId: string },
   ): Promise<TakeBackCreatedResult> {
-    requireSystem(ctx, "only a batch takes back a drink it made");
-    return notBuilt("ItemActor.takeBackCreated");
+    requireBatchRunner(ctx, input.actorUserId, "takeBackCreated");
+    const ref = this.#itemRef();
+    // Fresh: a review or a photo written since moves nothing in this copy
+    // unless this activation wrote it.
+    await this.reload();
+    if (this.aggregate === null) return { outcome: "gone" };
+    if (this.#requireItem().row.createdById !== input.actorUserId) {
+      return { outcome: "kept" };
+    }
+    const outcome = await this.tx(async (tx) => {
+      const table = ITEM_TABLES[ref.type];
+      const [row] = await tx
+        .select({
+          edited: sql<boolean>`${table.updatedAt} is distinct from ${table.createdAt}`,
+        })
+        .from(table)
+        .where(eq(table.id, ref.id))
+        .for("update");
+      if (row === undefined) return "gone" as const;
+      if (row.edited || (await isItemNamed(tx, ref))) return "kept" as const;
+      await tx.delete(itemVectors).where(VECTORS.where(ref));
+      await tx.delete(itemBrands).where(BRANDS.where(ref));
+      // One arm per table, as in `create`: the single-writer scan.
+      switch (ref.type) {
+        case "WINE":
+          await tx.delete(wines).where(eq(wines.id, ref.id));
+          break;
+        case "BEER":
+          await tx.delete(beers).where(eq(beers.id, ref.id));
+          break;
+        case "SPIRIT":
+          await tx.delete(spirits).where(eq(spirits.id, ref.id));
+          break;
+        case "COFFEE":
+          await tx.delete(coffees).where(eq(coffees.id, ref.id));
+          break;
+        case "SAKE":
+          await tx.delete(sakes).where(eq(sakes.id, ref.id));
+          break;
+        case "TEA":
+          await tx.delete(teas).where(eq(teas.id, ref.id));
+          break;
+        default:
+          assertNever(ref.type, "item type");
+      }
+      return "removed" as const;
+    });
+    if (outcome !== "kept") this.setAggregate(null);
+    return { outcome };
   }
 
   /**
@@ -930,8 +990,13 @@ export class ItemActor
   async create(ctx: Ctx, input: CreateItemInput): Promise<ItemDto> {
     const ref = this.#itemRef();
     requireSignedIn(ctx, "create an item");
-    if (input.followUpDelayMs != null) {
-      notBuilt("ItemActor.create with followUpDelayMs");
+    const delayMs = input.followUpDelayMs ?? undefined;
+    if (delayMs !== undefined) {
+      requireBatchRunner(
+        ctx,
+        input.createdById ?? "",
+        "create with followUpDelayMs",
+      );
     }
     if (this.aggregate !== null) {
       const existing = this.#requireItem();
@@ -1019,13 +1084,14 @@ export class ItemActor
         {
           targetId: this.key,
           payload: { reason: "create", itemType: ref.type, itemId: ref.id },
+          delayMs,
         },
         { attributeTo: ctx },
       );
       await enqueueOutbox(
         tx,
         OUTBOX_TARGETS["FlavourProfileActor.compute"],
-        { targetId: this.key, payload: { reason: "create" } },
+        { targetId: this.key, payload: { reason: "create" }, delayMs },
         { attributeTo: ctx },
       );
     });
@@ -1305,12 +1371,24 @@ export class ItemActor
    * `create` (whose own `regenerateVector` runs before any brand exists) and
    * then `linkBrand`, so the item's vector is embedded a second time, with
    * its brand.
+   *
+   * A delivery that is held back (a batch's `create`, B8) will read the brand
+   * when it comes, so it does for both. One more now would put the model
+   * call ahead of the batch's next page after all.
    */
   async #enqueueBrandRegenerate(
     tx: DbOrTx,
     ctx: Ctx,
     ref: ItemRef,
   ): Promise<void> {
+    const { rows: held } = await tx.execute<{ readonly id: string }>(sql`
+      select id from public.outbox
+      where target_actor = 'ItemActor' and target_id = ${this.key}
+        and method = 'regenerateVector' and status = 'pending'
+        and run_after > now()
+      limit 1
+    `);
+    if (held.length > 0) return;
     await enqueueOutbox(
       tx,
       OUTBOX_TARGETS["ItemActor.regenerateVector"],
@@ -1859,11 +1937,21 @@ export class ItemActor
    * calling the model — so a redelivery costs a `SELECT`, not an embedding.
    */
   async regenerateVector(ctx: Ctx): Promise<RegenerateVectorResult> {
-    const aggregate = this.#requireItem();
     requirePrivileged(
       ctx,
       `only a system or admin caller may regenerate the vector of ${this.key}`,
     );
+    const { type, id } = this.#itemRef();
+    // B8: a drink taken back (`takeBackCreated`) before its follow-up came.
+    // Nothing is left to embed, and no retry changes that.
+    const gone = {
+      itemId: id,
+      itemType: type,
+      skipped: true,
+      reason: "the item is gone",
+    } as const;
+    if (this.aggregate === null) return gone;
+    const aggregate = this.#requireItem();
 
     const { ref, row, vector } = aggregate;
     // Which embedding this process makes, and so what a fresh row must have
@@ -1917,7 +2005,15 @@ export class ItemActor
       model === null
         ? { text: textKey }
         : { model: model.key, images, text: textKey },
-    );
+    ).catch((error: unknown) => {
+      // The same, taken back while the model was asked.
+      if (pgErrorOf(error)?.code === "23503") return "gone" as const;
+      throw error;
+    });
+    if (outcome === "gone") {
+      await this.reload();
+      return gone;
+    }
     if (outcome === "fresh") {
       return {
         itemId: ref.id,
@@ -2270,6 +2366,48 @@ const parseReviewText = (text: string | null | undefined): unknown => {
   } catch {
     return text;
   }
+};
+
+/**
+ * Whether anything but the item itself names it (D10): every table that points
+ * at an item, less its vector, brand links and flavour profile, which are the
+ * item's own. The last three hold an id with no foreign key,
+ * so a delete would leave them naming nothing without a word: a removed log
+ * that can still be put back, an Undo step of a list, a skip. The database
+ * would let two more go silently, a scan's suggestion and a menu line's drink.
+ *
+ * `batch_entries` is left out: the batch that made the item is asking.
+ */
+const isItemNamed = async (tx: DbOrTx, ref: ItemRef): Promise<boolean> => {
+  const named = (
+    [
+      "cellarItems",
+      "checkIns",
+      "itemImage",
+      "itemReviews",
+      "itemFavorites",
+      "itemBrewPrefs",
+      "wantToTry",
+      "tierListItems",
+      "recipeIngredients",
+      "itemMatchSuggestions",
+      "placeMenuItems",
+    ] as const
+  ).map((arc): SQL => {
+    const { table, where } = ARCS[arc];
+    return sql`exists (select 1 from ${table} where ${where(ref)})`;
+  });
+  const { rows } = await tx.execute<{ readonly named: boolean }>(sql`
+    select ${sql.join(named, sql` or `)}
+      or exists (select 1 from ${checkInTrash}
+                 where ${checkInTrash.row}::text like ${`%${ref.id}%`})
+      or exists (select 1 from ${tierListHistory}
+                 where ${tierListHistory.change}::text like ${`%${ref.id}%`})
+      or exists (select 1 from ${drinkTonightSkips}
+                 where ${drinkTonightSkips.itemId} = ${ref.id}
+                   and ${drinkTonightSkips.until} > now()) as named
+  `);
+  return rows[0]?.named !== false;
 };
 
 const pgErrorOf = (
