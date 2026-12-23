@@ -808,6 +808,7 @@ describe("importing a file", () => {
     await click(/^Not ready/);
     assert.match(page(), /No bottles · 1/);
     assert.match(page(), /The file says “0”/);
+    assert.doesNotMatch(page(), /Alpha\s*1 bottle/);
     assert.match(page(), /Left out · 1/);
     await click(/^Add Alpha$/);
     await click(/^Add Beta$/);

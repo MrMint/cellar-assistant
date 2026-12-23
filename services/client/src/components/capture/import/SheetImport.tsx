@@ -498,7 +498,10 @@ export function SheetImport({
             // A style this app has no word for is still said as written.
             style: row.style,
             maker: row.row.maker,
-          }).concat(row.unread === null ? [] : [`“${row.unread}”`])}
+          })
+            // None in the file: "1 bottle" beside "0" would say both.
+            .slice(row.need === "NO_BOTTLES" ? 1 : 0)
+            .concat(row.unread === null ? [] : [`“${row.unread}”`])}
           side={sideOf(row)}
         />
       </li>
