@@ -1,21 +1,25 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { useClient } from "urql";
 import { ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { ShellBlocks } from "@/components/app/LoadingShell";
 import { Photo } from "@/components/app/parts/Photo";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import { Skeleton } from "@/components/ui/skeleton";
 import { feedback, HapticOverlay } from "@/lib/feedback";
+import { browserTimeZone } from "@/lib/time-zone/client";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import { DrinkTonightSheet } from "./DrinkTonightSheet";
 import {
+  firstTonight,
+  hasTonight,
   type TonightAnswer,
   type TonightBottle,
   tonightLine,
 } from "./drink-tonight";
-import { useTonight } from "./useTonight";
+import { askTonight, useTonight } from "./useTonight";
 
 /** The row and its skeleton: 64 tall, taller only for larger text. */
 const ROW_CLASS =
@@ -94,7 +98,52 @@ function Thumb({ bottle }: { bottle: TonightBottle | undefined }) {
   );
 }
 
+/**
+ * The row for the day where this browser is (R-352). `zone` is the one the
+ * server read `first` in. Before the browser has told it, it read nothing: the
+ * row is asked for here, and until then nothing is drawn under it, so nothing
+ * moves. In another zone (after a flight) the row already drawn takes the
+ * right day's words in its place, or keeps its own when that day has none (T2).
+ */
+export function DrinkTonightHere({
+  first,
+  zone,
+}: {
+  first: TonightAnswer | null;
+  zone: string | null;
+}) {
+  const client = useClient();
+  const [held] = useState(useInBrowser());
+  const [own, setOwn] = useState<{
+    readonly over: TonightAnswer | null;
+    readonly answer: TonightAnswer | null;
+  } | null>(null);
+  useEffect(() => {
+    const here = browserTimeZone();
+    if (zone !== null && (here === null || here === zone)) return;
+    let gone = false;
+    void firstTonight(askTonight(client, null)).then((answer) => {
+      if (!gone) setOwn({ over: first, answer });
+    });
+    return () => {
+      gone = true;
+    };
+  }, [client, first, zone]);
+  const read = own !== null && own.over === first;
+  const shown = read && hasTonight(own.answer) ? own.answer : first;
+  if (shown !== null) return <DrinkTonight first={shown} />;
+  return read ? null : <TonightHold drawn={held} />;
+}
+
 const noSubscribe = () => () => {};
+
+/** False in the server's HTML, and while it is taken over. */
+const useInBrowser = (): boolean =>
+  useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
 
 /**
  * The row while the picks are on their way. Coming from another page its
@@ -102,12 +151,11 @@ const noSubscribe = () => () => {};
  * row, and `HomeSlot` draws nothing under it until that is known (T3).
  */
 export function DrinkTonightPending() {
-  const inBrowser = useSyncExternalStore(
-    noSubscribe,
-    () => true,
-    () => false,
-  );
-  if (!inBrowser) return <span hidden data-tonight-pending />;
+  return <TonightHold drawn={useInBrowser()} />;
+}
+
+function TonightHold({ drawn }: { drawn: boolean }) {
+  if (!drawn) return <span hidden data-tonight-pending />;
   return (
     <ShellBlocks>
       <div className={ROW_CLASS}>

@@ -2,6 +2,8 @@
 
 import {
   createContext,
+  type FocusEvent,
+  type KeyboardEvent as KeyPress,
   type ReactNode,
   useContext,
   useEffect,
@@ -125,6 +127,7 @@ export function ToFinishPane({
   onCellar,
   onCount,
   onName,
+  onNameDone,
   onFinished,
   onCellarRefused,
 }: {
@@ -159,6 +162,8 @@ export function ToFinishPane({
   onCount: (row: PaneRow, count: number) => void;
   /** Its name as typed, kept as the count is. */
   onName: (row: PaneRow, name: string) => void;
+  /** The name box was left, or Enter pressed in it: the name is theirs. */
+  onNameDone: (row: PaneRow) => void;
   /** Which one? was already answered somewhere else. */
   onFinished: (row: PaneRow) => void;
   /** A cellar that refused a look-alike. */
@@ -207,6 +212,7 @@ export function ToFinishPane({
             saving={saving}
             onKind={onKind}
             onName={onName}
+            onNameDone={onNameDone}
           />
         ) : (
           <DraftPane
@@ -220,6 +226,7 @@ export function ToFinishPane({
             onCellar={onCellar}
             onCount={onCount}
             onName={onName}
+            onNameDone={onNameDone}
           />
         )}
       </PaneRemove.Provider>
@@ -464,6 +471,21 @@ function useNameBox(
   ];
 }
 
+/**
+ * R-347: what says the person is done with a field: leaving it, or Enter. The
+ * window losing focus is not leaving it: the field still has it on return.
+ */
+const leaving = (done: () => void) => ({
+  onBlur: (event: FocusEvent<HTMLInputElement>) => {
+    if (document.activeElement !== event.currentTarget) done();
+  },
+  onKeyDown: (event: KeyPress<HTMLInputElement>) => {
+    // An Enter that picks a composed word isn't one, nor is Add's ⌘ Enter.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (!event.metaKey && !event.ctrlKey) done();
+  },
+});
+
 /** `to-finish-draft`: the name to check, Back label, More fields, Add. */
 function DraftPane({
   row,
@@ -475,6 +497,7 @@ function DraftPane({
   onCellar,
   onCount,
   onName,
+  onNameDone,
 }: {
   row: PaneRow;
   saving: boolean;
@@ -485,6 +508,8 @@ function DraftPane({
   onCellar: (row: PaneRow, cellarId: string | null) => void;
   onCount: (row: PaneRow, count: number) => void;
   onName: (row: PaneRow, name: string) => void;
+  /** The name box was left, or Enter pressed in it: the name is theirs. */
+  onNameDone: (row: PaneRow) => void;
 }) {
   const [name, setName] = useNameBox(row, onName);
   const named = name.trim() !== "";
@@ -566,6 +591,7 @@ function DraftPane({
           value={name}
           disabled={saving}
           onChange={(event) => setName(event.target.value)}
+          {...leaving(() => onNameDone(row))}
           className="h-12"
         />
       </div>
@@ -778,11 +804,14 @@ function KindPane({
   saving,
   onKind,
   onName,
+  onNameDone,
 }: {
   row: PaneRow;
   saving: boolean;
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   onName: (row: PaneRow, name: string) => void;
+  /** The name box was left, or Enter pressed in it: the name is theirs. */
+  onNameDone: (row: PaneRow) => void;
 }) {
   const [name, setName] = useNameBox(row, onName);
   const pick = (kind: ApiItemType) => {
@@ -832,6 +861,7 @@ function KindPane({
           value={name}
           disabled={saving}
           onChange={(event) => setName(event.target.value)}
+          {...leaving(() => onNameDone(row))}
           className="h-12"
         />
       </div>

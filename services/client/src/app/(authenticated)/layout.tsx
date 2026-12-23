@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { ShellViewerFeed } from "@/components/app/overlays/ShellViewer";
+import { TimeZoneSync } from "@/components/cellar/TimeZoneSync";
 import { AppShell } from "@/components/shell/AppShell";
 import { MyProfileQuery } from "@/components/user/fragments";
 import { apiServerQuery } from "@/lib/api/urql-server";
@@ -56,9 +57,12 @@ export default function AuthenticatedLayout({
   return (
     <AppShell
       viewerFeed={
-        <Suspense fallback={null}>
-          <ViewerGate />
-        </Suspense>
+        <>
+          <TimeZoneSync />
+          <Suspense fallback={null}>
+            <ViewerGate />
+          </Suspense>
+        </>
       }
     >
       {children}

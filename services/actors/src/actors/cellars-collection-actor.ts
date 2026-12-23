@@ -1131,10 +1131,11 @@ export class CellarsCollectionActor
         skipped,
         picks: choices.flatMap(({ bottleId, ...choice }) => {
           const bottle = byId.get(bottleId);
-          // Gone, moved or finished between the two reads.
+          // Gone, moved, finished or poured out between the two reads.
           return bottle === undefined ||
             bottle.cellarId !== choice.cellarId ||
-            bottle.emptyAt !== null
+            bottle.emptyAt !== null ||
+            bottle.percentageRemaining <= 0
             ? []
             : [{ ...choice, bottle }];
         }),
@@ -1197,6 +1198,8 @@ export class CellarsCollectionActor
           sql` `,
         )}
         where ci.empty_at is null
+          -- Poured to the last, and not yet said to be finished.
+          and ci.percentage_remaining > 0
           and ${typesWhere(TONIGHT_TYPES)}
           and (${cellarId}::uuid is null
                or mine.id = (select id from asked)

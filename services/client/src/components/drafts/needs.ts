@@ -698,12 +698,20 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
 };
 
 /** A count or a name changed on the list, and not saved yet. */
-export type Typed = { readonly quantity?: number; readonly name?: string };
+export type Typed = {
+  readonly quantity?: number;
+  readonly name?: string;
+  /** The person is done with the name: left its box, or pressed a button. */
+  readonly nameDone?: boolean;
+};
 
-/** The draft with what was typed over it: a cleared name is no name. */
+/**
+ * The draft with what was typed over it: a cleared name is no name, and one
+ * still being typed is not confirmed (R-347).
+ */
 export const withTyped = <D extends Draft>(
   draft: D,
-  { quantity = draft.quantity, name }: Typed,
+  { quantity = draft.quantity, name, nameDone = false }: Typed,
 ): D => {
   if (name === undefined) return { ...draft, quantity };
   const typed = name.trim();
@@ -714,7 +722,7 @@ export const withTyped = <D extends Draft>(
     quantity,
     nameTyped: true,
     draftFields: typed === "" ? rest : { ...rest, name: typed },
-    confirmedFields: typed === "" ? others : [...others, "name"],
+    confirmedFields: typed !== "" && nameDone ? [...others, "name"] : others,
     displayName: typed === "" ? null : typed,
   };
 };

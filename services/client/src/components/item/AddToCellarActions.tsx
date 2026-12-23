@@ -193,11 +193,11 @@ export const AddToCellarSheet = ({
     attributes?.vintage ?? attributes?.vintageYear ?? null,
   );
 
-  // The page's cellar first; the remembered one is this browser's, so it is
-  // read after mount.
+  // On opening only: an add refreshes the page, which hands the open sheet its
+  // cellars in a new array, and what landed must outlive that (R-342).
   useEffect(() => {
-    if (!open || cellars === undefined) return;
-    setCellarId(initialCellarId(pageCellarId, cellars));
+    if (!open) return;
+    setCellarId(null);
     setPicking(false);
     setQuantity(1);
     setAlreadyOpen(false);
@@ -205,6 +205,16 @@ export const AddToCellarSheet = ({
     setError(null);
     setLanded(null);
     batchId.current = null;
+  }, [open]);
+  // The page's cellar first; the remembered one is this browser's, so it is
+  // read after mount. Again only when the one picked is no longer there.
+  useEffect(() => {
+    if (!open || cellars === undefined) return;
+    setCellarId((held) =>
+      cellars.some(({ id }) => id === held)
+        ? held
+        : initialCellarId(pageCellarId, cellars),
+    );
   }, [open, cellars, pageCellarId]);
 
   if (cellars === undefined || cellars.length === 0) {

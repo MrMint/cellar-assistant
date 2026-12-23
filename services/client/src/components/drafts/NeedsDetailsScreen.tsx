@@ -405,6 +405,16 @@ export function NeedsDetailsScreen({
   // Ready drafts that are open here all the same: from the chooser, or made
   // ready in their own sheet. They go back to the panel when it closes.
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
+  /** Counts the saves answered: a draft closed before its own waits for it. */
+  const [landed, setLanded] = useState(0);
+
+  // The desktop's current row stays under its chip whatever a save makes of
+  // it (R-347), until another row or another chip is picked.
+  const [current, setCurrent] = useState<{
+    id: string;
+    under: ChipKey | null;
+  } | null>(null);
+  const stays = current?.under === pressed ? current.id : null;
 
   const shownRows = useMemo(
     () =>
@@ -412,9 +422,10 @@ export function NeedsDetailsScreen({
         held.has(draft.id)
           ? desktop
           : chip === null ||
+            (desktop && draft.id === stays) ||
             (draft.need != null && chip.needs.includes(draft.need)),
       ),
-    [rows, held, desktop, chip],
+    [rows, held, desktop, chip, stays],
   );
   const asking = useMemo(
     () => shownRows.filter((row) => row.kind !== "failed"),
@@ -454,6 +465,10 @@ export function NeedsDetailsScreen({
   const [byKeyboard, setByKeyboard] = useState(false);
   const pointed = useRef(false);
   const selectedId = sel.selectedId;
+  const currentId = sel.selected?.draft.id ?? null;
+  useEffect(() => {
+    setCurrent(currentId === null ? null : { id: currentId, under: pressed });
+  }, [currentId, pressed]);
   useEffect(() => {
     if (selectedId === null) return;
     setByKeyboard(!pointed.current);
@@ -678,13 +693,14 @@ export function NeedsDetailsScreen({
     if (held.size === 0) return;
     const open = openHere();
     const done = [...held].filter(
-      (id) => !open.has(id) && !unsaved.current.has(id),
+      (id) =>
+        !open.has(id) && !unsaved.current.has(id) && !onItsWay.current.has(id),
     );
     if (done.length === 0) return;
     setHeld((now) => new Set([...now].filter((id) => !done.includes(id))));
     setRows((now) => now.filter(({ draft }) => !done.includes(draft.id)));
     refresh();
-  }, [openedHere, held]);
+  }, [openedHere, held, landed]);
 
   /** The chooser's row: its own draft, over the list or in the pane. */
   const openReady = (draft: LoadedDraft) => {
@@ -901,11 +917,16 @@ export function NeedsDetailsScreen({
     new Map<string, { timer: number; draft: Draft; typed: Typed }>(),
   );
   const keeping = useRef<Promise<unknown>>(Promise.resolve());
+  /** Drafts whose save hasn't been answered yet, and how many it has. */
+  const onItsWay = useRef(new Map<string, number>());
+  const heldClosed = useRef((_id: string): boolean => false);
+  heldClosed.current = (id) => held.has(id) && !openHere().has(id);
   const keepTyped = (id: string) => {
     const waiting = unsaved.current.get(id);
     if (waiting === undefined) return;
     window.clearTimeout(waiting.timer);
     unsaved.current.delete(id);
+    onItsWay.current.set(id, (onItsWay.current.get(id) ?? 0) + 1);
     keeping.current = keeping.current
       .then(() =>
         runSave(
@@ -921,8 +942,14 @@ export function NeedsDetailsScreen({
         const saved = unwrapResult(result.data?.saveDraft, "ItemOnboarding");
         if (saved.ok) {
           if (!unsaved.current.has(id)) take(id, draftOf(saved.data));
-          // Ready now, or not any more: the panel's numbers are the server's.
-          if (many !== null && saved.data.need !== waiting.draft.need) {
+          // Ready, or not any more: the panel's numbers are the server's. A
+          // draft closed meanwhile goes back to the panel, which reads them.
+          if (
+            many !== null &&
+            (saved.data.need === null ||
+              saved.data.need !== waiting.draft.need) &&
+            !heldClosed.current(id)
+          ) {
             refreshRef.current();
           }
           return;
@@ -936,6 +963,12 @@ export function NeedsDetailsScreen({
               : "The name and the count aren’t saved. Change them again.",
           { tone: "error" },
         );
+      })
+      .finally(() => {
+        const left = (onItsWay.current.get(id) ?? 1) - 1;
+        if (left === 0) onItsWay.current.delete(id);
+        else onItsWay.current.set(id, left);
+        setLanded((n) => n + 1);
       });
   };
   const dropTyped = (id: string) => {
@@ -945,6 +978,35 @@ export function NeedsDetailsScreen({
   };
   const latestKeep = useRef(keepTyped);
   latestKeep.current = keepTyped;
+  /** Names typed in the pane that the person isn't done with (R-347). */
+  const naming = useRef(new Map<string, string>());
+  /** Done with it: the name as it stands is theirs, and is saved so. */
+  const nameDone = (id: string) => {
+    const name = naming.current.get(id);
+    if (name === undefined) return;
+    naming.current.delete(id);
+    const row = rows.find(({ draft }) => draft.id === id);
+    if (row === undefined || off.current.has(id)) return;
+    // Cleared, given another somewhere else, or confirmed with a kind.
+    if (
+      name.trim() !== "" &&
+      name.trim() === row.fields.name &&
+      !row.draft.confirmedFields.includes("name")
+    ) {
+      change(row, { name, nameDone: true });
+    }
+    keepTyped(id);
+  };
+  const latestDone = useRef(nameDone);
+  latestDone.current = nameDone;
+  // Closing the pane, or moving it on, leaves the name box too.
+  const inPane = desktop && sel.paneOpen && !cardCurrent ? currentId : null;
+  useEffect(
+    () => () => {
+      if (inPane !== null) latestDone.current(inPane);
+    },
+    [inPane],
+  );
   useEffect(() => {
     const waiting = unsaved.current;
     return () => {
@@ -1412,6 +1474,8 @@ export function NeedsDetailsScreen({
           },
       row.imageUrl,
     );
+    // It asks something else now, or is ready: the counts are the server's.
+    if (many !== null) refresh();
   };
 
   const [morePage] = useQuery({
@@ -1646,7 +1710,9 @@ export function NeedsDetailsScreen({
                   <BatchPanel
                     batch={batch}
                     photos={
-                      finish.photos.length === 0 ? undefined : (
+                      // The photos are the ready drafts', no import's.
+                      finish.photos.length === 0 ||
+                      batch.action !== "CONFIRM_DRAFTS" ? undefined : (
                         <ReadyPhotos
                           drafts={finish.photos}
                           total={batch.drinksTotal}
@@ -2001,7 +2067,11 @@ export function NeedsDetailsScreen({
               if (target !== undefined) void moveTo(target, cellarId);
             }}
             onCount={changeCount}
-            onName={(row, name) => change(row, { name })}
+            onName={(row, name) => {
+              naming.current.set(row.draft.id, name);
+              change(row, { name, nameDone: false });
+            }}
+            onNameDone={(row) => nameDone(row.draft.id)}
             onDelete={(row) => {
               const target = rows.find((r) => r.draft.id === row.draft.id);
               if (target !== undefined) discard(target);
