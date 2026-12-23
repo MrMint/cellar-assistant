@@ -26,6 +26,8 @@ export type ArrangeSheetProps = {
   searching: boolean;
   /** Arrangements this shelf has nothing for (no location, no drink-by). */
   without?: readonly Arrangement[];
+  /** The words of the way to jump: "Jump to a letter", "… a cellar". */
+  jumpLabel?: string;
   /** The table column that orders the rows instead (DESK-41). */
   sortedBy?: string;
   /** Controlled open (the desktop shelf's S key); uncontrolled when absent. */
@@ -52,6 +54,7 @@ export function ArrangeSheet({
   onJump,
   searching,
   without = [],
+  jumpLabel = "Jump to a letter",
   sortedBy,
   open: given,
   onOpenChange,
@@ -124,7 +127,7 @@ export function ArrangeSheet({
         onJump();
       }}
     >
-      Jump to a letter
+      {jumpLabel}
     </Button>
   );
   const showStatus = (next: CellarStatus) => {

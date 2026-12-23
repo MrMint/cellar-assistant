@@ -127,7 +127,7 @@ export type DraftToSave = {
   readonly country?: string | undefined;
   readonly attrs: Readonly<Record<string, unknown>>;
   readonly quantity: number;
-  /** null: the person chose no cellar. */
+  /** null: nobody has chosen a cellar yet. */
   readonly cellarId: string | null;
   readonly confirmed: readonly string[];
   readonly vintageAnswer: "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
@@ -147,9 +147,7 @@ export async function saveDraft(d: DraftToSave): Promise<void> {
     {
       input: {
         onboardingId: d.id,
-        ...(d.cellarId === null
-          ? { noCellar: true }
-          : { cellarId: d.cellarId }),
+        ...(d.cellarId === null ? {} : { cellarId: d.cellarId }),
         fields: {
           ...(d.name === undefined ? {} : { name: d.name }),
           ...(d.maker === undefined ? {} : { brandName: d.maker }),

@@ -21,6 +21,7 @@ import {
   IMPORT_CANDIDATES_MAX,
   IMPORT_QUANTITY_MAX,
   IMPORT_ROWS_MAX,
+  type ImportBottleRow,
   type ImportCandidateDto,
   type ImportCellarItemsResultDto,
   type ImportedRowDto,
@@ -366,6 +367,59 @@ type ParsedWriteRow = {
   | { readonly itemId: null; readonly itemType: ItemType | null }
 );
 
+/** A row of a batch, checked and with its spacing tidied (`parseBatchRow`). */
+export type ParsedBatchRow = Required<ImportBottleRow>;
+
+/**
+ * One row of an `IMPORT` batch. Only what no reader of a file could mean is
+ * refused here, naming the row, and refuses its call: what the row lacks to go
+ * in is its draft's to ask for, a name and a kind included (D13).
+ */
+export const parseBatchRow = (row: ImportBottleRow): ParsedBatchRow => {
+  const words = (value: unknown, field: "name" | "maker"): string | null =>
+    value === undefined || value === null
+      ? null
+      : nameOf(value, row.rowIndex, field) || null;
+  const base = {
+    ...row,
+    name: words(row.name, "name"),
+    maker: words(row.maker, "maker"),
+  };
+  // The old path's checks of the rest; a name it does ask for.
+  const { itemId, itemType, vintage, quantity } = parseWriteRow({
+    ...base,
+    name: base.name ?? "-",
+  });
+  const nonVintage = row.nonVintage === true;
+  if (nonVintage && vintage !== null) {
+    throw new ValidationError(
+      `row ${row.rowIndex}: a year is a vintage or nonVintage, not both`,
+    );
+  }
+  const style = row.style?.trim() || null;
+  return {
+    rowIndex: row.rowIndex,
+    itemId,
+    itemType,
+    name: base.name,
+    maker: base.maker,
+    vintage,
+    nonVintage,
+    style,
+    quantity,
+    askWhichOne: row.askWhichOne === true,
+  };
+};
+
+/** One call's rows, each `rowIndex` once. */
+export const parseBatchRows = (
+  rows: readonly ImportBottleRow[],
+): readonly ParsedBatchRow[] => {
+  requireRowCount(rows);
+  requireRowIndexes(rows);
+  return rows.map(parseBatchRow);
+};
+
 const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
   const name = nameOf(row.name, row.rowIndex);
   // The draft keeps it (VF-2); checked here, before any bottle is written.
@@ -414,18 +468,22 @@ const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
   };
 };
 
-/** Every matched row's item exists, as the kind the row says. */
-const requireItemsExist = async (
+/** The items the matched rows name that aren't there, as the kind they say. */
+export const missingImportItems = async (
   tx: DbOrTx,
-  rows: readonly ParsedWriteRow[],
-): Promise<void> => {
+  rows: readonly {
+    readonly itemId: string | null;
+    readonly itemType: ItemType | null;
+  }[],
+): Promise<readonly { readonly type: ItemType; readonly id: string }[]> => {
   const byType = new Map<ItemType, Set<string>>();
   for (const row of rows) {
-    if (row.itemId === null) continue;
+    if (row.itemId === null || row.itemType === null) continue;
     const ids = byType.get(row.itemType) ?? new Set<string>();
     ids.add(row.itemId);
     byType.set(row.itemType, ids);
   }
+  const missing: { type: ItemType; id: string }[] = [];
   for (const [type, ids] of byType) {
     const table = ITEM_TABLES[type];
     const found = await tx
@@ -434,10 +492,22 @@ const requireItemsExist = async (
       .where(inArray(table.id, [...ids]));
     const have = new Set(found.map((row) => String(row.id).toLowerCase()));
     for (const id of ids) {
-      if (!have.has(id)) {
-        throw new NotFoundError(`${type.toLowerCase()} ${id} not found`);
-      }
+      if (!have.has(id)) missing.push({ type, id });
     }
+  }
+  return missing;
+};
+
+/** Every matched row's item exists, as the kind the row says. */
+const requireItemsExist = async (
+  tx: DbOrTx,
+  rows: readonly ParsedWriteRow[],
+): Promise<void> => {
+  const [first] = await missingImportItems(tx, rows);
+  if (first !== undefined) {
+    throw new NotFoundError(
+      `${first.type.toLowerCase()} ${first.id} not found`,
+    );
   }
 };
 

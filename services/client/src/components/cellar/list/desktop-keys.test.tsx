@@ -155,8 +155,7 @@ beforeEach(async () => {
       <TooltipProvider>
         <NuqsTestingAdapter hasMemory>
           <CellarList
-            cellarId="c1"
-            cellarName="Home"
+            source={{ kind: "cellar", id: "c1", name: "Home" }}
             bottles={[1, 2, 3].map(bottle)}
             bottleCount={3}
             capped={false}
@@ -421,8 +420,7 @@ describe("desktop cellar keys (MC-sel)", () => {
           <TooltipProvider>
             <NuqsTestingAdapter hasMemory searchParams="?search=zzz">
               <CellarList
-                cellarId="c1"
-                cellarName="Home"
+                source={{ kind: "cellar", id: "c1", name: "Home" }}
                 bottles={[]}
                 bottleCount={0}
                 capped={false}
@@ -520,8 +518,7 @@ describe("desktop cellar keys (MC-sel)", () => {
         <TooltipProvider>
           <NuqsTestingAdapter hasMemory>
             <CellarList
-              cellarId="c2"
-              cellarName="Lake"
+              source={{ kind: "cellar", id: "c2", name: "Lake" }}
               bottles={[bottle(1)]}
               bottleCount={1}
               capped={false}
@@ -553,14 +550,13 @@ describe("desktop cellar keys (MC-sel)", () => {
     );
   });
 
-  test("VQ-13: over the table the pane counts rows, not bottles", async () => {
+  test("the pane counts no place among tiles", async () => {
     await act(async () =>
       root.render(
         <TooltipProvider>
           <NuqsTestingAdapter hasMemory>
             <CellarList
-              cellarId="c1"
-              cellarName="Home"
+              source={{ kind: "cellar", id: "c1", name: "Home" }}
               bottles={[1, 2, 3].map((i) => ({ ...bottle(i), count: 2 }))}
               bottleCount={6}
               capped={false}
@@ -578,9 +574,10 @@ describe("desktop cellar keys (MC-sel)", () => {
     await press("j");
     await press("j");
     await press(" ");
-    assert.match(pane()?.textContent ?? "", /2 of 3/);
+    assert.ok(pane(), "the pane opens");
+    assert.doesNotMatch(pane()?.textContent ?? "", /\d of \d/);
     await press("t");
-    assert.match(pane()?.textContent ?? "", /3 of 6/);
+    assert.doesNotMatch(pane()?.textContent ?? "", /\d of \d/);
   });
 
   test("T shows the table, sortable by its heads", async () => {
@@ -847,8 +844,7 @@ describe("the arrangement is kept on the device (V3-13)", () => {
             onUrlUpdate={(event) => writes.push(event.queryString)}
           >
             <CellarList
-              cellarId="c2"
-              cellarName="Away"
+              source={{ kind: "cellar", id: "c2", name: "Away" }}
               bottles={[1, 2, 3].map((i) => ({
                 ...bottle(i),
                 style: without?.styles[i - 1] ?? "Pale ale",

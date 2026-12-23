@@ -987,8 +987,8 @@ export class CellarActor
   }
 
   /**
-   * At the level each was finished at, else full, as "Put back" on one bottle
-   * does. One that finishing opened (both dates the same instant) is sealed
+   * At the level each was finished at, else at {@link NOT_YET_LEVEL} where
+   * none was kept, as "Put back" on one bottle does. One that finishing opened (both dates the same instant) is sealed
    * again.
    */
   async putBackMany(
@@ -1004,7 +1004,7 @@ export class CellarActor
         open_at = nullif(open_at, empty_at),
         percentage_remaining = case
           when percentage_remaining > 0 then percentage_remaining
-          else coalesce(level_before_empty, 100)
+          else coalesce(level_before_empty, ${NOT_YET_LEVEL})
         end,
         level_before_empty = null`,
     });

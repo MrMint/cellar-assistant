@@ -75,12 +75,24 @@ export function readOf(d: ManyDraft): {
   }
 }
 
-const vintageAnswerOf = (d: ManyDraft) =>
+/** A cast wine with no vintage is one that has none, so its draft says so. */
+export const vintageAnswerOf = (d: ManyDraft) =>
   d.type !== "WINE" || d.need === "NO_YEAR"
     ? "UNANSWERED"
-    : d.attrs.vintage === undefined
+    : (d.attrs.vintage ?? null) === null
       ? "NON_VINTAGE"
       : "VINTAGE";
+
+/** The fields the person stood behind when they saved it. */
+export const confirmedOf = (d: ManyDraft): readonly string[] =>
+  d.name === undefined || d.need === "CHECK_NAME" ? [] : ["name"];
+
+/** A draft with a photo came from the camera; one without, from a spreadsheet or by hand. */
+export const sourceOf = (
+  d: ManyDraft,
+  hasPhoto: boolean,
+): "capture" | "import" =>
+  hasPhoto || d.need === "NO_NAME" ? "capture" : "import";
 
 async function writeDraft(
   d: ManyDraft,
@@ -107,7 +119,7 @@ async function writeDraft(
     attrs: d.attrs,
     quantity: d.quantity,
     cellarId,
-    confirmed: d.name === undefined || d.need === "CHECK_NAME" ? [] : ["name"],
+    confirmed: confirmedOf(d),
     vintageAnswer: vintageAnswerOf(d),
   });
   const read = readOf(d);
@@ -154,7 +166,7 @@ async function main(): Promise<void> {
     id: draftId(d),
     at: new Date(daysAgo(d.daysAgo).getTime() - n * 60_000).toISOString(),
     photo: photos.get(d.key) ?? null,
-    source: photos.has(d.key) || d.need === "NO_NAME" ? "capture" : "import",
+    source: sourceOf(d, photos.has(d.key)),
   }));
   await db().transaction(async (tx) => {
     await tx.execute(sql`set local session_replication_role = replica`);
