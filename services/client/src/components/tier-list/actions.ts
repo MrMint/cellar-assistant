@@ -163,10 +163,19 @@ export type TierListItemsResult =
        */
       editSeq: number | null;
     }
-  | { success: false; error: string };
+  | { success: false; error: string; unanswered?: Unanswered };
+
+/**
+ * A write with no answer from the list itself. `lost`: it may have been made
+ * all the same. `unsent`: turned away before it got there (signed out, too
+ * many at once), so nothing changed. Neither: the list said no.
+ */
+export type Unanswered = "lost" | "unsent";
 
 /** One entry of a multi-add: what it is, and the band it lands in. */
 export type TierListPick = {
+  /** Its row on the list: the same one again adds nothing twice (R-412). */
+  tierListItemId?: string;
   id: string;
   entityType: string;
   band: number;
@@ -200,11 +209,20 @@ export type TierListHistoryStepResult =
        * item page's add toast) words that itself.
        */
       moved?: boolean;
+      unanswered?: Unanswered;
     };
 
 const transportError = (
   error: Parameters<typeof failureFromTransport>[0] | undefined,
 ) => (error === undefined ? null : failureFromTransport(error).message);
+
+const unansweredOf = (
+  error: Parameters<typeof failureFromTransport>[0],
+): Unanswered =>
+  failureFromTransport(error).reason === "SIGNED_OUT" ||
+  error.graphQLErrors?.[0]?.extensions?.code === "RATE_LIMITED"
+    ? "unsent"
+    : "lost";
 
 export function useTierListActions() {
   const [, addTierList] = useMutation(AddTierListMutation);
@@ -361,7 +379,8 @@ export function useTierListActions() {
 
   /**
    * X16: several entries as one edit (one Undo takes them all back). Each
-   * row id is minted here, so a retried request adds nothing twice.
+   * row id is the pick's own or minted here, so a retried request adds
+   * nothing twice, and answers as the first one did.
    */
   const addItemsToTierListAction = useCallback(
     async (
@@ -386,7 +405,7 @@ export function useTierListActions() {
         tierListId,
         input: {
           entries: picks.map((pick) => ({
-            tierListItemId: crypto.randomUUID(),
+            tierListItemId: pick.tierListItemId ?? crypto.randomUUID(),
             entry: {
               id: pick.id,
               type: entryTypeOf(pick.entityType as TierListEntityType),
@@ -395,14 +414,25 @@ export function useTierListActions() {
           })),
         },
       });
-      const failed = transportError(response.error);
-      if (failed !== null) return { success: false, error: failed };
+      if (response.error !== undefined) {
+        return {
+          success: false,
+          error: failureFromTransport(response.error).message,
+          unanswered: unansweredOf(response.error),
+        };
+      }
       const result = unwrapResult(
         response.data?.addTierListItems ?? undefined,
         "AddTierListItemsPayload",
       );
       if (!result.ok) {
-        return { success: false, error: addEntryFailureMessage(result.error) };
+        return {
+          success: false,
+          error: addEntryFailureMessage(result.error),
+          ...(result.error.code === "TRANSPORT" && {
+            unanswered: "lost" as const,
+          }),
+        };
       }
       const added =
         result.data.added.totalCount ?? result.data.added.edges.length;
@@ -471,8 +501,13 @@ export function useTierListActions() {
         direction === "undo"
           ? await undoEdit({ tierListId, expectedSeq })
           : await redoEdit({ tierListId, expectedSeq });
-      const failed = transportError(response.error);
-      if (failed !== null) return { success: false, error: failed };
+      if (response.error !== undefined) {
+        return {
+          success: false,
+          error: failureFromTransport(response.error).message,
+          unanswered: unansweredOf(response.error),
+        };
+      }
       const payload =
         response.data === undefined
           ? undefined

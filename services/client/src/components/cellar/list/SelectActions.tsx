@@ -1,13 +1,19 @@
 "use client";
 
 import { ArrowRightToLine } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useQuery } from "urql";
 import { Add, Lists, Success, Undo } from "@/components/app/icons";
+import { notify } from "@/components/app/notify";
 import { AnchoredSheet } from "@/components/app/overlays/AnchoredSheet";
+import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { tierListOptionsFor } from "@/components/tier-list/adapter";
+import {
+  defaultListName,
+  TierListForm,
+} from "@/components/tier-list/TierListForm";
 import { useAllMyTierLists } from "@/components/tier-list/useAllMyTierLists";
 import { Button } from "@/components/ui/button";
 import { readFragment } from "@/lib/api/graphql";
@@ -140,9 +146,12 @@ const kindWords = ({ kind, picks, unrated }: KindPicks): string => {
 function ListChoices({
   picked,
   onAdd,
+  onNew,
 }: {
   picked: readonly Pick[];
   onAdd: (list: { id: string; name: string }, kind: KindPicks) => void;
+  /** With no list of the kind: makes one for them (YB-12). */
+  onNew: (kind: KindPicks) => void;
 }) {
   const mine = useAllMyTierLists({ active: true, fresh: true });
   const counts = new Map(mine.lists.map((list) => [list.id, list.itemCount]));
@@ -175,19 +184,69 @@ function ListChoices({
                   onClick={() => onAdd(list, kind)}
                 />
               ))
-            ) : (
+            ) : mine.error !== null || mine.loading ? (
               <Said>
                 {mine.error !== null
                   ? "Couldn’t load your lists. Close this and try again."
-                  : mine.loading
-                    ? "Loading your lists…"
-                    : "No lists of this kind yet"}
+                  : "Loading your lists…"}
               </Said>
+            ) : (
+              <ChoiceRow
+                slot="cellar-select-new-list"
+                name="New list"
+                icon={<Add aria-hidden className="size-5 shrink-0" />}
+                onClick={() => onNew(kind)}
+              />
             )}
           </section>
         );
       })}
     </div>
+  );
+}
+
+/** The list made from Add to list: the bottles go on it as it is made. */
+function NewListFor({
+  kind,
+  onClose,
+  onMade,
+}: {
+  /** Null while it is closed. */
+  kind: KindPicks | null;
+  onClose: () => void;
+  onMade: (list: { id: string; name: string; kind: string }) => void;
+}) {
+  const typed = useRef<{ name: string; list_type: string } | null>(null);
+  return (
+    <ResponsiveDialog
+      open={kind !== null}
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title="New list"
+      className="md:max-w-[560px]"
+    >
+      {kind !== null && (
+        <TierListForm
+          defaults={{
+            name: "",
+            description: "",
+            privacy: "PRIVATE",
+            list_type: kind.kind,
+          }}
+          onValuesChange={(values) => {
+            typed.current = values;
+          }}
+          onCancel={onClose}
+          onSubmitted={(id) => {
+            const of = typed.current?.list_type ?? kind.kind;
+            const name = typed.current?.name.trim() || defaultListName(of);
+            typed.current = null;
+            onMade({ id, name, kind: of });
+          }}
+        />
+      )}
+    </ResponsiveDialog>
   );
 }
 
@@ -224,6 +283,7 @@ export function SelectActions({
   const [moving, setMoving] = useState(false);
   const [listing, setListing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [listFor, setListFor] = useState<KindPicks | null>(null);
   const finished = picked.filter((p) => p.finished);
   const unfinished = picked.filter((p) => !p.finished);
   const off = disabled || picked.length === 0;
@@ -307,6 +367,13 @@ export function SelectActions({
               setListing(false);
               onAdd(list, kind);
             }}
+            onNew={(kind) => {
+              feedback("tick");
+              openAfterClose(
+                () => setListing(false),
+                () => setListFor(kind),
+              );
+            }}
           />
         )}
       </AnchoredSheet>
@@ -326,6 +393,19 @@ export function SelectActions({
           Finish{count(unfinished.length)}
         </Button>
       )}
+      <NewListFor
+        kind={listFor}
+        onClose={() => setListFor(null)}
+        onMade={({ id, name, kind }) => {
+          setListFor(null);
+          const goes = listPicks(picked).find(
+            (k) => k.kind === kind && k.picks.length > 0,
+          );
+          if (goes !== undefined) onAdd({ id, name }, goes);
+          // Made of another kind than any that is ticked.
+          else notify(`${name} made`);
+        }}
+      />
       <NewCellarSheet
         open={creating}
         onOpenChange={setCreating}
