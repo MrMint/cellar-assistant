@@ -55,7 +55,7 @@ import {
   checkIns,
   itemOnboardings,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import { and, asc, eq, inArray, sql } from "@cellar-assistant/db/orm";
 import { requireLogInput } from "../../actors/check-in-actor.ts";
 import { toFinishDrafts } from "../../actors/drafts-collection-actor.ts";
 import { requireItemLimits } from "../../actors/item-actor.ts";
@@ -781,21 +781,31 @@ export const runDraftPage: Handler["runPage"] = async (deps, run, entries) => {
 /** A stamp no row has, so what is asked to match it reads as changed. */
 const NEVER = "-infinity";
 
+/** Why some of an entry's own stays, and which bottles do. */
+type Kept = {
+  readonly code: BatchEntryCode;
+  readonly bottleIds: readonly string[];
+};
+
+/** Stayed, with only the bottles that did: the rest are out (LB34). */
+const keptOf = ({ code, bottleIds }: Kept): Outcome => ({
+  ...stayed(code),
+  bottleIds,
+  bottles: bottleIds.length,
+});
+
 /**
- * D11: a draft's bottles all come out, or none do. One that is gone, or that
- * somebody has written since (which clears its `batch_id`), keeps the others.
- * When all are gone this page took them out before it died, or the person
- * did, and either way there is nothing left to keep the draft closed for.
+ * LB34: bottle by bottle. One that somebody has written since (which clears
+ * its `batch_id`) or logged stays, and the others come out. One that is gone
+ * was taken by this page before it died, or by the person: out either way.
  *
- * `null`, or why they stay.
+ * `null` when none stays.
  */
 const takeOutBottles = async (
   deps: BatchDeps,
   { ctx, batchId, actorUserId }: BatchRun,
   { bottleIds }: StoredBatchEntry,
-  /** What the bottles go back together as. */
-  group: string,
-): Promise<BatchEntryCode | null> => {
+): Promise<Kept | null> => {
   if (bottleIds.length === 0) return null;
   const there = await deps.db
     .select({
@@ -805,29 +815,38 @@ const takeOutBottles = async (
       afterStamp: sql<string>`${cellarItems.updatedAt}::text`,
     })
     .from(cellarItems)
-    .where(inArray(cellarItems.id, [...bottleIds]));
-  const [first] = there;
-  if (first === undefined) return null;
-  if (
-    there.length !== bottleIds.length ||
-    there.some((bottle) => bottle.batchId !== batchId)
-  ) {
-    return "CHANGED";
+    .where(inArray(cellarItems.id, [...bottleIds]))
+    .orderBy(asc(cellarItems.id));
+  const ours = there.filter((bottle) => bottle.batchId === batchId);
+  const kept = new Set(
+    there.flatMap((bottle) =>
+      bottle.batchId === batchId ? [] : [bottle.cellarItemId],
+    ),
+  );
+  let code: BatchEntryCode = "CHANGED";
+  const [first] = ours;
+  if (first !== undefined) {
+    // Whatever moves one takes this batch's mark off, so these are together.
+    const results = await deps
+      .actors(ctx)(CellarActorDescriptor, first.cellarId)
+      .undoMany({
+        batchId,
+        actorUserId,
+        bottles: ours.map(({ cellarItemId, afterStamp }) => ({
+          cellarItemId,
+          afterStamp,
+          restore: null,
+        })),
+      });
+    for (const result of results) {
+      if (result.status === "UNDONE") continue;
+      kept.add(result.cellarItemId);
+      code = result.code ?? code;
+    }
   }
-  const results = await deps
-    .actors(ctx)(CellarActorDescriptor, first.cellarId)
-    .undoMany({
-      batchId,
-      actorUserId,
-      bottles: there.map(({ cellarItemId, afterStamp }) => ({
-        cellarItemId,
-        afterStamp,
-        restore: null,
-        group,
-      })),
-    });
-  const kept = results.find(({ status }) => status !== "UNDONE");
-  return kept === undefined ? null : (kept.code ?? "CHANGED");
+  return kept.size === 0
+    ? null
+    : { code, bottleIds: bottleIds.filter((id) => kept.has(id)) };
 };
 
 /**
@@ -867,7 +886,8 @@ const undoFinish = async (
   }: {
     /** The batch made the draft too. */
     readonly discard: boolean;
-    readonly takeOut: () => Promise<BatchEntryCode | null>;
+    /** A check-in's log, which goes only with its draft. */
+    readonly takeOut?: () => Promise<BatchEntryCode | null>;
   },
 ): Promise<Outcome> => {
   const { batchId, actorUserId } = run;
@@ -884,17 +904,25 @@ const undoFinish = async (
         eq(itemOnboardings.userId, actorUserId),
       ),
     );
-  if (draft === undefined) return stayed("NOT_FOUND");
-  // Asked before the bottles go: reopened already is fine, finished again by
-  // hand or deleted since is the person's own last word.
+  // Whatever became of the draft since (LB34).
+  const bottles = await takeOutBottles(deps, run, entry);
+  if (bottles !== null) return keptOf(bottles);
+  /** The draft stays by itself: what bottles it had are out. */
+  const alone = (code: BatchEntryCode): Outcome =>
+    entry.bottleIds.length === 0
+      ? stayed(code)
+      : keptOf({ code, bottleIds: [] });
+  if (draft === undefined) return alone("NOT_FOUND");
+  // Reopened already is fine; finished again by hand or deleted since is the
+  // person's own last word.
   const undone = discard ? "DISCARDED" : "NEEDS_DETAILS";
   if (draft.status !== undone && draft.batchId !== batchId) {
-    return stayed("CHANGED");
+    return alone("CHANGED");
   }
-  const kept = await takeOut();
-  if (kept !== null) return stayed(kept);
+  const kept = (await takeOut?.()) ?? null;
+  if (kept !== null) return alone(kept);
   await takeBackDrink(deps, run, entry.created, draft.labelFileId);
-  return deps
+  const reopened = await deps
     .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
     .reopenFromBatch({
       batchId,
@@ -903,6 +931,9 @@ const undoFinish = async (
       afterStamp: entry.afterStamp ?? NEVER,
       discard,
     });
+  return reopened.status === "UNDONE"
+    ? reopened
+    : { ...alone(reopened.code ?? "CHANGED"), afterStamp: reopened.afterStamp };
 };
 
 /**
@@ -952,11 +983,10 @@ const undoRow = async (
   if (entry.subjectId !== null) {
     return undoFinish(deps, run, entry, entry.subjectId, {
       discard: true,
-      takeOut: () => takeOutBottles(deps, run, entry, String(entry.seq)),
     });
   }
-  const kept = await takeOutBottles(deps, run, entry, String(entry.seq));
-  return kept === null ? { status: "UNDONE", code: null } : stayed(kept);
+  const kept = await takeOutBottles(deps, run, entry);
+  return kept === null ? { status: "UNDONE", code: null } : keptOf(kept);
 };
 
 export const undoDraftPage: Handler["undoPage"] = async (deps, run, page) => {
@@ -968,7 +998,6 @@ export const undoDraftPage: Handler["undoPage"] = async (deps, run, page) => {
     if (isConfirm(run)) {
       return undoFinish(deps, run, entry, draftId, {
         discard: false,
-        takeOut: () => takeOutBottles(deps, run, entry, draftId),
       });
     }
     if (isCheckIn(run)) {

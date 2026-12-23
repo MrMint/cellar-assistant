@@ -442,6 +442,98 @@ describe("undone after a later batch over their bottles was (R-332)", () => {
   );
 
   it.each(["CONFIRM_DRAFTS", "IMPORT"] as const)(
+    "%s goes bottle by bottle, and a later Undo takes only what came back (R-460)",
+    (action) =>
+      withDb(async (db) => {
+        const { me, ctx, cellarId, w, first } = await scene(db, action);
+        const bottles = await bottlesIn(db, cellarId);
+        const three = bottles.filter(
+          ({ wineId, beerId }) =>
+            bottles.filter(
+              (each) => each.wineId === wineId && each.beerId === beerId,
+            ).length === 3,
+        );
+        const [opened, finished] = three.map(({ id }) => id);
+        await (
+          await activate(createActor(CellarActor, cellarId, db))
+        ).openItem(ctx, opened ?? "");
+        const later = randomUUID();
+        await through(w, ctx, later, {
+          payload: { action: "FINISH" },
+          call: { page: 0, ids: [finished ?? ""] },
+        });
+        const left = async () =>
+          (await bottlesIn(db, cellarId)).map(({ id }) => id).sort();
+
+        const undone = {
+          status: "UNDONE",
+          bottlesTotal: 4,
+          bottlesUndone: 2,
+          bottlesStayed: 2,
+          drinksTotal: 2,
+          draftsStayed: 0,
+          undoableUntil: null,
+        };
+        expect(await through(w, ctx, first)).toMatchObject(undone);
+        expect(await left()).toEqual([opened, finished].sort());
+        // Again: nothing more.
+        expect(await through(w, ctx, first)).toMatchObject(undone);
+        expect(await left()).toEqual([opened, finished].sort());
+
+        // Its later batch undone, the finished one is this one's again.
+        await through(w, ctx, later);
+        expect(await through(w, ctx, first)).toMatchObject({
+          ...undone,
+          bottlesUndone: 3,
+          bottlesStayed: 1,
+        });
+        expect(await left()).toEqual([opened]);
+        expect(await winesOf(db, me)).toHaveLength(1);
+      }),
+  );
+
+  it("counts the same when a page of it died before it was stored (R-460)", () =>
+    withDb(async (db) => {
+      const { ctx, cellarId, w, first } = await scene(db, "IMPORT");
+      const [opened] = (await bottlesIn(db, cellarId)).filter(
+        ({ wineId }) => wineId !== null,
+      );
+      await (
+        await activate(createActor(CellarActor, cellarId, db))
+      ).openItem(ctx, opened?.id ?? "");
+      w.die({ at: "after", method: "undoMany" });
+      expect(await through(w, ctx, first)).toMatchObject({
+        status: "UNDONE",
+        bottlesTotal: 4,
+        bottlesUndone: 3,
+        bottlesStayed: 1,
+      });
+      expect(await bottlesIn(db, cellarId)).toHaveLength(1);
+    }));
+
+  it("takes the bottles of a draft that was opened again by hand (R-460)", () =>
+    withDb(async (db) => {
+      const { ctx, cellarId, w, first } = await scene(db, "IMPORT");
+      const [draft] = await db
+        .select()
+        .from(itemOnboardings)
+        .where(eq(itemOnboardings.batchId, first));
+      await (
+        await activate(createActor(ItemOnboardingActor, draft?.id ?? "", db))
+      ).reopenDraft(ctx);
+      expect(await through(w, ctx, first)).toMatchObject({
+        bottlesTotal: 4,
+        bottlesUndone: 4,
+        bottlesStayed: 0,
+        draftsStayed: 1,
+      });
+      expect(await bottlesIn(db, cellarId)).toEqual([]);
+      expect((await draftRow(db, draft?.id ?? "")).status).toBe(
+        "NEEDS_DETAILS",
+      );
+    }));
+
+  it.each(["CONFIRM_DRAFTS", "IMPORT"] as const)(
     "%s keeps a drink with a bottle that was logged or edited before the later one",
     (action) =>
       withDb(async (db) => {
@@ -472,11 +564,15 @@ describe("undone after a later batch over their bottles was (R-332)", () => {
         const kept = await through(w, ctx, first);
         expect(kept).toMatchObject({
           status: "UNDONE",
-          bottlesUndone: 0,
-          bottlesStayed: 4,
+          bottlesUndone: 2,
+          bottlesStayed: 2,
           undoableUntil: null,
         });
-        expect(await bottlesIn(db, cellarId)).toHaveLength(ids.length);
+        expect(ids).toHaveLength(4);
+        expect((await bottlesIn(db, cellarId)).map(({ id }) => id)).toEqual(
+          expect.arrayContaining([logged?.id, lone?.id]),
+        );
+        expect(await bottlesIn(db, cellarId)).toHaveLength(2);
       }),
   );
 });
@@ -1369,7 +1465,7 @@ describe("CONFIRM_DRAFTS, undone", () => {
     });
   });
 
-  it("keeps all of a draft's bottles for one that was touched (D11)", async () => {
+  it("keeps only the bottles that were touched, and their drink (R-460)", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
       const cellarId = await seedCellar(db, me);
@@ -1394,16 +1490,22 @@ describe("CONFIRM_DRAFTS, undone", () => {
       const outcome = (id: string) => {
         const seq = entries.find(({ subjectId }) => subjectId === id)?.seq;
         const result = undone.find((each) => each.seq === seq);
-        return [result?.status, result?.code];
+        return [result?.status, result?.code, result?.bottleIds];
       };
-      expect(outcome(touched)).toEqual(["STAYED", "CHANGED"]);
-      expect(outcome(drunk)).toEqual(["STAYED", "CHANGED"]);
-      expect(outcome(gone)).toEqual(["STAYED", "CHANGED"]);
-      expect(outcome(free)).toEqual(["UNDONE", null]);
-      expect(await bottlesIn(db, cellarId)).toHaveLength(6);
-      expect(await winesOf(db, me)).toHaveLength(3);
-      for (const id of [touched, drunk, gone]) {
+      const kept = (id: string) => ["STAYED", "CHANGED", [bottleOf(id)]];
+      expect(outcome(touched)).toEqual(kept(touched));
+      expect(outcome(drunk)).toEqual(kept(drunk));
+      expect(outcome(gone)).toEqual(["UNDONE", null, undefined]);
+      expect(outcome(free)).toEqual(["UNDONE", null, undefined]);
+      expect(
+        (await bottlesIn(db, cellarId)).map(({ id }) => id).sort(),
+      ).toEqual([bottleOf(touched), bottleOf(drunk)].sort());
+      expect(await winesOf(db, me)).toHaveLength(2);
+      for (const id of [touched, drunk]) {
         expect((await draftRow(db, id)).status).toBe("CONFIRMED");
+      }
+      for (const id of [gone, free]) {
+        expect((await draftRow(db, id)).status).toBe("NEEDS_DETAILS");
       }
     });
   });
@@ -2664,7 +2766,7 @@ describe("IMPORT", () => {
       expect(
         await undoDraftPage(deps, run, stored(entries, results)),
       ).toMatchObject([{ status: "STAYED", code: "CHANGED" }]);
-      expect(await bottlesIn(db, cellarId)).toHaveLength(2);
+      expect(await bottlesIn(db, cellarId)).toHaveLength(1);
       expect(await winesOf(db, me)).toHaveLength(1);
     });
   });
