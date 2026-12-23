@@ -5381,15 +5381,16 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "tap Type it",
         "tap Spirit",
-        "fill Name = Corralejo",
+        "fill /^Name/ = Corralejo",
         "wait 1500",
         "press Escape",
         "tap 6 bottles"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Capture-Quantity",
@@ -5397,14 +5398,15 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "tap Type it",
         "tap Beer",
-        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
         "press Escape",
         "tap 6 beers"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Capture-Quantity",
@@ -5412,14 +5414,15 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "tap Type it",
         "tap Beer",
-        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
         "press Escape"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Capture-Quantity",
@@ -5431,7 +5434,7 @@
       "setup": [
         "tap Type it",
         "tap Beer",
-        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
         "press Escape",
         "tap 6 beers",
         "tap Add 6 beers",
@@ -5442,14 +5445,13 @@
     {
       "board": "Capture-Quantity",
       "step": "item",
-      "route": "/wines",
+      "route": "/wines/{item:Norton Reserva Malbec}",
       "viewport": "phone",
       "fixture": "full",
       "owner": "qa2",
       "setup": [
-        "tap ~Norton Reserva Malbec",
-        "tap ~More",
-        "tap Add to cellar",
+        "tap ~More actions",
+        "tap /^Add (another|to cellar)/",
         "tap 12 bottles"
       ]
     },
@@ -5459,13 +5461,14 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "first-run",
-      "owner": "qa2",
       "setup": [
         "tap Type it",
         "tap Beer",
-        "fill Name = Boon Oude Geuze Mariage Parfait",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
         "press Escape"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Finish-many",
@@ -5773,13 +5776,14 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario sure-beer",
         "tap Take photo",
         "wait 6000"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -5787,14 +5791,15 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario sure-beer",
         "tap Take photo",
         "wait 6000",
         "tap ~Check in"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -5810,7 +5815,6 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario sure-beer",
@@ -5821,7 +5825,9 @@
         "fill What did you notice? = Grapefruit, dry finish",
         "network offline",
         "tap Check in"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -5937,11 +5943,11 @@
         "ai scenario bar-two",
         "tap Take photo",
         "wait 6000",
-        "tap ~Add",
+        "tap ~Add Ron Zacapa",
         "wait 1500",
         "tap Take photo",
         "wait 6000",
-        "tap ~Add",
+        "tap ~Add Norton",
         "wait 1500"
       ],
       "writes": true,
@@ -5953,14 +5959,15 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario needs-you",
         "tap Take photo",
         "wait 6000",
         "tap Finish"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -5968,13 +5975,14 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario add-new",
         "tap Take photo",
         "wait 6000"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -5982,14 +5990,15 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario add-new",
         "tap Take photo",
         "wait 6000",
         "tap ~Check in"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -5997,8 +6006,9 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "first-run",
-      "owner": "qa2",
-      "setup": ["ai scenario sure-beer", "tap Take photo", "wait 6000"]
+      "setup": ["ai scenario sure-beer", "tap Take photo", "wait 6000"],
+      "writes": true,
+      "owner": "qa2"
     },
     {
       "board": "Check-in-from-add",
@@ -6020,7 +6030,6 @@
       "route": "/add",
       "viewport": "phone",
       "fixture": "full",
-      "owner": "qa2",
       "setup": [
         "geolocation 43.0731,-89.391",
         "ai scenario sure-beer",
@@ -6030,7 +6039,9 @@
         "tap 4 stars",
         "fill What did you notice? = Grapefruit, dry finish",
         "network offline"
-      ]
+      ],
+      "writes": true,
+      "owner": "qa2"
     }
   ]
 }
