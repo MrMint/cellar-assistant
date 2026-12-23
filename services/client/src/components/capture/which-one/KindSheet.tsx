@@ -44,8 +44,8 @@ export type KindSheetProps = {
    */
   modes?: readonly ("menu" | "recipe")[];
   onPickMode?: (mode: "menu" | "recipe") => void;
-  /** Where the claim came from; default `Couldn’t tell from the label`. */
-  from?: string;
+  /** Where the claim came from; default `Couldn’t tell from the label`; null, no label. */
+  from?: string | null;
   /** The text action under the grid; default `Finish later`, which closes. */
   later?: { label: string; onClick: () => void };
   /** HOME-21: a saved draft can be thrown out from here (To finish). */
@@ -80,7 +80,12 @@ export function KindSheet({
       hideTitle
     >
       <div data-slot="kind-sheet" className="flex flex-col gap-3 pb-2">
-        <AskHead photo={photo} title="What is it?" sub={name} from={from} />
+        <AskHead
+          photo={photo}
+          title="What is it?"
+          sub={name}
+          {...(from === null ? {} : { from })}
+        />
         <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0">
           <legend className="sr-only">Kind</legend>
           {KIND_SHEET_ORDER.map((kind) => (

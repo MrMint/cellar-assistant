@@ -8,7 +8,8 @@ import { type ChipKey, drinks, type NeedChip, PICK_WORDS } from "./finish-many";
 
 /**
  * Finish-many: one chip per thing that is missing, most first. A press shows
- * only those, another shows all again; the pressed one leads the row.
+ * only those, another shows all again. A pressed one stays where it is, so
+ * the second press lands on it too (R-611).
  */
 export function NeedChips({
   chips,
@@ -19,17 +20,13 @@ export function NeedChips({
   pressed: ChipKey | null;
   onPress: (key: ChipKey | null) => void;
 }) {
-  const ordered = [
-    ...chips.filter(({ key }) => key === pressed),
-    ...chips.filter(({ key }) => key !== pressed),
-  ];
   return (
     <fieldset
       aria-label="What is missing"
       data-slot="need-chips"
       className="-mx-4 m-0 flex min-w-0 gap-2 overflow-x-auto border-0 px-4 py-1 [scrollbar-width:none] md:mx-0 md:flex-wrap md:px-0"
     >
-      {ordered.map(({ key, word, count }) => (
+      {chips.map(({ key, word, count }) => (
         <FilterChip
           key={key}
           selected={key === pressed}

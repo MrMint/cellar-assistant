@@ -32,6 +32,7 @@ import { feedback } from "@/lib/feedback";
 import { sendClose } from "./actors/closeOnboarding";
 import { within } from "./draft-bottles";
 import type { VisitEntry } from "./ItemOnboarding";
+import { SaveDraftMutation } from "./queries";
 import {
   afterUndoneCheckIn,
   subjectOf,
@@ -160,6 +161,7 @@ export function useStripCheckIn({
   const [, updateItem] = useMutation(UpdateCellarItemMutation);
   const [, remove] = useMutation(DeleteDrinkLogMutation);
   const [, reopen] = useMutation(ReopenDraftMutation);
+  const [, save] = useMutation(SaveDraftMutation);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [open, setOpen] = useState(false);
   const lost = useRef(new Map<string, Lost>());
@@ -347,7 +349,11 @@ export function useStripCheckIn({
       if (entry.busy) return;
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
-        const undone = await undoCheckIn(client, { remove, reopen }, entry);
+        const undone = await undoCheckIn(
+          client,
+          { remove, reopen, save },
+          entry,
+        );
         announceDrinkLogChanged(entry.item?.id ?? null);
         refresh();
         feedback("success");
@@ -363,7 +369,7 @@ export function useStripCheckIn({
         );
       }
     },
-    [client, remove, reopen, refresh, replaceEntry],
+    [client, remove, reopen, save, refresh, replaceEntry],
   );
 
   /** One of the two things a check-in offers, done from the line itself. */

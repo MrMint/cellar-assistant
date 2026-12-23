@@ -1123,7 +1123,8 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     expect(save?.actorId).toBe(ONBOARDING_ID);
     expect(save?.args[1]).toEqual({
       cellarId: CELLAR_ID,
-      fields: { name: "Demo Rioja" },
+      // R-605: said, or the actor drops the match and refuses nothing.
+      fields: { name: "Demo Rioja", noneOfThese: true },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
     });
@@ -1167,6 +1168,7 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
         country: "SPAIN",
         description: "Dry red.",
         attributes: { vintage: "2019-01-01", style: "RED" },
+        noneOfThese: true,
       },
       confirmedFields: [],
       vintageAnswer: "VINTAGE",

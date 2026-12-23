@@ -270,6 +270,98 @@ describe("undoFinish (F-209: a finished To finish draft)", () => {
     );
   });
 
+  describe("R-607: added as the catalog's drink, it comes back naming it", () => {
+    const match = { type: "BEER", id: "ale", name: "Ferryman Amber" } as const;
+    const undo = async (
+      filed: FiledBottle | undefined,
+      toFinishReason = "UNFINISHED",
+    ) => {
+      const saves: { fields?: unknown; itemType?: unknown }[] = [];
+      assert.ok(filed !== undefined);
+      const said = await undoFinish(
+        {
+          ...no,
+          takeBack: taker().takeBack,
+          save: async ({ input }) => {
+            saves.push(input);
+            return {
+              data: { saveDraft: { __typename: "ItemOnboarding" } } as never,
+            };
+          },
+          reopen: reopenStub("ItemOnboarding", {
+            cellarId: "c",
+            toFinishReason,
+          }).reopen,
+        },
+        filed,
+      );
+      assert.equal(said, null);
+      return saves;
+    };
+    const landed = {
+      cellarId: "c",
+      cellarItemId: "b",
+      sessionOpen: true,
+      itemOnboardingId: "draft-1",
+      existingItemId: match.id,
+      itemName: match.name,
+      itemType: match.type,
+    };
+    const chosen = {
+      typed: true,
+      input: {
+        onboardingId: "draft-1",
+        itemType: "WINE" as const,
+        fields: { name: "ferry", description: "Mine", noneOfThese: true },
+        confirmedFields: ["description"],
+      },
+    };
+
+    test("with what was typed beside it", async () => {
+      const [save] = await undo(
+        filedBottleOf({ ...landed, filedMatch: true }, chosen),
+      );
+      assert.deepEqual(save, {
+        onboardingId: "draft-1",
+        cellarId: "c",
+        itemType: "BEER",
+        fields: {
+          name: "Ferryman Amber",
+          description: "Mine",
+          noneOfThese: false,
+          match: { type: "BEER", id: "ale" },
+        },
+        confirmedFields: ["description", "name"],
+      });
+    });
+    test("with no form behind it, or no cellar", async () => {
+      for (const over of [{ resumed: true }, { cellarId: null }]) {
+        const [save] = await undo(
+          filedBottleOf({ ...landed, filedMatch: true, ...over }),
+        );
+        assert.equal(save?.itemType, "BEER");
+        assert.partialDeepStrictEqual(save?.fields, {
+          name: "Ferryman Amber",
+          match: { type: "BEER", id: "ale" },
+        });
+      }
+    });
+    test("one it still asks Which one? of goes on asking", async () => {
+      const filed = filedBottleOf({
+        ...landed,
+        filedMatch: true,
+        resumed: true,
+      });
+      assert.deepEqual(await undo(filed, "WHICH_ONE"), []);
+    });
+    test("a drink the add made is as it was typed: it went with the add", async () => {
+      const [save] = await undo(
+        filedBottleOf({ ...landed, filedMatch: false }, chosen),
+      );
+      assert.deepEqual(save?.fields, chosen.input.fields);
+    });
+  });
+
   test("a fresh capture has no draft to bring back", async () => {
     const { remove } = stub();
     const { reopen, sent } = reopenStub();

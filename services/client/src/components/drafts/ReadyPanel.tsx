@@ -65,7 +65,7 @@ export function AddReady({
   onAdd,
   className,
 }: {
-  count: { readonly drinks: number; readonly bottles: number };
+  count: ReadyCount;
   busy: boolean;
   offline: boolean;
   onAdd: () => void;
@@ -179,7 +179,7 @@ export function ReadyPanel({
                 {cellar?.name ?? "A deleted cellar"}
               </span>
               <span className="t-body tabular shrink-0 text-ink-2">
-                {bottles(n)}
+                {bottles(n, chosen.kind)}
               </span>
             </li>
           ))}
@@ -252,7 +252,7 @@ export function ReadyCard({
             : chosenTitle(chosen.drinks, summary.readyDrinks)}
         </span>{" "}
         <span className="t-cap tabular text-ink-2">
-          {bottles(chosen.bottles)}
+          {bottles(chosen.bottles, chosen.kind)}
         </span>
       </span>
     </button>

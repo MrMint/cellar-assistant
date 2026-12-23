@@ -119,6 +119,7 @@ import type { FinishManyLoad, LoadedDraft } from "./load";
 import { NeedChips, NeedHead } from "./NeedChips";
 import {
   addedWords,
+  asksKind,
   changedInput,
   confirmInput,
   countLine,
@@ -739,7 +740,7 @@ export function NeedsDetailsScreen({
     feedback("press");
     if (row.kind === "which") setWhichId(row.draft.id);
     else if (row.kind === "failed") retake(row);
-    else if (row.draft.reason === "UNKNOWN_KIND") setKindId(row.draft.id);
+    else if (asksKind(row.draft)) setKindId(row.draft.id);
     else setOpenId(row.draft.id);
   };
   /** One the batch couldn't add (R-404): ready all the same, or a row here. */
@@ -2343,6 +2344,8 @@ export function NeedsDetailsScreen({
               if (!open) setKindId(null);
             }}
             {...(kindRow.imageUrl ? { photo: kindRow.imageUrl } : {})}
+            // An imported row had no label to read.
+            {...(kindRow.draft.imageId === null ? { from: null } : {})}
             {...(kindRow.fields.name ? { name: kindRow.fields.name } : {})}
             onPick={(kind) => void pickKind(kindRow, kind)}
             onDelete={() => {

@@ -50,10 +50,11 @@ import {
 } from "./FinishOneSheet";
 import {
   addWords,
+  asksKind,
   type DraftRow,
   type Edits,
   fieldsOf,
-  newTitle,
+  namelessTitle,
   waitsToRead,
   whichWords,
 } from "./needs";
@@ -81,9 +82,7 @@ export const paneHeading = (row: DraftRow): string => {
       // V1-12: the draft's name whenever it has one, as its row says.
       return row.fields.name !== undefined
         ? row.title
-        : row.draft.reason === "UNKNOWN_KIND"
-          ? "New item"
-          : newTitle(row.draft.itemType);
+        : namelessTitle(row.draft);
   }
 };
 
@@ -214,7 +213,7 @@ export function ToFinishPane({
           />
         ) : row.kind === "failed" ? (
           <FailedPane key={row.draft.id} row={row} onRetake={onRetake} />
-        ) : row.draft.reason === "UNKNOWN_KIND" ? (
+        ) : asksKind(row.draft) ? (
           <KindPane
             key={row.draft.id}
             row={row}

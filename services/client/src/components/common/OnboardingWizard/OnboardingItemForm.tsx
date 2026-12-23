@@ -63,6 +63,7 @@ import {
   flattenFormValues,
   isDrafted,
 } from "@/lib/forms/ai-draft";
+import { dur } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { addTypedBottles, createOnboardedItem } from "./actors/createItem";
 import type { ClosedDraft } from "./actors/types";
@@ -610,7 +611,15 @@ export const OnboardingItemForm = ({
   const [savingLater, setSavingLater] = useState(false);
   /** The count row's number box is empty: the add waits for one. */
   const [noNumber, setNoNumber] = useState(false);
-  const [inField, setInField] = useState(false);
+  const [typingIn, setTypingIn] = useState<"in" | "left">();
+  const inField = typingIn !== undefined;
+  // R-608: a tap leaves the field before it lands, so what stepped aside for
+  // the keyboard stays aside until it has.
+  useEffect(() => {
+    if (typingIn !== "left") return;
+    const landed = setTimeout(() => setTypingIn(undefined), dur.medium * 1000);
+    return () => clearTimeout(landed);
+  }, [typingIn]);
   const signedOut = useRef(false);
   /** VE-9, VH-4: it ended elsewhere: its own screen says so, not the form. */
   const leaveClosed = (cause: unknown): boolean => {
@@ -1264,10 +1273,12 @@ export const OnboardingItemForm = ({
       >
         <div
           className="flex flex-col gap-6 pb-4"
-          onFocusCapture={(event) =>
-            setInField(event.target.matches("input, textarea"))
-          }
-          onBlurCapture={() => setInField(false)}
+          onFocusCapture={(event) => {
+            const typing = event.target.matches("input, textarea");
+            // A picker's own search box goes without a blur.
+            setTypingIn((was) => (typing ? "in" : was && "left"));
+          }}
+          onBlurCapture={() => setTypingIn((was) => was && "left")}
         >
           {restored && <p className="t-cap m-0 text-ink-2">Your draft</p>}
           {toCheck.length > 0 && guessedLine !== "" && (

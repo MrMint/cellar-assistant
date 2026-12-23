@@ -585,7 +585,9 @@ export function useFinishMany({
       chosen,
     );
   const chosen =
-    summary === null ? NONE : chosenCount(summary, [...cleared.values()]);
+    summary === null
+      ? NONE
+      : chosenCount(summary, [...cleared.values()], ready ?? many?.ready ?? []);
 
   /* Add. */
   const [adding, setAdding] = useState(false);

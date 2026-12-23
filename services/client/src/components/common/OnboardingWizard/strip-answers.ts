@@ -23,8 +23,8 @@ import { type AddedToCellar, addDraftBottles } from "./draft-batch";
 import { lookBeforeAdding, whyRefused } from "./draft-bottles";
 import { draftInputFrom } from "./draft-save";
 import type { VisitEntry } from "./ItemOnboarding";
-import { DraftItemQuery } from "./queries";
-import type { FiledBottle } from "./undo-file";
+import { DraftItemQuery, type SaveDraftMutation } from "./queries";
+import { type FiledBottle, namingMatch, ownDetails } from "./undo-file";
 
 /** An item the catalog holds. */
 export type KnownItem = { readonly id: string; readonly type: ApiItemType };
@@ -159,10 +159,11 @@ type Write<D> =
     ? UseMutationExecute<Data, Variables>
     : never;
 
-/** The two writes, from the caller's `useMutation`. */
+/** The writes, from the caller's `useMutation`. */
 export type UndoWrites = {
   readonly remove: Write<typeof DeleteDrinkLogMutation>;
   readonly reopen: Write<typeof ReopenDraftMutation>;
+  readonly save: Write<typeof SaveDraftMutation>;
 };
 
 /** Undo couldn't put the draft back: the check-in is gone all the same. */
@@ -174,7 +175,7 @@ export type CheckInUndone = { readonly draft: "back" | "closed" | "none" };
  */
 export const undoCheckIn = async (
   client: Client,
-  { remove, reopen }: UndoWrites,
+  { remove, reopen, save }: UndoWrites,
   entry: VisitEntry,
 ): Promise<CheckInUndone> => {
   const { checkIn } = entry;
@@ -198,12 +199,22 @@ export const undoCheckIn = async (
     return { draft: "none" };
   }
   await closeSettled(entry.id);
-  const back = await reopen({ onboardingId: entry.id });
-  return {
-    draft: unwrapResult(back.data?.reopenDraft, "ItemOnboarding").ok
-      ? "back"
-      : "closed",
-  };
+  const back = unwrapResult(
+    (await reopen({ onboardingId: entry.id })).data?.reopenDraft,
+    "ItemOnboarding",
+  );
+  if (!back.ok) return { draft: "closed" };
+  const { item, name } = entry;
+  // R-607: one that asks nothing of itself is told what it was checked in as.
+  if (item != null && name && back.data.toFinishReason !== "WHICH_ONE") {
+    await save({
+      input: {
+        ...namingMatch(ownDetails(back.data), { ...item, name }),
+        onboardingId: entry.id,
+      },
+    });
+  }
+  return { draft: "back" };
 };
 
 /** The photo once its check-in is taken back: it asks again, or its bottle. */
