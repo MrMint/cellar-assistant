@@ -435,3 +435,9 @@ them disagree, the later one is what the app does.
 | A449 | Map-desktop `add`: the toast after adding | From 900 px up the form says "Only you see it until it's checked", so its toast doesn't repeat it. On a phone the toast says it. | R-563: the same sentence stood on the page twice. | LB39 | pending |
 | A450 | Home-desktop: the bottles count | The count is a button beside the greeting, not a line under it. | R-578: a button of 36 px does not fit under the greeting, and it pushed the title to the window's top edge. | LB39 | pending |
 | A451 | All-bottles and cellar at 320 px: search | The search field has a row of its own. | R-579: beside the other controls only its magnifier was left. | LB39 | pending |
+| A452 | Map-desktop `plan`: picking on the map | "Click a place to add it", without the ⌘ key. A click on a pin picks or unpicks that stop; a place's pane opens from the list. | R-614: the panel said to pick places and a click opened one. | LB55 | pending |
+| A453 | To finish: filter chips | A pressed chip keeps its place, where the board shows it first. | R-611: another chip slid under the pointer. | qa2 lead, PR 2 plan | pending |
+| A454 | To finish: a drink with no kind | The desktop pane and a sheet on the phone ask its kind first, with none chosen. | R-606: it was taken for a wine. | LB55 | pending |
+| A455 | To finish: rows ready to add | "2 bags" when all are coffee, "bottles" when kinds are mixed. | R-603: the count field beside it says bags. | qa2 lead, PR 2 plan | pending |
+| A456 | Check-in-from-add: the camera card after a check-in, phone | The stars go under "Checked in" when two buttons stand beside it. | R-612: the words were cut. | qa2 lead, PR 2 plan | pending |
+| A457 | Import, desktop: the preview | Name, maker and Status stay in view; the other columns scroll sideways inside the table. | R-598: with eight columns or more they had no width left. | LB55 | pending |
