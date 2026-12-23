@@ -32,8 +32,6 @@ const VERBS: Record<
 export type HeadWords = {
   title: string;
   sub: string | null;
-  /** `sub` says what the number hides, not only where this is. */
-  facts?: boolean;
 };
 
 /** "Moving 57 to Lake House Fridge", and how many were there already. */
@@ -49,7 +47,6 @@ export const movingWords = (
       : ` to ${act.to.name ?? own?.cellars[0]?.cellar?.name ?? "your new cellar"}`;
   return {
     title: `${VERBS[act.action].doing} ${formatCount(count)}${to}`,
-    facts: true,
     sub: there > 0 ? `${formatCount(there)} already there` : null,
   };
 };
@@ -67,7 +64,7 @@ export const selectedWords = ({
   count: number;
   /** How many of them are on show. */
   here: number;
-  /** The list's name: said while nothing is ticked. */
+  /** The list's name: said while the number hides nothing (R-497). */
   where: string;
   /** What a stopped or part-failed act was, when only its rest is shown. */
   left: SelectAction | null;
@@ -84,8 +81,7 @@ export const selectedWords = ({
   ];
   return {
     title: `${formatCount(count)} selected`,
-    sub: facts.join(" · ") || null,
-    facts: true,
+    sub: facts.join(" · ") || where,
   };
 };
 

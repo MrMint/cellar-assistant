@@ -86,7 +86,7 @@ export function MapShell({
         className="hidden h-full w-100 shrink-0 flex-col gap-4 border-edge border-r bg-background px-4 pt-3 md:flex"
       >
         <div className="flex min-h-11 items-center">
-          <span className="t-title flex-1 font-light text-ink">Map</span>
+          <span className="t-title flex-1 text-ink">Map</span>
           <ShellBlocks>
             <Skeleton className="h-11 w-32 rounded-md" />
           </ShellBlocks>

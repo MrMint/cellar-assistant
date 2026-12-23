@@ -300,9 +300,7 @@ export function DropZone({
           className="flex h-full flex-col items-center justify-center rounded-2xl border-2 border-dash border-dashed bg-background/90 text-center"
         >
           <DropDisc lit={false} glyph={glyph} />
-          <p className="t-title mt-5 font-light text-ink">
-            {labelFor(label, count)}
-          </p>
+          <p className="t-title mt-5 text-ink">{labelFor(label, count)}</p>
           {detail !== undefined && (
             <div className="t-body mt-3 flex h-9 items-center gap-1.5 rounded-md bg-card px-3 text-ink">
               {detail}

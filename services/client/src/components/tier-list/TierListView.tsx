@@ -716,7 +716,7 @@ function BandHead({
           className="inline-block h-5 w-1.5 shrink-0 rounded-[3px] bg-raised"
         />
       )}
-      <h3 className="t-title m-0 min-w-0 font-light text-ink">{label}</h3>
+      <h3 className="t-title m-0 min-w-0 text-ink">{label}</h3>
       <span className="t-cap tabular shrink-0 self-end pb-1 text-ink-3">
         {count}
       </span>
@@ -892,7 +892,7 @@ function RowGroup({
       className="flex flex-col gap-2"
     >
       <div className="sticky top-(--band-top) z-10 flex min-h-11 items-center gap-2.5 bg-background py-1">
-        <h3 className="t-title m-0 min-w-0 font-light text-ink">{title}</h3>
+        <h3 className="t-title m-0 min-w-0 text-ink">{title}</h3>
         <span className="t-cap tabular shrink-0 self-end pb-1 text-ink-3">
           {rows.length}
         </span>
@@ -1236,7 +1236,7 @@ function QuickLook({
             <div className="flex flex-col gap-3 rounded-b-lg border border-edge border-t-0 bg-card px-3.5 pt-3 pb-3.5">
               <div className="flex items-start gap-2">
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <DialogPrimitive.Title className="t-title m-0 line-clamp-2 break-words font-light text-ink">
+                  <DialogPrimitive.Title className="t-title m-0 line-clamp-2 break-words text-ink">
                     {row.item.name}
                   </DialogPrimitive.Title>
                   {row.item.subtitle !== "" && (

@@ -235,6 +235,33 @@ afterEach(async () => {
 });
 
 describe("a drink left waiting at a bar, on To finish (R-444)", () => {
+  test("filed as a drink the catalog has, a code it can't take is said (R-469)", async () => {
+    const { DraftItem } = answers;
+    const filed = {
+      __typename: "ItemOnboarding",
+      itemType: "BEER",
+      itemId: "made-1",
+      status: "MATCHED",
+      barcode: "036000291452",
+      barcodeType: null,
+    };
+    answers.DraftNow = () => ({ itemOnboarding: filed });
+    answers.DraftItem = () => ({ itemOnboarding: filed });
+    await opened();
+    await click(buttons(/^Check in$/)[0]);
+    await click(buttons(/^Check in$/).at(-1));
+    await flush(50);
+    assert.deepEqual(
+      toasts.map(({ message }) => message),
+      [
+        "Checked in",
+        "This beer was already in the catalog. Your barcode wasn’t saved.",
+      ],
+    );
+    delete answers.DraftNow;
+    if (DraftItem !== undefined) answers.DraftItem = DraftItem;
+  });
+
   test("Check in beside Add, with the photo's place and time; Undo takes it back", async () => {
     await opened();
     assert.equal(buttons(/^Add a /).length, 1);

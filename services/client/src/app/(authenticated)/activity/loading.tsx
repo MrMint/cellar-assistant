@@ -4,6 +4,11 @@ import { ListPageShell } from "@/components/app/RouteShells";
 export default function Loading() {
   // Home-desktop `activity-loading`: the whose chips over skeleton rows.
   return (
-    <ListPageShell label="activity" title="Activity" controls={["chips"]} />
+    <ListPageShell
+      label="activity"
+      title="Activity"
+      controls={["chips"]}
+      leading
+    />
   );
 }

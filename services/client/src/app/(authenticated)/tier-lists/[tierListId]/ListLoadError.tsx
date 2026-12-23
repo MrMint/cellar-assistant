@@ -31,9 +31,7 @@ export function ListLoadError({ message }: { message: string }) {
             className="size-9 text-glyph md:size-12"
           />
         </span>
-        <p className="t-title m-0 font-light text-ink">
-          Couldn’t load this list
-        </p>
+        <p className="t-title m-0 text-ink">Couldn’t load this list</p>
         <span className="t-cap text-ink-2">
           {online ? message : "You’re offline"}
         </span>

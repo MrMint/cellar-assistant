@@ -138,6 +138,29 @@ const requireBarcode = (barcode: string): string => {
   return typed;
 };
 
+/**
+ * Whether the code is on the drink now. Only its creator can put one there,
+ * and only once the item can be read.
+ */
+export const linkCode = async (
+  urqlClient: Client,
+  typed: string,
+  item: { id: string; type: ApiItemType },
+): Promise<boolean> => {
+  const ensured = await urqlClient
+    .mutation(EnsureBarcodeMutation, { code: typed, type: null })
+    .toPromise();
+  if (!unwrapResult(ensured.data?.ensureBarcode, "Barcode").ok) return false;
+  const linked = await urqlClient
+    .mutation(LinkBarcodeItemMutation, {
+      code: typed,
+      itemId: item.id,
+      itemType: item.type,
+    })
+    .toPromise();
+  return unwrapResult(linked.data?.linkBarcodeItem, "LinkedBarcodeItem").ok;
+};
+
 /** A code typed here, and not the one scanned, linked to the item there is now. */
 const linkTypedBarcode = async (
   urqlClient: Client,
@@ -147,30 +170,7 @@ const linkTypedBarcode = async (
 ): Promise<void> => {
   if (typed === "" || typed === normalizeBarcode(sessionBarcode ?? "")) return;
   if (item.id === undefined) throw new Error(BARCODE_NOT_SAVED);
-  const ensured = unwrapResult(
-    (
-      await urqlClient
-        .mutation(EnsureBarcodeMutation, { code: typed, type: null })
-        .toPromise()
-    ).data?.ensureBarcode,
-    "Barcode",
-  );
-  if (!ensured.ok) {
-    throw new Error(BARCODE_NOT_SAVED);
-  }
-  const linked = unwrapResult(
-    (
-      await urqlClient
-        .mutation(LinkBarcodeItemMutation, {
-          code: typed,
-          itemId: item.id,
-          itemType: item.type,
-        })
-        .toPromise()
-    ).data?.linkBarcodeItem,
-    "LinkedBarcodeItem",
-  );
-  if (!linked.ok) {
+  if (!(await linkCode(urqlClient, typed, { id: item.id, type: item.type }))) {
     throw new Error(BARCODE_NOT_SAVED);
   }
 };
@@ -222,7 +222,6 @@ export const addTypedBottles = async ({
     item,
     ...(typedDetails === undefined ? {} : { typed: typedDetails }),
     typedCode: typed === normalizeBarcode(sessionBarcode ?? "") ? "" : typed,
-    link,
   }).catch(() => null);
   if (unsaved === null) {
     await link().catch((cause: Error) => {

@@ -315,7 +315,7 @@ function PaneHead({
         sizes="80px"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-2.5">
-        <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
+        <h2 className="t-title m-0 line-clamp-2 text-ink">
           {paneHeading(row)}
         </h2>
         {sub !== undefined && sub !== "" && (

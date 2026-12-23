@@ -1,8 +1,7 @@
 "use client";
 
 import { AppBar } from "@/components/app/AppBar";
-import { ChevronLeft } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { useScrolledPast } from "@/components/shell/scrolled-past";
 import { cn } from "@/lib/utils";
@@ -67,16 +66,7 @@ export function ActivityBar({
 export function ActivityDesktopHeader() {
   return (
     <DesktopHeaderContent
-      back={
-        <Link
-          href="/"
-          aria-label="Back to Home"
-          underline="none"
-          className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-        >
-          <ChevronLeft aria-hidden className="size-6" />
-        </Link>
-      }
+      back={<DesktopBack href="/" label="Back to Home" />}
       title="Activity"
     />
   );

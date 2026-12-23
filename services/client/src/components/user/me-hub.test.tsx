@@ -254,7 +254,7 @@ describe("MeHub (Shell-Home Me)", () => {
     );
     assert.ok(heads.length >= 3);
     for (const cls of heads) {
-      assert.ok(cls.includes("font-light"), cls);
+      assert.ok(cls.includes("t-section"), cls);
       assert.ok(!cls.includes("t-head"), cls);
     }
     // The name is regular weight (t-screen), not bold t-title.

@@ -18,6 +18,7 @@ import {
   BATCH_PAGE_BOTTLES,
   BATCH_PAGE_DRINKS,
   BATCH_ROWS_PER_CALL,
+  BarcodeActorDescriptor,
   type BatchCall,
   type BatchEntryCode,
   type BatchEntryResult,
@@ -31,7 +32,6 @@ import {
   type ClaimDraftInput,
   type ClaimedDraft,
   ConflictError,
-  type Ctx,
   type DraftPick,
   type DraftsPayload,
   IMPORT_ROWS_MAX,
@@ -456,15 +456,11 @@ const givenBy = async (
   };
 };
 
-const setCode = (
-  deps: BatchDeps,
-  { ctx }: BatchRun,
-  item: ItemRef,
-  code: string | null,
-) =>
-  deps.actors(ctx)(ItemActorDescriptor, itemActorId(item)).setBarcode({ code });
-
-/** The code the claim promised its drink, put on it. A repeat changes nothing. */
+/**
+ * The code the claim promised its drink, linked as its creator links one: only
+ * the outbox may set it on the drink (LB19). A repeat changes nothing; refused,
+ * the code stays off and the bottles go in all the same (LB28).
+ */
 const giveCode = async (
   deps: BatchDeps,
   run: BatchRun,
@@ -473,12 +469,22 @@ const giveCode = async (
   const given = await givenBy(deps, run, draftId);
   if (given === null) return;
   // Still without one: another code set since is not written over.
-  if ((await drinkCodeOf(deps.db, given.item))?.code === null) {
-    await setCode(deps, run, given.item, given.code);
+  if ((await drinkCodeOf(deps.db, given.item))?.code !== null) return;
+  try {
+    await deps
+      .actors(run.ctx)(BarcodeActorDescriptor, given.code)
+      .linkItem({ itemType: given.item.type, itemId: given.item.id });
+  } catch (error) {
+    if (!isRefusal(error)) throw error;
   }
 };
 
-/** Taken off again, before the draft opens and forgets that it gave it. */
+/**
+ * Taken off again, before the draft opens and forgets that it gave it. No
+ * person may do that, so a page run in their turn stops here and is left to
+ * its outbox row, which does it again as the system. The link is on the drink
+ * by then too.
+ */
 const takeBackCode = async (
   deps: BatchDeps,
   run: BatchRun,
@@ -486,9 +492,15 @@ const takeBackCode = async (
 ): Promise<void> => {
   const given = await givenBy(deps, run, draftId);
   if (given === null) return;
-  if ((await drinkCodeOf(deps.db, given.item))?.code === given.code) {
-    await setCode(deps, run, given.item, null);
+  const code = (await drinkCodeOf(deps.db, given.item))?.code;
+  if (code !== null && code !== given.code) return;
+  if (run.ctx.viewerId !== null) {
+    throw new Error(`the outbox takes the code of draft ${draftId} back`);
   }
+  if (code === null) return;
+  await deps
+    .actors(run.ctx)(ItemActorDescriptor, itemActorId(given.item))
+    .setBarcode({ code: null });
 };
 
 /** The drink a claim names, made now unless the catalog has it. */

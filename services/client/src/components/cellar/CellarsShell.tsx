@@ -66,7 +66,7 @@ export function CellarsSearchDoor() {
 
 export function CellarsShell() {
   return (
-    <LoadingShell label="your cellars" className="flex flex-col gap-4">
+    <LoadingShell label="your cellars" className="flex flex-col gap-4 md:px-4">
       <CellarsDesktopHeader current="cellars" actions={<NewCellarLink />} />
       <div className="flex min-h-11 items-center gap-3 md:hidden">
         <p className="t-large m-0 min-w-0 flex-1 whitespace-nowrap text-ink">

@@ -123,7 +123,7 @@ export function SelectHead({
           >
             {words.title}
           </h1>
-          {words.sub !== null && (!scrolled || words.facts) && (
+          {words.sub !== null && (
             <p className="t-cap tabular m-0 text-ink-2">{words.sub}</p>
           )}
         </div>

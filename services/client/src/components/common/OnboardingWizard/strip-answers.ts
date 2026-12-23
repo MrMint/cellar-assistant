@@ -6,6 +6,7 @@ import type {
 } from "urql";
 import { undoNewCheckIn } from "@/components/capture/which-one/add-batch";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
+import { keepCode } from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type {
   LogDraftSubject,
@@ -85,7 +86,14 @@ export const addKnown = async (
     throw await whyRefused(soon, entry.id, refused, item.id);
   });
   announceSave();
-  if (entry.closed !== true) void sendClose(client, entry.id);
+  if (entry.closed !== true) {
+    void sendClose(client, entry.id);
+    void keepCode(client, {
+      onboardingId: entry.id,
+      item,
+      ...(entry.code === undefined ? {} : { code: entry.code }),
+    });
+  }
   return { ...added, item };
 };
 

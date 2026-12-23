@@ -255,7 +255,7 @@ export function ResponsiveDialog({
           <DialogHeader
             className={cn("min-w-0 flex-1", hideTitle && "sr-only")}
           >
-            <DialogTitle className="t-title font-light tracking-[-0.015em] wrap-break-word text-ink">
+            <DialogTitle className="t-title wrap-break-word text-ink">
               {title}
             </DialogTitle>
             {description !== undefined ? (

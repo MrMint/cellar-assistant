@@ -14,7 +14,6 @@ import { EmptyState, ErrorState } from "@/components/app/EmptyState";
 import {
   Add,
   ChevronDown,
-  ChevronLeft,
   ErrorIcon,
   Keyboard,
   Success,
@@ -48,6 +47,7 @@ import {
 } from "@/components/capture/which-one/resume-failed";
 import { SteadyTaps } from "@/components/capture/which-one/SteadyTaps";
 import {
+  keepCode,
   readUnsaved,
   sayUnsaved,
 } from "@/components/capture/which-one/unsaved";
@@ -69,6 +69,7 @@ import {
 } from "@/components/common/OnboardingWizard/undo-file";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { buttonVariants } from "@/components/ui/button-variants";
@@ -1318,7 +1319,9 @@ export function NeedsDetailsScreen({
 
   // LB31: its check-in makes the drink and finishes the draft; Undo takes
   // both back, and the draft with them.
-  const finishing = useFinishCheckIn((row, { entryId, batchId }) =>
+  const finishing = useFinishCheckIn((row, { entryId, batchId }) => {
+    // R-469: it may have been filed as a drink the catalog had.
+    void keepCode(client, { onboardingId: row.draft.id });
     takeOff(rows.find((r) => r.draft.id === row.draft.id) ?? row, {
       said: "Checked in",
       write: async () => ({ done: null }),
@@ -1348,8 +1351,8 @@ export function NeedsDetailsScreen({
           };
         }
       },
-    }),
-  );
+    });
+  });
   const checkIn = ({ draft: { id } }: DraftRow, edits: Edits) => {
     const row = rows.find((r) => r.draft.id === id);
     if (row === undefined) return;
@@ -1791,13 +1794,10 @@ export function NeedsDetailsScreen({
           {desktop && (
             <DesktopHeaderContent
               back={
-                <Link
+                <DesktopBack
                   href={parent}
-                  aria-label={cellar === null ? "Home" : cellar.name}
-                  className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-                >
-                  <ChevronLeft aria-hidden className="size-6" />
-                </Link>
+                  label={cellar === null ? "Home" : cellar.name}
+                />
               }
               title="To finish"
               meta={meta}
@@ -1806,12 +1806,7 @@ export function NeedsDetailsScreen({
             />
           )}
           {!desktop && (
-            <div className="flex flex-col gap-1">
-              <AppBar title="To finish" parent={parent} />
-              {meta !== undefined && (
-                <p className="t-cap tabular m-0 text-ink-2">{meta}</p>
-              )}
-            </div>
+            <AppBar title="To finish" meta={meta} parent={parent} sticky />
           )}
 
           {failed ? (

@@ -46,6 +46,7 @@ import {
   type ResolveCandidate,
 } from "./file-candidate";
 import { readSoon, readsSoon } from "./read-soon";
+import { keepCode } from "./unsaved";
 import { useDraftCount } from "./use-draft-count";
 import {
   candidateRows,
@@ -311,6 +312,7 @@ export function useWhichOne({
         quantity: asked,
         watch: (input) => watchAdd(settleAdd, onboardingId, input),
       });
+      void keepCode(client, { onboardingId, item });
       stop();
       refresh();
       feedback("success");
