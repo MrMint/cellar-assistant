@@ -2,20 +2,32 @@
  * Finish-many `import`: where each row of a file goes. **Ready** rows go in,
  * **have** rows (in the cellar, or in To finish) are left out unless the
  * person ticks them in, and **not ready** ones become drafts in To finish
- * with the first thing they still need. The server decides again for itself
- * (`draftNeedOf`): this only says beforehand what it will do.
+ * with the first thing they still need. The server decides again for itself:
+ * this says beforehand what it will do, by its own function and its own limits
+ * (`importNeedOf`), so both count the same bottles (R-334, R-337).
  */
+import {
+  type DraftNeed,
+  ITEM_NAME_MAX,
+  importNeedOf,
+  isItemYear,
+} from "@cellar-assistant/contracts/draft-needs";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ImportBottleRow } from "@/lib/api/batch";
 import type { ImportRow } from "./columns";
-import { nameTooLong, type RowMatch } from "./plan";
-import { needsStyle, type StyleLists, styleOf } from "./style";
+import { MAKER_MAX, nameTooLong, type RowMatch } from "./plan";
+import { type StyleLists, styleOf } from "./style";
 
-/** What a row that isn't ready still needs, in the server's order. */
+/**
+ * What a row that isn't ready still needs, in the server's order. A
+ * `LONG_NAME` is over what an import can carry and stays out; `SHORTEN_NAME`
+ * is over what a drink may have, and goes to To finish.
+ */
 export const NEEDS = [
   "LONG_NAME",
   "SEVERAL_MATCHES",
   "NO_NAME",
+  "SHORTEN_NAME",
   "NO_KIND",
   "NO_YEAR",
 ] as const;
@@ -25,6 +37,7 @@ export const NEED_WORDS: Readonly<Record<RowNeed, string>> = {
   LONG_NAME: "Name too long",
   SEVERAL_MATCHES: "Several matches",
   NO_NAME: "No name",
+  SHORTEN_NAME: `Name over ${ITEM_NAME_MAX} characters`,
   NO_KIND: "No kind",
   NO_YEAR: "No year",
 };
@@ -49,6 +62,8 @@ export type SortedRow = {
   itemType: ApiItemType | null;
   style: string | null;
   vintage: number | null;
+  /** For several matches, the likeliest: "Reserva by Bodega Norton". */
+  like: string | null;
   /** The year is answered: a year, or "no vintage". */
   yearKnown: boolean;
   /** The catalogue's drink, when it is this one. */
@@ -58,6 +73,15 @@ export type SortedRow = {
   draftWaiting: boolean;
   /** The file's style, where this app has no word for it. */
   lostStyle: string | null;
+};
+
+/** The server's word for it as this screen has it. */
+const NEED_OF: Partial<Record<DraftNeed, RowNeed>> = {
+  SEVERAL_MATCHES: "SEVERAL_MATCHES",
+  NO_NAME: "NO_NAME",
+  CHECK_NAME: "SHORTEN_NAME",
+  NO_KIND: "NO_KIND",
+  NO_YEAR: "NO_YEAR",
 };
 
 export function sortRow(
@@ -75,25 +99,32 @@ export function sortRow(
   const read = itemType === null ? null : styleOf(row, itemType, lists);
   const style =
     read ?? (kind?.type === itemType ? (kind?.style ?? null) : null);
-  const vintage = row.vintage ?? year?.vintage ?? null;
+  // One no drink can have is asked for as a blank one is.
+  const written =
+    row.vintage !== null && year !== undefined && !isItemYear(row.vintage)
+      ? null
+      : row.vintage;
+  const vintage = written ?? year?.vintage ?? null;
   const yearKnown =
     vintage !== null || row.nonVintage === true || year !== undefined;
   const inCellar = match?.inCellar ?? 0;
   const draftWaiting = match?.draftWaiting ?? false;
+  const asked = importNeedOf({
+    itemId: found?.itemId ?? null,
+    itemType,
+    name: row.name,
+    vintage,
+    nonVintage: vintage === null && yearKnown,
+    style,
+    askWhichOne: match?.status === "CHECK",
+  });
   const need: RowNeed | null = nameTooLong(row.name)
     ? "LONG_NAME"
-    : row.name === ""
-      ? "NO_NAME"
-      : found !== null
-        ? null
-        : match?.status === "CHECK"
-          ? "SEVERAL_MATCHES"
-          : itemType === null || (needsStyle(itemType) && style === null)
-            ? "NO_KIND"
-            : itemType === "WINE" && !yearKnown
-              ? "NO_YEAR"
-              : null;
-  const [asked] = row.styleWords ?? [];
+    : asked === null
+      ? null
+      : (NEED_OF[asked] ?? null);
+  const [likely] = need === "SEVERAL_MATCHES" ? (match?.candidates ?? []) : [];
+  const [styled] = row.styleWords ?? [];
   return {
     row,
     place:
@@ -108,6 +139,12 @@ export function sortRow(
     itemType,
     style,
     vintage,
+    like:
+      likely === undefined
+        ? null
+        : likely.maker == null
+          ? likely.name
+          : `${likely.name} by ${likely.maker}`,
     yearKnown,
     itemId: found?.itemId ?? null,
     inCellar,
@@ -116,17 +153,14 @@ export function sortRow(
       found === null &&
       need === null &&
       read === null &&
-      asked !== undefined &&
+      styled !== undefined &&
       // "Wine" and "Beer" are kinds, not styles this app lacks.
-      asked.trim().toLowerCase() !== itemType?.toLowerCase() &&
+      styled.trim().toLowerCase() !== itemType?.toLowerCase() &&
       style === null
-        ? asked
+        ? styled
         : null,
   };
 }
-
-/** The API's bound: a longer cell is a note, not a maker. */
-const MAKER_MAX = 500;
 
 /** One row as the batch takes it. */
 export const toSend = (sorted: SortedRow): ImportBottleRow => {

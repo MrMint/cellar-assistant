@@ -299,6 +299,87 @@ describe("drinks that hold no bottle (H-181)", () => {
     expect(resumeWords(undo)).toBe("Undo the rest");
   });
 
+  const later = new Date(2026, 11, 22, 16, 0);
+
+  test("drafts alone are what it says, found again anywhere (R-335)", () => {
+    const made = {
+      ...drafts,
+      status: "COMPLETED",
+      drinksDone: 30,
+      draftsMade: 30,
+    } as const;
+    expect(panelTitle(made)).toBe("30 in To finish");
+    expect(words(made)).toEqual({
+      title: "30 in To finish",
+      sub: "Today, 3:12 PM",
+    });
+    expect(canUndoBatch(made, later)).toBe(true);
+    expect(undoName(made)).toBe("Undo, take the 30 back out of To finish");
+    expect(canUndoBatch({ ...made, undoableUntil: null }, later)).toBe(false);
+
+    const running = { ...drafts, status: "RUNNING" } as const;
+    expect(panelTitle(running)).toBe("Sending 30 to To finish");
+    expect(batchProgress(running)).toEqual({
+      done: 10,
+      total: 30,
+      percent: 33,
+    });
+    expect(panelTitle({ ...made, status: "UNDOING" })).toBe(
+      "Taking them back out",
+    );
+
+    const stopped = { ...drafts, draftsMade: 10 };
+    expect(panelTitle(stopped)).toBe("10 in To finish");
+    expect(canUndoBatch(stopped, later)).toBe(true);
+    expect(resumeRetries(stopped)).toBe(true);
+    expect(failedWords({ ...stopped, status: "FAILED" })).toBe(
+      "20 didn’t get there",
+    );
+    expect(panelTitle({ ...stopped, status: "FAILED", undoFailed: true })).toBe(
+      "10 in To finish",
+    );
+  });
+
+  test("an import stopped before a bottle went in can take its drafts back", () => {
+    const batch = { ...drafts, bottlesTotal: 6, draftsMade: 10 };
+    expect(panelTitle(batch)).toBe("0 of 6 added");
+    expect(canUndoBatch(batch, later)).toBe(true);
+    expect(undoName(batch)).toBe("Undo, take the 10 back out of To finish");
+  });
+
+  test("an Undo says how many drafts stayed (R-338)", () => {
+    const undone = {
+      ...drafts,
+      status: "UNDONE",
+      drinksDone: 0,
+      draftsMade: 0,
+      draftsStayed: 0,
+    } as const;
+    expect(words(undone)).toEqual({
+      title: "Taken out of To finish",
+      sub: null,
+    });
+    expect(words({ ...undone, draftsStayed: 2 })).toEqual({
+      title: "Taken out of To finish",
+      sub: "2 stayed, changed since",
+    });
+    expect(words({ ...undone, draftsStayed: 30 }).title).toBe(
+      "Still in To finish",
+    );
+    expect(
+      words({
+        ...undone,
+        bottlesTotal: 6,
+        bottlesUndone: 5,
+        bottlesStayed: 1,
+        draftsStayed: 2,
+      }),
+    ).toEqual({
+      title: "5 bottles taken out",
+      sub: "1 stayed, poured or moved since · 2 stayed in To finish, changed since",
+    });
+  });
+
   test("an action that makes none counts its bottles alone", () => {
     const move = { ...drafts, action: "MOVE" } as const;
     expect(canResumeBatch(move)).toBe(false);

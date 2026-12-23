@@ -99,6 +99,8 @@ const server = {
   /** Fails the import call before, or after, the server has taken it. */
   /** Rows of the next batch that can't go in. */
   failing: [] as number[],
+  /** Drafts the next Undo leaves: changed since. */
+  stayed: 0,
   drop: null as null | "before" | "after",
   offline: false,
   refuse: null as null | Record<string, unknown>,
@@ -132,7 +134,8 @@ const fieldsOf = (batch: Batch) => {
     bottlesStayed: 0,
     drinksTotal: rows.length,
     drinksDone: written.length,
-    draftsMade: written.filter(isDraft).length,
+    draftsMade: undone ? 0 : written.filter(isDraft).length,
+    draftsStayed: undone ? server.stayed : 0,
     locationsCleared: 0,
     checkInId: null,
     cellars: {
@@ -197,6 +200,7 @@ const answerTo = (query: string, vars: Record<string, unknown>): unknown => {
                               name,
                               itemType: "WINE",
                               vintage: null,
+                              maker: "Bodega Norton",
                               score: 1,
                             },
                           },
@@ -409,6 +413,7 @@ describe("importing a file", () => {
       speed: Number.POSITIVE_INFINITY,
       verdict: () => ({ status: "NEW" }),
       failing: [],
+      stayed: 0,
       drop: null,
       offline: false,
       refuse: null,
@@ -527,9 +532,79 @@ describe("importing a file", () => {
     await load("Name\nAlpha\n\n");
     await click(/^Send 1 to To finish$/);
     assert.match(page(), /1 in To finish/);
-    await click(/^Undo$/);
+    await click(/^Undo/);
     assert.equal([...server.batches.values()][0]?.status, "UNDONE");
+    assert.match(page(), /Taken out of To finish/);
     button(/^Send 1 to To finish$/);
+  });
+
+  test("a file of drafts found again without it: its words, Undo, and what stayed (R-335, R-338)", async () => {
+    await open();
+    await load("Name\nAlpha\nBeta\n");
+    await click(/^Send 2 to To finish$/);
+    sessionStorage.clear();
+    await reopen();
+    button(/^Choose a file$/);
+    assert.match(page(), /2 in To finish/);
+    assert.doesNotMatch(page(), /bottles? added/);
+    server.stayed = 1;
+    await click(/^Undo, take the 2 back out of To finish$/);
+    assert.match(page(), /Taken out of To finish/);
+    assert.match(page(), /1 stayed, changed since/);
+  });
+
+  test("one that was stopped, found again without its file, goes on (R-335)", async () => {
+    server.speed = 1;
+    await open();
+    await load("Name\nAlpha\nBeta\nGamma\n");
+    await click(/^Send 3 to To finish$/);
+    server.speed = 0;
+    await click(/^Stop$/);
+    sessionStorage.clear();
+    await reopen();
+    assert.doesNotMatch(page(), /0 of 0/);
+    button(/^Undo, take the \d back out of To finish$/);
+    await click(/^Send the rest$/);
+    assert.match(page(), /3 in To finish/);
+  });
+
+  test("another maker's drink isn't this one, and is named (R-336)", async () => {
+    server.verdict = () => ({ status: "CHECK" });
+    await open();
+    await load(
+      "Name,Kind,Year,Winery\nReserva,Red,2016,Bodega\nPlain,Red,2016,\n",
+    );
+    assert.deepEqual(
+      ((server.matches.at(-1)?.rows ?? []) as { maker?: string }[]).map(
+        ({ maker }) => maker,
+      ),
+      ["Bodega", ""],
+    );
+    await click(/^Not ready/);
+    assert.match(page(), /Looks like Reserva by Bodega Norton/);
+    sessionStorage.clear();
+    await reopen();
+    await load("Name,Kind,Year\nReserva,Red,2016\n");
+    assert.deepEqual(
+      ((server.matches.at(-1)?.rows ?? []) as { maker?: string }[]).map(
+        ({ maker }) => maker,
+      ),
+      [undefined],
+    );
+  });
+
+  test("a year and a name no drink may have are said before it is sent (R-337)", async () => {
+    await open();
+    await load(
+      `Name,Kind,Year\nAlpha,Red,2091\nBeta,Red,2016\n${"x".repeat(201)},Red,2016\n`,
+    );
+    button(/^Add 1 bottle/);
+    await click(/^Not ready/);
+    assert.match(page(), /No drink is from 2091/);
+    assert.match(page(), /Name over 200 characters · 1/);
+    await click(/^Year for all$/);
+    await click(/^2016$/);
+    button(/^Add (the )?2/);
   });
 
   test("a stopped file of drafts alone goes on (H-181)", async () => {
