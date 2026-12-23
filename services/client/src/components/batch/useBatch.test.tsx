@@ -23,15 +23,21 @@ const { createRoot } = await import("react-dom/client");
 const { Provider } = await import("urql");
 const { makeApiClient } = await import("@/lib/api/urql-client");
 const { useBatch } = await import("./useBatch");
+const { useLastBatch } = await import("./useLastBatch");
+const { toBatch } = await import("@/lib/api/batch");
 const { batchOf } = await import("./fixture");
+type BottleBatch = import("@/lib/api/batch").BottleBatch;
 type BatchView = import("./batch-words").BatchView;
 
 /** The batch as the server has it, and whether it answers. */
-let server: BatchView | null = null;
+type Served = BatchView & { finishedAt?: string | null };
+let server: Served | null = null;
 let offline = false;
+/** What `me.lastBatch` answers. */
+let last: Served | null = null;
 let refuse: string | null = null;
 let sent: { name: string; variables: Record<string, unknown> }[] = [];
-const wire = (batch: BatchView | null) =>
+const wire = (batch: Served | null) =>
   batch && {
     __typename: "BottleBatch",
     finishedAt: null,
@@ -60,18 +66,20 @@ const transport = (async (_url: unknown, init: { body: string }) => {
   const data =
     name === "BottleBatch"
       ? { bottleBatch: wire(server) }
-      : {
-          answer:
-            refuse === null
-              ? wire(server)
-              : {
-                  __typename: "ConflictError",
-                  code: "CONFLICT",
-                  reason: refuse,
-                  retryAt: null,
-                  message: "no",
-                },
-        };
+      : name === "LastBatch"
+        ? { me: { __typename: "Viewer", id: "me", lastBatch: wire(last) } }
+        : {
+            answer:
+              refuse === null
+                ? wire(server)
+                : {
+                    __typename: "ConflictError",
+                    code: "CONFLICT",
+                    reason: refuse,
+                    retryAt: null,
+                    message: "no",
+                  },
+          };
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -80,24 +88,48 @@ const transport = (async (_url: unknown, init: { body: string }) => {
 
 let root: ReturnType<typeof createRoot>;
 let seen: ReturnType<typeof useBatch>;
-function Probe({ id }: { id: string | null }) {
-  seen = useBatch(id);
+function Probe({
+  id,
+  start,
+}: {
+  id: string | null;
+  start?: BottleBatch | null;
+}) {
+  seen = useBatch(id, { start });
   return null;
 }
+let line: ReturnType<typeof useLastBatch>;
+/** Everything the line was drawn as, in order. */
+let drawn: (string | null)[] = [];
+function LineProbe({ cellarId }: { cellarId?: string }) {
+  line = useLastBatch({ cellarId, actions: ["MOVE"] });
+  drawn.push(line.batch && `${line.batch.id} ${line.batch.status}`);
+  return null;
+}
+/** As a write answers it. */
+const answered = (batch: Served): BottleBatch =>
+  toBatch(wire(batch) as unknown as Parameters<typeof toBatch>[0]);
 const settle = () =>
   act(async () => {
     await new Promise((r) => setTimeout(r, 20));
   });
-const open = async (id: string | null = "batch-1") => {
-  const { client } = makeApiClient({ fetch: transport });
+let client: ReturnType<typeof makeApiClient>["client"];
+const show = async (node: import("react").ReactNode) => {
   await act(async () =>
-    root.render(
-      <Provider value={client}>
-        <Probe id={id} />
-      </Provider>,
-    ),
+    root.render(<Provider value={client}>{node}</Provider>),
   );
   await settle();
+};
+const open = async (
+  id: string | null = "batch-1",
+  start?: BottleBatch | null,
+) => {
+  client = makeApiClient({ fetch: transport }).client;
+  await show(<Probe id={id} start={start} />);
+};
+const openLine = async () => {
+  client = makeApiClient({ fetch: transport }).client;
+  await show(<LineProbe />);
 };
 
 const real = { set: globalThis.setInterval, clear: globalThis.clearInterval };
@@ -114,6 +146,8 @@ beforeEach(() => {
   server = null;
   offline = false;
   refuse = null;
+  last = null;
+  drawn = [];
   refreshed = 0;
   sent = [];
   timers.clear();
@@ -219,5 +253,210 @@ describe("useBatch", () => {
     await open("old");
     assert.deepEqual([seen.batch, seen.loading], [null, false]);
     assert.equal(timers.size, 0);
+  });
+});
+
+const running = (over: Partial<Served> = {}) =>
+  batchOf({ status: "RUNNING", bottlesDone: 26, ...over });
+
+describe("its end is always found (R-325)", () => {
+  test("the first read fails: it starts from the write's answer", async () => {
+    offline = true;
+    await open("batch-1", answered(running()));
+    assert.equal(seen.batch?.bottlesDone, 26);
+    assert.equal(timers.size, 1);
+    offline = false;
+    server = batchOf();
+    await tick();
+    assert.equal(seen.batch?.status, "COMPLETED");
+    assert.deepEqual([timers.size, refreshed], [0, 1]);
+  });
+
+  test("the first read fails and nothing is known: asked again, and on return", async () => {
+    offline = true;
+    await open();
+    assert.deepEqual([seen.batch, seen.loading, timers.size], [null, true, 1]);
+    offline = false;
+    server = batchOf();
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await settle();
+    assert.equal(seen.batch?.status, "COMPLETED");
+    // It may have ended while it wasn't heard.
+    assert.deepEqual([timers.size, refreshed], [0, 1]);
+  });
+
+  test("asked for before its write had landed, then answered", async () => {
+    await open();
+    assert.deepEqual([seen.batch, timers.size], [null, 0]);
+    server = batchOf();
+    await show(<Probe id="batch-1" start={answered(running())} />);
+    assert.equal(seen.batch?.status, "RUNNING");
+    await tick();
+    assert.equal(seen.batch?.status, "COMPLETED");
+    server = null;
+    await show(<Probe id="other" start={answered(running())} />);
+    assert.deepEqual([seen.batch, timers.size], [null, 0]);
+  });
+
+  test("the server has none though its write answered: it stops", async () => {
+    await open("batch-1", answered(running()));
+    assert.deepEqual([seen.batch, seen.loading, timers.size], [null, false, 0]);
+  });
+});
+
+describe("what a press came back with (R-327)", () => {
+  test("a failed Stop is said until the batch has ended", async () => {
+    server = running();
+    await open();
+    offline = true;
+    await act(() => seen.stop());
+    await settle();
+    assert.equal(seen.problem, "Couldn’t stop. Try again.");
+    offline = false;
+    server = running({ bottlesDone: 40 });
+    await tick();
+    assert.equal(seen.problem, "Couldn’t stop. Try again.");
+    server = batchOf({ bottlesDone: 399, bottlesFailed: 3 });
+    await tick();
+    assert.deepEqual([seen.problem, seen.failure], [null, null]);
+  });
+
+  test("an Undo whose answer was lost is looked for", async () => {
+    server = { ...batchOf(), finishedAt: "2026-12-22T15:13:00Z" };
+    await open();
+    offline = true;
+    await act(() => seen.undo());
+    await settle();
+    assert.equal(seen.problem, "Couldn’t undo. Try again.");
+    assert.equal(timers.size, 1);
+    offline = false;
+    server = batchOf({ status: "UNDONE", bottlesDone: 0, bottlesUndone: 402 });
+    await tick();
+    assert.equal(seen.batch?.status, "UNDONE");
+    assert.deepEqual([seen.problem, timers.size, refreshed], [null, 0, 1]);
+  });
+
+  test("“still going” is said while it goes", async () => {
+    server = batchOf({ status: "STOPPED", bottlesDone: 248 });
+    await open();
+    refuse = "BATCH_RUNNING";
+    server = running();
+    await act(() => seen.undo());
+    await settle();
+    assert.equal(seen.batch?.status, "RUNNING");
+    assert.equal(seen.problem, "It’s still going. Stop it first.");
+    server = batchOf({ status: "FAILED", bottlesDone: 248 });
+    await tick();
+    assert.equal(seen.problem, null);
+    // The run gave up: that Undo never began.
+    assert.equal(seen.batch?.undoFailed, undefined);
+  });
+});
+
+describe("what only one who watched knows", () => {
+  test("R-328: an undo that gave up before it took anything back", async () => {
+    server = { ...batchOf(), finishedAt: "2026-12-22T15:13:00Z" };
+    await open();
+    server = {
+      ...batchOf({ status: "FAILED" }),
+      finishedAt: "2026-12-22T15:20:00Z",
+    };
+    await act(() => seen.undo());
+    await settle();
+    assert.equal(seen.batch?.undoFailed, true);
+    await open("batch-1", null);
+    server = running();
+    await show(<Probe id="none" />);
+    await show(<Probe id="batch-1" />);
+    server = batchOf({ status: "FAILED" });
+    await tick();
+    assert.equal(seen.batch?.status, "FAILED");
+    assert.equal(seen.batch?.undoFailed, undefined);
+  });
+
+  test("R-330: a retry that changes nothing takes itself away", async () => {
+    const failed = batchOf({ bottlesDone: 401, bottlesFailed: 1 });
+    server = { ...failed, finishedAt: "2026-12-22T15:13:00Z" };
+    await open();
+    assert.equal(seen.batch?.stuck, undefined);
+    // Tried anew, and refused anew: that may still go in.
+    server = { ...failed, finishedAt: "2026-12-22T15:14:00Z" };
+    await act(() => seen.resume());
+    await settle();
+    assert.equal(seen.batch?.stuck, undefined);
+    await act(() => seen.resume());
+    await settle();
+    assert.equal(seen.batch?.stuck, true);
+  });
+});
+
+describe("useLastBatch (R-326)", () => {
+  const moved = (over: Partial<Served> = {}) =>
+    batchOf({ action: "MOVE", ...over });
+  const older = moved({
+    id: "older",
+    createdAt: new Date(2026, 11, 22, 9, 0).toISOString(),
+  });
+
+  test("Undo keeps the line, with what came of it; an older one waits", async () => {
+    server = moved();
+    last = moved();
+    await openLine();
+    assert.equal(line.batch?.id, "batch-1");
+    const undone = moved({
+      status: "UNDONE",
+      bottlesDone: 0,
+      bottlesUndone: 400,
+      bottlesStayed: 2,
+    });
+    server = undone;
+    last = older;
+    drawn = [];
+    await act(() => line.undo());
+    await settle();
+    assert.equal(calls().filter((name) => name === "LastBatch").length, 2);
+    assert.equal(line.batch?.bottlesStayed, 2);
+    // Never blank, and never the older one in its place.
+    assert.deepEqual(
+      drawn.filter((each) => !each?.startsWith("batch-1 ")),
+      [],
+    );
+  });
+
+  test("Stop and going on don't blink", async () => {
+    server = moved({ status: "RUNNING", bottlesDone: 26 });
+    last = server;
+    await openLine();
+    server = moved({ status: "STOPPED", bottlesDone: 30 });
+    last = server;
+    drawn = [];
+    await act(() => line.stop());
+    await settle();
+    assert.ok(!drawn.includes(null));
+    assert.equal(line.batch?.status, "STOPPED");
+  });
+
+  test("a newer one takes over; ✕ lasts until then", async () => {
+    server = older;
+    last = older;
+    await openLine();
+    await act(async () => line.dismiss());
+    await settle();
+    assert.equal(line.batch, null);
+    server = moved();
+    await act(async () => line.follow(answered(moved())));
+    await settle();
+    assert.equal(line.batch?.id, "batch-1");
+  });
+
+  test("another cellar's list starts again", async () => {
+    server = moved();
+    last = moved();
+    await openLine();
+    last = null;
+    await show(<LineProbe cellarId="lake" />);
+    assert.deepEqual([line.batch, line.loading], [null, false]);
   });
 });
