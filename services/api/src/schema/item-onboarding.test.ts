@@ -359,6 +359,35 @@ describe("toFinish / toFinishCount (MC-tofinish)", () => {
   });
 });
 
+describe("ItemOnboarding.need (qa2 PR 2)", () => {
+  const need = async (rows: readonly object[]) => {
+    const { invoke } = stubSidecar({
+      "DraftsCollectionActor.toFinish": () => rows,
+    });
+    const result = await run(
+      `{ toFinish(first: 5) { ... on ToFinishConnection {
+           edges { node { need } } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const list = result.data?.toFinish as
+      { edges: { node: { need: string | null } }[] } | undefined;
+    return list?.edges.map(({ node }) => node.need);
+  };
+
+  it("is the row's own answer where it carries one, else the draft's", async () => {
+    const row = {
+      ...draft,
+      reason: "UNFINISHED",
+      draftFields: JSON.stringify({}),
+      displayName: null,
+    };
+    expect(
+      await need([row, { ...row, need: "NO_CELLAR" }, { ...row, need: null }]),
+    ).toEqual(["NO_NAME", "NO_CELLAR", null]);
+  });
+});
+
 describe("toFinishMenuMatches (L73)", () => {
   it("asks the viewer's own DraftsCollectionActor and answers one row per scan", async () => {
     const { invoke, calls } = stubSidecar({
