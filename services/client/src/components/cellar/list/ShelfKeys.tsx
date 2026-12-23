@@ -33,7 +33,7 @@ export const SHELF_KEYS: KeyGroup = {
 /** All bottles: no one cellar to edit. */
 export const ALL_SHELF_KEYS: KeyGroup = {
   title: "On this page",
-  rows: SHELF_KEYS.rows.filter((row) => !["E", "X", "⌘ A"].includes(row.keys)),
+  rows: SHELF_KEYS.rows.filter((row) => row.keys !== "E"),
 };
 export const FRIEND_SHELF_KEYS: KeyGroup = {
   title: "On this page",
