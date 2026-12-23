@@ -3,6 +3,7 @@
  * XLSX parser is in the workspace, and adding one is a dependency change
  * this stream does not own (the PR says so).
  */
+import { namesTheName } from "./columns";
 
 /** At most this many rows per file (L7, MC-import's cap). */
 export const MAX_IMPORT_ROWS = 500;
@@ -180,20 +181,53 @@ const endsAsWriting = (cells: readonly string[]): boolean =>
 const isSentence = (cells: readonly string[]): boolean =>
   endsAsWriting(cells) || cells.join(",").length > 100;
 
+const GREETING = /^(dear|hi|hello|hey|to)\b/i;
+/** "My wines:" stands over a list; "Dear Anna:" does not. */
+const isListTitle = ([title = "", ...more]: readonly string[]): boolean =>
+  more.length === 0 &&
+  /:$/.test(title.trim()) &&
+  title.length <= 100 &&
+  !GREETING.test(title.trim());
+
+/** Every cell as short as a column's name, whatever it ends in ("Cant."). */
+const isShort = (cells: readonly string[]): boolean =>
+  cells.every((cell) => cell.trim().split(/\s+/).length <= 3);
+
+/**
+ * Whether the first line heads a table, however uneven the rows under it
+ * (R-432): it names the drink's column, or has several and most rows do too.
+ */
+const headsTable = (
+  head: readonly string[],
+  body: readonly (readonly string[])[],
+): boolean => {
+  if (head.some(namesTheName)) return true;
+  if (head.length < 2) return false;
+  const most = (fits: (row: readonly string[]) => boolean) =>
+    body.filter(fits).length * 2 > body.length;
+  // A spare comma at the end is no part of what it says.
+  const said = head.filter((cell) => cell.trim() !== "");
+  return (
+    most(({ length }) => length === head.length) ||
+    ((isShort(said) || !endsAsWriting(said)) &&
+      most(({ length }) => length > 1))
+  );
+};
+
 /**
  * A letter or a page of notes saved as text, where each line would become a
- * drink (R-396): its first line names no columns the rest fill, and that line
- * or half of the others are sentences. A list of names under one word stays a
- * list.
+ * drink (R-396): its first line heads no table, and that line or half of the
+ * others are sentences. A list of names under one word stays a list.
  */
 const isProse = (
   head: readonly string[],
   body: readonly (readonly string[])[],
 ): boolean => {
-  const fits = body.filter(({ length }) => length === head.length).length;
-  if (head.length > 1 && fits * 2 > body.length) return false;
+  if (headsTable(head, body)) return false;
   return (
-    (head.length > 1 ? endsAsWriting(head) : isSentence(head)) ||
+    (head.length > 1
+      ? endsAsWriting(head)
+      : isSentence(head) && !isListTitle(head)) ||
     body.filter(isSentence).length * 2 > body.length
   );
 };
