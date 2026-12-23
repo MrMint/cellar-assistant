@@ -586,6 +586,19 @@ describe("a drink the catalog lacks", () => {
     assert.match(strip(), /Checked in/);
   });
 
+  test("two taps on that Add put in one bottle", async () => {
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    await send();
+    await act(async () => {
+      const add = button(/^Add Sotol$/);
+      add?.click();
+      add?.click();
+    });
+    await flush();
+    assert.equal(of("AddBottles").length, 1);
+  });
+
   test("Add new at a place, then Undo: it asks again", async () => {
     await shoot(atBar);
     await click(/^Add new Sotol$/);

@@ -113,6 +113,7 @@ import {
   photoHandoff,
 } from "@/lib/capture/photo-handoff";
 import { feedback } from "@/lib/feedback";
+import { createLatestOnly, type LatestOnly } from "@/lib/latest-only";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { closeSettled } from "./actors/closeOnboarding";
@@ -836,14 +837,21 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     [confirmOnboarding, replaceEntry, wantFiled, urqlClient, refresh],
   );
   // C2: `Add` on a drink the photo was sure of, or on one checked in.
+  // Two taps before the strip redraws: only the newer one files.
+  const adding = useRef(new Map<string, LatestOnly>());
   const addKnownEntry = useCallback(
     async (entry: VisitEntry) => {
       const { cellarId } = entry;
       if (entry.busy || cellarId === undefined) return;
+      const gate = adding.current.get(entry.id) ?? createLatestOnly();
+      adding.current.set(entry.id, gate);
+      const isNewest = gate.begin();
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
         await entry.saved?.catch(() => undefined);
-        const { item, ...added } = await addKnown(urqlClient, entry, cellarId);
+        const known = await addKnown(urqlClient, entry, cellarId, isNewest);
+        if (known === null) return;
+        const { item, ...added } = known;
         const [cellarItemId] = added.cellarItemIds;
         refresh();
         feedback("success");

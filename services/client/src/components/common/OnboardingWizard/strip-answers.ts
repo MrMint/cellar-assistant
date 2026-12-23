@@ -1,4 +1,9 @@
-import type { Client } from "urql";
+import type {
+  AnyVariables,
+  Client,
+  TypedDocumentNode,
+  UseMutationExecute,
+} from "urql";
 import { undoNewCheckIn } from "@/components/capture/which-one/add-batch";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
@@ -6,9 +11,9 @@ import type {
   LogDraftSubject,
   LogSubject,
 } from "@/components/drink-log/log-draft";
-import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
+import type { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import { announceSave } from "@/components/pwa/install-prompt";
-import { ReopenDraftMutation } from "@/lib/api/items";
+import type { ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { closeSettled, sendClose } from "./actors/closeOnboarding";
 import { attachDisplayImage } from "./actors/uploadItemImage";
@@ -47,15 +52,18 @@ const itemOf = async (
  * `Add` on the strip: a bottle of what the photo is known to be, as the
  * machine files a match (`actors/insertCellarItem.ts`), then its draft is
  * closed. One checked in already has no draft open, and only gains a bottle.
- * Throws in words when none went in.
+ * Throws in words when none went in. Null, with nothing filed, once a newer
+ * tap has taken over (`isNewest`).
  */
 export const addKnown = async (
   client: Client,
   entry: VisitEntry,
   cellarId: string,
-): Promise<AddedToCellar & { item: KnownItem }> => {
+  isNewest: () => boolean,
+): Promise<(AddedToCellar & { item: KnownItem }) | null> => {
   const soon = readsSoon(client);
   const item = await itemOf(soon, entry);
+  if (!isNewest()) return null;
   const add = await lookBeforeAdding(soon, entry.id, {
     isMatch: entry.closed !== true,
     itemId: item.id,
@@ -137,6 +145,17 @@ const detailsOf = (
   return { fields, confirmedFields, vintageAnswer };
 };
 
+type Write<D> =
+  D extends TypedDocumentNode<infer Data, infer Variables extends AnyVariables>
+    ? UseMutationExecute<Data, Variables>
+    : never;
+
+/** The two writes, from the caller's `useMutation`. */
+export type UndoWrites = {
+  readonly remove: Write<typeof DeleteDrinkLogMutation>;
+  readonly reopen: Write<typeof ReopenDraftMutation>;
+};
+
 /** Undo couldn't put the draft back: the check-in is gone all the same. */
 export type CheckInUndone = { readonly draft: "back" | "closed" | "none" };
 
@@ -146,6 +165,7 @@ export type CheckInUndone = { readonly draft: "back" | "closed" | "none" };
  */
 export const undoCheckIn = async (
   client: Client,
+  { remove, reopen }: UndoWrites,
   entry: VisitEntry,
 ): Promise<CheckInUndone> => {
   const { checkIn } = entry;
@@ -154,9 +174,7 @@ export const undoCheckIn = async (
     await undoNewCheckIn(client, checkIn.batchId);
     return { draft: "back" };
   }
-  const answer = await client
-    .mutation(DeleteDrinkLogMutation, { id: checkIn.entryId })
-    .toPromise();
+  const answer = await remove({ id: checkIn.entryId });
   const gone = unwrapResult(
     answer.data?.deleteDrinkLog,
     "DeletedDrinkLogPayload",
@@ -169,9 +187,7 @@ export const undoCheckIn = async (
     return { draft: "none" };
   }
   await closeSettled(entry.id);
-  const back = await client
-    .mutation(ReopenDraftMutation, { onboardingId: entry.id })
-    .toPromise();
+  const back = await reopen({ onboardingId: entry.id });
   return {
     draft: unwrapResult(back.data?.reopenDraft, "ItemOnboarding").ok
       ? "back"

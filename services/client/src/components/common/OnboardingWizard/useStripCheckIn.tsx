@@ -8,13 +8,14 @@ import {
   type LogDrinkSheetProps,
 } from "@/components/drink-log/LogDrinkSheet";
 import { announceDrinkLogChanged } from "@/components/drink-log/log-events";
+import { DeleteDrinkLogMutation } from "@/components/drink-log/queries";
 import { openBottle } from "@/components/item/parts/item-writes";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import {
   OpenCellarItemMutation,
   UpdateCellarItemMutation,
 } from "@/lib/api/cellars";
-import { AddItemReviewMutation } from "@/lib/api/items";
+import { AddItemReviewMutation, ReopenDraftMutation } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { sendClose } from "./actors/closeOnboarding";
@@ -69,6 +70,8 @@ export function useStripCheckIn({
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, openItem] = useMutation(OpenCellarItemMutation);
   const [, updateItem] = useMutation(UpdateCellarItemMutation);
+  const [, remove] = useMutation(DeleteDrinkLogMutation);
+  const [, reopen] = useMutation(ReopenDraftMutation);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [open, setOpen] = useState(false);
   const opening = useRef(false);
@@ -139,7 +142,7 @@ export function useStripCheckIn({
       if (entry.busy) return;
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
-        const undone = await undoCheckIn(client, entry);
+        const undone = await undoCheckIn(client, { remove, reopen }, entry);
         announceDrinkLogChanged(entry.item?.id ?? null);
         refresh();
         feedback("success");
@@ -155,7 +158,7 @@ export function useStripCheckIn({
         );
       }
     },
-    [client, refresh, replaceEntry],
+    [client, remove, reopen, refresh, replaceEntry],
   );
 
   /** One of the two things a check-in offers, done from the line itself. */
