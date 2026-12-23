@@ -182,8 +182,7 @@ describe("R-408: Home's Activity follows what was done", () => {
     />
   );
   const newer = () => [node(VIEWER, 0, "REVIEWED", "Delta"), ...NODES];
-  const first = () =>
-    host.querySelector("[data-feed-row]")?.textContent ?? "";
+  const first = () => host.querySelector("[data-feed-row]")?.textContent ?? "";
 
   test("the page read again brings the new row", async () => {
     await mount(home(NODES));

@@ -1508,6 +1508,30 @@ describe("R-348, R-349: the counts are read again after a save", () => {
     );
   });
 
+  test("YC-15: one look-alike is one match, in the chip and the pane", async () => {
+    const which = {
+      ...drink("w1", "Gale Red", "c-home", 1, "SEVERAL_MATCHES"),
+      reason: "WHICH_ONE",
+      matchCount: 1,
+    } as unknown as (typeof ASKING)[number];
+    await show({
+      drafts: [which, ...ASKING],
+      many: {
+        summary: {
+          ...SUMMARY,
+          total: 7,
+          needs: [{ need: "SEVERAL_MATCHES", count: 1 }, ...SUMMARY.needs],
+        },
+      },
+    });
+    await click(chip("One match"));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.match(
+      slot("desktop-pane")?.getAttribute("aria-label") ?? "",
+      /^Is this it\? Gale Red/,
+    );
+  });
+
   test("None of these, once it is answered; the draft stays in the pane", async () => {
     const which = {
       ...drink("w1", "Gale Red", "c-home", 1, "SEVERAL_MATCHES"),

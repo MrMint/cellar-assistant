@@ -1413,8 +1413,7 @@ describe("NeedsDetailsScreen", () => {
     assert.equal(
       (
         ops("ConfirmNeedsDetailsDraft")[0]?.variables.input as
-          | { keepPhoto?: boolean }
-          | undefined
+          { keepPhoto?: boolean } | undefined
       )?.keepPhoto,
       true,
     );

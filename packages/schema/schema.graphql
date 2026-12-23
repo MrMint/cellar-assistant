@@ -4608,6 +4608,11 @@ type ItemOnboarding {
   itemType: ItemType!
 
   """
+  How many catalog items a `WHICH_ONE` draft may be: one asks if it is that one, more ask which. Null when it asks neither.
+  """
+  matchCount: Int
+
+  """
   What the draft still needs before it can go in, one at a time. Null: it is ready.
   """
   need: DraftNeed

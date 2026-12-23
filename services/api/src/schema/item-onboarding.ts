@@ -38,6 +38,7 @@ import {
   duplicateCheckedOf,
   ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
+  isWhichOne,
   itemActorId,
   itemAttributeSpec,
   NON_VINTAGE,
@@ -439,6 +440,16 @@ export const ItemOnboardingType = builder
           "need" in onboarding && onboarding.need !== undefined
             ? onboarding.need
             : draftNeedOf(onboarding),
+      }),
+      matchCount: t.int({
+        nullable: true,
+        description:
+          "How many catalog items a `WHICH_ONE` draft may be: one asks if it " +
+          "is that one, more ask which. Null when it asks neither.",
+        resolve: (onboarding) =>
+          isWhichOne(onboarding)
+            ? onboardingCandidatesOf(onboarding.defaults).length
+            : null,
       }),
       place: t.field({
         type: PlaceStubType,

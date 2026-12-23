@@ -6,18 +6,18 @@ import { formatCount } from "@/components/cellar/list/model";
 import { cn } from "@/lib/utils";
 import { DraftThumb } from "./DraftThumb";
 import type { LoadedDraft } from "./load";
-import { NEED_WORDS, rowOf } from "./needs";
+import { needWords, rowOf } from "./needs";
 import type { Refused } from "./useRefused";
 
 const SHOWN = 5;
 
 /** What to do about one: what it asks for, or a look at it. */
-const todo = ({ need }: LoadedDraft, tried: boolean): string =>
-  need == null
+const todo = (draft: LoadedDraft, tried: boolean): string =>
+  draft.need == null
     ? tried
       ? "Open it, check it, then add it"
       : "Try again, or open it to check it"
-    : NEED_WORDS[need];
+    : needWords(draft.need, [draft]);
 
 /**
  * R-404: the drafts a batch couldn't add, each by its name, with what to do.

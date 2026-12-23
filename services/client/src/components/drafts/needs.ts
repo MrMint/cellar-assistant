@@ -67,6 +67,22 @@ export const NEED_WORDS: Readonly<Record<DraftNeed, string>> = {
   NO_CELLAR: "No cellar",
 };
 
+const isOneMatch = (draft: Pick<Draft, "matchCount">): boolean =>
+  draft.matchCount === 1;
+
+/** A need's words for the drafts that have it: one match isn't several. */
+export const needWords = (
+  need: DraftNeed,
+  drafts: readonly Pick<Draft, "matchCount">[],
+): string =>
+  need === "SEVERAL_MATCHES" && drafts.length > 0 && drafts.every(isOneMatch)
+    ? "One match"
+    : NEED_WORDS[need];
+
+/** What a draft that asks for its drink asks. */
+export const whichWords = (draft: Pick<Draft, "matchCount">): string =>
+  isOneMatch(draft) ? "Is this it?" : STATUS.which;
+
 /** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
 export type ReadFailure = "PHOTO" | "READER";
 
@@ -113,6 +129,8 @@ export type Draft = {
   readonly reason?: ToFinishReason | null;
   /** Null: it is ready. Undefined: the server hasn't said. */
   readonly need?: DraftNeed | null;
+  /** YC-15: how many drinks it may be, when it asks which. */
+  readonly matchCount?: number | null;
   /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
   readonly readFailure?: ReadFailure | null;
   /** When the draft last changed (ISO): the status line's "when". */
@@ -161,6 +179,7 @@ export const draftOf = (
   imageUrl: node.imageUrl ?? null,
   reason: node.toFinishReason ?? null,
   need: node.need,
+  matchCount: node.matchCount ?? null,
   readFailure: node.readFailure ?? null,
   updatedAt: node.updatedAt,
   quantity: node.quantity,
@@ -544,8 +563,10 @@ export const rowOf = (draft: Draft): DraftRow => {
     status: waits
       ? "Waiting"
       : asked === null
-        ? STATUS[kind]
-        : NEED_WORDS[asked],
+        ? kind === "which"
+          ? whichWords(draft)
+          : STATUS[kind]
+        : needWords(asked, [draft]),
     // What the server says it needs is never added as it is.
     verb: waits
       ? "Try again"

@@ -394,8 +394,8 @@ export function NeedsDetailsScreen({
   const { summary, showReady } = finish;
   const [seeing, setSeeing] = useState<string | null>(null);
   const chips = useMemo(
-    () => (summary === null ? NO_CHIPS : chipsOf(summary.needs)),
-    [summary],
+    () => (summary === null ? NO_CHIPS : chipsOf(summary.needs, drafts)),
+    [summary, drafts],
   );
   const [pressed, setPressed] = useState<ChipKey | null>(null);
   const chip = chips.find(({ key }) => key === pressed) ?? null;
