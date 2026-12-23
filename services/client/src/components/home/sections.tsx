@@ -173,7 +173,7 @@ const readOnlyCellar = async (cellarCount: number): Promise<string | null> => {
 export async function CollectionLine({
   inline = false,
 }: {
-  /** The desktop header's meta line, which is its own `p` already. */
+  /** In the desktop header, which sets its type. */
   inline?: boolean;
 }) {
   const stats = await readStats();

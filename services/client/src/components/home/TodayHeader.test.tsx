@@ -9,12 +9,16 @@ import { describe, test } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ShellViewerContext } from "@/components/app/overlays/ShellViewer";
 
+let header: Record<string, unknown> = {};
 mock.module("@/components/search/useHasMounted", () => ({
   useHasMounted: () => true,
 }));
 mock.module("@/components/app/TabBar", () => ({ MeAvatar: () => null }));
 mock.module("@/components/shell/DesktopHeader", () => ({
-  DesktopHeaderContent: () => null,
+  DesktopHeaderContent: (props: Record<string, unknown>) => {
+    header = props;
+    return null;
+  },
 }));
 
 const { TodayHeader } = await import("./TodayHeader");
@@ -42,4 +46,10 @@ describe("TodayHeader's name", () => {
   test("the loading shell, given no name, greets with none", () => {
     assert.match(heading(undefined, "New") ?? "", /^Good \w+$/);
   });
+});
+
+test("from md the count's 36 px door is beside the greeting, not a third of the header under it (R-578)", () => {
+  renderToStaticMarkup(<TodayHeader desktopLine="225 bottles" />);
+  assert.equal(header.meta, undefined);
+  assert.ok(renderToStaticMarkup(<>{header.beside}</>).includes("225 bottles"));
 });

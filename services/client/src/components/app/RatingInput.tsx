@@ -98,14 +98,15 @@ export function RatingInput({
   const end =
     action ??
     (onClear !== undefined && current !== null ? (
-      // R-536: two lines on a phone, where the stars leave no room for one.
+      // R-581: "Clear" on a phone, where the stars leave no room for both.
       <Button
         variant="quiet-muted"
-        className="max-[429px]:w-15 max-[429px]:whitespace-normal max-[429px]:px-1 max-[429px]:leading-tight"
+        aria-label="Clear rating"
+        className="max-[429px]:w-15 max-[429px]:px-1"
         onClick={clear}
         disabled={disabled}
       >
-        Clear rating
+        Clear<span className="max-[429px]:hidden"> rating</span>
       </Button>
     ) : null);
 

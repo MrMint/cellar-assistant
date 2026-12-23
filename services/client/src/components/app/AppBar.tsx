@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -20,10 +20,10 @@ import { BottomSheet } from "./BottomSheet";
 import { IconButton, type IconButtonProps } from "./IconButton";
 import { type AppIcon, ChevronLeft, More } from "./icons";
 import { Link } from "./Link";
-import { canGoBack } from "./nav-history";
 import { GlassDisc } from "./overlays/GlassDisc";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
 import { MeAvatar } from "./TabBar";
+import { useBack } from "./useBack";
 import { useNavigate } from "./useNavigate";
 
 export type AppBarAction = {
@@ -53,8 +53,8 @@ export type AppBarProps = {
    */
   parent?: string;
   /**
-   * Back's accessible name, naming where it goes ("Back to Lists", H5-32):
-   * the boards name the parent. Defaults to "Back".
+   * Back's accessible name when it goes to `parent` ("Back to Lists", H5-32).
+   * Going anywhere else it says "Back" (LB51), which is also the default.
    */
   backLabel?: string;
   /**
@@ -133,8 +133,7 @@ function useStuck(
 
 /**
  * The page header (N26): a real Back, a title, at most two actions and a
- * `⋯` overflow. Back uses the in-app history (`navigate.back()`) when there is
- * one and the declared `parent` otherwise, so a deep link opened cold in the
+ * `⋯` overflow. Back uses the in-app history (`useBack`) when there is one and the declared `parent` otherwise, so a deep link opened cold in the
  * standalone PWA never strands the user.
  *
  * The collapsing large title waits for B02; this is the compact bar.
@@ -146,7 +145,7 @@ export function AppBar({
   title,
   meta,
   parent,
-  backLabel = "Back",
+  backLabel,
   root = false,
   largeTitle = false,
   actions = [],
@@ -163,7 +162,6 @@ export function AppBar({
   const router = useRouter();
   const navigate = useNavigate();
   const desktop = useMediaQuery(breakpointUp("md"));
-  const pathname = usePathname();
   const [sheetOpen, setSheetOpen] = useState(false);
   // An overflow item chosen on a phone runs only after the sheet has closed:
   // its action often opens a ConfirmSheet, and a second modal mounting while
@@ -181,26 +179,22 @@ export function AppBar({
     const id = window.setTimeout(runPending, CLOSE_FALLBACK_MS);
     return () => window.clearTimeout(id);
   }, [sheetOpen, runPending]);
-  // Read after mount: sessionStorage does not exist on the server, and a
-  // Back that appeared only on the client would be a hydration mismatch.
-  // `null` until then: unknown.
-  const [hasHistory, setHasHistory] = useState<boolean | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-read on every route change.
-  useEffect(() => setHasHistory(canGoBack()), [pathname]);
-  const showBack = !root && (parent !== undefined || hasHistory === true);
+  // Known after mount: a Back that appeared only on the client would be a
+  // hydration mismatch.
+  const back = useBack(parent, backLabel);
+  const showBack = !root && (parent !== undefined || back.hasPage === true);
   // Until history is known, a page with no `parent` keeps Back's 44 px slot,
   // so the title does not jump right when Back appears after hydration
   // (visual audit 12). Only a cold deep link then gives the slot back.
-  const reserveBack = !root && !showBack && hasHistory === null;
+  const reserveBack = !root && !showBack && back.hasPage === null;
 
   const goBack = () => {
-    if (canGoBack()) navigate.back();
-    else if (parent !== undefined) navigate.push(parent);
+    if (!back.goBack() && parent !== undefined) navigate.push(parent);
   };
   // A cold deep link's Back is a push to `parent`: start its prefetch at the
   // pointerdown, as every in-app link does (X24). History Back needs none.
   const warmBack = () => {
-    if (!canGoBack() && parent !== undefined) router.prefetch(parent);
+    if (back.hasPage !== true && parent !== undefined) router.prefetch(parent);
   };
 
   const hasMeta = meta !== undefined && meta !== null;
@@ -230,7 +224,7 @@ export function AppBar({
         {showBack && (
           <BarButton
             photo={photo}
-            aria-label={backLabel}
+            aria-label={back.label}
             onClick={goBack}
             onPointerDown={warmBack}
             className={photo ? undefined : "-ml-3"}

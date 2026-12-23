@@ -1,30 +1,15 @@
 "use client";
 
-import type { MouseEvent, ReactNode, RefObject } from "react";
+import type { ReactNode, RefObject } from "react";
 import { AppBar } from "@/components/app/AppBar";
 import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft, Search } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { canGoBack } from "@/components/app/nav-history";
-import { useNavigate } from "@/components/app/useNavigate";
+import { useBack } from "@/components/app/useBack";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
 import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { cn } from "@/lib/utils";
-
-/**
- * All bottles opens from Home and from Cellars, so its Back returns to the
- * one you came from; the link's own /cellars is for a first page, a new tab.
- */
-const backClick =
-  (back: boolean | undefined, goBack: () => void) =>
-  (event: MouseEvent<HTMLElement>) => {
-    if (back !== true || !canGoBack()) return;
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0)
-      return;
-    event.preventDefault();
-    goBack();
-  };
 
 /**
  * Cellars-desktop `shelf` (DSA-72): back, name and count in the shell's
@@ -149,8 +134,8 @@ export function CompactBar({
   onTop: () => void;
   onSearch?: () => void;
 }) {
-  const navigate = useNavigate();
   const all = arrange !== undefined;
+  const back = useBack("/cellars", all ? "Back" : "Back to Cellars");
   return (
     <div className="sticky -top-4 z-20 -mx-4 -mt-4 -mb-4 h-0">
       <div
@@ -165,8 +150,8 @@ export function CompactBar({
       >
         <Link
           href="/cellars"
-          aria-label={all ? "Back" : "Cellars"}
-          onClick={backClick(all, navigate.back)}
+          aria-label={back.label}
+          onClick={back.onLinkClick}
           className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
         >
           <ChevronLeft aria-hidden className="size-6" />

@@ -100,7 +100,12 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
-import { PANE_MARGIN, paneCameraFor, paneViewOf } from "./pane-camera";
+import {
+  PANE_MARGIN,
+  paneCameraFor,
+  paneViewOf,
+  planFitPadding,
+} from "./pane-camera";
 import {
   DOT_MATCH_PX,
   nearestTapTarget,
@@ -1094,6 +1099,8 @@ export function MapLibreRenderer({
   // so their names stay inside the frame (A109).
   const planStopsRef = useRef(planStops);
   planStopsRef.current = planStops;
+  const deskPaneOpenRef = useRef(deskPaneOpen);
+  deskPaneOpenRef.current = deskPaneOpen;
   useEffect(() => {
     if (!planOpen || !mapReady) return;
     const map = mapRef.current;
@@ -1101,12 +1108,19 @@ export function MapLibreRenderer({
     if (!map || stops.length === 0) return;
     const lngs = stops.map((stop) => stop.location.coordinates[0] ?? 0);
     const lats = stops.map((stop) => stop.location.coordinates[1] ?? 0);
+    // The plan's view is not the pane's to undo as it closes.
+    paneCameraRef.current = null;
+    const paneWidth = deskPaneOpenRef.current ? DETAIL_PANEL_WIDTH : 0;
     map.fitBounds(
       [
         [Math.min(...lngs), Math.min(...lats)],
         [Math.max(...lngs), Math.max(...lats)],
       ],
-      { padding: 120, maxZoom: 16, duration: 600 },
+      {
+        padding: planFitPadding(paneViewOf(map.getMap(), paneWidth)),
+        maxZoom: 16,
+        duration: 600,
+      },
     );
   }, [planOpen, mapReady]);
 

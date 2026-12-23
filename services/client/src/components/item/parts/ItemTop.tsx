@@ -7,6 +7,12 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { ItemAppBar, ItemMoreButton } from "../ItemAppBar";
 import { ItemMenu, type ItemMenuProps } from "./ItemMenu";
 
+/** Back's name when it goes to `parent`: Home, or the bottle's cellar. */
+const itemBackLabel = (parent: string, cellarName?: string): string => {
+  if (parent === "/") return "Back to Home";
+  return cellarName === undefined ? "Back" : `Back to ${cellarName}`;
+};
+
 /**
  * The item page's bar and its menu together. On a phone: Back and `⋯` as
  * glass discs over the hero. From `md` (DSA-86, DSA-89; Cellars-desktop
@@ -31,15 +37,11 @@ export function ItemTop({
   const [open, setOpen] = useState(false);
   const desktop = useMediaQuery(breakpointUp("md"));
   if (pane) return null;
+  const backLabel = itemBackLabel(parent, cellarName);
   const bar = (more: ReactNode) =>
     desktop ? (
       <DesktopHeaderContent
-        back={
-          <DesktopBack
-            href={parent}
-            label={cellarName === undefined ? "Back" : `Back to ${cellarName}`}
-          />
-        }
+        back={<DesktopBack href={parent} label={backLabel} />}
         title={cellarName ?? menu.itemName}
         // The item's name is the page's h1 (ItemHero); the header's cellar
         // name is context, not a second heading before it (F-34).
@@ -49,7 +51,7 @@ export function ItemTop({
     ) : (
       <ItemAppBar
         parent={parent}
-        cellarName={cellarName}
+        backLabel={backLabel}
         itemName={menu.itemName}
         bare={bare}
         onMore={() => setOpen(true)}

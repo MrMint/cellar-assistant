@@ -275,12 +275,15 @@ export const AddRecipeReview = ({
             disabled={isPending}
             label="Rate this recipe"
           />
-          <RichTextEditor
-            label="Your note"
-            placeholder="How was it? Anything you changed?"
-            onChange={setText}
-            initialText={text}
-          />
+          {/* R-579: the question takes two lines under 360. */}
+          <div className="max-[359px]:[&_[data-slot=rich-text-editor]>:first-child]:min-h-20">
+            <RichTextEditor
+              label="Your note"
+              placeholder="How was it? Anything you changed?"
+              onChange={setText}
+              initialText={text}
+            />
+          </div>
           <p className="t-cap m-0 text-ink-2">{reviewAudience(privacy)}</p>
           {error !== null && (
             <p role="alert" className="t-cap m-0 text-danger">

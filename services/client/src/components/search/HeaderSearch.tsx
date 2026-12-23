@@ -341,7 +341,7 @@ export function HeaderSearch({
             if (picked !== undefined) take(picked);
             else run(value);
           }}
-          className="t-body h-full min-w-0 flex-1 bg-transparent text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:appearance-none"
+          className="t-body h-full min-w-0 flex-1 text-ellipsis bg-transparent text-ink outline-none placeholder:text-ink-3 [&::-webkit-search-cancel-button]:appearance-none"
         />
         {value !== "" ? (
           <button

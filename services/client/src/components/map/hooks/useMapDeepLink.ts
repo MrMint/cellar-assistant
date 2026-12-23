@@ -7,9 +7,11 @@ import {
   useRef,
 } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
+import { notify } from "@/components/app/notify";
 import { usePlaceActions } from "../actions";
 import { paneCameraFor, paneViewOf } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
+import { PLACE_GONE_TOAST } from "../places/place-gone";
 import {
   chromePadding,
   DETAIL_PANEL_WIDTH,
@@ -63,7 +65,10 @@ export function useMapDeepLink({
     insetsRef.current = insets;
   }, [insets]);
   const { fetchPlaceByIdAction } = usePlaceActions();
-  const { placeId } = useMapSearchParams();
+  const { placeId, setPlaceId } = useMapSearchParams();
+  // A new function each render: not a dependency.
+  const setPlaceIdRef = useRef(setPlaceId);
+  setPlaceIdRef.current = setPlaceId;
   const deepLinkHandledRef = useRef<string | null>(null);
   // Counted from when the link came, not from when the map was ready for it.
   const movesAtLinkRef = useRef(0);
@@ -86,6 +91,13 @@ export function useMapDeepLink({
     let cancelled = false;
     void fetchPlaceByIdAction(placeId).then((place) => {
       if (cancelled || !place) return;
+      if (place === "gone") {
+        // R-580: as the place's own page says it. The same link can come again.
+        deepLinkHandledRef.current = null;
+        notify(PLACE_GONE_TOAST);
+        void setPlaceIdRef.current(null);
+        return;
+      }
       if (!isDesktop) {
         detailDrawerRef.current?.setMiddle();
       }
