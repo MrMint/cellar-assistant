@@ -23,8 +23,8 @@ import { type AddedToCellar, addDraftBottles } from "./draft-batch";
 import { lookBeforeAdding, whyRefused } from "./draft-bottles";
 import { draftInputFrom } from "./draft-save";
 import type { VisitEntry } from "./ItemOnboarding";
-import { DraftItemQuery } from "./queries";
-import type { FiledBottle } from "./undo-file";
+import { DraftItemQuery, SaveDraftMutation } from "./queries";
+import { type FiledBottle, namingMatch, ownDetails } from "./undo-file";
 
 /** An item the catalog holds. */
 export type KnownItem = { readonly id: string; readonly type: ApiItemType };
@@ -198,12 +198,24 @@ export const undoCheckIn = async (
     return { draft: "none" };
   }
   await closeSettled(entry.id);
-  const back = await reopen({ onboardingId: entry.id });
-  return {
-    draft: unwrapResult(back.data?.reopenDraft, "ItemOnboarding").ok
-      ? "back"
-      : "closed",
-  };
+  const back = unwrapResult(
+    (await reopen({ onboardingId: entry.id })).data?.reopenDraft,
+    "ItemOnboarding",
+  );
+  if (!back.ok) return { draft: "closed" };
+  const { item, name } = entry;
+  // R-607: one that asks nothing of itself is told what it was checked in as.
+  if (item != null && name && back.data.toFinishReason !== "WHICH_ONE") {
+    await client
+      .mutation(SaveDraftMutation, {
+        input: {
+          ...namingMatch(ownDetails(back.data), { ...item, name }),
+          onboardingId: entry.id,
+        },
+      })
+      .toPromise();
+  }
+  return { draft: "back" };
 };
 
 /** The photo once its check-in is taken back: it asks again, or its bottle. */

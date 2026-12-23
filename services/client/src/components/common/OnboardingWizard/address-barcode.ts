@@ -1,3 +1,4 @@
+import { onOverlayEntry, onPageEntry } from "@/components/app/overlays/layers";
 import { barcodeInHand } from "@/components/capture/add/cold-add";
 
 /** H-78: the barcode this address still carries (`/add?barcode=`). */
@@ -12,8 +13,31 @@ export const spendAddressBarcode = (): void => {
   if (addressBarcode() === undefined) return;
   const url = new URL(window.location.href);
   url.searchParams.delete("barcode");
-  window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+  rewrite(url);
+  if (onOverlayEntry()) onPageEntry(spendAddressBarcode);
 };
+
+/**
+ * This page's address, and the router told. R-609: an entry a sheet holds
+ * keeps the sheet's mark, or closing it would leave one page too many behind.
+ */
+const rewrite = (url: URL, quietly = false): void =>
+  window.history.replaceState(
+    quietly ? window.history.state : onOverlayEntry() ? markFor(url) : null,
+    "",
+    `${url.pathname}${url.search}`,
+  );
+
+/** The sheet's mark, which names the address it is for. */
+const markFor = (url: URL): unknown =>
+  Object.fromEntries(
+    Object.entries(window.history.state as Record<string, unknown>).map(
+      ([key, value]) => [
+        key,
+        value === window.location.href ? url.href : value,
+      ],
+    ),
+  );
 
 const TYPING = "typing";
 
@@ -39,9 +63,6 @@ export const sayTyping = (
   const url = new URL(window.location.href);
   if (typing) url.searchParams.set(TYPING, "1");
   else url.searchParams.delete(TYPING);
-  window.history.replaceState(
-    leaving ? window.history.state : null,
-    "",
-    `${url.pathname}${url.search}`,
-  );
+  rewrite(url, leaving);
+  if (!leaving && onOverlayEntry()) onPageEntry(() => sayTyping(typing));
 };

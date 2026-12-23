@@ -127,8 +127,7 @@ describe("saveDraft (SV-B)", () => {
     expect(calls[0]?.args[1]).toEqual({
       cellarId: CELLAR_ID,
       itemType: null,
-      // R-605: said, or the actor drops the match and refuses nothing.
-      fields: { name: "Demo Rioja", noneOfThese: true },
+      fields: { name: "Demo Rioja" },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
       quantity: null,
@@ -1124,7 +1123,8 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     expect(save?.actorId).toBe(ONBOARDING_ID);
     expect(save?.args[1]).toEqual({
       cellarId: CELLAR_ID,
-      fields: { name: "Demo Rioja" },
+      // R-605: said, or the actor drops the match and refuses nothing.
+      fields: { name: "Demo Rioja", noneOfThese: true },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
     });

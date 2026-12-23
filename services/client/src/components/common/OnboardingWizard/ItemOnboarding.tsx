@@ -168,6 +168,7 @@ import {
 } from "./draft-save";
 import { type OnboardingResult, OnboardingWizard } from "./index";
 import { keepRead, whenPageGoes } from "./keep-left-read";
+import { landOn } from "./land-on";
 import { type Adding, type AddOutcome, sayLeftAdd } from "./left-add";
 import {
   holdPage,
@@ -442,6 +443,14 @@ const shotFacts = (
 const draftOf = (entry: VisitEntry) => ({
   resumed: true,
   itemOnboardingId: entry.id,
+});
+
+/** R-607: the catalog's drink it was added as, for its Undo to name. */
+const pickedAs = (item: { id: string; name: string; type: ApiItemType }) => ({
+  existingItemId: item.id,
+  itemName: item.name,
+  itemType: item.type,
+  filedMatch: true,
 });
 
 /** What an Undo of a drink made from the label takes back. */
@@ -788,6 +797,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         if (progress.noDraft === true && showing.current === undefined) {
           // R-308: To finish has nothing of it, so the camera is next.
           if (latestRun.current === run) {
+            setSpentBarcode(props.barcode);
             spendAddressBarcode();
             setRun(run + 1);
           }
@@ -1017,6 +1027,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           cellarItemId,
           cellarItemIds: added.cellarItemIds,
           batchId: added.batchId,
+          ...pickedAs({ name: entry.name ?? "", ...item }),
           // Checked in, its draft stays finished whatever becomes of this.
           ...(entry.closed === true ? {} : draftOf(entry)),
         });
@@ -1095,6 +1106,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   // when a new run replaces it. Only the run on screen may restart, or the
   // draft just reopened (`resumeDraft`) is dropped for a plain camera.
   const latestRun = useRef(run);
+  // R-609: the address may carry it a moment longer, under a closing sheet.
+  const [spentBarcode, setSpentBarcode] = useState<string>();
   latestRun.current = run;
   // V1-2: Next keeps this page mounted, so a second entry (another draft's
   // `Edit details`, a `Retake`) only changes these props. The new entry is
@@ -1194,9 +1207,12 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   }, [run, resumeId, navigate, pathname, props.want]);
   const restart = useCallback(() => {
     // H-78: the barcode in hand went with the drink this run put away.
-    if (latestRun.current === run) spendAddressBarcode();
+    if (latestRun.current === run) {
+      setSpentBarcode(props.barcode);
+      spendAddressBarcode();
+    }
     nextRun();
-  }, [run, nextRun]);
+  }, [run, nextRun, props.barcode]);
   // Check in, from the strip, a Photos row or whatever asked: one sheet.
   const latestEntries = useRef(entries);
   latestEntries.current = entries;
@@ -1324,7 +1340,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         return;
       }
       const lastAdded = entries.findLast((entry) => entry.status === "added");
-      navigate.push(
+      landOn(
+        navigate,
         cellarId !== undefined
           ? `/cellars/${cellarId}/items`
           : (lastAdded?.href ?? TO_FINISH_HREF),
@@ -1422,6 +1439,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         resumeId={resumeId}
         resumePhoto={resumePhoto}
         pickedCellarId={picked}
+        barcode={props.barcode === spentBarcode ? undefined : props.barcode}
         onPickCellar={pickCellar}
         refusedCellar={refused}
         onCellarRefused={onCellarRefused}
@@ -1445,7 +1463,8 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           nextRun();
         }}
         strip={strip}
-        shotCount={entries.length}
+        resultCount={entries.length}
+        shotCount={entries.filter(({ photo }) => photo !== undefined).length}
         onLeave={leave}
         onResult={(entry) =>
           setEntries((before) => [
@@ -1553,6 +1572,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
                 batchId: filed.batchId,
+                ...pickedAs(filed.item),
                 ...draftOf(entry),
               }),
             }));
@@ -1621,6 +1641,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
                 cellarItemId: filed.cellarItemId,
                 cellarItemIds: filed.cellarItemIds,
                 batchId: filed.batchId,
+                ...pickedAs(filed.item),
                 ...draftOf(entry),
               }),
             }));
@@ -1715,6 +1736,7 @@ const ItemOnboardingRun = ({
   onScanAsMenu,
   onRestart,
   strip,
+  resultCount = 0,
   shotCount = 0,
   onLeave,
   onResult,
@@ -1787,7 +1809,9 @@ const ItemOnboardingRun = ({
   onVisitOver: () => void;
   /** The capture strip, on the viewfinder from the first photo on. */
   strip?: ReactNode;
-  /** Photos on the strip this visit: `Done` shows from the first. */
+  /** What is on the strip this visit: `Done` shows from the first. */
+  resultCount?: number;
+  /** How many of those are photos. */
   shotCount?: number;
   /** `Done`: leave the camera for where the bottles went. */
   onLeave?: (cellarId: string | undefined) => void;
@@ -1833,7 +1857,8 @@ const ItemOnboardingRun = ({
     input: {
       urqlClient,
       cellarId: pinnedCellarId,
-      navigate,
+      // It only goes to what was added.
+      navigate: { ...navigate, push: (href) => landOn(navigate, href) },
       itemType: type,
       kindGiven: typeExplicit,
       draft: {
@@ -2839,6 +2864,9 @@ const ItemOnboardingRun = ({
             resumed: context.resumed,
             sessionOpen: context.sessionOpen,
             filedMatch: context.filedMatch,
+            existingItemId: context.existingItemId,
+            itemName: context.itemName,
+            itemType: context.itemType,
             alreadyIn: context.alreadyIn,
             itemOnboardingId: context.itemOnboardingId,
             // s-addform-2: as its form held it, for the draft Undo puts back.
@@ -3142,9 +3170,13 @@ const ItemOnboardingRun = ({
   // `Done` (R8 §5, FI1-4): the board's plain text button in the shoot row's
   // last slot, from the first photo on; it leaves for where the bottles went.
   const trayButton =
-    shotCount === 0 ? undefined : (
+    resultCount === 0 ? undefined : (
       <DoneButton
-        label={`Done, ${shotCount} ${shotCount === 1 ? "photo" : "photos"}`}
+        label={
+          shotCount === 0
+            ? "Done"
+            : `Done, ${shotCount} ${shotCount === 1 ? "photo" : "photos"}`
+        }
         onClick={() => onLeave?.(context.cellarId)}
       />
     );
@@ -3212,7 +3244,7 @@ const ItemOnboardingRun = ({
             undo: () => navigate.push(action.href),
           },
     );
-    navigate.push(landsOn);
+    landOn(navigate, landsOn);
   };
 
   // START-1: X over a half-typed bottle keeps it in To finish first, then
@@ -3968,7 +4000,7 @@ const ItemOnboardingRun = ({
         <WhichOneSheet
           open
           onOpenChange={(open) => {
-            if (!open && !answered.current) navigate.push(TO_FINISH_HREF);
+            if (!open && !answered.current) landOn(navigate, TO_FINISH_HREF);
           }}
           onboardingId={context.itemOnboardingId}
           cellarId={context.cellarId ?? null}
@@ -4003,6 +4035,7 @@ const ItemOnboardingRun = ({
               cellarItemId: filed.cellarItemId,
               cellarItemIds: filed.cellarItemIds,
               batchId: filed.batchId,
+              ...pickedAs(filed.item),
             });
             const { name } = filed.item;
             notify(
@@ -4014,7 +4047,7 @@ const ItemOnboardingRun = ({
                 ? {}
                 : { undo: () => onUndoFiled({ name, href, bottle }) },
             );
-            navigate.push(href);
+            landOn(navigate, href);
           }}
           onNoneOfThese={() => {
             answered.current = true;

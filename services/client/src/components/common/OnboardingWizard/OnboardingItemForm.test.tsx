@@ -150,6 +150,23 @@ test("how many: an empty number adds nothing; with no cellar there is no row", a
   assert.equal(document.querySelector("fieldset"), null);
 });
 
+test("R-608: the count row isn't back under a tap that leaves a field", async () => {
+  await render(undefined, { inCellar: true });
+  const aside = () =>
+    document
+      .querySelector('fieldset[aria-label="How many beers"]')
+      ?.closest("[class*='pointer-coarse:hidden']") != null;
+  assert.equal(aside(), false);
+  await act(async () => field().focus());
+  assert.equal(aside(), true);
+  await act(async () => field().blur());
+  assert.equal(aside(), true, "until the tap has landed");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 400));
+  });
+  assert.equal(aside(), false);
+});
+
 test("a number that fails its check digit is refused on the field, nothing sent", async () => {
   await render();
   await typeCode("4006381333932");

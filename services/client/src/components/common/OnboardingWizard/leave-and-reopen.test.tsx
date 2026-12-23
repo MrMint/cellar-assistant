@@ -3178,7 +3178,8 @@ describe("Undo of a look-alike's Add on the form (VH-1)", () => {
         name: string;
         description: string;
       };
-      assert.equal(fields.name, "Case Lager Dark");
+      // LB55: the name is the drink's it was added as.
+      assert.equal(fields.name, "Case Lager");
       assert.equal(fields.description, "Dark and dry");
     } finally {
       delete answers.OnboardingCatalogMatches;
@@ -3540,6 +3541,7 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
       itemType: "WINE",
       cellarId: CELLAR,
       quantity: 3,
+      toFinishReason: "WHICH_ONE",
       draftFields: { name: "Case Red" },
       confirmedFields: ["name"],
       vintageAnswer: "UNANSWERED",
