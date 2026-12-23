@@ -190,6 +190,16 @@ export const flavourProfileDto = (
   lexiconVersion,
 });
 
+const isForeignKeyViolation = (error: unknown): boolean => {
+  const cause = error instanceof Error ? (error.cause ?? error) : error;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    "code" in cause &&
+    cause.code === "23503"
+  );
+};
+
 export class FlavourProfileActor
   extends ActorBase
   implements FlavourProfileActorInterface, InternalFlavourProfileActorInterface
@@ -298,7 +308,7 @@ export class FlavourProfileActor
     }
 
     const column = PROFILES.columns[ref.type];
-    await this.tx(async (tx) => {
+    const written = await this.tx(async (tx) => {
       await tx
         .insert(itemFlavourProfiles)
         .values({
@@ -319,7 +329,13 @@ export class FlavourProfileActor
           // delivery that lost the race writes nothing.
           setWhere: sql`${itemFlavourProfiles.lexiconVersion} < ${FLAVOUR_LEXICON_VERSION}`,
         });
+      return true;
+    }).catch((error: unknown) => {
+      // B8: a batch's Undo deleted the item while the model was asked.
+      if (isForeignKeyViolation(error)) return false;
+      throw error;
     });
+    if (!written) return { status: "skipped", reason: "gone" };
 
     return {
       status: "computed",
