@@ -2585,6 +2585,9 @@ export class UserActor
    *
    * One drink's own Add new never counts, or one snap would hide a move of 69
    * (LB24): its id is its draft's (`draftFinishBatchId`, read back here).
+   *
+   * LB26: one stopped with some left is not done with because a newer one came,
+   * so `stopped` names the newest of those behind the last.
    */
   async lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null> {
     this.#requireMe(ctx, "see these batches");
@@ -2600,6 +2603,11 @@ export class UserActor
       asked.length > 0
         ? asked
         : BATCH_ACTIONS.filter((action) => action !== "SET_DRAFTS");
+    const last =
+      args.stopped === true
+        ? await this.lastBatch(ctx, { cellarId, actions })
+        : null;
+    if (args.stopped === true && last === null) return null;
     const { rows } = await this.db.execute<{ id: string }>(sql`
       select j.id from public.jobs j
       where j.kind = 'bottle-batch'
@@ -2613,6 +2621,7 @@ export class UserActor
           actions.map((action) => sql`${action}`),
           sql`, `,
         )})
+        and j.id is distinct from ${last}::uuid
         and not coalesce(
           j.payload->>'action' = 'CONFIRM_DRAFTS'
           and j.payload->'only'->1 is null
@@ -2627,6 +2636,8 @@ export class UserActor
           where e.batch_id = j.id
             and (j.status in ('running', 'cancelled') or e.status = 'DONE'
                  or ${mayGoBackNow("e")})
+            and (${last}::uuid is null
+                 or j.status in ('running', 'cancelled') and e.status = 'PENDING')
             and (${cellarId}::uuid is null
                  or e.from_cellar_id = ${cellarId}::uuid
                  or e.to_cellar_id = ${cellarId}::uuid)

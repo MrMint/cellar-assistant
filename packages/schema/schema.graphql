@@ -2406,6 +2406,11 @@ input ConfirmItemOnboardingInput {
   itemId: ID
 
   """
+  R-402: its label photo goes on the drink and its bottles, for a caller that doesn't put it there itself. The draft then goes in as `confirmDrafts` adds it, and a drink the catalog has by now is not made again.
+  """
+  keepPhoto: Boolean
+
+  """
   Absent: the saved draft's own name, as it is now. A draft with none is refused.
   """
   name: String
@@ -2432,6 +2437,11 @@ type ConfirmedItemOnboarding {
   """
   alreadyFinished: Boolean!
   barcode: String
+
+  """
+  With `keepPhoto`: the batch it went in as, for `undoBatch`. Null when it was finished some other way before.
+  """
+  batchId: ID
   brandId: ID
   cellarItemId: ID
 
@@ -12129,6 +12139,16 @@ type Viewer {
 
   """The viewer's own account settings (H-119)."""
   settings: UserSettings!
+
+  """
+  LB26: behind `lastBatch`, the newest batch that was stopped with some left, or is going on with those: a newer one doesn't put it out of sight. Null when there is none, or when it is the last one itself.
+  """
+  stoppedBatch(
+    actions: [BatchAction!]
+
+    """Only one that touched this cellar."""
+    cellarId: ID
+  ): BottleBatch
 
   """
   X16: for each of the seven list types, how many of them you have rated — what `createTierList(startFrom: RATINGS)` would start with.

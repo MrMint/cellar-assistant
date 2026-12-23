@@ -2767,6 +2767,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           { name: "barcode", type: { kind: "SCALAR", name: "String" } },
+          { name: "batchId", type: { kind: "SCALAR", name: "ID" } },
           { name: "brandId", type: { kind: "SCALAR", name: "ID" } },
           { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },
           {
@@ -15898,6 +15899,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "OBJECT", name: "UserSettings" },
             },
+          },
+          {
+            name: "stoppedBatch",
+            type: { kind: "OBJECT", name: "BottleBatch" },
           },
           {
             name: "tierListTemplates",
