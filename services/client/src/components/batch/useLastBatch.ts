@@ -21,6 +21,8 @@ export type LastBatch = Batch & {
   readonly follow: (batch: BottleBatch) => void;
   /** ✕ (LB2): puts this one away here, until another takes over. */
   readonly dismiss: () => void;
+  /** To finish's ✕ (LB44): a stopped one is named nowhere any more. */
+  readonly putAway: () => void;
 };
 
 /**
@@ -30,6 +32,8 @@ export type LastBatch = Batch & {
  * drops the answer held (`batch-lists.ts`). So the one on screen stays, with
  * what became of it, until the person leaves or a newer one takes over: never
  * an older one that can still be undone (R-326).
+ *
+ * One that was stopped and put away on To finish isn't shown (LB44).
  */
 export function useLastBatch({
   cellarId,
@@ -47,13 +51,19 @@ export function useLastBatch({
   });
   const list = JSON.stringify(variables);
   const last = data?.me?.lastBatch;
-  return useShown(list, fetching, [
+  const away = useSyncExternalStore(watchAway, readAway, () => "");
+  const live = useShown(list, fetching, [
     start,
     // While the list changes, `data` may still be the last one's.
     last != null && JSON.stringify(operation?.variables) === list
       ? toBatch(last)
       : null,
   ]);
+  const hidden =
+    live.batch !== null &&
+    batchState(live.batch) === "stopped" &&
+    isAway(away, live.batch.id);
+  return hidden ? { ...live, batch: null } : live;
 }
 
 /** The batch on screen: the newest offered, until a newer one is. */
@@ -87,18 +97,39 @@ function useShown(
     loading: shown.batch === null ? fetching : live.loading,
     follow: (batch) => setShown({ list, batch, away: false }),
     dismiss: () => setShown((now) => ({ ...now, away: true })),
+    putAway: () => {
+      if (shown.batch !== null) addAway(shown.batch.id);
+    },
   };
 }
 
-/** The stopped batch put away on this device: only the newest is ever shown. */
+/** The stopped batches put away on this device, the latest first. */
 const AWAY = "ca-stopped-batch-away";
+/** More than are ever stopped and still named by the server. */
+const AWAY_MAX = 20;
 const onAway = new EventTarget();
-const readAway = (): string | null => {
+/** For this visit, where nothing can be stored (private mode). */
+let unstored = "";
+const readAway = (): string => {
   try {
-    return localStorage.getItem(AWAY);
+    return localStorage.getItem(AWAY) ?? unstored;
   } catch {
-    return null;
+    return unstored;
   }
+};
+const isAway = (away: string, id: string): boolean =>
+  away.split(",").includes(id);
+const addAway = (id: string) => {
+  const ids = [id, ...readAway().split(",")].filter(
+    (each, at, all) => each !== "" && all.indexOf(each) === at,
+  );
+  const away = ids.slice(0, AWAY_MAX).join(",");
+  try {
+    localStorage.setItem(AWAY, away);
+  } catch {
+    unstored = away;
+  }
+  onAway.dispatchEvent(new Event("away"));
 };
 const watchAway = (changed: () => void) => {
   onAway.addEventListener("away", changed);
@@ -142,7 +173,7 @@ export function useStoppedBatch({
       (each) => each?.id !== gone,
     ),
   );
-  const away = useSyncExternalStore(watchAway, readAway, () => null);
+  const away = useSyncExternalStore(watchAway, readAway, () => "");
   const id = live.batch?.id ?? null;
   const stopped = live.batch !== null && batchState(live.batch) === "stopped";
 
@@ -171,19 +202,13 @@ export function useStoppedBatch({
   }, [read]);
 
   const hidden =
-    id === null || id === last || id === away || (id === gone && stopped);
+    id === null || id === last || isAway(away, id) || (id === gone && stopped);
   return {
     ...live,
     batch: hidden ? null : live.batch,
     dismiss: () => {
       live.dismiss();
-      if (id === null) return;
-      try {
-        localStorage.setItem(AWAY, id);
-      } catch {
-        // Private mode: it is away for this visit.
-      }
-      onAway.dispatchEvent(new Event("away"));
+      live.putAway();
     },
   };
 }

@@ -3,7 +3,8 @@
  * XLSX parser is in the workspace, and adding one is a dependency change
  * this stream does not own (the PR says so).
  */
-import { namesTheName } from "./columns";
+import { fieldsNamed, namesTheName } from "./columns";
+import { plain } from "./words";
 
 /** At most this many rows per file (L7, MC-import's cap). */
 export const MAX_IMPORT_ROWS = 500;
@@ -32,9 +33,9 @@ export const SHEET_OFFERED = [
 ] as const;
 
 export type Sheet = {
-  /** The file's first row, one per column ("Wine", "Producer"). */
+  /** The row that names the columns, one per column ("Wine", "Producer"). */
   headers: string[];
-  /** Every other row, cut or padded to the header's width; blank rows dropped. */
+  /** Every drink's row under it, cut or padded to the header's width; blank rows dropped. */
   rows: string[][];
   /** Each of `rows`' number in the file, as a spreadsheet app counts it. */
   numbers: number[];
@@ -232,6 +233,76 @@ const isProse = (
   );
 };
 
+type Line = { readonly cells: string[]; readonly number: number };
+
+/** Excel's own first line, which only names the separator. */
+const SEPARATOR = /^\uFEFF?"?sep=([^"\r\n])"?[,;\t]*(?:\r\n|\n|\r|$)/i;
+
+/** The header is one of these, under a title or two. */
+const TOP_ROWS = 10;
+
+const filled = (cells: readonly string[]) =>
+  cells.filter((cell) => cell.trim() !== "");
+
+/**
+ * The first of the top rows that names known columns (LB45), -1 when none
+ * does. What stands over it has to be a title, narrower than the columns.
+ */
+const headerAt = (lines: readonly Line[]): number => {
+  const top = lines.slice(0, TOP_ROWS).map(({ cells }) => filled(cells));
+  const at = top.findIndex((cells) => fieldsNamed(cells) > 1);
+  const width = top[at]?.length ?? 0;
+  if (at >= 0 && top.slice(0, at).every(({ length }) => length < width))
+    return at;
+  // One column: "My wines in Spain", then "Wine".
+  const [title, head] = top;
+  return top.every(({ length }) => length === 1) &&
+    /\S\s+\S/.test(title?.[0]?.trim() ?? "") &&
+    head?.some(namesTheName) === true
+    ? 1
+    : -1;
+};
+
+const linesOf = (text: string, delimiter: string, before: number): Line[] =>
+  parseDelimited(text, delimiter)
+    .map((cells, at) => ({ cells, number: at + 1 + before }))
+    .filter(({ cells }) => !blank(cells));
+
+/**
+ * The file's rows from its header on. A title above it may hold no separator,
+ * or another one, so where the first line's finds no header the others are
+ * tried; with none the first row is the header.
+ */
+const tableOf = (text: string, fileName: string): Line[] => {
+  const named = SEPARATOR.exec(text);
+  const source = named === null ? text : text.slice(named[0].length);
+  const before = named === null ? 0 : 1;
+  const first = named?.[1] ?? delimiterFor(source, fileName);
+  const lines = linesOf(source, first, before);
+  const at = headerAt(lines);
+  if (at >= 0) return lines.slice(at);
+  for (const mark of [",", ";", "\t"]) {
+    if (mark === first || !source.includes(mark)) continue;
+    const other = linesOf(source, mark, before);
+    const found = headerAt(other);
+    if (found > 0) return other.slice(found);
+  }
+  return lines;
+};
+
+const TOTAL =
+  /^(?:(?:grand|sub) ?)?(?:totals?|totale|totaux|totales|totais|summe|gesamt|gesamtsumme|zwischensumme|insgesamt|suma|somme|soma|sum)(?: (?:general|generale|geral|of|de|di|bottles?|flaschen|bouteilles|botellas|bottiglie|garrafas|\d+))*$/;
+/** A number, with the word for what it counts at most. */
+const SUM_CELL =
+  /^[^\p{L}]*(?:(?:bottles?|btls?|flaschen|bouteilles|botellas|bottiglie|garrafas|eur|usd|gbp|chf|cad|aud)[^\p{L}]*)?$/iu;
+
+/** "Total, , , 45" adds the rows up; it is no drink (LB45). */
+const isTotal = ({ cells }: Line): boolean => {
+  const said = filled(cells);
+  const [label, ...more] = said.filter((cell) => !SUM_CELL.test(cell.trim()));
+  return label !== undefined && more.length === 0 && TOTAL.test(plain(label));
+};
+
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
 export function parseSheet(text: string, fileName: string): ParseOutcome {
   const other = otherKindOf(text, fileName);
@@ -240,9 +311,8 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
   }
   // A null byte is never in a text file.
   if (text.includes("\u0000")) return { ok: false, reason: "format" };
-  const [first, ...body] = parseDelimited(text, delimiterFor(text, fileName))
-    .map((cells, at) => ({ cells, number: at + 1 }))
-    .filter(({ cells }) => !blank(cells));
+  const [first, ...under] = tableOf(text, fileName);
+  const body = under.filter((line) => !isTotal(line));
   const head = first?.cells;
   if (head === undefined || body.length === 0) {
     return { ok: false, reason: "empty" };

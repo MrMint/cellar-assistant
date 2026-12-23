@@ -1095,6 +1095,20 @@ describe("importing a file", () => {
     assert.match(page(), /list\.pdf is a PDF/);
   });
 
+  test("R-515: the Columns fold opens for the file that needs it, and only it", async () => {
+    const opened = () => button(/^Columns/).getAttribute("aria-expanded");
+    const clear = "Name,Kind,Qty\nAlpha,Beer,4\nBeta,Beer,2\nGamma,Beer,9\n";
+    const doubt = "Name,Kind,Qty\nAlpha,Beer,1\nBeta,Beer,2\nGamma,Beer,3\n";
+    await open();
+    await load(clear);
+    assert.equal(opened(), "false");
+    await load(doubt, "other.csv");
+    assert.equal(opened(), "true");
+    assert.match(page(), /Check this/);
+    await load(clear);
+    assert.equal(opened(), "false");
+  });
+
   test("on a desktop: one table under its column menus, All first, a pick in its cell", async () => {
     wide = true;
     server.verdict = mixed;

@@ -247,7 +247,9 @@ export function ReadyCard({
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="t-section tabular text-ink">
-          {readyTitle(summary)}
+          {chosen.drinks === summary.readyDrinks
+            ? readyTitle(summary)
+            : chosenTitle(chosen.drinks, summary.readyDrinks)}
         </span>{" "}
         <span className="t-cap tabular text-ink-2">
           {bottles(chosen.bottles)}
