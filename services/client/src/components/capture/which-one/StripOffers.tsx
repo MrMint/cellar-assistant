@@ -41,15 +41,15 @@ export function StripOffers({
   return (
     <div
       data-slot="strip-offers"
-      className={cn("flex flex-wrap gap-2", className)}
+      className={cn("flex flex-wrap gap-[8px]", className)}
     >
       {row.checkIn === "spent" ? (
-        <span aria-hidden className="h-11 min-w-0 flex-1" />
+        <span aria-hidden className="h-[44px] min-w-0 flex-1" />
       ) : (
         onCheckIn !== undefined && (
           <Button
             variant={row.checkIn === "solid" ? "default" : "outline"}
-            className="h-11 min-w-fit flex-1"
+            className="h-[44px] min-w-fit flex-1 px-[12px]"
             aria-haspopup="dialog"
             aria-label={`Check in ${named}`}
             disabled={entry.busy}
@@ -65,7 +65,7 @@ export function StripOffers({
       {add !== undefined && (
         <Button
           variant={add.solid ? "default" : "outline"}
-          className="relative h-11 min-w-fit flex-1"
+          className="relative h-[44px] min-w-fit flex-1 px-[12px]"
           aria-label={`${add.word} ${named}`}
           aria-busy={entry.busy || undefined}
           onClick={() => {
@@ -83,7 +83,7 @@ export function StripOffers({
       {pill && (
         <Button
           variant="outline"
-          className="tabular ml-auto h-11"
+          className="tabular ml-auto h-[44px]"
           aria-haspopup="dialog"
           aria-label={`${count} added. Change how many`}
           disabled={entry.busy}

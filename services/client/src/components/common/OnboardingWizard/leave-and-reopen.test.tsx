@@ -1055,6 +1055,38 @@ describe("LB36: left while the label is being read", () => {
     assert.equal(saves().length, 1);
   });
 
+  test("so is one the reader broke off: the server has it", async () => {
+    const start = answers.OnboardingStart;
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    await leave();
+    // No data: how a reader's own failure comes back.
+    answers.OnboardingStart = () => ({});
+    answer();
+    await settle(() => titles().length === 2);
+    if (start !== undefined) answers.OnboardingStart = start;
+    assert.deepEqual(titles(), KEPT);
+  });
+
+  test("the page goes to another address, which breaks the read off first: kept", async () => {
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    down = true;
+    answer();
+    // The browser fails the request, then says the page is going.
+    for (let n = 0; n < 200; n += 1) await Promise.resolve();
+    window.dispatchEvent(new Event("pagehide"));
+    for (let n = 0; n < 200; n += 1) await Promise.resolve();
+    down = false;
+    assert.deepEqual(
+      asked.filter((one) => one.name === "KeepRead"),
+      [{ name: "KeepRead", keepalive: true }],
+    );
+    await flush();
+  });
+
   test("left as the read ends: one draft, and no bottle", async () => {
     answers.OnboardingCatalogMatches = matches;
     const looked = hold("OnboardingCatalogMatches");

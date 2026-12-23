@@ -144,7 +144,8 @@ export const readDefaults = async (
       input,
     })
     .toPromise();
-  const pageWent = watch?.end() === true;
+  const pageWent =
+    watch?.end(response.error?.networkError !== undefined) === true;
   const result = unwrapResult(
     response.data?.startItemOnboarding,
     "ItemOnboarding",

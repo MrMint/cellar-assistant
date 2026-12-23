@@ -70,7 +70,7 @@ const keepPhoto = async (
   fileId: string,
 ): Promise<void> => {
   const { itemType, itemOnboardingId: id } = read;
-  const result = await captureDrafts.track(
+  const reading = captureDrafts.track(
     id,
     {
       label: itemTypeLabel(itemType).toLowerCase(),
@@ -85,8 +85,13 @@ const keepPhoto = async (
         keepsIfLeft: true,
       }),
   );
-  // A read followed to another kind has a session of its own.
-  await keepRead(client, result.itemOnboardingId ?? id);
+  const readAs = await reading.then(
+    // A read followed to another kind has a session of its own.
+    (result) => result.itemOnboardingId ?? id,
+    // Broken off, its photo may be with the server all the same: ask it.
+    () => id,
+  );
+  await keepRead(client, readAs);
   // To finish has it now, and says more than this read does.
   captureDrafts.release(id);
 };

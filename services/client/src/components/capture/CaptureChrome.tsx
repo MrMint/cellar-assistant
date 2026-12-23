@@ -65,9 +65,11 @@ export function CaptureHeader({
     // does (a 16 px gutter less its -12), not on the screen's edge: 12 here
     // less Close's own -8. The right side mirrors it (CAPTURE-47). A side
     // grows with what is in it, or at large text Close covers the title (H-195).
-    <div className="grid min-h-14 grid-cols-[minmax(44px,auto)_minmax(0,1fr)_minmax(44px,auto)] items-center gap-1 px-3">
+    // R-464: with no room for its words beside them (few rem across: a small
+    // phone at large text), the title has the row under them.
+    <div className="@container grid min-h-14 grid-cols-[minmax(44px,auto)_minmax(0,1fr)_minmax(44px,auto)] items-center gap-1 px-3">
       <div className="flex justify-start">{leading}</div>
-      <div className="flex min-w-0 justify-center">
+      <div className="flex min-w-0 justify-center @max-[15rem]:order-last @max-[15rem]:col-span-3">
         {typeof title === "string" ? (
           <h1 className="t-head min-w-0 truncate text-ink">{title}</h1>
         ) : (
@@ -77,7 +79,7 @@ export function CaptureHeader({
       {/* Empty, it is where the camera puts `Light` (R8 §5: X, title, Light;
           an empty slot keeps the title still on a camera with no torch). */}
       <div
-        className="flex justify-end"
+        className="flex justify-end @max-[15rem]:col-start-3"
         data-slot={trailing === undefined ? "capture-light-slot" : undefined}
       >
         {trailing}

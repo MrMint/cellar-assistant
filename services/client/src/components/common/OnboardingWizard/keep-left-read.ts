@@ -67,19 +67,24 @@ const keepAsPageGoes = (client: Client, { onboardingId, input }: Start) =>
     )
     .toPromise();
 
-/** Watches over one read. `end` says whether the page went meanwhile. */
+/**
+ * Watches over one read. `end` says whether the page went meanwhile. A read
+ * whose connection was `lost` is watched a turn longer: a browser on its way
+ * to another address breaks the request off before it says the page goes.
+ */
 export const watchRead = (
   client: Client,
   start: Start,
-): { end: () => boolean } => {
+): { end: (lost: boolean) => boolean } => {
   let went = false;
   const stop = whenPageGoes(() => {
     went = true;
     keepAsPageGoes(client, start);
   });
   return {
-    end: () => {
-      stop();
+    end: (lost) => {
+      if (lost) setTimeout(stop, 0);
+      else stop();
       return went;
     },
   };
