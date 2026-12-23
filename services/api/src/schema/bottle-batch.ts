@@ -323,7 +323,9 @@ const sendPage = (
 const AddBottlesInput = builder.inputType("AddBottlesInput", {
   description:
     "`AddCellarItemInput` for several bottles alike: every field below " +
-    "`quantity` is given to each of them.",
+    "`quantity` is given to each of them, but `openAt` and " +
+    "`percentageRemaining`, which are the first bottle's only. The rest are " +
+    "sealed.",
   fields: (t) => ({
     batchId: t.id({ required: true, description: BATCH_ID }),
     cellarId: t.id({ required: true }),
