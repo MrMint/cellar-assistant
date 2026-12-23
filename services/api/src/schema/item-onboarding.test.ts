@@ -968,6 +968,30 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     }
   }`;
 
+  it("says which drinks were turned down, beside the read and not in it (R-566)", async () => {
+    const { invoke } = stubSidecar({
+      "ItemOnboardingActor.get": () => ({
+        ...whichOne,
+        defaults: JSON.stringify({
+          name: "Demo Rioja",
+          catalogCandidates: [],
+          refusedItemIds: [A],
+        }),
+      }),
+    });
+    const result = await run(
+      `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+           ... on ItemOnboarding { defaults refusedItemIds }
+         } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.itemOnboarding).toEqual({
+      defaults: { name: "Demo Rioja" },
+      refusedItemIds: [A],
+    });
+  });
+
   it("lists the candidates the viewer can load, best first, and strips them from defaults", async () => {
     const { invoke } = stubSidecar({
       "ItemOnboardingActor.get": () => whichOne,

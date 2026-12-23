@@ -206,6 +206,7 @@ export const OnboardingStartMutation = graphql(
         detectedItemType
         toFinishReason
         duplicateChecked
+        refusedItemIds
         photoTakenAt
         place {
           __typename

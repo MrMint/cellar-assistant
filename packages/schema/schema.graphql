@@ -4736,6 +4736,11 @@ type ItemOnboarding {
   readFailure: ReadFailure
 
   """
+  The catalogue items you turned down for this draft, by None of these or Not this. Don't offer them for it again.
+  """
+  refusedItemIds: [ID!]!
+
+  """
   H5-202: how many times `reopenDraft` has put this session back. Pass it to `closeItemOnboarding` so a close sent before a reopen cannot re-close the draft.
   """
   reopenCount: Int!

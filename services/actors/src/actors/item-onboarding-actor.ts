@@ -977,7 +977,7 @@ const answersKept = ({
     FINISHES_UNDONE_KEY,
     ...(status === "COMPLETED"
       ? []
-      : [CATALOG_CANDIDATES_KEY, DUPLICATE_CHECKED_KEY]),
+      : [CATALOG_CANDIDATES_KEY, DUPLICATE_CHECKED_KEY, REFUSED_ITEMS_KEY]),
   ];
   return Object.fromEntries(
     kept.filter((key) => key in defaults).map((key) => [key, defaults[key]]),
@@ -1252,16 +1252,30 @@ const matchAnswerOf = (fields: unknown, stored: unknown): MatchAnswer => {
     : "none";
 };
 
+/**
+ * R-566 (LB51): the drinks the person turned down for this draft, beside its
+ * look-alikes in `defaults`. The API's `ItemOnboarding.refusedItemIds`.
+ */
+const REFUSED_ITEMS_KEY = "refusedItemIds";
+
 /** A draft's stored lookup, as that answer leaves it. */
-const lookupAs = (match: MatchAnswer) =>
-  match === "kept"
-    ? {}
-    : match === "none"
-      ? { [CATALOG_CANDIDATES_KEY]: [] }
-      : {
-          [CATALOG_CANDIDATES_KEY]: [{ ...match, confidence: 1 }],
-          [DUPLICATE_CHECKED_KEY]: true,
-        };
+const lookupAs = (match: MatchAnswer, stored: unknown) => {
+  if (match === "kept") return {};
+  const before = isPlainObject(stored) ? stored[REFUSED_ITEMS_KEY] : undefined;
+  const refused: unknown[] = Array.isArray(before) ? before : [];
+  if (match === "none") {
+    const asked = (storedCandidatesOf(stored) ?? []).map(({ item }) => item.id);
+    return {
+      [CATALOG_CANDIDATES_KEY]: [],
+      [REFUSED_ITEMS_KEY]: [...new Set([...refused, ...asked])],
+    };
+  }
+  return {
+    [CATALOG_CANDIDATES_KEY]: [{ ...match, confidence: 1 }],
+    [DUPLICATE_CHECKED_KEY]: true,
+    [REFUSED_ITEMS_KEY]: refused.filter((id) => id !== match.id),
+  };
+};
 
 /**
  * What the draft's form says, as the row's columns hold it. Another kind than
@@ -1294,7 +1308,7 @@ const answeredColumns = async (
       : {
           defaults: {
             ...(isPlainObject(row.defaults) ? row.defaults : {}),
-            ...lookupAs(match),
+            ...lookupAs(match, row.defaults),
             ...(itemType === null ? {} : { [CHOSEN_ITEM_TYPE_KEY]: itemType }),
           },
         }),
@@ -3919,6 +3933,9 @@ export class ItemOnboardingActor
         ...result.defaults,
         [CATALOG_CANDIDATES_KEY]: previous[CATALOG_CANDIDATES_KEY],
         [DUPLICATE_CHECKED_KEY]: previous[DUPLICATE_CHECKED_KEY] === true,
+        ...(REFUSED_ITEMS_KEY in previous
+          ? { [REFUSED_ITEMS_KEY]: previous[REFUSED_ITEMS_KEY] }
+          : {}),
       };
     } else if (closed) {
       defaults = result.defaults;
