@@ -349,14 +349,11 @@ const parseOwnBottlesKey = (key: string): OwnBottlesKey | null => {
  * in `orderOwnBottles`' order. A cellar that refuses (it vanished between the
  * hops) fails only the keys that needed it.
  */
-const loadOwnBottles = async (
-  keys: readonly string[],
+const ownBottlesOf = async (
+  parsed: readonly (Omit<OwnBottlesKey, "args"> | null)[],
+  viewerId: string,
   context: ApiContext,
-): Promise<(Connection<CellarItemDto> | Error)[]> => {
-  const viewerId = context.ctx.viewerId;
-  if (viewerId === null) return emptyEdges<CellarItemDto>(keys);
-  const parsed = keys.map(parseOwnBottlesKey);
-
+): Promise<(readonly CellarItemDto[] | Error)[]> => {
   // Hop 1: which of my cellars hold each item.
   const cellarsOf = new Map<string, readonly string[] | Error>();
   for (const includeFinished of [false, true]) {
@@ -364,7 +361,7 @@ const loadOwnBottles = async (
       ...new Map(
         parsed
           .filter(
-            (key): key is OwnBottlesKey =>
+            (key): key is Omit<OwnBottlesKey, "args"> =>
               key !== null && (key.status !== "ACTIVE") === includeFinished,
           )
           .map((key) => [`${itemActorId(key.ref)}|${key.status}`, key]),
@@ -448,8 +445,8 @@ const loadOwnBottles = async (
     }),
   );
 
-  return parsed.map((key, index) => {
-    if (key === null) return new Error(`unparseable key ${keys[index]}`);
+  return parsed.map((key) => {
+    if (key === null) return new Error("unparseable item key");
     const cellars =
       cellarsOf.get(`${itemActorId(key.ref)}|${key.status}`) ?? [];
     if (cellars instanceof Error) return cellars;
@@ -460,12 +457,26 @@ const loadOwnBottles = async (
       if (found instanceof Error) return found;
       merged.push(...found);
     }
-    const ordered = orderOwnBottles(merged);
+    return merged;
+  });
+};
+
+const loadOwnBottles = async (
+  keys: readonly string[],
+  context: ApiContext,
+): Promise<(Connection<CellarItemDto> | Error)[]> => {
+  const viewerId = context.ctx.viewerId;
+  if (viewerId === null) return emptyEdges<CellarItemDto>(keys);
+  const parsed = keys.map(parseOwnBottlesKey);
+  const found = await ownBottlesOf(parsed, viewerId, context);
+  return found.map((bottles, index) => {
+    if (bottles instanceof Error) return bottles;
+    const ordered = orderOwnBottles(bottles);
     try {
       return connectionFromPage(
         cappedPage(
           { nodes: ordered, totalCount: ordered.length },
-          toPageArgs(key.args),
+          toPageArgs(parsed[index]?.args ?? {}),
         ),
       );
     } catch (cause) {
@@ -473,6 +484,76 @@ const loadOwnBottles = async (
     }
   });
 };
+
+/** One of the viewer's cellars, and how many of an item are in it. */
+type MyBottleCount = {
+  readonly cellarId: string;
+  readonly sealed: number;
+  readonly open: number;
+};
+
+/** Open by its date, or by a level below full (which needs no date). */
+const isOpened = (bottle: CellarItemDto): boolean =>
+  bottle.openAt !== null || bottle.percentageRemaining < 100;
+
+const countByCellar = (
+  bottles: readonly CellarItemDto[],
+): readonly MyBottleCount[] => {
+  const counts = new Map<string, { sealed: number; open: number }>();
+  for (const bottle of bottles) {
+    const count = counts.get(bottle.cellarId) ?? { sealed: 0, open: 0 };
+    count[isOpened(bottle) ? "open" : "sealed"] += 1;
+    counts.set(bottle.cellarId, count);
+  }
+  return [...counts].map(([cellarId, count]) => ({ cellarId, ...count }));
+};
+
+const MyBottleCountType = builder
+  .objectRef<MyBottleCount>("MyBottleCount")
+  .implement({
+    description:
+      "How many of an item are in one of your cellars. Finished bottles are " +
+      "not in it.",
+    fields: (t) => ({
+      cellarId: t.exposeID("cellarId"),
+      sealed: t.exposeInt("sealed", {
+        description: "Bottles nobody has opened.",
+      }),
+      open: t.exposeInt("open", {
+        description: "Bottles opened and not finished.",
+      }),
+    }),
+  });
+
+builder.interfaceField(ItemInterface, "myBottleCounts", (t) =>
+  t.loadableList({
+    type: MyBottleCountType,
+    description:
+      "How many of this you have, for each cellar you created or co-own that " +
+      "holds one: every bottle still in the cellar counted, where a page of " +
+      "`myBottles` stops at its `first`. Empty for an anonymous viewer. Two " +
+      "batched hops per request, as `myBottles`.",
+    resolve: (item) => itemActorId(item),
+    load: async (
+      keys: string[],
+      context: ApiContext,
+    ): Promise<(readonly MyBottleCount[] | Error)[]> => {
+      const viewerId = context.ctx.viewerId;
+      if (viewerId === null) return keys.map(() => []);
+      const found = await ownBottlesOf(
+        keys.map((key) => {
+          const ref = parseItemActorId(key);
+          return ref === null ? null : { ref, status: "ACTIVE" };
+        }),
+        viewerId,
+        context,
+      );
+      return found.map((bottles) =>
+        bottles instanceof Error ? bottles : countByCellar(bottles),
+      );
+    },
+  }),
+);
 
 builder.interfaceField(ItemInterface, "myBottles", (t) =>
   t.loadable({

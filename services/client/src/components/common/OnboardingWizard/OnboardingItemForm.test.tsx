@@ -31,6 +31,10 @@ mock.module("./actors/createItem", () => ({
     added.push(input);
     return "i1";
   },
+  addTypedBottles: async (input: Added) => {
+    added.push(input);
+    return { itemId: "i1", itemType: "BEER", count: 1, cellarItemIds: ["b1"] };
+  },
 }));
 
 const { act } = await import("react");

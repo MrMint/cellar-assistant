@@ -1045,6 +1045,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -2616,6 +2629,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
             },
           },
           {
@@ -5058,6 +5084,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
             },
           },
           {
@@ -7911,6 +7950,25 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           { name: "first", type: { kind: "OBJECT", name: "UserProfile" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCount",
+        fields: [
+          {
+            name: "cellarId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "open",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "sealed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
         ],
         interfaces: [],
       },
@@ -12470,6 +12528,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -13432,6 +13503,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -14318,6 +14402,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
             },
           },
           {
@@ -16257,6 +16354,19 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCount" },
+                },
+              },
             },
           },
           {

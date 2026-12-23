@@ -37,8 +37,12 @@ mock.module("@/components/app/notify", () => ({
     toasts.push({ message, undo: options?.undo });
   },
 }));
+let queryData: unknown;
 mock.module("urql", () => ({
-  useQuery: () => [{ data: undefined, fetching: false }, () => {}],
+  useQuery: ({ pause }: { pause?: boolean }) => [
+    { data: pause === true ? undefined : queryData, fetching: false },
+    () => {},
+  ],
   useMutation: (doc: unknown) => [
     {},
     async (vars: { input?: unknown }) => {
@@ -200,6 +204,50 @@ describe("the pane's bottle acts (F-270, Cellars-desktop shelf-pane)", () => {
     const status = document.querySelector('[data-slot="bottle-status"]');
     assert.deepEqual(labels(status?.parentElement ?? null), ["Check in"]);
     assert.equal(document.querySelector('[data-slot="bottle-acts"]'), null);
+  });
+});
+
+describe("R-399: more of it than the page reads", () => {
+  test("the status and the cellar say what the server counted", async () => {
+    queryData = {
+      item: {
+        __typename: "QueryItemSuccess",
+        data: {
+          __typename: "Beer",
+          id: "t-1",
+          myBottleCounts: [{ cellarId: "c-1", sealed: 56, open: 0 }],
+        },
+      },
+    };
+    const fifty = Array.from({ length: 50 }, (_, n) => ({
+      ...open,
+      id: `b-${n}`,
+      openAt: null,
+      percentageRemaining: 100,
+    }));
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "BEER", itemId: "t-1", itemName: "Geuze" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemType="BEER"
+            itemName="Geuze"
+            bottles={fifty}
+            total={56}
+          />
+        </ItemActionsProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    queryData = undefined;
+    const text = (slot: string) =>
+      document.querySelector(`[data-slot="${slot}"]`)?.textContent ?? "";
+    assert.equal(text("bottle-status"), "56 sealed");
+    assert.match(text("bottle-cellar"), /56 beers/);
+    assert.match(text("your-bottles"), /Showing the first 50 of 56 beers/);
+    assert.doesNotMatch(text("your-bottles"), /\b50 beers/);
   });
 });
 

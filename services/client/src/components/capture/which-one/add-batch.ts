@@ -24,6 +24,7 @@ import {
   undoBatch,
 } from "@/lib/api/batch";
 import { failureFromTransport } from "@/lib/api/result";
+import { readSoon } from "./read-soon";
 
 const ASK_MS = 700;
 /** A page of 99 is answered at once: this is for one that had to wait. */
@@ -98,6 +99,34 @@ export const makeItCount = async (
   quantity: number,
 ): Promise<BatchResult> =>
   settled(client, await setBatchBottleCount(client, batchId, quantity));
+
+/** Looks after a lost answer: the write may still be on its way. */
+const LOOKS = 3;
+
+/**
+ * How many a batch has in now, after "Make it 6" lost its answer (R-400): the
+ * server is asked until it says `wanted`, or says the same as before a few
+ * times over. Null when it can't be asked.
+ */
+export const countAfterLoss = async (
+  client: Client,
+  batchId: string,
+  wanted: number,
+): Promise<number | null> => {
+  let count: number | null = null;
+  for (let look = 1; look <= LOOKS; look += 1) {
+    const { data } = await readSoon(client, BottleBatchQuery, { id: batchId });
+    if (data?.bottleBatch) {
+      const batch = toBatch(data.bottleBatch);
+      count = isMoving(batch) ? null : batch.bottlesDone;
+      if (count === wanted) return count;
+    }
+    if (look < LOOKS) {
+      await new Promise((resolve) => setTimeout(resolve, ASK_MS));
+    }
+  }
+  return count;
+};
 
 /** Said when a day has gone by (`BATCH_EXPIRED`): the bottles stay. */
 export const TOO_LATE = "Too late to undo. It’s been over a day.";

@@ -179,6 +179,7 @@ export const KEYLESS_TYPES = [
   "MutationCreateItemSuccess",
   "MutationUpdateItemSuccess",
   "MutualFriends",
+  "MyBottleCount",
   "NearbyPlace",
   "NearbyPlaceConnection",
   "NearbyPlaceEdge",

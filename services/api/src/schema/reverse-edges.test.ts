@@ -890,6 +890,48 @@ describe("Item.myBottles / CellarItem.cellar (X09)", () => {
     ).toBe(true);
   });
 
+  it("R-399: myBottleCounts counts every bottle still there, past any page", async () => {
+    const many = (cellarId: string, _ctx: unknown, refs: ItemRef[]) =>
+      refs.map(() =>
+        Array.from({ length: cellarId === CELLAR ? 130 : 3 }, (_, n) =>
+          mine(
+            `0c${String(n).padStart(6, "0")}-0000-4000-8000-000000000001`,
+            W1,
+            cellarId,
+            n === 0 ? { openAt: at("2026-10-01T00:00:00.000Z") } : {},
+          ),
+        ),
+      );
+    const { invoke, calls } = sidecar({
+      "CellarsCollectionActor.ownContaining": ownContaining as never,
+      "CellarActor.bottlesOf": many as never,
+    });
+    const doc = `{ item(type: WINE, id: "${W1}") { ... on QueryItemSuccess { data {
+         myBottleCounts { cellarId sealed open }
+       } } } }`;
+    const result = await run(doc, testContext(invoke, viewer));
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      item: {
+        data: {
+          myBottleCounts: [
+            { cellarId: CELLAR, sealed: 129, open: 1 },
+            { cellarId: CELLAR_2, sealed: 2, open: 1 },
+          ],
+        },
+      },
+    });
+    // Finished ones are neither asked for nor counted.
+    expect(
+      callsTo(calls, "bottlesOf").every((call) => call.args[2] === "ACTIVE"),
+    ).toBe(true);
+
+    const nobody = sidecar();
+    const none = await run(doc, testContext(nobody.invoke, null));
+    expect(callsTo(nobody.calls, "bottlesOf")).toEqual([]);
+    expect(JSON.stringify(none.data ?? {})).not.toContain(CELLAR);
+  });
+
   it("an anonymous viewer gets no bottles and costs no call", async () => {
     const { invoke, calls } = sidecar();
     const result = await run(

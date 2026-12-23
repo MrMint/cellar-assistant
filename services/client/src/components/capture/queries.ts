@@ -206,13 +206,10 @@ export const WhichOneQuery = graphql(
                     }
                   }
                 }
-                myBottles(first: 20) {
-                  edges {
-                    node {
-                      id
-                      cellarId
-                    }
-                  }
+                myBottleCounts {
+                  cellarId
+                  sealed
+                  open
                 }
                 images(first: 1) {
                   edges {

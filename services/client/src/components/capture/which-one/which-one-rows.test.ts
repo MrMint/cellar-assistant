@@ -4,7 +4,13 @@ import { candidateRows } from "./which-one-rows";
 const node = (
   id: string,
   confidence: number,
-  opts: { vintage?: string | null; maker?: string; cellars?: string[] } = {},
+  opts: {
+    vintage?: string | null;
+    maker?: string;
+    cellars?: string[];
+    sealed?: number;
+    open?: number;
+  } = {},
 ) => ({
   node: {
     confidence,
@@ -20,9 +26,11 @@ const node = (
             ? []
             : [{ node: { brand: { name: opts.maker } } }],
       },
-      myBottles: {
-        edges: (opts.cellars ?? []).map((cellarId) => ({ node: { cellarId } })),
-      },
+      myBottleCounts: (opts.cellars ?? []).map((cellarId) => ({
+        cellarId,
+        sealed: opts.sealed ?? 1,
+        open: opts.open ?? 0,
+      })),
     },
   },
 });
@@ -49,6 +57,13 @@ describe("candidateRows (MC-whichone-sheet)", () => {
       null,
     );
     expect(rows.map((row) => row.meta)).toEqual(["2006 · Maker", ""]);
+  });
+
+  test("R-399: says how many there are, not how many were read", () => {
+    const edges = [node("a", 1, { cellars: ["c1"], sealed: 54, open: 2 })];
+    const [row] = candidateRows({ candidates: { edges } }, "c1");
+    expect(row?.bottlesHere).toBe(56);
+    expect(row?.inCellar).toBe(true);
   });
 
   test("inCellar only for a bottle in the target cellar", () => {
