@@ -306,3 +306,101 @@ describe("cells", () => {
     ]).toContain(0);
   });
 });
+
+describe("headers in six languages (R-459)", () => {
+  const read = (headers: string, ...rows: string[]) =>
+    readColumns({
+      headers: headers.split(", "),
+      rows: rows.map((row) => row.split(", ")),
+      numbers: rows.map((_, at) => at + 2),
+      over: 0,
+    }).map.join(", ");
+
+  const NAMES: Readonly<Record<string, string>> = {
+    name: "Name, Wine, Wein, Bezeichnung, Nom, Cuvée, Désignation, Vino, Descripción, Nome, Etichetta, Vinho, Rótulo",
+    maker:
+      "Producer, Weingut, Erzeuger, Brauerei, Producteur, Domaine, Château, Bodega, Productor, Cervecería, Produttore, Cantina, Produtor, Adega, Vinícola",
+    year: "Year, Vintage, Vin, Jahrgang, Jahr, Millésime, Année, Añada, Año, Annata, Anno, Ano, Colheita, Safra",
+    kind: "Kind, Type, Typ, Art, Kategorie, Rebsorte, Catégorie, Cépage, Tipo, Categoría, Uva, Tipologia, Casta",
+    style: "Style, Colour, Farbe, Stil, Couleur, Color, Estilo, Colore, Cor",
+    bottles:
+      "Bottles, Qty, No. of bottles, # of bottles, Anzahl, Anzahl (Flaschen), Menge, Flaschen, Stück, Quantité, Qté, Bouteilles, Nb de bouteilles, Cantidad, Botellas, N° botellas, Nº de botellas, Quantità, Bottiglie, N. bottiglie, Quantidade, Qtd, Garrafas, Número de garrafas",
+  };
+  for (const [field, headers] of Object.entries(NAMES))
+    it(field, () => {
+      for (const header of headers.split(", "))
+        for (const written of [
+          header,
+          header.toUpperCase(),
+          header.normalize("NFD"),
+        ])
+          expect([written, guessMap(["Region", written])[1]]).toEqual([
+            written,
+            field as never,
+          ]);
+    });
+
+  it.each([
+    [
+      "Weingut, Wein, Jahrgang, Typ, Anzahl",
+      "maker, name, year, kind, bottles",
+    ],
+    [
+      "Producteur, Nom, Millésime, Couleur, Quantité",
+      "maker, name, year, style, bottles",
+    ],
+    [
+      "Bodega, Nombre, Añada, Tipo, Cantidad",
+      "maker, name, year, kind, bottles",
+    ],
+    [
+      "Produttore, Nome, Annata, Tipologia, Bottiglie",
+      "maker, name, year, kind, bottles",
+    ],
+    [
+      "Produtor, Vinho, Colheita, Tipo, Garrafas",
+      "maker, name, year, kind, bottles",
+    ],
+  ])("%s", (headers, map) => {
+    expect(guessMap(headers.split(", ")).join(", ")).toBe(map);
+  });
+
+  it("reads Vin and Nombre by what is under them", () => {
+    expect(read("Vin, Domaine, Nombre", "Chablis, Raveneau, 3")).toBe(
+      "name, maker, bottles",
+    );
+    expect(
+      read("Name, Vin, Qty", "Chablis, 2019, 3", "Brut, NV, 1", "B, 2020, 1"),
+    ).toBe("name, year, bottles");
+    expect(read("Nombre, Bodega", "Protos, Protos")).toBe("name, maker");
+  });
+
+  it("takes a word that means something else in English only where nothing plainer is there", () => {
+    expect(guessMap(["Name", "Art", "Type"])).toEqual(["name", "skip", "kind"]);
+    expect(guessMap(["Name", "Rebsorte", "Typ"])).toEqual([
+      "name",
+      "skip",
+      "kind",
+    ]);
+    expect(guessMap(["Name", "Cantina", "Produttore"])).toEqual([
+      "name",
+      "skip",
+      "maker",
+    ]);
+    expect(read("Name, Art", "Chablis, label-12.png")).toBe("name, skip");
+    expect(read("Name, Art", "Chablis, Weißwein")).toBe("name, kind");
+    for (const other of [
+      "Menu",
+      "Core",
+      "Price",
+      "Preis",
+      "Region",
+      "Notes",
+      "Bin",
+      "Bottle size",
+      "Flaschengröße",
+      "Part number",
+    ])
+      expect([other, guessMap(["Name", other])[1]]).toEqual([other, "skip"]);
+  });
+});

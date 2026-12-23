@@ -139,6 +139,8 @@ const TABLE: readonly (readonly [ApiItemType, string | null, string])[] = [
   ["WINE", "SPARKLING", "Schaumwein, Espumante, Cava blanco, Sekt weiß"],
   ["WINE", "SPARKLING", "Crémant blanc, Sparkling red, Blanc de blancs"],
   ["WINE", "DESSERT", "Dessert wine, Vin doux, Vino dulce, Vino dolce"],
+  ["WINE", "SPARKLING", "Schaumweine, Perlwein, Effervescent, Espumosos"],
+  ["WINE", "ROSE", "Roséweine, Rosados, Rosati"],
   ["WINE", "DESSERT", "Süßwein, Vinho doce, White dessert wine"],
   ["BEER", null, "Beer, Bière, Cerveza, Birra, Bier, Cerveja"],
   ["BEER", "WEISSBIER", "Weißbier, Weizenbier"],

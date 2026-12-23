@@ -15,8 +15,8 @@ import { type SQL, sql } from "@cellar-assistant/db/orm";
  *     good, so what a person changed is never among these;
  *   - the same of a draft with no bottles, which a later `SET_DRAFTS` wrote.
  *
- * All of a draft's or a row's bottles go back together (D11), and its draft
- * must still be as the batch filed it. A check-in keeps a bottle the batch
+ * One bottle of a draft's or a row's is enough: they go back one by one
+ * (LB34), whatever became of the draft. A check-in keeps a bottle the batch
  * made; one the batch only changed, when it was logged since.
  */
 export const mayGoBackNow = (table: string): SQL => {
@@ -28,23 +28,16 @@ export const mayGoBackNow = (table: string): SQL => {
         ${e}.code = 'CHANGED'
         and cardinality(${e}.bottle_ids) > 0
         and (${e}.kind <> 'BOTTLE' or ${e}.after_stamp is not null)
-        and not exists (
-          select 1 from unnest(${e}.bottle_ids) as b(id)
-          left join public.cellar_items c on c.id = b.id
-          where c.batch_id is distinct from ${e}.batch_id
-        )
-        and not exists (
-          select 1 from public.check_ins k
-          where k.cellar_item_id = any(${e}.bottle_ids)
-            and (${e}.before ->> 'stamp' is null
-                 or greatest(k.created_at, k.updated_at) > ${e}.after_stamp)
-        )
-        and (
-          ${e}.kind = 'BOTTLE' or ${e}.subject_id is null
-          or exists (
-            select 1 from public.item_onboardings d
-            where d.id = ${e}.subject_id and d.batch_id = ${e}.batch_id
-          )
+        and exists (
+          select 1 from public.cellar_items c
+          where c.id = any(${e}.bottle_ids)
+            and c.batch_id = ${e}.batch_id
+            and not exists (
+              select 1 from public.check_ins k
+              where k.cellar_item_id = c.id
+                and (${e}.before ->> 'stamp' is null
+                     or greatest(k.created_at, k.updated_at) > ${e}.after_stamp)
+            )
         )
       )
       or (

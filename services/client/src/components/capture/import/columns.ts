@@ -3,6 +3,7 @@
  * Name, Maker, Year, Kind, Style or Bottles, or skipped. The map is guessed
  * from the headers, then the cells, and every header menu can change it.
  */
+import { foldAccents } from "@cellar-assistant/contracts/batches";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { isNonVintageText } from "@/components/item-api/itemFormRules";
 import type { Sheet } from "./parse";
@@ -33,39 +34,143 @@ export const FIELD_WORDS: Readonly<Record<Field, string>> = {
 /** One per file column. */
 export type ColumnMap = readonly Field[];
 
-/** Headers as `headerKey` leaves them: no case, dots or spaces. */
-const HEADER_WORDS: Readonly<Record<Exclude<Field, "skip">, RegExp>> = {
-  name: /^(name|wine|beer|spirit|sake|tea|coffee|item|product|title|label|(bottle|wine|beer|item|product)name|description|desc|descr)$/,
-  maker:
-    /^(maker|producer|prod|winery|brewery|distillery|dist|brand|roaster|roastery|brewer|estate|house|mfr|mfg|manufacturer)$/,
-  year: /^(year|vintage|vintageyear|yr|vint|vtg|vntg|vin)$/,
-  kind: /^(kind|type|category|cat|varietal|variety|class)$/,
-  style: /^(style|colou?r|subtype)$/,
-  bottles:
-    /^(bottles?|btls?|bots?|bottlecount|noofbottles|numberofbottles|#ofbottles|qty|qnty|quant|quantity|count|cnt|ct|number|amount|amt|units?|#|onhand)$/,
+type Named = Exclude<Field, "skip">;
+
+const headersOf = (words: string): ReadonlySet<string> =>
+  new Set(words.split(/\s+/).filter((word) => word !== ""));
+
+/**
+ * Headers as `headerKey` leaves them (no case, accents, dots or spaces), in
+ * English, German, French, Spanish, Italian and Portuguese (LB35).
+ */
+const HEADER_WORDS: Readonly<Record<Named, ReadonlySet<string>>> = {
+  name: headersOf(`
+    name wine beer spirit sake tea coffee item product title label bottlename
+    winename beername itemname productname description desc descr
+    wein weine bier biere weinname biername bezeichnung artikel produkt titel
+    getrank etikett beschreibung
+    nom vins nomduvin cuvee produit designation libelle etiquette titre boisson
+    vino vinos cerveza nombredelvino producto etiqueta descripcion titulo
+    articulo bebida
+    nome vini birra nomevino nomedelvino prodotto etichetta descrizione titolo
+    vinho vinhos cerveja nomedovinho produto rotulo descricao designacao`),
+  maker: headersOf(`
+    maker producer prod winery brewery distillery dist brand roaster roastery
+    brewer estate house mfr mfg manufacturer
+    weingut winzer erzeuger produzent hersteller kellerei brauerei brennerei
+    destillerie marke rosterei
+    producteur domaine chateau vigneron brasserie brasseur distillerie marque
+    maison fabricant torrefacteur
+    bodega bodegas productor elaborador viticultor cerveceria destileria marca
+    fabricante tostador
+    produttore aziendaagricola azienda tenuta birrificio distilleria marchio
+    torrefazione
+    produtor vinicola quinta herdade cervejaria destilaria`),
+  year: headersOf(`
+    year vintage vintageyear yr vint vtg vntg
+    jahrgang jahr millesime annee anada cosecha ano annata anno vendemmia
+    colheita safra`),
+  kind: headersOf(`
+    kind type category cat varietal variety class
+    typ kategorie weinart getrankeart categorie tipo clase categoria tipologia
+    classe tipodevino tipodivino tipodevinho typedevin`),
+  style: headersOf(`
+    style color colour subtype
+    stil farbe weinfarbe couleur soustype estilo subtipo stile colore
+    sottotipo cor`),
+  bottles: headersOf(`
+    bottles bottle btls btl bots bot bottlecount #ofbottles qty qnty quant
+    quantity count cnt ct number amount amt units unit # onhand
+    anzahl menge flaschen flasche flaschenzahl flaschenanzahl stuck stuckzahl
+    bestand
+    quantite qte bouteilles bouteille nb nbre unites
+    cantidad cant botellas botella unidades uds existencias
+    quantita qta bottiglie bottiglia numero pezzi unita giacenza
+    quantidade qtd qtde garrafas garrafa`),
 };
 
-/** "Vint.", "On hand" and "Sub-type" as `HEADER_WORDS` has them. */
+/** "No. of bottles", "Anzahl Flaschen", "Nb de bouteilles", "N° botellas". */
+const NUMBER_OF_BOTTLES =
+  /^(n|no|nr|nb|nbre|number|nombre|numero|anzahl|quantity|quantite|cantidad|quantita|quantidade)(of|der|de|di)?(bottles|flaschen|bouteilles|botellas|bottiglie|garrafas)$/;
+
+/**
+ * Words that mean this only where no plainer header does: "Art" is a kind in
+ * German and a picture in English, a grape tells the kind when nothing else
+ * says it, and "Cantina" is the winery or the cellar it lies in.
+ */
+const WEAK_WORDS: Readonly<Partial<Record<Named, ReadonlySet<string>>>> = {
+  maker: headersOf("cantina adega casa"),
+  kind: headersOf(`
+    art sorte genre rebsorte rebsorten cepage cepages variedad variedades
+    variedade uva uvas uve vitigno vitigni casta castas`),
+};
+
+/** "Vint.", "Qté" and "Sub-type" as `HEADER_WORDS` has them. */
 const headerKey = (header: string) =>
-  header.toLowerCase().replace(/[^\p{L}\p{N}#]/gu, "");
+  foldAccents(header.normalize("NFKC")).replace(/[^\p{L}\p{N}#]/gu, "");
 
 /** Whether a header says that its column holds the drinks' names. */
-export const namesTheName = (header: string): boolean =>
-  HEADER_WORDS.name.test(headerKey(header));
+export const namesTheName = (header: string): boolean => {
+  const key = headerKey(header);
+  return HEADER_WORDS.name.has(key) || key === "vin" || key === "nombre";
+};
+
+const headerNames = (key: string, field: Named): boolean =>
+  HEADER_WORDS[field].has(key) ||
+  (field === "bottles" && NUMBER_OF_BOTTLES.test(key));
+
+/**
+ * The field a header names, or none. Two words name another in another
+ * language, so their cells say which: "Vin" is short for vintage or French
+ * for the wine, "Nombre" is Spanish for the name or French for how many.
+ */
+const saidBy = (header: string, cells: readonly string[]): Named | null => {
+  const key = headerKey(header);
+  const mostly = (fits: RegExp) =>
+    cells.filter((cell) => fits.test(cell)).length * 2 > cells.length;
+  if (key === "vin") {
+    return cells.length === 0 || mostly(YEAR_CELL) ? "year" : "name";
+  }
+  if (key === "nombre") return mostly(/^\d{1,3}$/) ? "bottles" : "name";
+  return (
+    (Object.keys(HEADER_WORDS) as Named[]).find((field) =>
+      headerNames(key, field),
+    ) ?? null
+  );
+};
+
+/** A kind must be read in one of its cells at least. */
+const weaklySaidBy = (header: string, cells: readonly string[]): Named | null =>
+  (Object.keys(WEAK_WORDS) as Named[]).find(
+    (field) =>
+      WEAK_WORDS[field]?.has(headerKey(header)) &&
+      (field !== "kind" ||
+        cells.length === 0 ||
+        cells.some((cell) => kindOf(cell) !== null)),
+  ) ?? null;
 
 const norm = (text: string) =>
   text.normalize("NFC").trim().toLowerCase().replace(/\s+/g, " ");
 
-/** Each field to the first header that names it; the rest skipped. */
-export function guessMap(headers: readonly string[]): Field[] {
+/**
+ * Each field to the first header that names it; the rest skipped. `cellsIn`:
+ * what a column holds, for a header that could be either of two.
+ */
+export function guessMap(
+  headers: readonly string[],
+  cellsIn: (column: number) => readonly string[] = () => [],
+): Field[] {
   const map: Field[] = headers.map(() => "skip");
-  for (const field of Object.keys(HEADER_WORDS) as Exclude<Field, "skip">[]) {
-    const column = headers.findIndex(
-      (header, index) =>
-        map[index] === "skip" && HEADER_WORDS[field].test(headerKey(header)),
-    );
-    if (column >= 0) map[column] = field;
-  }
+  const take = (field: Named | null, column: number) => {
+    if (field !== null && map[column] === "skip" && !map.includes(field))
+      map[column] = field;
+  };
+  headers.forEach((header, column) => {
+    take(saidBy(header, cellsIn(column)), column);
+  });
+  headers.forEach((header, column) => {
+    take(weaklySaidBy(header, cellsIn(column)), column);
+  });
   // No header named the name: the first column is the likeliest.
   if (!map.includes("name") && map[0] === "skip") map[0] = "name";
   return map;
@@ -95,9 +200,12 @@ export function readColumns(sheet: Sheet): {
   guessed: ReadonlySet<number>;
 } {
   const guessed = new Set<number>();
-  const map = guessMap(sheet.headers);
-  const said = sheet.headers.map((header) =>
-    Object.values(HEADER_WORDS).some((words) => words.test(headerKey(header))),
+  const cellsIn = (column: number) => cellsOf(sheet, column);
+  const map = guessMap(sheet.headers, cellsIn);
+  const said = sheet.headers.map(
+    (header, column) =>
+      (saidBy(header, cellsIn(column)) ??
+        weaklySaidBy(header, cellsIn(column))) !== null,
   );
   map.forEach((field, column) => {
     if (field === "name" && !said[column]) guessed.add(column);

@@ -873,7 +873,7 @@ describe("importing a file", () => {
 
   test("a file with no name column asks which one it is, and sends nothing (R-433)", async () => {
     await open();
-    await load("Producer,Cuvee,Year,Kind,Qty\nNorton,Alpha,2016,Red,1\n");
+    await load("Producer,Lot,Year,Kind,Qty\nNorton,Alpha,2016,Red,1\n");
     assert.match(page(), /Pick which column is the name\./);
     assert.doesNotMatch(page(), /No name|To finish/);
     assert.equal(server.matches.length, 0);
@@ -1014,6 +1014,41 @@ describe("importing a file", () => {
     assert.equal(fold?.getAttribute("aria-expanded"), "true");
     assert.match(page(), /Check this · 2006/);
     assert.ok(button(/^Column 2, When, is Year, check this$/));
+  });
+
+  test("no bottle count is said, and a column picked for it counts (R-459)", async () => {
+    for (const desktop of [false, true]) {
+      wide = desktop;
+      await open();
+      await load("Name,Kind,Wo\nAlpha,Beer,6\nBeta,Beer,2\n");
+      assert.match(page(), /No bottle count: 1 for each row/);
+      button(/^Add 2/);
+      const pick = button(/^Pick a column$/);
+      await act(async () => {
+        pick.focus();
+        pick.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+      const items = [
+        ...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+      ];
+      assert.deepEqual(
+        items.map((item) => item.textContent),
+        ["Kind", "Wo"],
+      );
+      await act(async () => items[1]?.click());
+      await settle();
+      assert.doesNotMatch(page(), /No bottle count/);
+      button(/^Add 8/);
+      act(() => root.unmount());
+      document.body.innerHTML = "";
+      sessionStorage.clear();
+    }
+    await open();
+    await load("Brauerei,Name,Typ,Anzahl\nAugustiner,Edelstoff,Bier,6\n");
+    assert.doesNotMatch(page(), /No bottle count/);
+    button(/^Add 6/);
   });
 
   test("files: a Windows-1252 one, a semicolon one, and one that isn't text", async () => {
