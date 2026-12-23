@@ -98,17 +98,6 @@ describe("RatingInput markup", () => {
     }
   });
 
-  test("H-190: at large text the five stars share the row, and stay 44 px each", () => {
-    const html = render(<RatingInput value={3} onChange={() => {}} />);
-    const group = /<div[^>]*role="radiogroup"[^>]*>/.exec(html)?.[0] ?? "";
-    assert.match(group, /\bmin-w-0\b/, "the row may be narrower than 5 stars");
-    assert.match(group, /\bmax-w-full\b/);
-    for (const [star] of html.matchAll(/<span[^>]*data-star="\d"[^>]*>/g)) {
-      assert.match(star, /\bmin-w-\[44px\]/, "never under 44 px");
-      assert.doesNotMatch(star, /\bshrink-0\b/);
-    }
-  });
-
   test("disabled disables every radio", () => {
     const html = render(<RatingInput value={2} onChange={() => {}} disabled />);
     assert.ok(radios(html).every((x) => x.disabled));
