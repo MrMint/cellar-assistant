@@ -288,8 +288,7 @@ const confirmDraft = async (
   draftId: string,
 ): Promise<Outcome> => {
   const { batchId, actorUserId } = run;
-  const actors = deps.actors(run.ctx);
-  const draft = actors(ItemOnboardingActorDescriptor, draftId);
+  const draft = deps.actors(run.ctx)(ItemOnboardingActorDescriptor, draftId);
   const answer = await draft.claimForBatch({ batchId, actorUserId });
   if (answer.claimed === null) return failed(answer.code);
   const { claimed } = answer;
@@ -308,9 +307,11 @@ const confirmDraft = async (
     // Nothing went in, so nothing is left: no drink nobody has, and the draft
     // on To finish as it was.
     if (!exists) {
-      await actors(ItemActorDescriptor, itemActorId(item)).takeBackCreated({
-        actorUserId,
-      });
+      await deps
+        .actors(run.ctx)(ItemActorDescriptor, itemActorId(item))
+        .takeBackCreated({
+          actorUserId,
+        });
     }
     await draft.reopenFromBatch({
       batchId,
@@ -378,18 +379,19 @@ const runSet = async (
           ];
     }),
   );
-  const actors = deps.actors(run.ctx);
   return eachInTurn(entries, failed, async ({ before }, subjectId) => {
     // On a repeat, the write its `before` was taken for: a draft the person
     // has changed in between is theirs, and Undo would lose that change.
     const stamp = stampOf(before) ?? found.get(subjectId)?.stamp;
     if (stamp === undefined) return failed("NOT_FOUND");
-    return actors(ItemOnboardingActorDescriptor, subjectId).patchDraft({
-      batchId,
-      actorUserId,
-      stamp,
-      pick: payload.pick,
-    });
+    return deps
+      .actors(run.ctx)(ItemOnboardingActorDescriptor, subjectId)
+      .patchDraft({
+        batchId,
+        actorUserId,
+        stamp,
+        pick: payload.pick,
+      });
   });
 };
 
@@ -416,13 +418,13 @@ export const runDraftPage: Handler["runPage"] = async (deps, run, entries) => {
  * `null`, or why they stay.
  */
 const takeOutBottles = async (
-  { db, actors }: BatchDeps,
+  deps: BatchDeps,
   { ctx, batchId, actorUserId }: BatchRun,
   { bottleIds }: StoredBatchEntry,
   draftId: string,
 ): Promise<BatchEntryCode | null> => {
   if (bottleIds.length === 0) return null;
-  const there = await db
+  const there = await deps.db
     .select({
       cellarItemId: cellarItems.id,
       cellarId: cellarItems.cellarId,
@@ -439,19 +441,18 @@ const takeOutBottles = async (
   ) {
     return "CHANGED";
   }
-  const results = await actors(ctx)(
-    CellarActorDescriptor,
-    first.cellarId,
-  ).undoMany({
-    batchId,
-    actorUserId,
-    bottles: there.map(({ cellarItemId, afterStamp }) => ({
-      cellarItemId,
-      afterStamp,
-      restore: null,
-      group: draftId,
-    })),
-  });
+  const results = await deps
+    .actors(ctx)(CellarActorDescriptor, first.cellarId)
+    .undoMany({
+      batchId,
+      actorUserId,
+      bottles: there.map(({ cellarItemId, afterStamp }) => ({
+        cellarItemId,
+        afterStamp,
+        restore: null,
+        group: draftId,
+      })),
+    });
   const kept = results.find(({ status }) => status !== "UNDONE");
   return kept === undefined ? null : (kept.code ?? "CHANGED");
 };
@@ -483,20 +484,20 @@ const undoConfirm = async (
   }
   const kept = await takeOutBottles(deps, run, entry, draftId);
   if (kept !== null) return stayed(kept);
-  const actors = deps.actors(run.ctx);
   if (entry.created !== null) {
     // A drink somebody has used since stays in the catalog, quietly (D10).
-    await actors(
-      ItemActorDescriptor,
-      itemActorId(entry.created),
-    ).takeBackCreated({ actorUserId });
+    await deps
+      .actors(run.ctx)(ItemActorDescriptor, itemActorId(entry.created))
+      .takeBackCreated({ actorUserId });
   }
-  return actors(ItemOnboardingActorDescriptor, draftId).reopenFromBatch({
-    batchId,
-    actorUserId,
-    afterStamp: entry.afterStamp ?? "",
-    discard: false,
-  });
+  return deps
+    .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
+    .reopenFromBatch({
+      batchId,
+      actorUserId,
+      afterStamp: entry.afterStamp ?? "",
+      discard: false,
+    });
 };
 
 export const undoDraftPage: Handler["undoPage"] = async (
