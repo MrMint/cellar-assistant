@@ -11859,7 +11859,9 @@ type Viewer {
 
   """Bottles worth opening tonight, in the cellars you created or co-own."""
   drinkTonight(
-    """Only this cellar. One you created or co-own."""
+    """
+    One you created or co-own: only your cellars at its place, or it alone when it has none.
+    """
     cellarId: ID
 
     """Of each reason, at most 20."""
