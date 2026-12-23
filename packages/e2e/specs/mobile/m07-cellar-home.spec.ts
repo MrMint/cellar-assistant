@@ -262,7 +262,11 @@ test("All bottles: every cellar in one list, each tile saying its cellar", async
   noise,
 }) => {
   await page.goto("/cellars");
-  await page.locator('[data-slot="cellars-all-bottles"]').click();
+  // While the page streams in, a hidden copy of the row waits beside the drawn one.
+  await page
+    .locator('[data-slot="cellars-all-bottles"]')
+    .filter({ visible: true })
+    .click();
   await expect(page).toHaveURL(/\/cellars\/all$/);
   await expect(
     page.locator("#main-content").getByRole("heading", { name: "All bottles" }),
