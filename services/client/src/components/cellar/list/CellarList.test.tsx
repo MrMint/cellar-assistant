@@ -42,8 +42,9 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { AddedToday, BottlePane, BottlePhoto, CellarList, shareCellar } =
-  await import("./CellarList");
+const { AddedToday } = await import("./AddedToday");
+const { BottlePane, BottlePhoto } = await import("./BottlePane");
+const { CellarList, shareCellar } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 

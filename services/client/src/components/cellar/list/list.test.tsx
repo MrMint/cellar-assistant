@@ -32,7 +32,8 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const { AddedToday, CellarList } = await import("./CellarList");
+const { AddedToday } = await import("./AddedToday");
+const { CellarList } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
