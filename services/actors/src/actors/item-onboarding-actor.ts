@@ -156,6 +156,7 @@ import {
   ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_QUANTITY_MAX,
   type OnboardingCandidateDto,
+  REFUSED_ITEMS_KEY,
   type ReferenceKind,
   requireItemAttributes,
   storedCandidatesOf,
@@ -1251,12 +1252,6 @@ const matchAnswerOf = (fields: unknown, stored: unknown): MatchAnswer => {
     ? "kept"
     : "none";
 };
-
-/**
- * R-566 (LB51): the drinks the person turned down for this draft, beside its
- * look-alikes in `defaults`. The API's `ItemOnboarding.refusedItemIds`.
- */
-const REFUSED_ITEMS_KEY = "refusedItemIds";
 
 /** A draft's stored lookup, as that answer leaves it. */
 const lookupAs = (match: MatchAnswer, stored: unknown) => {

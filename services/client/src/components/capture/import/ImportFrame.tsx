@@ -54,7 +54,13 @@ export function ImportFrame({
       // and its swipe close it here.
       className={
         desktop
-          ? cn("gap-0 p-0", wide ? "sm:max-w-[1080px]" : "sm:max-w-[880px]")
+          ? cn(
+              "gap-0 p-0",
+              // R-572: centred beside the 88 px rail, 16 px clear of each side.
+              wide
+                ? "sm:max-w-[min(1080px,calc(100%-7.5rem))]"
+                : "sm:max-w-[min(880px,calc(100%-7.5rem))]",
+            )
           : "h-dvh rounded-none data-[vaul-drawer-direction=bottom]:max-h-dvh"
       }
     >

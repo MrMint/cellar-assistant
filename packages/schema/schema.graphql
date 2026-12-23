@@ -4705,6 +4705,11 @@ type ItemOnboarding {
   itemType: ItemType!
 
   """
+  Its `itemType` only fills the column: the read or the import row named no kind, and nobody has chosen one since.
+  """
+  kindUnknown: Boolean!
+
+  """
   How many catalog items a `WHICH_ONE` draft may be: one asks if it is that one, more ask which. Null when it asks neither.
   """
   matchCount: Int

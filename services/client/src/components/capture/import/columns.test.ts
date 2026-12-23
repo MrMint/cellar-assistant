@@ -13,7 +13,12 @@ import {
   yearOf,
   yearReadOf,
 } from "./columns";
-import { MAX_IMPORT_ROWS, parseDelimited, parseSheet } from "./parse";
+import {
+  MAX_IMPORT_ROWS,
+  parseDelimited,
+  parseSheet,
+  withFirstRow,
+} from "./parse";
 
 describe("parseDelimited", () => {
   it("reads quoted fields with commas, quotes and line breaks", () => {
@@ -38,6 +43,7 @@ describe("parseSheet", () => {
           ["B", ""],
         ],
         numbers: [2, 3],
+        headerNumber: 1,
         over: 0,
       },
     });
@@ -670,6 +676,71 @@ describe("what is left, cases, titles and totals (LB45)", () => {
       numbers: outcome.sheet.numbers,
     };
   };
+
+  it("R-567: a last row that is only a number is a sum, a drink's number isn't", () => {
+    const head = "Wine,Producer,Vintage,Color,Bottles";
+    expect(
+      readFile(`${head}\nAlpha,A,2019,Red,2\nBeta,B,,White,3\n,,,,5`).rows,
+    ).toEqual([
+      ["Alpha", 2],
+      ["Beta", 3],
+    ]);
+    // Drinks named by a number, or with a year and no name.
+    expect(readFile(`${head}\n1865,,,,5\n,,2015,,2`).rows).toEqual([
+      ["1865", 5],
+      ["", 2],
+    ]);
+  });
+
+  it.each([
+    "Cases",
+    "No. of cases",
+    "Cases in cellar",
+    "Kisten",
+    "Caisses",
+    "Cajas",
+    "Casse",
+    "Caixas",
+  ])("R-568: %s is the count, to be checked and not multiplied", (header) => {
+    expect(
+      readFile(
+        `Wine,Producer,Vintage,Color,${header}\nAlpha,A,2019,Red,1\nBeta,B,2020,Red,2`,
+      ),
+    ).toMatchObject({
+      checked: [header],
+      rows: [
+        ["Alpha", 1],
+        ["Beta", 2],
+      ],
+    });
+  });
+
+  it("R-568: bottles are the count beside cases, and a case's price is none", () => {
+    expect(readFile("Wine,Cases,Bottles\nAlpha,1,12\nBeta,2,24").rows).toEqual([
+      ["Alpha", 12],
+      ["Beta", 24],
+    ]);
+    expect(readFile("Wine,Case price\nAlpha,120\nBeta,90").map).toBe(
+      "name, skip",
+    );
+  });
+
+  it("R-569: the first row can be a drink", () => {
+    const outcome = parseSheet("\nAlpha\nBeta\nGamma\n", "names.csv");
+    if (!outcome.ok) throw new Error(outcome.reason);
+    const sheet = withFirstRow(outcome.sheet);
+    expect(sheet).toMatchObject({
+      headers: [""],
+      rows: [["Alpha"], ["Beta"], ["Gamma"]],
+      numbers: [2, 3, 4],
+    });
+    const { map } = readColumns(sheet);
+    expect(rowsOf(sheet, map).map(({ name }) => name)).toEqual([
+      "Alpha",
+      "Beta",
+      "Gamma",
+    ]);
+  });
 
   it.each([
     ["Bottles Purchased", "Bottles Remaining"],

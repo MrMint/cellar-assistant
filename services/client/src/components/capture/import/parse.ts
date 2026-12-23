@@ -3,7 +3,7 @@
  * XLSX parser is in the workspace, and adding one is a dependency change
  * this stream does not own (the PR says so).
  */
-import { fieldNamed, fieldsNamed, namesTheName } from "./columns";
+import { fieldNamed, fieldsNamed, guessMap, namesTheName } from "./columns";
 import { plain } from "./words";
 
 /** At most this many rows per file (L7, MC-import's cap). */
@@ -39,6 +39,8 @@ export type Sheet = {
   rows: string[][];
   /** Each of `rows`' number in the file, as a spreadsheet app counts it. */
   numbers: number[];
+  /** The number of the row that names them; none when it is a drink's too. */
+  headerNumber?: number;
   /** Rows the file had past {@link MAX_IMPORT_ROWS}, which are not read. */
   over: number;
 };
@@ -404,7 +406,18 @@ const withoutTotals = (
   );
   const hasYear = ({ cells }: Line): boolean =>
     years.some((column) => YEAR.test(cells[column]?.trim() ?? ""));
-  return rows.filter((row) => !readsAsTotal(row) || hasYear(row));
+  // A last row with a number and no name is a sum with no word (LB52).
+  const name = guessMap(head, (column) =>
+    rows.flatMap(({ cells }) => filled([cells[column] ?? ""])),
+  ).indexOf("name");
+  const isSum = ({ cells }: Line): boolean =>
+    (cells[name] ?? "").trim() === "" &&
+    filled(cells).every((cell) => SUM_CELL.test(cell.trim()));
+  return rows.filter(
+    (row, at) =>
+      hasYear(row) ||
+      !(readsAsTotal(row) || (at === rows.length - 1 && isSum(row))),
+  );
 };
 
 /** The file's header and its rows, at most {@link MAX_IMPORT_ROWS}. */
@@ -443,7 +456,25 @@ export function parseSheet(text: string, fileName: string): ParseOutcome {
       headers: head.map((cell) => cell.trim()),
       rows,
       numbers: read.map(({ number }) => number),
+      headerNumber: first?.number,
       over: Math.max(0, body.length - MAX_IMPORT_ROWS),
     },
+  };
+}
+
+/** Whether the row over the drinks names no column, so it may be one (LB52). */
+export const firstRowMayBeDrink = ({ headers, headerNumber }: Sheet): boolean =>
+  headerNumber !== undefined && fieldsNamed(headers) === 0;
+
+/** The sheet with the row that was read as its header as its first drink. */
+export function withFirstRow(sheet: Sheet): Sheet {
+  const { headers, headerNumber, rows, numbers, over } = sheet;
+  if (headerNumber === undefined) return sheet;
+  const all = [headers, ...rows];
+  return {
+    headers: headers.map(() => ""),
+    rows: all.slice(0, MAX_IMPORT_ROWS),
+    numbers: [headerNumber, ...numbers].slice(0, MAX_IMPORT_ROWS),
+    over: over + Math.max(0, all.length - MAX_IMPORT_ROWS),
   };
 }

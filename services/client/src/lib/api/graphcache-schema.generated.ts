@@ -5758,6 +5758,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "ENUM", name: "ItemType" },
             },
           },
+          {
+            name: "kindUnknown",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
           { name: "matchCount", type: { kind: "SCALAR", name: "Int" } },
           { name: "need", type: { kind: "ENUM", name: "DraftNeed" } },
           {

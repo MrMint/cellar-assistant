@@ -992,6 +992,41 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     });
   });
 
+  it("R-570: says whether the kind only fills the column", async () => {
+    const kindUnknown = async (over: object) => {
+      const { invoke } = stubSidecar({
+        "ItemOnboardingActor.get": () => ({
+          ...whichOne,
+          status: "NEEDS_DETAILS",
+          detectedItemType: null,
+          defaults: null,
+          ...over,
+        }),
+      });
+      const result = await run(
+        `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+             ... on ItemOnboarding { kindUnknown }
+           } }`,
+        testContext(invoke, viewer),
+      );
+      expect(result.errors).toBeUndefined();
+      return result.data?.itemOnboarding;
+    };
+    expect(await kindUnknown({})).toEqual({ kindUnknown: false });
+    expect(
+      await kindUnknown({ defaults: JSON.stringify({ unknownKind: true }) }),
+    ).toEqual({ kindUnknown: true });
+    expect(
+      await kindUnknown({ defaults: JSON.stringify({ name: "Alpha" }) }),
+    ).toEqual({ kindUnknown: true });
+    expect(
+      await kindUnknown({
+        defaults: JSON.stringify({ name: "Alpha" }),
+        detectedItemType: "WINE",
+      }),
+    ).toEqual({ kindUnknown: false });
+  });
+
   it("lists the candidates the viewer can load, best first, and strips them from defaults", async () => {
     const { invoke } = stubSidecar({
       "ItemOnboardingActor.get": () => whichOne,

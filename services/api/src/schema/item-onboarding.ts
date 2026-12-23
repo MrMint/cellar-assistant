@@ -38,6 +38,7 @@ import {
   duplicateCheckedOf,
   ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
+  isKindUnknown,
   isWhichOne,
   itemActorId,
   itemAttributeSpec,
@@ -48,6 +49,7 @@ import {
   offsetPage,
   onboardingCandidatesOf,
   parseItemActorId,
+  REFUSED_ITEMS_KEY,
   REVERSE_EDGE_MAX_PARENTS,
   readDefaultsOf,
   smartTitleCase,
@@ -225,9 +227,6 @@ const OnboardingCandidateConnection = builder.connectionObject(
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** Beside the candidates in `defaults`; the onboarding actor's own key. */
-const REFUSED_ITEMS_KEY = "refusedItemIds";
-
 const refusedItemIdsOf = (defaults: string | null): string[] => {
   const stored: unknown = defaults === null ? null : JSON.parse(defaults);
   const ids = isRecord(stored) ? stored[REFUSED_ITEMS_KEY] : null;
@@ -301,11 +300,16 @@ export const ItemOnboardingType = builder
           "look-alikes stored beside it are `candidates`, not part of this.",
         resolve: (onboarding) => {
           const text = readDefaultsOf(onboarding.defaults);
-          const read: unknown = text === null ? null : JSON.parse(text);
-          if (!isRecord(read)) return read;
-          const { [REFUSED_ITEMS_KEY]: _refused, ...proposal } = read;
-          return proposal;
+          return text === null ? null : JSON.parse(text);
         },
+      }),
+      kindUnknown: t.boolean({
+        description:
+          "Its `itemType` only fills the column: the read or the import row " +
+          "named no kind, and nobody has chosen one since.",
+        resolve: (onboarding) =>
+          isKindUnknown(onboarding.defaults) ||
+          toFinishReasonOf(onboarding, false) === "UNKNOWN_KIND",
       }),
       refusedItemIds: t.idList({
         description:

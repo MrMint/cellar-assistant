@@ -122,6 +122,12 @@ export const isKindUnknown = (defaults: unknown): boolean =>
   parsedObject(defaults)?.[UNKNOWN_KIND_KEY] === true &&
   chosenItemTypeOf(defaults) === null;
 
+/**
+ * R-566: the catalogue items its owner turned down for this draft, by None of
+ * these or Not this. They are not offered for it again.
+ */
+export const REFUSED_ITEMS_KEY = "refusedItemIds";
+
 /** The keys in `defaults` that are not the read's own proposal. */
 const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   CATALOG_CANDIDATES_KEY,
@@ -129,6 +135,7 @@ const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   FINISHES_UNDONE_KEY,
   DUPLICATE_CHECKED_KEY,
   UNKNOWN_KIND_KEY,
+  REFUSED_ITEMS_KEY,
 ];
 
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */

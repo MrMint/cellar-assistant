@@ -67,16 +67,19 @@ type Review = NonNullable<AddReviewProps["myReview"]>;
 /** The editor is never in the server's page, so nothing is typed early. */
 const NO_FORM = { current: null };
 
-/** A note not saved yet, and the stars picked with it. */
-type NoteDraft = { score?: number; text: string };
+/** What isn't saved yet: stars, a note, or both (LB50). */
+type NoteDraft = { score?: number; text?: string };
 
 const wordsOf = (text: string | null | undefined): string =>
   text == null ? "" : plainTextFromRichText(text).trim();
 
 const noteDraftOf = (kept: unknown): NoteDraft | null => {
   const { score, text } = (kept ?? {}) as { score?: unknown; text?: unknown };
-  if (typeof text !== "string") return null;
-  return { text, ...(typeof score === "number" ? { score } : {}) };
+  if (typeof text !== "string" && typeof score !== "number") return null;
+  return {
+    ...(typeof text === "string" ? { text } : {}),
+    ...(typeof score === "number" ? { score } : {}),
+  };
 };
 
 /** Keyed: in the desktop pane another item's page takes this one's place. */
@@ -142,9 +145,13 @@ const ReviewEditor = ({
   const [openedOn, setOpenedOn] = useState<Review | null>(null);
   const written = open && wordsOf(text) !== wordsOf(openedOn?.text);
   const pickedScore = score === openedOn?.score ? undefined : score;
+  const changed =
+    written || pickedScore !== undefined
+      ? { score: pickedScore, ...(written ? { text } : {}) }
+      : null;
   const { forget } = useKeptDraft(
     `rating-note:${itemId}`,
-    open ? (written ? { score: pickedScore, text } : null) : held,
+    open ? changed : held,
     (kept, typed) => {
       if (kept === null) {
         setHeld(null);
@@ -157,7 +164,7 @@ const ReviewEditor = ({
       setHeld(draft);
       if (open) {
         setScore((now) => now ?? draft.score);
-        setText(draft.text);
+        setText((now) => draft.text ?? now);
         setRestores((count) => count + 1);
       }
       return true;
