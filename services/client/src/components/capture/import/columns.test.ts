@@ -241,6 +241,15 @@ describe("cells", () => {
     }
   });
 
+  it("R-470: a volume in a count's cell is no count", () => {
+    for (const cell of ["75 cl", "750ml", "1 L", "12 fl. oz"])
+      expect([cell, bottlesOf(cell)]).toEqual([
+        cell,
+        { quantity: 1, sure: false },
+      ]);
+    expect(bottlesOf("6 x 75 cl")).toEqual({ quantity: 6, sure: false });
+  });
+
   it("R-393: 0 or fewer is none, one added anyway", () => {
     for (const cell of ["0", "-3", "−3", "0.0", "0 bottles", "x0", "- 2"])
       expect([cell, bottlesOf(cell)]).toEqual([
@@ -373,6 +382,247 @@ describe("headers in six languages (R-459)", () => {
       read("Name, Vin, Qty", "Chablis, 2019, 3", "Brut, NV, 1", "B, 2020, 1"),
     ).toBe("name, year, bottles");
     expect(read("Nombre, Bodega", "Protos, Protos")).toBe("name, maker");
+  });
+
+  /** Rows of a list: what is under each header, by its place. */
+  const CELLS: Readonly<Record<string, readonly string[]>> = {
+    number: ["1", "2", "3"],
+    size: ["75 cl", "75 cl", "150 cl"],
+    count: ["3", "6", "12"],
+    name: ["Alpha", "Beta", "Gamma"],
+    maker: ["Norton", "Ridge", "Protos"],
+    year: ["2015", "NV", "2019"],
+    kind: ["Red", "White", "Red"],
+  };
+  const orders = <T>(of: readonly T[]): T[][] =>
+    of.length < 2
+      ? [[...of]]
+      : of.flatMap((first, at) =>
+          orders(of.filter((_, other) => other !== at)).map((rest) => [
+            first,
+            ...rest,
+          ]),
+        );
+  const list = (columns: readonly (readonly [string, readonly string[]])[]) => {
+    const sheet = {
+      headers: columns.map(([header]) => header),
+      rows: [0, 1, 2].map((row) =>
+        columns.map(([, cells]) => cells[row] ?? ""),
+      ),
+      numbers: [2, 3, 4],
+      over: 0,
+    };
+    const { map, guessed } = readColumns(sheet);
+    return {
+      map: Object.fromEntries(
+        sheet.headers.map((header, at) => [header, map[at]]),
+      ),
+      checked: [...guessed].map((at) => sheet.headers[at]),
+      quantities: rowsOf(sheet, map).map(({ quantity }) => quantity),
+      names: rowsOf(sheet, map).map(({ name }) => name),
+    };
+  };
+
+  it.each([
+    ["#", "Bottle", "Quantity", "Wine", "Producer", "Vintage", "Type"],
+    ["Number", "Bottle", "Qty", "Name", "Winery", "Year", "Kind"],
+    ["Numero", "Menge", "Anzahl", "Wein", "Weingut", "Jahrgang", "Typ"],
+    ["Numéro", "Bouteille", "Quantité", "Vin", "Domaine", "Millésime", "Type"],
+    ["Número", "Botella", "Cantidad", "Vino", "Bodega", "Añada", "Tipo"],
+    [
+      "Numero",
+      "Bottiglia",
+      "Quantità",
+      "Vino",
+      "Cantina",
+      "Annata",
+      "Tipologia",
+    ],
+    [
+      "Número",
+      "Garrafa",
+      "Quantidade",
+      "Vinho",
+      "Produtor",
+      "Colheita",
+      "Tipo",
+    ],
+  ])(
+    "R-470: %s, %s and %s, in every order: only the last is the count",
+    (number, size, count, name, maker, year, kind) => {
+      const fixed = [
+        [name, CELLS.name ?? []],
+        [maker, CELLS.maker ?? []],
+        [year, CELLS.year ?? []],
+        [kind, CELLS.kind ?? []],
+      ] as const;
+      for (const three of orders([
+        [number, CELLS.number ?? []],
+        [size, CELLS.size ?? []],
+        [count, CELLS.count ?? []],
+      ] as const))
+        for (const columns of [
+          [...three, ...fixed],
+          [...fixed, ...three],
+          [...three.slice(0, 1), ...fixed, ...three.slice(1)],
+        ])
+          expect([columns.map(([header]) => header), list(columns)]).toEqual([
+            columns.map(([header]) => header),
+            {
+              map: {
+                [number]: "skip",
+                [size]: "skip",
+                [count]: "bottles",
+                [name]: "name",
+                [maker]: "maker",
+                [year]: "year",
+                [kind]: "kind",
+              },
+              checked: [],
+              quantities: [3, 6, 12],
+              names: ["Alpha", "Beta", "Gamma"],
+            },
+          ]);
+    },
+  );
+
+  it("R-470: a sized column is never the count, nor a numbered one under a weak word", () => {
+    for (const cells of [
+      ["75 cl", "75cl", "1,5 l"],
+      ["750ml", "750 mL", "375 ml"],
+      ["0,75", "0,75", "1,5"],
+      ["750", "750", "1500"],
+      ["1", "2", "3"],
+      ["1.", "2.", "3."],
+    ])
+      for (const header of [
+        ...["Menge", "Numero", "Bouteille", "#"],
+        ...(/^1\.?$/.test(cells[0] ?? "") ? [] : ["Qty", "Flaschen"]),
+      ])
+        expect([
+          header,
+          cells,
+          list([
+            ["Name", CELLS.name ?? []],
+            [header, cells],
+          ]).map[header],
+        ]).toEqual([header, cells, "skip"]);
+    // Two rows of a number column already count down the file.
+    expect(
+      read(
+        "Numero, Vino, Cantina, Annata, Tipologia, Quantità",
+        "1, Alpha, A, 2015, Rosso, 3",
+        "2, Beta, B, 2016, Rosso, 6",
+      ),
+    ).toBe("skip, name, maker, year, kind, bottles");
+    // Two bottle counts of 1 and 2 are counts.
+    expect(read("Name, Qty", "Alpha, 1", "Beta, 2")).toBe("name, bottles");
+    expect(read("Name, Menge", "Alpha, 6", "Beta, 2")).toBe("name, bottles");
+    expect(read("Name, Bottle", "Alpha, 6", "Beta, 2")).toBe("name, bottles");
+    expect(read("Name, Qty", "Alpha, 6 x 75cl")).toBe("name, bottles");
+    // Its rows' numbers are no names either.
+    expect(read("#, Whatever, Qty", "1, Alpha, 3", "2, Beta, 6")).toBe(
+      "skip, name, bottles",
+    );
+  });
+
+  it("LB38: a plain count is one even where it reads 1, 2, 3, and says so", () => {
+    for (const header of [
+      ...["Qty", "Quantity", "Anzahl", "Quantité", "Cantidad", "Quantità"],
+      ...["Quantidade", "No. of bottles", "Bottles", "Flaschen"],
+    ])
+      expect(
+        list([
+          ["Name", CELLS.name ?? []],
+          [header, ["1", "2", "3"]],
+        ]),
+      ).toMatchObject({
+        map: { [header]: "bottles" },
+        checked: [header],
+        quantities: [1, 2, 3],
+      });
+    expect(
+      list([
+        ["#", ["1", "2", "3"]],
+        ["Name", CELLS.name ?? []],
+        ["Qty", ["1", "2", "3"]],
+      ]),
+    ).toMatchObject({ map: { "#": "skip", Qty: "bottles" }, checked: ["Qty"] });
+  });
+
+  it("R-470: with two that could be the count, the one taken says so", () => {
+    const two = (one: string, other: string) => {
+      const { map, checked } = list([
+        ["Name", CELLS.name ?? []],
+        [one, ["4", "2", "9"]],
+        [other, CELLS.count ?? []],
+      ]);
+      return [map[one], map[other], checked];
+    };
+    expect(two("Numero", "Quantità")).toEqual([
+      "skip",
+      "bottles",
+      ["Quantità"],
+    ]);
+    expect(two("Bottles", "Qty")).toEqual(["skip", "bottles", ["Qty"]]);
+    expect(two("Bottle", "Bottles")).toEqual(["skip", "bottles", ["Bottles"]]);
+    expect(two("Qty", "Quantity")).toEqual(["bottles", "skip", ["Qty"]]);
+    // An empty one couldn't be.
+    expect(
+      list([
+        ["Name", CELLS.name ?? []],
+        ["Qty", []],
+        ["Bottles", CELLS.count ?? []],
+      ]),
+    ).toMatchObject({ map: { Qty: "skip", Bottles: "bottles" }, checked: [] });
+  });
+
+  it.each([
+    ["Designation", "Wine"],
+    ["Designation", "Name"],
+    ["Désignation", "Vin"],
+    ["Bezeichnung", "Wein"],
+    ["Descripción", "Vino"],
+    ["Descrizione", "Nome"],
+    ["Designação", "Vinho"],
+  ])("R-471: %s names the drink only without %s", (weak, plain) => {
+    const maker = ["Producer", CELLS.maker ?? []] as const;
+    const said = ["Monte Bello", "", "Geyserville"];
+    for (const columns of orders([
+      maker,
+      [weak, said],
+      [plain, CELLS.name ?? []],
+    ] as const))
+      expect(list(columns)).toMatchObject({
+        map: { [weak]: "skip", [plain]: "name" },
+        checked: [],
+      });
+    expect(list([maker, [weak, said]]).map[weak]).toBe("name");
+    // "Vin: Rouge" is no name.
+    expect(
+      list([
+        [weak, said],
+        [plain, ["Rouge", "Blanc", "Red"]],
+      ]).map[weak],
+    ).toBe("name");
+  });
+
+  it("reads CellarTracker's and Vivino's own exports", () => {
+    expect(
+      read(
+        "iWine, Type, Color, Category, Size, Currency, Value, Price, TotalQuantity, Quantity, Pending, Vintage, Wine, Locale, Country, Region, SubRegion, Appellation, Producer, SortProducer, Varietal, MasterVarietal, Designation, Vineyard, CT, BeginConsume, EndConsume",
+        "101, Red, Red, Dry, 750ml, USD, 200, 180, 3, 3, 0, 2015, Ridge Monte Bello, x, USA, California, x, x, Ridge, Ridge, Blend, Blend, Monte Bello, x, 95, 2025, 2045",
+        "102, White, White, Dry, 750ml, USD, 20, 18, 6, 6, 0, 2019, Ridge Chardonnay, x, USA, California, x, x, Ridge, Ridge, Chardonnay, Chardonnay, , x, 90, 2021, 2027",
+      ),
+    ).toBe(
+      "skip, kind, style, skip, skip, skip, skip, skip, skip, bottles, skip, year, name, skip, skip, skip, skip, skip, maker, skip, skip, skip, skip, skip, skip, skip, skip",
+    );
+    expect(
+      read(
+        "Winery, Wine name, Vintage, Region, Country, Regional wine style, Average rating, User cellar count, Wine type, Link to wine",
+        "Ridge, Monte Bello, 2015, California, USA, x, 4.5, 3, Red Wine, https://x",
+      ),
+    ).toBe("maker, name, year, skip, skip, skip, skip, bottles, kind, skip");
   });
 
   it("takes a word that means something else in English only where nothing plainer is there", () => {

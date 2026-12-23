@@ -222,3 +222,46 @@ describe("Weiß alone is read by the rest of its column (R-438)", () => {
     expect(styleIn("BEER", "Weiß", VALUES.BEER ?? [])).toBe("WEISSBIER");
   });
 });
+
+describe("Blanco alone is read by the rest of its column (R-472)", () => {
+  const kinds = (field: "kind" | "style", ...rows: [string, string][]) =>
+    rowsOf(
+      {
+        headers: ["Name", "Type"],
+        rows,
+        numbers: rows.map((_, at) => at + 2),
+        over: 0,
+      },
+      ["name", field],
+    ).map(({ itemType }) => itemType);
+
+  test.each(["kind", "style"] as const)("in the %s column", (field) => {
+    for (const beside of ["Reposado", "Añejo", "Extra anejo", "Joven"])
+      expect([
+        beside,
+        kinds(field, ["Fortaleza", "Blanco"], ["Ocho", beside]),
+      ]).toEqual([beside, [null, null]]);
+    for (const beside of ["Tequila", "Mezcal"])
+      expect([
+        beside,
+        kinds(field, ["Fortaleza", "Blanco"], ["Ocho", beside]),
+      ]).toEqual([beside, [null, "SPIRIT"]]);
+    // The row itself says so.
+    expect(
+      kinds(field, ["Tequila Ocho", "Blanco"], ["Rueda", "Blanco"]),
+    ).toEqual([null, "WINE"]);
+    for (const beside of ["Tinto", "Tinto joven", "Blanco", "Crianza"])
+      expect([
+        beside,
+        kinds(field, ["Rueda", "Blanco"], ["Protos", beside])[0],
+      ]).toEqual([beside, "WINE"]);
+    expect(
+      kinds(
+        field,
+        ["Rueda", "Vino blanco"],
+        ["Ocho", "Tequila blanco"],
+        ["Ocho", "Reposado"],
+      ),
+    ).toEqual(["WINE", "SPIRIT", null]);
+  });
+});

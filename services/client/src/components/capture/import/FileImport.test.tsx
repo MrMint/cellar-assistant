@@ -1016,6 +1016,40 @@ describe("importing a file", () => {
     assert.ok(button(/^Column 2, When, is Year, check this$/));
   });
 
+  test("two bottle counts: the one taken says Check this, until it is picked over (R-470)", async () => {
+    for (const desktop of [false, true]) {
+      wide = desktop;
+      await open();
+      await load(
+        "Numero;Birra;Tipologia;Quantità\n4;Alpha;Birra;3\n2;Beta;Birra;6\n",
+      );
+      button(/^Add 9/);
+      assert.match(
+        page(),
+        desktop ? /Check this · Quantità/ : /Check this · 3/,
+      );
+      const menu = button(/^Column 1, Numero, is Skip this column$/);
+      assert.ok(button(/^Column 4, Quantità, is Bottles, check this$/));
+      await act(async () => {
+        menu.focus();
+        menu.dispatchEvent(
+          new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
+        );
+      });
+      const bottles = [
+        ...document.body.querySelectorAll<HTMLElement>('[role^="menuitem"]'),
+      ].find((item) => item.textContent === "Bottles");
+      await act(async () => bottles?.click());
+      await settle();
+      button(/^Add 6/);
+      assert.doesNotMatch(page(), /Check this ·/);
+      act(() => root.unmount());
+      document.body.innerHTML = "";
+      sessionStorage.clear();
+    }
+    await open();
+  });
+
   test("no bottle count is said, and a column picked for it counts (R-459)", async () => {
     for (const desktop of [false, true]) {
       wide = desktop;
