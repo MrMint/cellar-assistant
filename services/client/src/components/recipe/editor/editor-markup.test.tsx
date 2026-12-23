@@ -19,6 +19,7 @@ mock.module("next/navigation", () => ({
 
 const { RecipeEditor } = await import("./RecipeEditor");
 const { MyRecipes } = await import("./MyRecipes");
+const { NewRecipeButton } = await import("./NewRecipeButton");
 const { readFailureCopy, StillReading } = await import("./RecipeComposer");
 const { blankForm, formFromRecipe } = await import("./recipe-draft");
 
@@ -231,4 +232,10 @@ describe("readFailureCopy", () => {
     assert.doesNotMatch(copy.message, /Nothing was saved/);
     assert.match(copy.message, /draft only you can see/);
   });
+});
+
+test("R-538: under 360 px the new-recipe button is one word, its name whole", () => {
+  const html = render(<NewRecipeButton />);
+  assert.match(html, /aria-label="New recipe"/);
+  assert.match(html, /New<span class="max-\[359px\]:hidden"> recipe<\/span>/);
 });

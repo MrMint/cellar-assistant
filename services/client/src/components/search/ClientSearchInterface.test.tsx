@@ -44,6 +44,12 @@ describe("ClientSearchInterface, the empty desk search (F-50)", () => {
     assert.match(stripTags(section), /Scan/);
   });
 
+  test("R-542: under 360 px Scan gives the field room for its word", () => {
+    const html = render(<ClientSearchInterface urlQuery={null} />);
+    const scan = /<button[^>]*aria-label="Scan a barcode"[^>]*>/.exec(html);
+    assert.match(scan?.[0] ?? "", /max-\[359px\]:w-12/);
+  });
+
   test("a query, a token or a scope draws no landing", () => {
     assert.equal(
       landing(render(<ClientSearchInterface urlQuery="barolo" />)),

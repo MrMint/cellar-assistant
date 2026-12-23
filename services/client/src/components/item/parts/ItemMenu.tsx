@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  type KeyboardEvent,
   type ReactElement,
   type ReactNode,
   useEffect,
@@ -83,6 +84,24 @@ const ICON = {
   removeRating: Star,
 } as const satisfies Record<ItemMenuAction, AppIcon>;
 
+/** The arrows, Home and End move between a menu's lines. Whether one did. */
+const moveInMenu = (event: KeyboardEvent<HTMLElement>): boolean => {
+  const lines = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[role=menuitem]"),
+  ];
+  const at = lines.indexOf(document.activeElement as HTMLElement);
+  const to = {
+    ArrowDown: at + 1,
+    ArrowUp: at === -1 ? -1 : at - 1,
+    Home: 0,
+    End: -1,
+  }[event.key];
+  if (to === undefined || lines.length === 0) return false;
+  event.preventDefault();
+  lines.at(to % lines.length)?.focus();
+  return true;
+};
+
 /** The bottle the URL names, as the menu needs it. */
 export type MenuBottle = {
   id: string;
@@ -132,6 +151,11 @@ export type ItemMenuProps = {
    * L, A, E and "." work on the page.
    */
   trigger?: ReactElement;
+  /**
+   * False where the keys are somebody else's: in the shelf's pane E edits the
+   * cellar (R-543). The rows then draw none, and none work.
+   */
+  keys?: boolean;
   /**
    * The bar the menu sits in, given the "More" popover (null without a
    * `trigger`). It may be another bar at another width: the sheets are drawn
@@ -223,6 +247,7 @@ export function ItemMenu({
   myReview,
   cellarId = null,
   trigger,
+  keys: withKeys = true,
   bar,
 }: ItemMenuProps) {
   const refreshAfterWrite = useRefreshAfterWrite();
@@ -457,7 +482,7 @@ export function ItemMenu({
 
   // Desktop keys (Cellars-desktop Keys: L, A, "." ; E from the menu's hint).
   const desktopKey = (action: ItemMenuAction) => () => {
-    if (trigger === undefined) return false;
+    if (trigger === undefined || !withKeys) return false;
     if (!entries.some((entry) => entry.action === action)) return false;
     onOpenChange(false);
     run(action);
@@ -467,7 +492,7 @@ export function ItemMenu({
   useAppKey("a", desktopKey("add"));
   useAppKey("e", desktopKey("edit"));
   useAppKey(".", () => {
-    if (trigger === undefined) return false;
+    if (trigger === undefined || !withKeys) return false;
     onOpenChange(!open);
     return true;
   });
@@ -489,11 +514,17 @@ export function ItemMenu({
           side="bottom"
           align="end"
           sideOffset={8}
+          onKeyDown={(event) => {
+            // R-543: over a pane, no key goes on to the shelf beneath.
+            if (moveInMenu(event) || (!withKeys && event.key !== "Escape")) {
+              event.stopPropagation();
+            }
+          }}
           className="flex w-[280px] flex-col p-2"
         >
           {[main, last].map((group, i) =>
             group.map((entry, j) => {
-              const keys = MENU_KEYS[entry.action];
+              const keys = withKeys ? MENU_KEYS[entry.action] : undefined;
               const Icon = ICON[entry.action];
               return (
                 <button
