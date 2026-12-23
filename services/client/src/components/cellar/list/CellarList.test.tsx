@@ -42,8 +42,9 @@ mock.module("@/components/item/ItemPane", () => ({
   useItemPaneSource: () => ({}),
 }));
 
-const { AddedToday, BottlePane, BottlePhoto, CellarList, shareCellar } =
-  await import("./CellarList");
+const { AddedToday } = await import("./AddedToday");
+const { BottlePane, BottlePhoto } = await import("./BottlePane");
+const { CellarList, shareCellar } = await import("./CellarList");
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -95,8 +96,7 @@ const bottle = (over: Partial<Bottle>): Bottle => {
 };
 
 const props = (over: Partial<Props> = {}): Props => ({
-  cellarId: "c1",
-  cellarName: "Home",
+  source: { kind: "cellar", id: "c1", name: "Home" },
   bottles: [
     bottle({ name: "Estate Red", maker: "Alto Estate", makerId: "m1" }),
     bottle({ name: "Other White", maker: "Other House", makerId: "m2" }),
@@ -184,7 +184,22 @@ describe("a search on the shelf", () => {
       <CellarList {...props({ search: "zzqx", bottles: [] })} />,
     );
     assert.doesNotMatch(none, /to-finish/);
-    assert.doesNotMatch(none, /data-slot="count-filters"/);
+    assert.doesNotMatch(none, /data-slot="(count-filters|cellar-kinds)"/);
+    assert.match(textOf(none), /No bottle matches “zzqx”/);
+  });
+
+  test("All bottles keeps Open and the kinds when a search finds nothing", () => {
+    const none = render(
+      <CellarList
+        {...props({
+          source: { kind: "all", cellars: [{ id: "c1", name: "Home" }] },
+          search: "zzqx",
+          bottles: [],
+        })}
+      />,
+    );
+    assert.match(none, /data-slot="cellar-kinds"/);
+    assert.match(none, /data-slot="cellar-open-switch"/);
     assert.match(textOf(none), /No bottle matches “zzqx”/);
   });
 });
@@ -289,7 +304,7 @@ describe("the kind strip at a desk", () => {
     );
     const strip =
       html.match(
-        /<div[^>]*aria-label="Kind"[^>]*data-slot="count-filters"[^>]*>/,
+        /<div[^>]*aria-label="Kind"[^>]*data-slot="cellar-kinds"[^>]*>/,
       )?.[0] ?? "";
     assert.ok(strip, "the strip renders");
     // H-17: a toolbar wider than its room takes a second line.
@@ -297,7 +312,9 @@ describe("the kind strip at a desk", () => {
       html,
       /data-slot="cellar-list-toolbar" class="[^"]*md:flex-wrap/,
     );
-    assert.match(strip, /md:\[&amp;_button\]:min-w-16/);
+    const cells = html.match(/<button[^>]*data-kind="[^"]*"[^>]*>/g) ?? [];
+    assert.equal(cells.length, 5);
+    for (const cell of cells) assert.match(cell, /md:min-w-14\.5/);
   });
 });
 

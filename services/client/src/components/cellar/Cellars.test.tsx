@@ -258,11 +258,16 @@ test("V3-22: with everything finished, nothing is left; a new cellar has nothing
     },
     failure: null,
   });
-  const html = (finished: number) =>
+  const html = (
+    finished: number,
+    allBottles?: { bottles: number; open: number },
+  ) =>
     renderToStaticMarkup(
       <Provider value={client}>
         <Cellars
           userId="me"
+          allBottles={allBottles}
+          drinkSoon={<p>Drink soon</p>}
           sections={{
             MINE: page(finished),
             FRIENDS: page(null),
@@ -273,4 +278,10 @@ test("V3-22: with everything finished, nothing is left; a new cellar has nothing
     );
   assert.match(html(3), /Nothing left in Garage/);
   assert.match(html(0), /Nothing in Garage yet/);
+  // A11: the page hands no counts for one cellar, so there is no row.
+  assert.doesNotMatch(html(0), /cellars-all-bottles/);
+  assert.match(
+    html(0, { bottles: 225, open: 34 }),
+    /href="\/cellars\/all".*225 bottles · 34 open.*Drink soon/,
+  );
 });

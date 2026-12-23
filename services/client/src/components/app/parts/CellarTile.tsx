@@ -4,7 +4,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
-import { type AppIcon, ICON_STROKE } from "../icons";
+import { type AppIcon, Cellar, ICON_STROKE } from "../icons";
 import { usePhoto } from "./Photo";
 import { formatKitScore, Stars } from "./Stars";
 
@@ -12,6 +12,8 @@ export type CellarTileProps = {
   /** The name; put an `app/Link` with `overlay` here to make the tile a link. */
   name: ReactNode;
   maker?: string | null;
+  /** Where it is, its cellar's name: takes the maker's line (All bottles). */
+  where?: string | null;
   /** The year ("2016", "NV"), first on the meta line. */
   year?: string | null;
   /** The style, after the year on the meta line ("2016 · Barbera"). */
@@ -84,6 +86,7 @@ const PHOTO_CAPTION =
 export function CellarTile({
   name,
   maker,
+  where,
   year,
   style,
   glyph: Glyph,
@@ -155,7 +158,21 @@ export function CellarTile({
           {name}
         </h3>
         <span className={cn("t-cap truncate", quiet)}>{meta || " "}</span>
-        <span className={cn("t-cap truncate", quiet)}>{maker || " "}</span>
+        {where ? (
+          <span
+            data-slot="cellar-tile-where"
+            className={cn("t-cap flex min-w-0 items-center gap-1.5", quiet)}
+          >
+            <Cellar
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-3.5 shrink-0"
+            />
+            <span className="truncate">{where}</span>
+          </span>
+        ) : (
+          <span className={cn("t-cap truncate", quiet)}>{maker || " "}</span>
+        )}
         {/* The board's foot (F-127, FI2-9): 75-wide stars, 6 apart, so a
             rated foot keeps the 44 heart inside a 171 tile. */}
         <div
