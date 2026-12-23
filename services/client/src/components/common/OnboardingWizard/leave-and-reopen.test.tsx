@@ -537,6 +537,7 @@ const { CaptureScope } = await import("@/components/capture/CaptureChrome");
 const { captureDrafts } = await import("@/components/capture/drafts");
 const { readDefaults } = await import("./actors/fetchDefaults");
 const { resetLayers } = await import("@/components/app/overlays/layers");
+const { holdPhoneAdd } = await import("@/components/capture/add/cold-add");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -2364,6 +2365,7 @@ describe("a barcode Search didn't know (H-78)", () => {
       itemType: "BEER",
       defaults: { name: "Spotted Cow", beer: { style: "ALE" } },
     };
+    const letGo = holdPhoneAdd();
     await render(add);
     await click(button(/Type it/), "Type it");
     await typeName("Spotted Cow Ale");
@@ -2378,6 +2380,7 @@ describe("a barcode Search didn't know (H-78)", () => {
     await click(button(/Type it/), "Type it");
     assert.deepEqual(starts(), [CODE, null]);
     assert.equal(barcodeField(), "");
+    letGo();
   });
 });
 
@@ -3178,7 +3181,8 @@ describe("Undo of a look-alike's Add on the form (VH-1)", () => {
         name: string;
         description: string;
       };
-      assert.equal(fields.name, "Case Lager Dark");
+      // LB55: the name is the drink's it was added as.
+      assert.equal(fields.name, "Case Lager");
       assert.equal(fields.description, "Dark and dry");
     } finally {
       delete answers.OnboardingCatalogMatches;
@@ -3540,6 +3544,7 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
       itemType: "WINE",
       cellarId: CELLAR,
       quantity: 3,
+      toFinishReason: "WHICH_ONE",
       draftFields: { name: "Case Red" },
       confirmedFields: ["name"],
       vintageAnswer: "UNANSWERED",

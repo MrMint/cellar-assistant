@@ -1134,6 +1134,27 @@ describe("typed under the name of a drink the catalog has (R-441)", () => {
     assert.match(strip(), /Ferryman Amber/);
     assert.match(strip(), /Checked in/);
     assert.equal(document.querySelector('[name="name"]'), null, "the camera");
+    // R-613: no photo was taken.
+    assert.ok(button(/^Done$/));
+  });
+
+  test("R-607: its Undo leaves a draft that names it, and asks about it", async () => {
+    catalog(ale("b1"));
+    await typed();
+    assert.ok(await row(), page());
+    await click(/^Check in, Ferryman Amber$/);
+    await sendOver();
+    await click(/^Undo the check-in$/);
+    assert.equal(of("ReopenDraft").length, 1);
+    const saves = of("SaveOnboardingDraft") as { input: Variables }[];
+    assert.partialDeepStrictEqual(saves.at(-1)?.input, {
+      itemType: "BEER",
+      fields: {
+        name: "Ferryman Amber",
+        noneOfThese: false,
+        match: { type: "BEER", id: "b1" },
+      },
+    });
   });
 
   test("the form's Check in asks; yes checks that one in", async () => {

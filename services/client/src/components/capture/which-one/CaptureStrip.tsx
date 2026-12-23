@@ -159,7 +159,8 @@ export function CaptureStrip({
             >
               {line.name ?? line.status}
             </span>
-            <span className="t-cap flex min-w-0 items-center gap-1 text-ink-2">
+            {/* R-612: beside two buttons the stars go under the words. */}
+            <span className="t-cap flex min-w-0 flex-wrap items-center gap-x-1 text-ink-2">
               {line.fromAi === true && line.name !== null && (
                 <AI aria-hidden className="size-3.5 shrink-0" />
               )}

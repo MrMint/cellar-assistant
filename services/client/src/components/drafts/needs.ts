@@ -86,6 +86,19 @@ export const sureKind = (
     : draft.itemType;
 
 /**
+ * LB55: nobody has said its kind (an imported row is stored as a wine): it is
+ * asked first, with none chosen.
+ */
+export const asksKind = (
+  draft: Pick<Draft, "reason" | "kindUnknown">,
+): boolean => draft.reason === "UNKNOWN_KIND" || draft.kindUnknown === true;
+
+/** What a draft with no name is called. */
+export const namelessTitle = (
+  draft: Pick<Draft, "itemType" | "reason" | "kindUnknown">,
+): string => (asksKind(draft) ? "New item" : newTitle(draft.itemType));
+
+/**
  * A need's words for the drafts that have it: one match isn't several, and a
  * drink of a known kind lacks its style.
  */
@@ -579,7 +592,7 @@ export const rowOf = (draft: Draft): DraftRow => {
       ? waits
         ? "Photo not read yet"
         : failedTitle(draft.readFailure)
-      : (name ?? maker ?? newTitle(draft.itemType));
+      : (name ?? maker ?? namelessTitle(draft));
   // An imported row with no kind is stored as a wine, as is a wine with no
   // style: neither says "Wine", since nobody may have.
   const kindKnown =

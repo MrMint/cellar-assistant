@@ -6,6 +6,7 @@
 
 import { formatCount } from "@/components/cellar/list/model";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { typeWords } from "@/components/drink-log/type-words";
 import type { ToFinishSummary } from "@/lib/api/to-finish";
 import {
   type Draft,
@@ -95,8 +96,11 @@ export const chipsOf = (
 
 export const drinks = (n: number): string =>
   `${formatCount(n)} ${n === 1 ? "drink" : "drinks"}`;
-export const bottles = (n: number): string =>
-  `${formatCount(n)} ${n === 1 ? "bottle" : "bottles"}`;
+/** `kind`: what they all are, for its own word (coffee comes in bags). */
+export const bottles = (n: number, kind = ""): string => {
+  const { container, containers } = typeWords(kind);
+  return `${formatCount(n)} ${n === 1 ? container : containers}`;
+};
 
 type Counts = {
   readonly readyDrinks: number;
@@ -123,26 +127,46 @@ export const catalogWords = ({
 export const addWords = (count: {
   readonly drinks: number;
   readonly bottles: number;
+  readonly kind?: ApiItemType;
 }): string =>
-  `Add ${count.bottles > 0 || count.drinks === 0 ? bottles(count.bottles) : drinks(count.drinks)}`;
+  `Add ${count.bottles > 0 || count.drinks === 0 ? bottles(count.bottles, count.kind) : drinks(count.drinks)}`;
 
 /** The bottles a ready draft goes in as: none, when it goes in no cellar. */
 export const bottlesOf = ({ cellarId, quantity }: Draft): number =>
   cellarId === null ? 0 : (quantity ?? 1);
 
-export type ReadyCount = { readonly drinks: number; readonly bottles: number };
+export type ReadyCount = {
+  readonly drinks: number;
+  readonly bottles: number;
+  /** R-603: one of them, when all come in the same thing; none says bottles. */
+  readonly kind?: ApiItemType;
+};
 
-/** What goes in: the server's count, less the ones cleared. */
+/**
+ * What goes in: the server's count, less the ones cleared. `ready` are those
+ * the page holds: they say what they come in once it holds them all.
+ */
 export const chosenCount = (
   { readyDrinks, readyBottles }: ToFinishSummary,
   cleared: readonly Draft[],
-): ReadyCount => ({
-  drinks: Math.max(0, readyDrinks - cleared.length),
-  bottles: Math.max(
-    0,
-    readyBottles - cleared.reduce((sum, draft) => sum + bottlesOf(draft), 0),
-  ),
-});
+  ready: readonly Draft[] = [],
+): ReadyCount => {
+  const out = new Set(cleared.map(({ id }) => id));
+  const [first, ...rest] = ready.filter(({ id }) => !out.has(id));
+  const words = (draft: Draft) => typeWords(draft.itemType).containers;
+  const alike =
+    first !== undefined &&
+    ready.length === readyDrinks &&
+    rest.every((draft) => words(draft) === words(first));
+  return {
+    drinks: Math.max(0, readyDrinks - cleared.length),
+    bottles: Math.max(
+      0,
+      readyBottles - cleared.reduce((sum, draft) => sum + bottlesOf(draft), 0),
+    ),
+    ...(alike ? { kind: first.itemType } : {}),
+  };
+};
 
 /** "169 of 171 drinks"; "171 drinks" while every one goes in. */
 export const chosenTitle = (chosen: number, all: number): string =>
@@ -192,7 +216,7 @@ export const readyFacts = (draft: Draft): string => {
   const value = fields.attributes?.[style.key];
   const count = bottlesOf(draft);
   return [
-    count > 0 ? bottles(count) : null,
+    count > 0 ? bottles(count, draft.itemType) : null,
     yearOf(draft),
     typeof value === "string" && value !== "" ? style.words(value) : null,
     fields.brandName ?? draft.displayMaker,

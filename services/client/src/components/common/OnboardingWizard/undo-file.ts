@@ -5,6 +5,7 @@ import {
 } from "@/components/capture/import/take-back";
 import { undoneWords } from "@/components/capture/which-one/add-batch";
 import type { UndoAdd } from "@/components/capture/which-one/use-undo-add";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { fieldsOf } from "@/components/drafts/needs";
 import type { RemoveItemFromCellarMutation } from "@/lib/api/cellars";
 import type { ReopenDraftMutation } from "@/lib/api/items";
@@ -55,6 +56,8 @@ export type ShelvedBottle = {
   readonly draftId?: string;
   /** VH-1, VH-5: what the form held when it was added. */
   readonly chosen?: ChosenDraft;
+  /** R-607: the catalog's drink it was added as. */
+  readonly match?: MatchedDrink;
   /** R-345: "Make it 6" was tapped since, so the draft comes back with 6. */
   readonly madeIt?: number;
 };
@@ -64,6 +67,14 @@ export type FinishedOnly = {
   readonly cellarId: null;
   readonly draftId: string;
   readonly chosen?: ChosenDraft;
+  readonly match?: MatchedDrink;
+};
+
+/** A drink the catalog had, picked for the draft. */
+export type MatchedDrink = {
+  readonly type: ApiItemType;
+  readonly id: string;
+  readonly name: string;
 };
 
 /** What one add did, for its Undo. */
@@ -79,6 +90,39 @@ export type ChosenDraft = {
   /** The person changed something on it. */
   readonly typed: boolean;
 };
+
+type DraftInput = Omit<ChosenDraft["input"], "onboardingId">;
+
+/**
+ * LB55: a draft Undo puts back names the drink it was added or checked in as,
+ * and asks about it, so finishing it never makes a copy.
+ */
+export const namingMatch = (
+  input: DraftInput,
+  match: MatchedDrink | undefined,
+): DraftInput =>
+  match === undefined
+    ? input
+    : {
+        ...input,
+        itemType: match.type,
+        fields: {
+          ...fieldsOf(input.fields),
+          name: match.name,
+          noneOfThese: false,
+          match: { type: match.type, id: match.id },
+        },
+        confirmedFields: [
+          ...new Set([...(input.confirmedFields ?? []), "name"]),
+        ],
+      };
+
+/** A reopened draft's own details, for a save that answers no match (LB42). */
+export const ownDetails = (draft: ReopenedDraft): DraftInput => ({
+  fields: { ...fieldsOf(draft.draftFields), noneOfThese: false },
+  confirmedFields: draft.confirmedFields,
+  vintageAnswer: draft.vintageAnswer,
+});
 
 /**
  * The bottle this run filed, taken from the machine's context at the moment
@@ -102,13 +146,25 @@ export const filedBottleOf = (
     alreadyIn?: number;
     /** It landed as a drink the catalog had, so nothing was made of it. */
     filedMatch?: boolean;
+    existingItemId?: string | null;
+    itemName?: string | null;
+    itemType?: ApiItemType;
     itemOnboardingId?: string;
   },
   chosen?: ChosenDraft,
 ): FiledBottle | undefined => {
   const { cellarId, cellarItemId, cellarItemIds, batchId, itemOnboardingId } =
     context;
-  const held = chosen === undefined ? {} : { chosen };
+  const { existingItemId, itemName, itemType } = context;
+  const held = {
+    ...(chosen === undefined ? {} : { chosen }),
+    ...(context.filedMatch === true &&
+    existingItemId != null &&
+    itemName &&
+    itemType !== undefined
+      ? { match: { type: itemType, id: existingItemId, name: itemName } }
+      : {}),
+  };
   if (cellarId === undefined || cellarId === null) {
     return itemOnboardingId !== undefined &&
       (context.resumed === true || context.sessionOpen === true)
@@ -248,14 +304,17 @@ export const neverADraft = (
   reopened: ReturnType<typeof unwrapResult>,
 ): boolean => !reopened.ok && reopened.error.code === "CONFLICT";
 
-/** What was on the form, when the draft is to have it again. */
+/** What the draft is to have again: what was on the form, and its drink. */
 const toPutBack = (
   back: ReopenedDraft,
   chosen: ChosenDraft | undefined,
-): ChosenDraft | undefined =>
-  back.toFinishReason === "WHICH_ONE" && chosen?.typed !== true
-    ? undefined
-    : chosen;
+  match: MatchedDrink | undefined,
+): DraftInput | undefined => {
+  // It asks about its drinks still.
+  if (back.toFinishReason === "WHICH_ONE" && chosen?.typed !== true) return;
+  if (chosen === undefined && match === undefined) return;
+  return namingMatch(chosen?.input ?? ownDetails(back), match);
+};
 
 /** VN-3: no bottle to take out: the draft comes back as its form held it. */
 const undoFinishedOnly = async (
@@ -268,7 +327,7 @@ const undoFinishedOnly = async (
     save: SaveDraft;
     closeSettled: (onboardingId: string) => Promise<void>;
   },
-  { draftId, chosen }: FinishedOnly,
+  { draftId, chosen, match }: FinishedOnly,
   progress: UndoProgress | undefined,
 ): Promise<string | null> => {
   await closeSettled(draftId).catch(() => undefined);
@@ -283,7 +342,7 @@ const undoFinishedOnly = async (
   if (!reopened.ok) {
     throw new UndoUnfinished("The draft isn’t back on To finish. Try again.");
   }
-  const back = toPutBack(reopened.data, chosen);
+  const back = toPutBack(reopened.data, chosen, match);
   // WN-5: its form may still name the cellar that refused it, before "Don't
   // add to a cellar" was picked.
   const none =
@@ -292,7 +351,7 @@ const undoFinishedOnly = async (
       : { cellarId: null, noCellar: true };
   if (back === undefined && none === undefined) return null;
   const saved = await save({
-    input: { ...back?.input, ...none, onboardingId: draftId },
+    input: { ...back, ...none, onboardingId: draftId },
   });
   return unwrapResult(saved.data?.saveDraft, "ItemOnboarding").ok
     ? null
@@ -343,7 +402,7 @@ export const undoFinish = async (
   if (filed.cellarId === null) {
     return undoFinishedOnly({ reopen, save, closeSettled }, filed, progress);
   }
-  const { draftId, cellarId, cellarItemIds, chosen, madeIt } = filed;
+  const { draftId, cellarId, cellarItemIds, chosen, match, madeIt } = filed;
   if (draftId === undefined) {
     await undoFiled(remove, takeBack, filed, progress, undoAdd);
     return null;
@@ -353,7 +412,7 @@ export const undoFinish = async (
   // R-97: the draft comes back in the cellar it was filed in, which the form
   // files itself (the finish names none). A `Which one?` takes back only what
   // was typed on its form (VH-1), and goes on asking (LB42).
-  const typed = (back: ReopenedDraft) => toPutBack(back, chosen);
+  const typed = (back: ReopenedDraft) => toPutBack(back, chosen, match);
   const keep = async (quantity?: number): Promise<boolean> => {
     if (noDraft) return true;
     if (draft === undefined) return false;
@@ -367,13 +426,11 @@ export const undoFinish = async (
                 draft.toFinishReason === "WHICH_ONE"
                   ? draft.cellarId
                   : cellarId,
-              fields: { ...fieldsOf(draft.draftFields), noneOfThese: false },
-              confirmedFields: draft.confirmedFields,
-              vintageAnswer: draft.vintageAnswer,
+              ...ownDetails(draft),
               ...(quantity === undefined ? {} : { quantity }),
             }
           : {
-              ...was.input,
+              ...was,
               onboardingId: draftId,
               cellarId,
               ...(quantity === undefined ? {} : { quantity }),
