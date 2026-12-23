@@ -1029,6 +1029,7 @@ export function CellarList({
       disabled={!online || acts.moving || acts.sorting || listAdd.busy}
       tooMany={picked.length > MOST_BOTTLES}
       phone={!desktop}
+      shelf={bottles}
       onRun={(action, chosen, to) => {
         listAdd.dismiss();
         acts.run(action, chosen, to);

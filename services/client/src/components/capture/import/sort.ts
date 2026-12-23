@@ -14,6 +14,7 @@ import {
   isItemYear,
 } from "@cellar-assistant/contracts/draft-needs";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { type TypeWords, typeWords } from "@/components/drink-log/type-words";
 import type { ImportBottleRow } from "@/lib/api/batch";
 import type { ImportRow } from "./columns";
 import { MAKER_MAX, nameTooLong, type RowMatch } from "./plan";
@@ -268,6 +269,8 @@ export type Sending = {
   rows: ImportBottleRow[];
   /** Bottles that go in. */
   bottles: number;
+  /** What they are: bags when all of them come in bags (R-603). */
+  containers: Pick<TypeWords, "container" | "containers">;
   /** Drinks the shared catalogue doesn't have yet. */
   newDrinks: number;
   /** Rows that become drafts. */
@@ -281,9 +284,14 @@ export function sendingOf(file: SortedFile, addHave: boolean): Sending {
     (row) => !staysOut(row) && (row.place !== "have" || addHave),
   );
   const landing = going.filter(({ need }) => need === null);
+  const [first, ...rest] = landing.map(({ itemType }) =>
+    typeWords(itemType ?? ""),
+  );
+  const isAlike = rest.every((one) => one.container === first?.container);
   return {
     rows: going.map(toSend),
     bottles: bottlesIn(landing),
+    containers: first !== undefined && isAlike ? first : typeWords(""),
     newDrinks: new Set(
       landing.filter(({ itemId }) => itemId === null).map(drinkKey),
     ).size,

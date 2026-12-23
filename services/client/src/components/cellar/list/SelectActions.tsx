@@ -3,7 +3,7 @@
 import { ArrowRightToLine } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { useQuery } from "urql";
-import { Add, Lists, Success, Undo } from "@/components/app/icons";
+import { Add, Lists, Star, Success, Undo } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { AnchoredSheet } from "@/components/app/overlays/AnchoredSheet";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
@@ -21,8 +21,10 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { NewCellarSheet, openAfterClose } from "../CellarForm";
 import { CellarCardFragment, GetCellarsQuery } from "../fragments";
-import { formatCount } from "./model";
+import { RateSheet } from "./ListTile";
+import { formatCount, type ListBottle } from "./model";
 import { type KindPicks, listPicks, type Pick } from "./picks";
+import type { ListTo } from "./useListAdd";
 import type { MoveTarget, SelectAction } from "./useSelectActs";
 
 /** A row of either sheet: its name, what it says beside it, its count. */
@@ -142,14 +144,31 @@ const kindWords = ({ kind, picks, unrated }: KindPicks): string => {
   return `${itemTypeTokens[kind.toUpperCase() as ApiItemType].label} · ${[goes, not].filter(Boolean).join(", ")}`;
 };
 
+/** The first of these the page has a tile of: it can be rated from here. */
+const firstOnShelf = (
+  picks: readonly Pick[],
+  shelf: readonly ListBottle[],
+): ListBottle | undefined => {
+  for (const { itemId } of picks) {
+    const bottle = shelf.find((b) => b.itemId === itemId);
+    if (bottle !== undefined) return bottle;
+  }
+  return undefined;
+};
+
 /** "Add to list" (`to-list`): your lists under each ticked kind. */
 function ListChoices({
   picked,
+  shelf,
   onAdd,
+  onRate,
   onNew,
 }: {
   picked: readonly Pick[];
-  onAdd: (list: { id: string; name: string }, kind: KindPicks) => void;
+  shelf: readonly ListBottle[];
+  onAdd: (list: ListTo, kind: KindPicks) => void;
+  /** With nothing of the kind rated: rates one of them (R-615). */
+  onRate: (bottle: ListBottle) => void;
   /** With no list of the kind: makes one for them (YB-12). */
   onNew: (kind: KindPicks) => void;
 }) {
@@ -167,13 +186,30 @@ function ListChoices({
           mine.viewerId,
           kind.kind,
         );
+        const toRate =
+          kind.picks.length > 0
+            ? undefined
+            : firstOnShelf(
+                picked.filter((p) => p.type.toLowerCase() === kind.kind),
+                shelf,
+              );
         return (
           <section key={kind.kind} aria-label={kindWords(kind)}>
             <h3 className="t-cap tabular m-0 px-2 py-1 text-ink-2">
               {kindWords(kind)}
             </h3>
             {kind.picks.length === 0 ? (
-              <Said>A list ranks what you have rated.</Said>
+              <>
+                <Said>A list ranks what you have rated.</Said>
+                {toRate !== undefined && (
+                  <ChoiceRow
+                    slot="cellar-select-rate"
+                    name={`Rate ${toRate.name}`}
+                    icon={<Star aria-hidden className="size-5 shrink-0" />}
+                    onClick={() => onRate(toRate)}
+                  />
+                )}
+              </>
             ) : lists.length > 0 ? (
               lists.map((list) => (
                 <ChoiceRow
@@ -214,9 +250,14 @@ function NewListFor({
   /** Null while it is closed. */
   kind: KindPicks | null;
   onClose: () => void;
-  onMade: (list: { id: string; name: string; kind: string }) => void;
+  onMade: (list: ListTo & { kind: string }) => void;
 }) {
-  const typed = useRef<{ name: string; list_type: string } | null>(null);
+  const typed = useRef<{
+    name: string;
+    description: string;
+    privacy: string;
+    list_type: string;
+  } | null>(null);
   return (
     <ResponsiveDialog
       open={kind !== null}
@@ -241,8 +282,12 @@ function NewListFor({
           onSubmitted={(id) => {
             const of = typed.current?.list_type ?? kind.kind;
             const name = typed.current?.name.trim() || defaultListName(of);
+            const made = {
+              description: typed.current?.description.trim() ?? "",
+              privacy: typed.current?.privacy ?? "PRIVATE",
+            };
             typed.current = null;
-            onMade({ id, name, kind: of });
+            onMade({ id, name, made, kind: of });
           }}
         />
       )}
@@ -262,6 +307,7 @@ export function SelectActions({
   disabled,
   tooMany,
   phone = false,
+  shelf,
   onRun,
   onAdd,
 }: {
@@ -273,16 +319,20 @@ export function SelectActions({
   tooMany: boolean;
   /** The buttons share the bar's width. */
   phone?: boolean;
+  /** The page's tiles, as they are rated now. */
+  shelf: readonly ListBottle[];
   onRun: (
     action: SelectAction,
     picks: readonly Pick[],
     to?: MoveTarget,
   ) => void;
-  onAdd: (list: { id: string; name: string }, kind: KindPicks) => void;
+  onAdd: (list: ListTo, kind: KindPicks) => void;
 }) {
   const [moving, setMoving] = useState(false);
   const [listing, setListing] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [rating, setRating] = useState(false);
+  const [toRate, setToRate] = useState<ListBottle | null>(null);
   const [listFor, setListFor] = useState<KindPicks | null>(null);
   const finished = picked.filter((p) => p.finished);
   const unfinished = picked.filter((p) => !p.finished);
@@ -362,6 +412,17 @@ export function SelectActions({
         {listing && (
           <ListChoices
             picked={picked}
+            shelf={shelf}
+            onRate={(bottle) => {
+              feedback("tick");
+              openAfterClose(
+                () => setListing(false),
+                () => {
+                  setToRate(bottle);
+                  setRating(true);
+                },
+              );
+            }}
             onAdd={(list, kind) => {
               feedback("press");
               setListing(false);
@@ -393,17 +454,31 @@ export function SelectActions({
           Finish{count(unfinished.length)}
         </Button>
       )}
+      {toRate !== null && (
+        <RateSheet
+          bottle={toRate}
+          open={rating}
+          onOpenChange={setRating}
+          // Back to the lists it can go on now.
+          onRated={() =>
+            openAfterClose(
+              () => setRating(false),
+              () => setListing(true),
+            )
+          }
+        />
+      )}
       <NewListFor
         kind={listFor}
         onClose={() => setListFor(null)}
-        onMade={({ id, name, kind }) => {
+        onMade={({ kind, ...list }) => {
           setListFor(null);
           const goes = listPicks(picked).find(
             (k) => k.kind === kind && k.picks.length > 0,
           );
-          if (goes !== undefined) onAdd({ id, name }, goes);
+          if (goes !== undefined) onAdd(list, goes);
           // Made of another kind than any that is ticked.
-          else notify(`${name} made`);
+          else notify(`${list.name} made`);
         }}
       />
       <NewCellarSheet

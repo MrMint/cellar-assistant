@@ -421,14 +421,17 @@ function RateButton({
  * at once and goes back if the write is refused. The stars wait until your
  * own review has been read, so a rating updates it rather than adding one.
  */
-function RateSheet({
+export function RateSheet({
   bottle,
   open,
   onOpenChange,
+  onRated = () => onOpenChange(false),
 }: {
   bottle: ListBottle;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Stars were given; it closes, unless the caller does that itself. */
+  onRated?: () => void;
 }) {
   return (
     <ResponsiveDialog
@@ -436,9 +439,7 @@ function RateSheet({
       onOpenChange={onOpenChange}
       title={`Rate ${bottle.name}`}
     >
-      {open && (
-        <RateChoices bottle={bottle} onDone={() => onOpenChange(false)} />
-      )}
+      {open && <RateChoices bottle={bottle} onDone={onRated} />}
     </ResponsiveDialog>
   );
 }

@@ -1,6 +1,13 @@
 "use client";
 
-import { type ReactNode, useId, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DropZone } from "@/components/app/DropZone";
 import { ChevronDown, Document, ListView } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
@@ -68,15 +75,61 @@ import {
 } from "./sort";
 import { styleWord } from "./style";
 
-/** A column's width in the map, by what it holds (the board's grid). */
+/**
+ * A column's width in the map, by what it holds (the board's grid). Name,
+ * maker and Status are the table's own (`PINNED_WIDTHS`).
+ */
 const WIDTH: Readonly<Record<Field, string>> = {
-  name: "w-[26%]",
-  maker: "w-[15%]",
-  year: "w-24",
-  kind: "w-32",
-  style: "w-32",
-  bottles: "w-28",
-  skip: "w-22",
+  name: "var(--w-name)",
+  maker: "var(--w-maker)",
+  year: "6.5rem",
+  kind: "8.5rem",
+  style: "8.5rem",
+  bottles: "7.5rem",
+  skip: "6rem",
+};
+const STATUS_WIDTH = "var(--w-status)";
+/** Narrow enough at `md` for a column to scroll between them. */
+const PINNED_WIDTHS =
+  "[--w-maker:9rem] [--w-name:13rem] [--w-status:11.5rem] lg:[--w-maker:10rem] lg:[--w-name:16.5rem] lg:[--w-status:12.5rem]";
+/** A cell that stays in view while the others scroll under it. */
+const PINNED = "sticky z-1 bg-surface-1";
+
+/**
+ * R-598 (LB55): name, maker and Status stay in view, in the file's own order;
+ * the other columns scroll. A pinned column keeps clear of the ones pinned
+ * before it and after it, and so does a button the keyboard brings into view.
+ */
+const layoutOf = (map: readonly Field[]) => {
+  const widths = map.map((field) => WIDTH[field]);
+  const isPinned = (column: number) =>
+    map[column] === "name" || map[column] === "maker";
+  const sum = (parts: readonly string[]) => `calc(${parts.join(" + ")})`;
+  return {
+    widths,
+    // The last column takes what is left over.
+    minWidth: sum([...widths, STATUS_WIDTH]),
+    cells: map.map((_, column) => {
+      const start = sum([
+        "0rem",
+        ...widths.filter((_, at) => at < column && isPinned(at)),
+      ]);
+      const end = sum([
+        STATUS_WIDTH,
+        ...widths.filter((_, at) => at > column && isPinned(at)),
+      ]);
+      return isPinned(column)
+        ? { className: PINNED, style: { left: start, right: end } }
+        : {
+            className:
+              "[&_button]:scroll-mr-(--pinned-end) [&_button]:scroll-ml-(--pinned-start)",
+            style: {
+              "--pinned-start": start,
+              "--pinned-end": end,
+            } as CSSProperties,
+          };
+    }),
+  };
 };
 
 /** A phone's side gutter, and the desktop dialog's. */
@@ -837,10 +890,12 @@ function Foot({
   const waiting = have.length - inCellar;
   const bottles = sending?.bottles ?? 0;
   const over = bottles > FILE_BOTTLES_MAX;
+  const { container = "bottle", containers = "bottles" } =
+    sending?.containers ?? {};
   const said =
     failed ??
     (over
-      ? `That is ${formatCount(bottles)} bottles. One import holds ${formatCount(FILE_BOTTLES_MAX)}, so split the file.`
+      ? `That is ${formatCount(bottles)} ${containers}. One import holds ${formatCount(FILE_BOTTLES_MAX)}, so split the file.`
       : null);
   const off =
     sending === null ||
@@ -923,7 +978,7 @@ function Foot({
         aria-busy={busy || undefined}
         aria-label={
           bottles > 0 && !busy
-            ? `Add ${formatCount(bottles)} ${bottles === 1 ? "bottle" : "bottles"} to ${cellarName}`
+            ? `Add ${formatCount(bottles)} ${bottles === 1 ? container : containers} to ${cellarName}`
             : undefined
         }
         onClick={() => {
@@ -1098,30 +1153,57 @@ function SheetTable({
         : (["kind", "style"] as const);
     return map.indexOf(map.includes(own) ? own : other);
   };
+  const { widths, minWidth, cells } = useMemo(() => layoutOf(map), [map]);
+  const isPinned = (column: number) => cells[column]?.className === PINNED;
   return (
-    <div className="min-h-0 overflow-auto">
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only scrolls to the button that took the focus.
+    <div
+      className="min-h-0 overflow-auto"
+      // The browser's own scroll to the focus ignores scroll-margin, and so
+      // leaves a button under the pinned columns.
+      onFocus={({ target }) => {
+        if (target.matches(":focus-visible")) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }}
+    >
       <table
         aria-label={`Preview of ${fileName}`}
-        className="w-full min-w-200 table-fixed border-separate border-spacing-x-1.5 border-spacing-y-0"
+        className={cn(
+          "w-full table-fixed border-separate border-spacing-0",
+          PINNED_WIDTHS,
+        )}
+        style={{ minWidth }}
       >
         <colgroup>
-          {map.map((field, column) => (
+          {widths.map((width, column) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-            <col key={column} className={WIDTH[field]} />
+            <col key={column} style={{ width }} />
           ))}
           <col />
         </colgroup>
         <thead className="sticky top-0 z-10 bg-surface-1">
           <tr>
             {map.map((field, column) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-              <th key={column} scope="col" className="p-0 font-normal">
+              <th
+                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                key={column}
+                scope="col"
+                className={cn(
+                  "p-0 pr-1.5 font-normal",
+                  cells[column]?.className,
+                )}
+                style={cells[column]?.style}
+              >
                 {menu(field, column)}
               </th>
             ))}
             <th
               scope="col"
-              className="t-head h-10 pl-2.5 text-left font-medium text-ink-2"
+              className={cn(
+                "t-head right-0 h-10 pl-2.5 text-left font-medium text-ink-2",
+                PINNED,
+              )}
             >
               Status
             </th>
@@ -1131,15 +1213,21 @@ function SheetTable({
               <td
                 // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
                 key={column}
-                className="t-cap truncate py-2 pl-2.5 text-ink-2"
+                className={cn(
+                  "t-cap py-2 pr-1.5 pl-2.5 align-top text-ink-2",
+                  cells[column]?.className,
+                )}
+                style={cells[column]?.style}
               >
                 {guessed.includes(column) && (
-                  <b className="font-semibold text-ink">Check this · </b>
+                  <b className="block font-semibold text-ink">Check this</b>
                 )}
-                {header}
+                <span title={header} className="line-clamp-2 wrap-break-word">
+                  {header}
+                </span>
               </td>
             ))}
-            <td />
+            <td className={cn("right-0", PINNED)} />
           </tr>
         </thead>
         <tbody>
@@ -1155,16 +1243,25 @@ function SheetTable({
                     // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
                     key={column}
                     className={cn(
-                      "t-body h-11 truncate border-edge border-t pl-2.5 text-ink",
+                      "t-body h-11 truncate border-edge border-t pr-1.5 pl-2.5 text-ink",
+                      cells[column]?.className,
                       (map[column] === "year" || map[column] === "bottles") &&
                         "tabular",
                       map[column] === "skip" && "text-ink-3",
                     )}
+                    style={cells[column]?.style}
                   >
                     {pick !== null && at === column ? (
                       <span className="flex items-center gap-2">
                         {pick}
                         <span className="truncate">{cell}</span>
+                      </span>
+                    ) : isPinned(column) ? (
+                      <span
+                        title={cell}
+                        className="line-clamp-2 wrap-break-word whitespace-normal"
+                      >
+                        {cell === "" ? "–" : cell}
                       </span>
                     ) : (
                       ((rows === null
@@ -1174,7 +1271,12 @@ function SheetTable({
                     )}
                   </td>
                 ))}
-                <td className="h-11 border-edge border-t py-1.5 pl-2.5">
+                <td
+                  className={cn(
+                    "right-0 h-11 border-edge border-t py-1.5 pl-2.5",
+                    PINNED,
+                  )}
+                >
                   {said !== null && (
                     <span className="t-cap tabular flex flex-col wrap-break-word">
                       {said.strong.map((word) => (

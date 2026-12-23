@@ -7,8 +7,8 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { PHOTO_ACCEPT } from "@/components/capture/batch/CaptureRun";
 import { useStartCaptures } from "@/components/capture/batch/useCaptures";
 import {
-  useWhere,
-  useWhereCellars,
+  useWhereCellarsRead,
+  useWhereOf,
   useWherePick,
   type WhereCellar,
   type WherePick,
@@ -100,6 +100,26 @@ export function HomeDropOverlay({
 }
 
 /**
+ * R-599: the zone while no cellar is known: the list hasn't answered or has
+ * failed, or there is none to add to. Add takes the photos and holds them, or
+ * says what it can do without a cellar.
+ */
+function HomeDropHeld({ detail }: { detail: string | null }) {
+  const openAdd = useOpenAdd();
+  if (openAdd === null) return null;
+  return (
+    <DropZone
+      scope="window"
+      accept={PHOTO_ACCEPT}
+      glyph={Camera}
+      label={HOME_DROP_LABEL}
+      {...(detail === null ? {} : { detail })}
+      onFiles={(files) => openAdd({ files })}
+    />
+  );
+}
+
+/**
  * Home-desktop `home-drop` (H5C-addb-3, MC-captures): from `lg`, a drag of
  * label photos anywhere over the window turns the content into addb's drop
  * zone, "Into <cellar>", and a drop starts reading them and opens Add. A
@@ -107,10 +127,23 @@ export function HomeDropOverlay({
  */
 export function HomeDrop() {
   const desktop = useMediaQuery(breakpointUp(HOME_DROP_FROM));
-  const where = useWhere();
+  const { cellars, failed } = useWhereCellarsRead();
+  const where = useWhereOf(cellars);
   const pick = useWherePick();
-  const cellars = useWhereCellars();
   const into = shownDropCellar({ where, pick, cellars: cellars ?? [] });
-  if (!desktop || into === null) return null;
+  if (!desktop) return null;
+  if (into === null) {
+    return (
+      <HomeDropHeld
+        detail={
+          failed
+            ? "Couldn’t load your cellars"
+            : cellars === null
+              ? "Loading your cellars"
+              : null
+        }
+      />
+    );
+  }
   return <HomeDropOverlay cellarId={into.id} cellarName={into.name} />;
 }

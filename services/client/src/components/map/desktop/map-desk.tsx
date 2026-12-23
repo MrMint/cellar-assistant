@@ -93,6 +93,10 @@ export type MapStepper = {
   previous: () => void;
 };
 
+/** Places are being picked for a plan: rows show boxes, a pin's click picks. */
+export const isPicking = (desk: Pick<MapDesk, "picks" | "pickMode">): boolean =>
+  desk.picks.length > 0 || desk.pickMode;
+
 /** What an eleventh pick hears, from a row (X) or a pin (⌘-click). */
 export const PICK_REFUSED = `A plan holds ${MAX_PICKS} places`;
 
@@ -219,16 +223,15 @@ function useDeskState(initial?: DeskStart) {
     [seen],
   );
 
-  const togglePick = useCallback(
-    (id: string) => {
-      const next = togglePickIn(picks, id);
-      if (next === null) return false;
-      setPicks(next);
-      if (next.length === 0) setPlanOpen(false);
-      return true;
-    },
-    [picks],
-  );
+  const togglePick = useCallback((id: string) => {
+    // Two pins can be picked before the next render.
+    const next = togglePickIn(picksRef.current, id);
+    if (next === null) return false;
+    picksRef.current = next;
+    setPicks(next);
+    if (next.length === 0) setPlanOpen(false);
+    return true;
+  }, []);
   const clearPicks = useCallback(() => {
     const dropped = picks;
     setPicks([]);

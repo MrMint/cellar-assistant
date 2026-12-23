@@ -303,3 +303,15 @@ describe("the map's keys are listed, and A adds a place (R-487)", () => {
     onAdd = noop;
   });
 });
+
+describe("two pins clicked quickly (R-614)", () => {
+  test("both are picked, before the first is drawn", async () => {
+    await mount(two);
+    const { togglePick } = desk();
+    await act(async () => {
+      togglePick("a");
+      togglePick("b");
+    });
+    assert.deepEqual(desk().picks, ["a", "b"]);
+  });
+});
