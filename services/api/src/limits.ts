@@ -165,6 +165,12 @@ export type ModelBackedField = {
   readonly onlyWithArgument?: string;
 };
 
+/** A batch's calls: every page but the last, and the last. */
+const BATCH_PAGES = [
+  "BottleBatchJobActor.collect",
+  "BottleBatchJobActor.start",
+] as const;
+
 /**
  * Fields, by schema coordinate, whose resolver can start a model inference.
  *
@@ -310,6 +316,24 @@ export const MODEL_BACKED_FIELDS: ReadonlyMap<string, ModelBackedField> =
       { via: ["RecipeActor.setInstructions"] },
     ],
     ["Mutation.updateRecipeGroup", { via: ["RecipeGroupActor.update"] }],
+    // qa2 PR 2: a page of drafts or import rows creates drinks, each with an
+    // embedding to come. One job runs every act, so its bottle acts count too,
+    // as do stopping and undoing, which first finish a page that died.
+    ["Mutation.addBottles", { via: BATCH_PAGES }],
+    ["Mutation.moveBottles", { via: BATCH_PAGES }],
+    ["Mutation.finishBottles", { via: BATCH_PAGES }],
+    ["Mutation.putBackBottles", { via: BATCH_PAGES }],
+    ["Mutation.confirmDrafts", { via: BATCH_PAGES }],
+    ["Mutation.importBottles", { via: BATCH_PAGES }],
+    ["Mutation.setDrafts", { via: BATCH_PAGES }],
+    ["Mutation.checkInNewDrink", { via: BATCH_PAGES }],
+    [
+      "Mutation.setBatchBottleCount",
+      { via: ["BottleBatchJobActor.setBottleCount"] },
+    ],
+    ["Mutation.stopBatch", { via: ["BottleBatchJobActor.cancel"] }],
+    ["Mutation.resumeBatch", { via: ["BottleBatchJobActor.resume"] }],
+    ["Mutation.undoBatch", { via: ["BottleBatchJobActor.undo"] }],
   ]);
 
 /** Field names that appear in any coordinate — the cheap first test. */
