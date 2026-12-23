@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { Check, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
@@ -116,7 +125,16 @@ export type PourSubject = {
   readonly itemName: string;
 };
 
+export type PourSheetHandle = {
+  /**
+   * R-409: the bottle Finished took is back, so its "How was it?" closes.
+   * Stars picked and not saved keep it open: they are the drink's.
+   */
+  putBack: (cellarItemId: string) => void;
+};
+
 type PourSheetProps = {
+  ref?: Ref<PourSheetHandle>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   bottle: PourBottle;
@@ -167,6 +185,7 @@ export function PourSheet(props: PourSheetProps) {
 }
 
 function Pouring({
+  ref,
   open,
   onOpenChange,
   bottle,
@@ -175,6 +194,17 @@ function Pouring({
 }: PourSheetProps) {
   const type = subject.itemType;
   const startStep: Step = bottle.start ?? "pour";
+  const unsaved = useRef(false);
+  useImperativeHandle(
+    ref,
+    () => ({
+      putBack: (id) => {
+        if (startStep !== "rate" || id !== bottle.cellarItemId) return;
+        if (!unsaved.current) onOpenChange(false);
+      },
+    }),
+    [startStep, bottle.cellarItemId, onOpenChange],
+  );
 
   // What the bottle was when the sheet opened: what the level starts from.
   const [before, setBefore] = useState<BottleBefore>({
@@ -612,6 +642,7 @@ function Pouring({
               else onOpenChange(false);
             }}
             onSkip={() => onOpenChange(false)}
+            unsaved={unsaved}
           />
         )}
       </ResponsiveDialog>
@@ -791,6 +822,7 @@ function RateStep({
   onRated,
   onKeep,
   onSkip,
+  unsaved,
 }: {
   subject: PourSubject;
   loading: boolean;
@@ -799,12 +831,20 @@ function RateStep({
   onRated: () => void;
   onKeep: () => void;
   onSkip: () => void;
+  /** Told whether stars are picked that no Save has taken. */
+  unsaved: RefObject<boolean>;
 }) {
   const [score, setScore] = useState<number | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const shown = score ?? kept;
   const changed = score !== null && score !== kept;
+  useEffect(() => {
+    unsaved.current = changed;
+    return () => {
+      unsaved.current = false;
+    };
+  }, [changed, unsaved]);
 
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateReview] = useMutation(UpdateItemReviewMutation);
