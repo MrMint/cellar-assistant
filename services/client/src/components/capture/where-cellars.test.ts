@@ -42,6 +42,8 @@ const LIST = {
 };
 type Reply = "hangs" | "fails" | "none" | "lists";
 let seen: ReturnType<typeof useWhereCellarsRead> | undefined;
+/** Each render that read as an account with no cellar. */
+let saidNone = 0;
 let root: ReturnType<typeof createRoot> | undefined;
 let asked = 0;
 let reply: Reply = "lists";
@@ -58,8 +60,10 @@ const hurry = () => {
 };
 const open = async () => {
   asked = 0;
+  saidNone = 0;
   const Probe = () => {
     seen = useWhereCellarsRead();
+    if (seen.cellars?.length === 0 && !seen.failed) saidNone += 1;
     return null;
   };
   const client = new Client({
@@ -108,6 +112,7 @@ test("a failed read says so, and Try again asks again", async () => {
   await wait();
   assert.equal(seen?.failed, false);
   assert.equal(seen?.cellars?.[0]?.id, "home");
+  assert.equal(saidNone, 0, "not known yet is not no cellar");
 });
 
 test("one that never answers fails, and the next is a new request", async () => {

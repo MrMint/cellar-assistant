@@ -813,6 +813,8 @@ export function useWhereCellarsRead(): WhereCellarsRead {
   }, [client, tries]);
   const retry = useCallback(() => {
     setFailed(false);
+    // Not known again: empty and not failed would read as no cellar.
+    setCellars((was) => (was?.length === 0 ? null : was));
     setTries((n) => n + 1);
   }, []);
   return { cellars, failed: isFailed, retry };
