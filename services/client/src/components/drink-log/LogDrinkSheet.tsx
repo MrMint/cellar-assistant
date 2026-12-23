@@ -21,6 +21,7 @@ import {
   Place,
   Schedule,
 } from "@/components/app/icons";
+import { OfflineStripView } from "@/components/app/overlays/OfflineStrip";
 import { RatingInput } from "@/components/app/RatingInput";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useWherePick } from "@/components/capture/where";
@@ -37,7 +38,9 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import { useUnits } from "@/components/user/units";
+import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { aiOutcome } from "@/lib/ai/outcome";
+import { checkInNewDrink } from "@/lib/api/batch";
 import { uploadFile } from "@/lib/api/files";
 import { type ResultOf, readFragment } from "@/lib/api/graphql";
 import {
@@ -45,6 +48,7 @@ import {
   failureFromTransport,
   unwrapResult,
 } from "@/lib/api/result";
+import { now as clockNow } from "@/lib/clock";
 import { layOver } from "@/lib/drafts/lay-over";
 import { useDraftOwner } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
@@ -66,14 +70,17 @@ import {
   forgetDraft,
   forgetEdit,
   isEmptyDraft,
+  type KeptSend,
   keepDraft,
   keepEdit,
   keepOlderEdits,
+  keepSend,
   keptDraftKey,
   keptEditKey,
   type OlderEdit,
   readKeptDraft,
   readKeptEdit,
+  readKeptSend,
   readOlderEdits,
 } from "./kept-draft";
 import {
@@ -87,6 +94,7 @@ import {
   type LogDraft,
   type LogDraftSubject,
   type LogSubject,
+  logFields,
   logInput,
   MAX_CHECK_IN_NOTE_LENGTH,
   noteKey,
@@ -197,6 +205,12 @@ export type LogDrinkSheetProps = {
     readonly kind: "new" | "edit";
     /** Absent when the drink is not an item (a cocktail from a menu). */
     readonly offers?: CheckInOffers;
+    /** The stars given to this glass, if any. */
+    readonly score?: number | null;
+    /** C10: the batch that made the drink with it; Undo names it. */
+    readonly batchId?: string;
+    /** Where it was, once sent from ＋. */
+    readonly placeId?: string | null;
   }) => void;
 };
 
@@ -284,15 +298,15 @@ const restaffedFrom = (befores: readonly LogDraft[], after: LogDraft) =>
  * makes one a tag of yours; "Not these" hides them. A note that names no
  * flavour gets no chips, and an AI that is unavailable or out of allowance
  * says so in a footnote — logging never waits on it.
+ *
+ * ## A drink the catalog lacks (C10)
+ *
+ * `subject` may be the draft its photo made. The one button then makes the
+ * catalog entry and the check-in together (`checkInNewDrink`), under ids kept
+ * with what is typed. Such a sheet, and any with a `head`, is ＋'s: it says
+ * "Try again" after a failure and can't be sent offline.
  */
-export function LogDrinkSheet({ subject, ...props }: LogDrinkSheetProps) {
-  if (isDraftSubject(subject)) {
-    throw new Error("Not built: checking in a drink the catalog lacks (C10)");
-  }
-  return <ItemCheckInSheet subject={subject} {...props} />;
-}
-
-function ItemCheckInSheet({
+export function LogDrinkSheet({
   open,
   onOpenChange,
   subject,
@@ -302,8 +316,14 @@ function ItemCheckInSheet({
   friends,
   defaultPlace = null,
   onSaved,
-}: Omit<LogDrinkSheetProps, "subject"> & { subject: LogSubject }) {
+}: LogDrinkSheetProps) {
   const isNew = mode.kind === "new";
+  const item = isDraftSubject(subject) ? null : subject;
+  /** What its draft is kept under. */
+  const subjectId = isDraftSubject(subject) ? subject.draftId : subject.itemId;
+  const name = isDraftSubject(subject) ? subject.name : subject.itemName;
+  const fromAdd = head !== undefined;
+  const online = useOnlineStatus();
   const fresh: LogDraft =
     defaultPlace === null
       ? EMPTY_DRAFT
@@ -329,7 +349,7 @@ function ItemCheckInSheet({
   const photoKeyOf = (person: string | null): string =>
     mode.kind === "edit"
       ? keptEditKey(person ?? "", mode.entryId)
-      : keptDraftKey(person ?? "", subject.itemId);
+      : keptDraftKey(person ?? "", subjectId);
   const photoKey = photoKeyOf(owner);
   const picked = useCheckInPhoto(photoKey);
   /** The starting photo was taken off, this opening. */
@@ -360,6 +380,13 @@ function ItemCheckInSheet({
   /** What an answer that comes later must read as it is by then. */
   const live = useRef({ draft, initial, olders });
   live.current = { draft, initial, olders };
+  /** C10: the ids it was sent under, when the tab's store refuses them. */
+  const sends = useRef(new Map<string, KeptSend>());
+  const putSend = (person: string | null, send: KeptSend | null) => {
+    if (send === null) sends.current.delete(photoKeyOf(person));
+    else sends.current.set(photoKeyOf(person), send);
+    keepSend(person, subjectId, send);
+  };
   const forget = () => {
     // A check-in sent before the session answered ends after it.
     const person = owner ?? ownerNow.current;
@@ -370,8 +397,9 @@ function ItemCheckInSheet({
       forgetEdit(person, mode.entryId);
       return;
     }
-    drafts.delete(subject.itemId);
-    forgetDraft(person, subject.itemId);
+    drafts.delete(subjectId);
+    forgetDraft(person, subjectId);
+    putSend(person, null);
   };
   const change = (said: LogDraft) => {
     // The added photo is held apart: the draft keeps what is saved.
@@ -384,9 +412,9 @@ function ItemCheckInSheet({
       keepEdit(owner, mode.entryId, initial, next);
       return;
     }
-    if (isEmptyDraft(next)) drafts.delete(subject.itemId);
-    else drafts.set(subject.itemId, next);
-    keepDraft(owner, subject.itemId, next);
+    if (isEmptyDraft(next)) drafts.delete(subjectId);
+    else drafts.set(subjectId, next);
+    keepDraft(owner, subjectId, next);
   };
   const removePhoto = () => {
     dropPhoto(photoKey);
@@ -397,7 +425,10 @@ function ItemCheckInSheet({
   const [clears, setClears] = useState(0);
   const clear = () => {
     feedback("press");
+    // What was sent already keeps its ids: it may be saved.
+    const send = sends.current.get(photoKey) ?? readKeptSend(owner, subjectId);
     forget();
+    if (send !== null) putSend(owner, send);
     setDraft(initial);
     setStartOff(false);
     setClears((times) => times + 1);
@@ -493,7 +524,7 @@ function ItemCheckInSheet({
       (resolve) => {
         const request = createRequest(ItemDrinkLogQuery, {
           type: subject.itemType,
-          itemId: subject.itemId,
+          itemId: subjectId,
           first: ENTRIES_READ,
           after,
         });
@@ -599,7 +630,7 @@ function ItemCheckInSheet({
       setDraft(
         mode.kind === "edit"
           ? openEdit(mode.entryId, mode.initial)
-          : (keptFor(subject.itemId) ??
+          : (keptFor(subjectId) ??
               (defaultPlace === null
                 ? EMPTY_DRAFT
                 : { ...EMPTY_DRAFT, place: defaultPlace })),
@@ -652,7 +683,7 @@ function ItemCheckInSheet({
       else change(layOver(opened, written, initial));
       return;
     }
-    const before = readKeptDraft(owner, subject.itemId);
+    const before = readKeptDraft(owner, subjectId);
     for (const [itemId, written] of drafts) {
       const older = readKeptDraft(owner, itemId);
       const whole = older === null ? written : layOver(older, written, fresh);
@@ -660,7 +691,7 @@ function ItemCheckInSheet({
       keepDraft(owner, itemId, whole);
     }
     if (open && isNew && before !== null) {
-      setDraft(drafts.get(subject.itemId) ?? before);
+      setDraft(drafts.get(subjectId) ?? before);
     }
   }, [owner]);
 
@@ -685,8 +716,11 @@ function ItemCheckInSheet({
   );
   /** Before an edit is sent: has the check-in changed since? */
   const [checking, setChecking] = useState(false);
+  /** A drink the catalog lacks is on its way. */
+  const [sending, setSending] = useState(false);
   const saving =
     checking ||
+    sending ||
     logState.fetching ||
     updateState.fetching ||
     companionsState.fetching;
@@ -694,22 +728,23 @@ function ItemCheckInSheet({
   // Read as the sheet opens, so the toast knows what to offer when it closes.
   const [offersRead] = useQuery({
     query: CheckInOffersQuery,
-    variables: { type: subject.itemType, itemId: subject.itemId },
+    variables: { type: subject.itemType, itemId: subjectId },
     requestPolicy: "network-only",
-    pause: !open,
+    pause: !open || item === null,
   });
   const offersFor = (score: number | null): CheckInOffers => {
+    if (item === null) return { rating: null, sealed: null };
     const read = unwrapResult(offersRead.data?.item, "QueryItemSuccess");
     if (!read.ok) return { rating: null, sealed: null };
     const { myReview, myBottles } = read.data.data;
     const bottle = myBottles.edges
       .map((edge) => edge.node)
-      .find((node) => node.id === subject.bottle?.cellarItemId);
+      .find((node) => node.id === item.bottle?.cellarItemId);
     return {
       rating:
         score === null || myReview !== null
           ? null
-          : { itemId: subject.itemId, type: subject.itemType, score },
+          : { itemId: item.itemId, type: item.itemType, score },
       sealed:
         !isNew ||
         bottle === undefined ||
@@ -721,8 +756,111 @@ function ItemCheckInSheet({
   };
   const canEditCompanions = mode.kind === "edit" && mode.canEditCompanions;
 
+  /** ＋'s words for a check-in that got no answer. */
+  const refuse = (failure: ApiFailure) =>
+    setError(
+      fromAdd && (failure.code === "TRANSPORT" || failure.code === "UNKNOWN")
+        ? { ...failure, message: "Couldn’t check in. Try again." }
+        : failure,
+    );
+
+  /**
+   * C10: the drink and its check-in, or neither. Sent again, it is the same
+   * one; what was changed since the first try is then saved over it.
+   */
+  const checkInNew = async (draftSubject: LogDraftSubject) => {
+    const person = owner ?? ownerNow.current;
+    const send = sends.current.get(photoKeyOf(person)) ??
+      readKeptSend(person, subjectId) ?? {
+        batchId: mintId(),
+        checkInId: logId,
+        sent: [whole],
+      };
+    const { batchId, checkInId, sent } = send;
+    putSend(person, { batchId, checkInId, sent: [...sent, whole] });
+    const result = await checkInNewDrink(client, {
+      batchId,
+      checkInId,
+      draftId: draftSubject.draftId,
+      log: logFields(whole),
+      ...(draftSubject.details === undefined
+        ? {}
+        : { itemType: draftSubject.itemType, ...draftSubject.details }),
+    });
+    if (!result.ok) {
+      refuse(result.error);
+      return;
+    }
+    if (result.data.drinksDone === 0) {
+      // Over and not done: those ids would only answer the same again.
+      const over = result.data.finishedAt !== null;
+      if (over) putSend(person, null);
+      setError({
+        __typename: "ValidationError",
+        code: "VALIDATION",
+        reason: null,
+        retryAt: null,
+        message: over
+          ? "This drink needs more details first. Finish it, then check in."
+          : "Couldn’t check in. Try again.",
+      });
+      return;
+    }
+    // "Now" is no time to `updateInput`, but over one that may have landed it is.
+    const patch =
+      whole.drankAt === null && sent.some(({ drankAt }) => drankAt !== null)
+        ? {
+            ...changedFrom(sent, whole),
+            drankAt: new Date(clockNow()).toISOString(),
+          }
+        : changedFrom(sent, whole);
+    if (Object.keys(patch).length > 0) {
+      const updated = unwrapResult(
+        (await updateDrinkLog({ id: checkInId, input: patch })).data
+          ?.updateDrinkLog,
+        "ItemCheckIn",
+      );
+      if (!updated.ok) {
+        refuse(updated.error);
+        return;
+      }
+    }
+    if (restaffedFrom(sent, whole)) {
+      const staffed = unwrapResult(
+        (
+          await setCompanions({
+            id: checkInId,
+            companionIds: [...whole.companionIds],
+          })
+        ).data?.setDrinkLogCompanions,
+        "ItemCheckIn",
+      );
+      if (!staffed.ok) {
+        refuse(staffed.error);
+        return;
+      }
+    }
+    forget();
+    onOpenChange(false);
+    announceDrinkLogChanged(null);
+    onSaved?.({
+      entryId: checkInId,
+      drinkerCount: 1 + whole.companionIds.length,
+      kind: "new",
+      score: whole.score,
+      batchId,
+      placeId: whole.place?.id ?? null,
+    });
+  };
+
   const save = async () => {
     setError(null);
+    if (item === null) {
+      if (!isDraftSubject(subject)) return;
+      setSending(true);
+      await checkInNew(subject).finally(() => setSending(false));
+      return;
+    }
     if (mode.kind === "edit") {
       const befores = [initial, ...tried.current];
       const patch = changedFrom(befores, whole);
@@ -777,7 +915,7 @@ function ItemCheckInSheet({
       }
       forget();
       onOpenChange(false);
-      announceDrinkLogChanged(subject.itemId);
+      announceDrinkLogChanged(item.itemId);
       onSaved?.({
         entryId: mode.entryId,
         drinkerCount: 1,
@@ -787,30 +925,34 @@ function ItemCheckInSheet({
       return;
     }
     const result = unwrapResult(
-      (await logDrink({ id: logId, input: logInput(subject, whole) })).data
+      (await logDrink({ id: logId, input: logInput(item, whole) })).data
         ?.logDrink,
       "LoggedDrinkPayload",
     );
     if (!result.ok) {
-      setError(result.error);
+      refuse(result.error);
       return;
     }
     // Sent: the draft goes (RSH-18).
     forget();
     onOpenChange(false);
-    announceDrinkLogChanged(subject.itemId);
+    announceDrinkLogChanged(item.itemId);
     onSaved?.({
       entryId: result.data.entry.id,
       drinkerCount: result.data.drinkerCount,
       kind: "new",
       offers: offersFor(draft.score),
+      ...(fromAdd
+        ? { score: draft.score, placeId: whole.place?.id ?? null }
+        : {}),
     });
   };
 
   /** Something here is not saved, so it can be thrown away. */
   const written =
     picked !== null ||
-    (isNew ? !isEmptyDraft(draft) : draftChanged(initial, draft));
+    (isNew && !fromAdd ? !isEmptyDraft(draft) : draftChanged(initial, draft));
+  const offline = fromAdd && !online;
 
   return (
     <ResponsiveDialog
@@ -820,8 +962,8 @@ function ItemCheckInSheet({
       }}
       dismissible={!saving}
       title={isNew ? "Check in" : "Edit check-in"}
-      hideTitle={head !== undefined}
-      description={subject.itemName}
+      hideTitle={fromAdd}
+      description={name}
       // DSA-90: from `md` the board's 560 dialog (Cellars-desktop
       // item-checkin), its buttons at the right, Cancel outlined (FR-1).
       className="md:max-w-[560px]"
@@ -838,7 +980,7 @@ function ItemCheckInSheet({
           </Button>
           <Button
             className="min-w-0 flex-1 md:flex-none"
-            disabled={saving || uploading || whenProblem !== null}
+            disabled={saving || uploading || offline || whenProblem !== null}
             aria-busy={saving || uploading || undefined}
             onClick={() => void save()}
           >
@@ -849,7 +991,9 @@ function ItemCheckInSheet({
               : isNew
                 ? saving
                   ? "Checking in"
-                  : "Check in"
+                  : fromAdd && error !== null
+                    ? "Try again"
+                    : "Check in"
                 : saving
                   ? "Saving"
                   : "Save"}
@@ -857,10 +1001,15 @@ function ItemCheckInSheet({
         </div>
       }
     >
+      {open && offline && (
+        <div role="status" className="mb-3">
+          <OfflineStripView state="offline" />
+        </div>
+      )}
       {open && head !== undefined && (
         <CheckInHead
           title={isNew ? "Check in" : "Edit check-in"}
-          name={subject.itemName}
+          name={name}
           head={head}
         />
       )}
@@ -932,6 +1081,7 @@ function ItemCheckInSheet({
           onWhenProblem={setWhenProblem}
           photo={photo}
           photoAtHead={head?.photoUrl !== undefined && picked === null}
+          fromAdd={fromAdd}
           onPickPhoto={(file) =>
             void addPhoto(photoKey, file, (chosen, signal) =>
               uploadFile(client, chosen, "check-in-photo", {
@@ -997,7 +1147,7 @@ function CheckInHead({
 type FormProps = {
   draft: LogDraft;
   onChange: (next: LogDraft) => void;
-  subject: LogSubject;
+  subject: LogSubject | LogDraftSubject;
   logId: string;
   allowCompanions: boolean;
   /** A new log defaults to now; an edit shows the entry's own time. */
@@ -1007,6 +1157,11 @@ type FormProps = {
   photo?: CheckInPhoto | null;
   /** The sheet's head shows it: closed, the picker's own picture isn't drawn. */
   photoAtHead?: boolean;
+  /**
+   * Opened from ＋: Where is as wide as its place's name, the photo's chip
+   * shows it, and Where offers "Not at a place".
+   */
+  fromAdd?: boolean;
   onPickPhoto?: (file: File) => void;
   onRemovePhoto?: () => void;
   friends?: readonly DrinkLogFriend[];
@@ -1028,6 +1183,7 @@ export function LogDrinkForm({
   onWhenProblem,
   photo = null,
   photoAtHead = false,
+  fromAdd = false,
   onPickPhoto,
   onRemovePhoto,
   friends,
@@ -1047,6 +1203,55 @@ export function LogDrinkForm({
   useEffect(() => {
     if (error !== null) problem.current?.scrollIntoView({ block: "nearest" });
   }, [error]);
+
+  const ends = (
+    <>
+      <PickerButton
+        picker="where"
+        className={fromAdd ? "flex-1" : undefined}
+        shown={shown}
+        onToggle={toggle}
+        icon={<Place aria-hidden strokeWidth={ICON_STROKE} />}
+        set={draft.place !== null}
+        label="Where"
+        row={{ label: "Where", value: draft.place?.name ?? "Add a place" }}
+      >
+        {draft.place?.name ?? "Where"}
+      </PickerButton>
+      <PickerButton
+        picker="photo"
+        shown={shown}
+        onToggle={toggle}
+        className={
+          fromAdd ? (draft.place === null ? "flex-1" : "shrink-0") : undefined
+        }
+        // Beside a place on a narrow phone the picture says it.
+        wordsClassName={
+          fromAdd && draft.place !== null ? "max-[379px]:hidden" : undefined
+        }
+        icon={
+          fromAdd && photo?.status === "added" ? (
+            // biome-ignore lint/performance/noImgElement: the photo just taken, a data or blob URL.
+            <img
+              src={photo.url}
+              alt=""
+              className="size-6 shrink-0 rounded-[4px] object-cover"
+            />
+          ) : (
+            <Camera aria-hidden strokeWidth={ICON_STROKE} />
+          )
+        }
+        set={draft.photoFileId !== null}
+        label="Photo"
+        row={{
+          label: "Photo",
+          value: draft.photoFileId === null ? "Add one" : "1 photo",
+        }}
+      >
+        {draft.photoFileId === null ? "Photo" : "1 photo"}
+      </PickerButton>
+    </>
+  );
 
   return (
     <div className="flex flex-col gap-5 pb-2">
@@ -1102,31 +1307,12 @@ export function LogDrinkForm({
         >
           {whenLabel(draft.drankAt, now)}
         </PickerButton>
-        <PickerButton
-          picker="where"
-          shown={shown}
-          onToggle={toggle}
-          icon={<Place aria-hidden strokeWidth={ICON_STROKE} />}
-          set={draft.place !== null}
-          label="Where"
-          row={{ label: "Where", value: draft.place?.name ?? "Add a place" }}
-        >
-          {draft.place?.name ?? "Where"}
-        </PickerButton>
-        <PickerButton
-          picker="photo"
-          shown={shown}
-          onToggle={toggle}
-          icon={<Camera aria-hidden strokeWidth={ICON_STROKE} />}
-          set={draft.photoFileId !== null}
-          label="Photo"
-          row={{
-            label: "Photo",
-            value: draft.photoFileId === null ? "Add one" : "1 photo",
-          }}
-        >
-          {draft.photoFileId === null ? "Photo" : "1 photo"}
-        </PickerButton>
+        {/* One row of its own from ＋, so a place's name reads in full. */}
+        {fromAdd ? (
+          <div className="col-span-2 flex gap-3 md:contents">{ends}</div>
+        ) : (
+          ends
+        )}
       </div>
 
       {shown === "who" && allowCompanions && (
@@ -1153,6 +1339,7 @@ export function LogDrinkForm({
         <PlacePicker
           place={draft.place}
           onChange={(place) => patch({ place })}
+          {...(fromAdd ? { onNone: () => setShown(null) } : {})}
         />
       )}
       <PhotoPicker
@@ -1192,6 +1379,8 @@ function PickerButton({
   set,
   label,
   row,
+  className,
+  wordsClassName,
   children,
 }: {
   picker: Picker;
@@ -1202,6 +1391,8 @@ function PickerButton({
   label: string;
   /** From md: the row's label at the left and its value at the right. */
   row: { label: string; value: string };
+  className?: string;
+  wordsClassName?: string;
   children: string;
 }) {
   return (
@@ -1215,10 +1406,13 @@ function PickerButton({
         (set || shown === picker) && "border-edge-2 bg-sel text-ink",
         // The board's row: no box, a rule under it, the value at the right.
         "md:h-auto md:min-h-13 md:rounded-none md:border-0 md:border-rule md:border-b md:bg-transparent md:px-0 md:text-ink md:hover:bg-transparent",
+        className,
       )}
     >
       {icon}
-      <span className="min-w-0 truncate md:hidden">{children}</span>
+      <span className={cn("min-w-0 truncate md:hidden", wordsClassName)}>
+        {children}
+      </span>
       <span aria-hidden className="t-body hidden flex-1 text-left md:inline">
         {row.label}
       </span>
@@ -1481,9 +1675,12 @@ function NoteAndTags({
 function PlacePicker({
   place,
   onChange,
+  onNone,
 }: {
   place: LogDraft["place"];
   onChange: (place: LogDraft["place"]) => void;
+  /** "Not at a place", as the last row before a search. */
+  onNone?: () => void;
 }) {
   const ids = useId();
   const [text, setText] = useState("");
@@ -1565,6 +1762,18 @@ function PlacePicker({
                 setText("");
               }}
             />
+          )}
+          {query.length < 2 && onNone !== undefined && (
+            <Button
+              variant="outline"
+              className="self-start"
+              onClick={() => {
+                feedback("press");
+                onNone();
+              }}
+            >
+              Not at a place
+            </Button>
           )}
           {hits.length > 0 && (
             <ul

@@ -6,9 +6,9 @@ import { AddToSheet } from "@/components/drafts/FinishOneSheet";
 import { addCountWords, unitNoun } from "@/components/item/add-to-cellar";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
-import type { CandidateItem } from "./file-candidate";
 import { KnownDrink } from "./KnownDrink";
 import { useWhichOne, WhichOneBody, type WhichOneOptions } from "./useWhichOne";
+import type { WhichOneRow } from "./which-one-rows";
 
 export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
   open: boolean;
@@ -16,7 +16,12 @@ export type WhichOneSheetProps = Omit<WhichOneOptions, "active" | "close"> & {
   /** HOME-21: a saved draft can be thrown out from here (To finish). */
   onDelete?: () => void;
   /** Check in on `In Home Cellar already`: its sheet, and no bottle added. */
-  onCheckIn?: (item: CandidateItem) => void;
+  onCheckIn?: (item: WhichOneRow) => void;
+  /**
+   * Where drinks wait (a bar): a look-alike's row only says which it is, and
+   * the strip then asks what to do with it. Nothing is added here.
+   */
+  onPick?: (row: WhichOneRow) => void;
 };
 
 /**
@@ -40,6 +45,7 @@ export function WhichOneSheet({
   onOpenChange,
   onDelete,
   onCheckIn,
+  onPick,
   ...options
 }: WhichOneSheetProps) {
   const state = useWhichOne({
@@ -92,7 +98,7 @@ export function WhichOneSheet({
             </div>
           ) : (
             <div className="grid grid-cols-2 gap-2">
-              {state.rows.length > 0 && row}
+              {state.rows.length > 0 && onPick === undefined && row}
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Finish later
               </Button>
@@ -109,7 +115,10 @@ export function WhichOneSheet({
         }
       >
         {held === undefined ? (
-          <WhichOneBody state={state} />
+          <WhichOneBody
+            state={state}
+            {...(onPick === undefined ? {} : { onPick })}
+          />
         ) : (
           <KnownDrink
             title={state.title}
@@ -121,7 +130,7 @@ export function WhichOneSheet({
             busy={busy !== null}
             {...(onCheckIn === undefined
               ? {}
-              : { onCheckIn: () => onCheckIn(held.item) })}
+              : { onCheckIn: () => onCheckIn(held) })}
             onNotThis={() => void state.none()}
           />
         )}

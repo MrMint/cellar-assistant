@@ -72,6 +72,57 @@ describe("readDefaults sends the router's answer (F-6)", () => {
   });
 });
 
+describe("where and when it was shot (C11)", () => {
+  const shot = {
+    placeId: "00000000-0000-4000-8000-000000000003",
+    photoTakenAt: "2026-12-22T18:00:00.000Z",
+  };
+  const start = (client: Client) =>
+    readDefaults({
+      urqlClient: client,
+      itemType: "WINE",
+      itemOnboardingId: "00000000-0000-4000-8000-000000000001",
+      frontLabelFileId: "00000000-0000-4000-8000-000000000002",
+      shot,
+    });
+
+  test("both go with the read, and with its second one in another kind", async () => {
+    const { client, sent } = stub("BEER");
+    await start(client);
+    for (const input of sent) {
+      assert.equal(input.placeId, shot.placeId);
+      assert.equal(input.photoTakenAt, shot.photoTakenAt);
+    }
+  });
+
+  test("a place gone by now is left out, and the label is still read", async () => {
+    const { client, sent } = stub();
+    const mutation = client.mutation.bind(client);
+    client.mutation = ((document: never, variables: { input: Input }) => {
+      if (!("placeId" in variables.input)) {
+        return mutation(document, variables as never);
+      }
+      sent.push(variables.input);
+      return {
+        toPromise: async () => ({
+          data: {
+            startItemOnboarding: {
+              __typename: "NotFoundError",
+              code: "NOT_FOUND",
+              message: "place not found",
+            },
+          },
+        }),
+      };
+    }) as never;
+    const answer = await start(client);
+    assert.equal(sent.length, 2);
+    assert.equal("placeId" in (sent[1] ?? {}), false);
+    assert.equal(answer.defaults.values.name, "Demo");
+    assert.equal(answer.cellarRefused, undefined);
+  });
+});
+
 describe("Don't add to a cellar, picked at the camera (VN-4)", () => {
   const input = {
     itemType: "WINE" as const,

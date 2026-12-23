@@ -17,6 +17,7 @@ import {
   parseDrankAt,
 } from "@cellar-assistant/contracts/check-ins";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import type { CheckInNewDrinkInput } from "@/lib/api/batch";
 
 export { MAX_CHECK_IN_NOTE_LENGTH, MAX_CHECK_IN_TAGS };
 
@@ -39,6 +40,11 @@ export type LogDraftSubject = {
   readonly draftId: string;
   readonly name: string;
   readonly itemType: ApiItemType;
+  /** What its read or its form says it is; absent, as the draft has it. */
+  readonly details?: Pick<
+    CheckInNewDrinkInput,
+    "fields" | "confirmedFields" | "vintageAnswer"
+  >;
 };
 
 export const isDraftSubject = (
@@ -216,11 +222,18 @@ export type LogDrinkVariables = {
 export const logInput = (
   subject: LogSubject,
   draft: LogDraft,
-): LogDrinkVariables => {
+): LogDrinkVariables => ({
+  item: { type: subject.itemType, id: subject.itemId },
+  ...(subject.bottle ? { bottle: { ...subject.bottle } } : {}),
+  ...logFields(draft),
+});
+
+/** What was said of the drink, without the drink: a new one has no item yet. */
+export const logFields = (
+  draft: LogDraft,
+): Omit<LogDrinkVariables, "item" | "bottle"> => {
   const note = draft.note.trim();
   return {
-    item: { type: subject.itemType, id: subject.itemId },
-    ...(subject.bottle ? { bottle: { ...subject.bottle } } : {}),
     ...(draft.score === null ? {} : { score: draft.score }),
     ...(note === "" ? {} : { note }),
     ...(draft.tags.length === 0 ? {} : { tags: [...draft.tags] }),

@@ -49,6 +49,8 @@ import { CapturePlaceNameQuery } from "./queries";
 export type Where = {
   cellarId?: string;
   place?: { id: string; name: string };
+  /** `place` is the one whose own page this is (LB13), not a guess. */
+  onPlacePage?: true;
 };
 
 /** How near one of your places has to be for you to be "at" it. */
@@ -246,6 +248,7 @@ export const WherePlaceMineQuery = graphql(
       ... on Place {
         id
         createdById
+        primaryCategory
         myInteraction {
           __typename
           id
@@ -437,13 +440,17 @@ export const WhereCellarsQuery = graphql(
 );
 
 /**
- * Plus's href: Add, carrying where you are as `?cellar=` (and `&place=`).
+ * Plus's href: Add, carrying where you are as `?cellar=` (and `&place=`, with
+ * `&at=page` from that place's own page).
  * The add page checks the cellar against the ones you can add to.
  */
 export const captureHrefFor = (where: Where, base = "/add"): string => {
   const params = new URLSearchParams();
   if (where.cellarId !== undefined) params.set("cellar", where.cellarId);
-  if (where.place !== undefined) params.set("place", where.place.id);
+  if (where.place !== undefined) {
+    params.set("place", where.place.id);
+    if (where.onPlacePage === true) params.set("at", "page");
+  }
   const query = params.toString();
   return query === "" ? base : `${base}?${query}`;
 };
@@ -622,7 +629,7 @@ export const forgetWhere = (
  * error for every module that draws ＋.
  */
 const NoUrql = createContext<Partial<Client>>({});
-const UrqlContext: Context<Partial<Client>> =
+export const UrqlContext: Context<Partial<Client>> =
   (urql as { Context?: Context<Partial<Client>> }).Context ?? NoUrql;
 
 const onServer = (): null => null;
@@ -858,6 +865,7 @@ export function useWhere(): Where {
       : here?.id === routePlace
         ? here
         : undefined;
+  const onPage = routePlace !== undefined;
   const placeId = place?.id;
   const placeName = place?.name;
   return useMemo(
@@ -865,8 +873,11 @@ export function useWhere(): Where {
       ...(cellarId === undefined ? {} : { cellarId }),
       ...(placeId === undefined || placeName === undefined
         ? {}
-        : { place: { id: placeId, name: placeName } }),
+        : {
+            place: { id: placeId, name: placeName },
+            ...(onPage ? { onPlacePage: true as const } : {}),
+          }),
     }),
-    [cellarId, placeId, placeName],
+    [cellarId, placeId, placeName, onPage],
   );
 }

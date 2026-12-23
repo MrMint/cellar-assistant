@@ -23,6 +23,9 @@ import { Gql } from "../../fixtures/test.ts";
  * 3. A cellar's per-type add route names the cellar on the success sheet
  *    (it used to say "your cellar"), and "View bottle" shows the bottle's
  *    page without opening it.
+ * 4. Check in from ＋ (Check-in-from-add): Label names a place only when ＋
+ *    was pressed on its page (or the app is sure), never a bar that merely is
+ *    near; and a typed drink checks in there with no bottle made, with Undo.
  *
  * Data: one place inserted directly (no `createPlace` quota) at a point far
  * from every other place, one cellar; both removed afterwards. The menu scan
@@ -239,9 +242,10 @@ test("a per-type cellar add names the cellar; View bag shows the bag, unopened",
     .getByRole("button", { name: "Add a bag", exact: true })
     .tap();
 
-  const sheet = page.getByRole("dialog", { name: "+1 bag" });
+  const sheet = page.getByRole("dialog", { name: "1 bag added" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
-  await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
+  await expect(sheet).toContainText(name);
+  await expect(sheet).toContainText(`In ${cellarName}`);
   await sheet.getByRole("button", { name: "View bag" }).tap();
   await page.waitForURL(
     new RegExp(`/cellars/${cellarId}/teas/[0-9a-f-]{36}$`),
@@ -268,5 +272,65 @@ test("a per-type cellar add names the cellar; View bag shows the bag, unopened",
   } finally {
     await api.dispose();
   }
+  expect(noise.pageErrors).toEqual([]);
+});
+
+test("Label names the place whose page ＋ was pressed on, not one that is only near", async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  await stubCamera(context, "denied");
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation(POINT);
+
+  // 20 m from the bar, but it isn't one of theirs.
+  await page.goto("/add");
+  const near = page.getByText(`At ${placeName}`);
+  await expect(
+    page.getByRole("button", { name: "Type it" }).first(),
+  ).toBeVisible({ timeout: 30_000 });
+  await expect(near).toHaveCount(0);
+
+  await page.goto(`/add?place=${placeId}&at=page`);
+  await expect(near.first()).toBeVisible({ timeout: 30_000 });
+});
+
+test("a typed drink checks in from ＋ with its place, and no bottle; Undo takes it back", async ({
+  page,
+  context,
+  noise,
+}) => {
+  test.setTimeout(150_000);
+  await stubCamera(context, "denied");
+  await page.goto(`/add?place=${placeId}&at=page&cellar=${cellarId}`);
+  await page.getByRole("button", { name: "Type it" }).first().tap();
+  await expect(page.locator('[data-slot="draft-card"]')).toBeVisible({
+    timeout: 45_000,
+  });
+  await page.getByRole("main").getByText("Tea", { exact: true }).tap();
+  const name = unique("E2 Capture Tea Sip");
+  await page.getByLabel("Name").fill(name);
+  await page.getByRole("combobox", { name: /Category/ }).tap();
+  await page.getByRole("option", { name: "Black", exact: true }).tap();
+  const bottlesBefore = teaIdsInCellar(cellarId).length;
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: "Check in", exact: true })
+    .tap();
+
+  const sheet = page.getByRole("dialog", { name: "Check in" });
+  await expect(sheet).toContainText(name);
+  await expect(sheet).toContainText("New to the catalog");
+  await expect(sheet).toContainText(placeName);
+  await sheet.getByRole("button", { name: "Check in", exact: true }).tap();
+
+  const strip = page.locator('[data-slot="capture-strip"]');
+  await expect(strip).toContainText("Checked in", { timeout: 60_000 });
+  await expect(strip).toContainText(name);
+  expect(teaIdsInCellar(cellarId)).toHaveLength(bottlesBefore);
+
+  await strip.getByRole("button", { name: /Undo/ }).tap();
+  await expect(strip).not.toContainText("Checked in", { timeout: 60_000 });
   expect(noise.pageErrors).toEqual([]);
 });

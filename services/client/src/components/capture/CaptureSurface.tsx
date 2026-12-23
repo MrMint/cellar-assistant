@@ -32,6 +32,7 @@ import {
   modesReducer,
 } from "./route/modes";
 import { RoutedNotice } from "./route/RoutedNotice";
+import { useSurePlace } from "./sure-place";
 import { useWhereCellars } from "./where";
 import { KindSheet } from "./which-one/KindSheet";
 
@@ -51,10 +52,13 @@ export type CaptureSurfaceProps = {
   /** `?photo=<token>`: a photo carried in (`lib/capture/photo-handoff.ts`). */
   photoToken?: string;
   /**
-   * `?place=<id>`, read as the viewer (HOM-52): where ＋ was pressed. The
-   * label camera shows it under the title.
+   * `?place=<id>`, read as the viewer (HOM-52): where ＋ was pressed. Menu
+   * takes it as it is; Label names only a place it is sure of
+   * (`useSurePlace`).
    */
   contextPlace?: { id: string; name: string };
+  /** `?at=page` (LB13): `contextPlace` is the page ＋ was pressed on. */
+  fromPlacePage?: boolean;
   /** `?retry=<file id>`: read a failed draft's stored label again. */
   retryFileId?: string;
   /** `?replaces=<draft id>` (F-178): the failed draft a Retake replaces. */
@@ -127,6 +131,7 @@ export function CaptureSurface({
   resumeCellarId,
   photoToken,
   contextPlace: place,
+  fromPlacePage = false,
   retryFileId,
   replaces,
   want = false,
@@ -136,6 +141,11 @@ export function CaptureSurface({
   closeHref,
 }: CaptureSurfaceProps) {
   const [resolved, setResolved] = useState<Resolved | null>(null);
+  // A cellar's own add page was chosen to fill that cellar: no bar there.
+  const sure = useSurePlace({
+    enabled: pinned === undefined,
+    ...(fromPlacePage && place !== undefined ? { page: place } : {}),
+  });
   // Each switch, and each carried photo, starts its mode fresh.
   const [run, setRun] = useState(0);
   // V1-2: this page stays mounted between visits, so a draft to finish (or
@@ -360,10 +370,11 @@ export function CaptureSurface({
                   {...(resolved.readNow === undefined
                     ? {}
                     : { readNow: resolved.readNow })}
-                  {...(place === undefined
+                  {...(sure === undefined
                     ? {}
                     : {
-                        contextPlace: place,
+                        contextPlace: { id: sure.id, name: sure.name },
+                        waits: sure.waits,
                       })}
                 />
               </BackLabelIntent.Provider>

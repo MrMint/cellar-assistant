@@ -82,6 +82,7 @@ export const readDefaults = async (
     resumed,
     routedItemType,
     kindGiven = false,
+    shot,
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
@@ -101,6 +102,7 @@ export const readDefaults = async (
         ...(cellarId === undefined && noCellar ? { noCellar } : {}),
         // F-6: absent (no router ran) and null (router unsure) differ.
         ...(routedItemType === undefined ? {} : { routedItemType }),
+        ...shot,
       },
     })
     .toPromise();
@@ -112,6 +114,30 @@ export const readDefaults = async (
   if (!result.ok) {
     if (result.error.code === "TRANSPORT")
       throw new Error(result.error.message);
+    // C11: a place gone by now, or a phone's clock ahead of ours, is refused
+    // before anything is stored. It never costs the read.
+    if (
+      shot !== undefined &&
+      (result.error.code === "NOT_FOUND" || result.error.code === "VALIDATION")
+    ) {
+      return readDefaults(
+        {
+          urqlClient,
+          itemType,
+          itemOnboardingId,
+          barcode,
+          frontLabelFileId,
+          backLabelFileId,
+          cellarId,
+          noCellar,
+          resumed,
+          routedItemType,
+          kindGiven,
+        },
+        follow,
+        fallback,
+      );
+    }
     // H-62: a cellar the viewer can't add to is refused as absent, before
     // anything is stored. Read it with no cellar: if that goes through, it
     // was the cellar, not the photo.
@@ -222,6 +248,7 @@ export const readDefaults = async (
         // F-6: the first read already answered the type question for this
         // photo; the read in that kind does not ask (and charge) again.
         routedItemType: detected,
+        ...(shot === undefined ? {} : { shot }),
       },
       false,
       fallback,

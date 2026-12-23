@@ -2,7 +2,7 @@
 
 import { useMemo, useRef, useState } from "react";
 import { useClient, useMutation, useQuery } from "urql";
-import { AI } from "@/components/app/icons";
+import { AI, ChevronRight } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
@@ -45,7 +45,11 @@ import {
 } from "./file-candidate";
 import { readSoon, readsSoon } from "./read-soon";
 import { useDraftCount } from "./use-draft-count";
-import { candidateRows, candidateWord } from "./which-one-rows";
+import {
+  candidateRows,
+  candidateWord,
+  type WhichOneRow,
+} from "./which-one-rows";
 
 export type WhichOneOptions = {
   /** The session whose read matched several catalogue items. */
@@ -430,9 +434,12 @@ export type WhichOneState = ReturnType<typeof useWhichOne>;
 export function WhichOneBody({
   state,
   primaryFirst = false,
+  onPick,
 }: {
   state: WhichOneState;
   primaryFirst?: boolean;
+  /** The row is the button, and only names the drink (a bar). */
+  onPick?: (row: WhichOneRow) => void;
 }) {
   const {
     title,
@@ -491,14 +498,8 @@ export function WhichOneBody({
             // check's order (none when it did not run: closeness is no claim).
             const word =
               index === 0 && ranked ? candidateWord(row.confidence) : null;
-            return (
-              <li
-                key={row.item.id}
-                className={cn(
-                  "flex min-h-14 items-center gap-3 py-2 pr-2 pl-3",
-                  index > 0 && "border-rule border-t",
-                )}
-              >
+            const drawn = (
+              <>
                 <span
                   aria-hidden
                   className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-md bg-raised text-ink-2"
@@ -530,6 +531,42 @@ export function WhichOneBody({
                     </span>
                   )}
                 </span>
+              </>
+            );
+            if (onPick !== undefined) {
+              return (
+                <li
+                  key={row.item.id}
+                  className={cn(index > 0 && "border-rule border-t")}
+                >
+                  <button
+                    type="button"
+                    aria-label={`${row.item.name}${row.meta === "" ? "" : `, ${row.meta}`}${word === null ? "" : `, ${word.toLowerCase()}`}`}
+                    disabled={busy !== null}
+                    onClick={() => {
+                      feedback("press");
+                      onPick(row);
+                    }}
+                    className="flex min-h-14 w-full items-center gap-3 py-2 pr-2 pl-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:-outline-offset-2 focus-visible:outline-act-ink active:bg-accent"
+                  >
+                    {drawn}
+                    <ChevronRight
+                      aria-hidden
+                      className="size-5 shrink-0 text-ink-2"
+                    />
+                  </button>
+                </li>
+              );
+            }
+            return (
+              <li
+                key={row.item.id}
+                className={cn(
+                  "flex min-h-14 items-center gap-3 py-2 pr-2 pl-3",
+                  index > 0 && "border-rule border-t",
+                )}
+              >
+                {drawn}
                 <Button
                   variant={primaryFirst && index === 0 ? "default" : "outline"}
                   disabled={quantity === null}

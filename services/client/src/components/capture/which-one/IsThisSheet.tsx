@@ -47,7 +47,7 @@ import {
 } from "./is-this";
 import { readsSoon } from "./read-soon";
 import { useDraftCount } from "./use-draft-count";
-import { candidateRows } from "./which-one-rows";
+import { candidateRows, type WhichOneRow } from "./which-one-rows";
 
 export type IsThisSheetProps = {
   onboardingId: string;
@@ -76,6 +76,11 @@ export type IsThisSheetProps = {
   ) => void;
   /** A bottle of the look-alike was added. */
   onAddedCandidate: (filed: FiledCandidate, into: string | null) => void;
+  /**
+   * Where drinks wait (a bar): the primary only says which it is, and the
+   * strip then asks what to do with it. Nothing is added here.
+   */
+  onPick?: (picked: WhichOneRow | "read") => void;
   /** `Not this`: the read becomes New (Capture-Camera `add-new`). */
   onNotThis: () => void;
   /** `Edit`: the draft with every field, filled from this read. */
@@ -102,6 +107,7 @@ export function IsThisSheet({
   defaults,
   onAddedRead,
   onAddedCandidate,
+  onPick,
   onNotThis,
   onEdit,
 }: IsThisSheetProps) {
@@ -186,7 +192,21 @@ export function IsThisSheet({
     }
   };
 
+  const pick = () =>
+    run("primary", async () => {
+      if (row === undefined || primary === null) return;
+      if (primary.kind === "add-read") {
+        await answerNone({ resolve, onboardingId });
+      }
+      feedback("press");
+      onPick?.(primary.kind === "add-read" ? "read" : row);
+    });
+
   const accept = () => {
+    if (onPick !== undefined) {
+      void pick();
+      return;
+    }
     if (
       cellarId === null &&
       cellars !== undefined &&
@@ -259,6 +279,13 @@ export function IsThisSheet({
       onEdit();
     });
 
+  // Which of the two it is, by its year when that is what differs.
+  const pickedYear = primary?.kind === "add-read" ? read.year : row?.year;
+  const pickWords = {
+    label: pickedYear === undefined ? "It’s this" : `It’s the ${pickedYear}`,
+    name: `It’s the ${[pickedYear, row?.item.name].filter(Boolean).join(" ")}`,
+  };
+
   const held = row === undefined ? null : heldLine(row.bottlesHere, cellarName);
 
   return (
@@ -326,7 +353,7 @@ export function IsThisSheet({
               </span>
             </div>
           )}
-          {bottled && row !== undefined && (
+          {bottled && row !== undefined && onPick === undefined && (
             <CountRow
               value={count}
               onChange={setCount}
@@ -352,14 +379,21 @@ export function IsThisSheet({
               Edit
             </Button>
             <Button
-              disabled={primary === null || (bottled && count === null)}
+              disabled={
+                primary === null ||
+                (onPick === undefined && bottled && count === null)
+              }
               aria-busy={busy === "primary" || undefined}
-              aria-label={primary?.ariaLabel}
+              aria-label={
+                onPick === undefined ? primary?.ariaLabel : pickWords.name
+              }
               onClick={accept}
               className="relative h-11 flex-1"
             >
               <span className={cn(busy === "primary" && "invisible")}>
-                {primary?.label ?? "Add"}
+                {onPick === undefined
+                  ? (primary?.label ?? "Add")
+                  : pickWords.label}
               </span>
               {busy === "primary" && (
                 <Spinner

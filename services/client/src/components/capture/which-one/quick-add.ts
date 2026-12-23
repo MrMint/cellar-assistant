@@ -22,8 +22,11 @@ export const quickAddWords = ({
   style?: string;
   maker?: string;
 }): QuickAddWords => {
+  const by = maker?.trim();
+  // A catalog subtitle may name the maker itself ("ÆRØ · India Pale Ale").
+  const styles = style?.split(" · ").filter((part) => part.trim() !== by) ?? [];
   const parts: string[] = [];
-  for (const part of [vintage, style, maker]) {
+  for (const part of [vintage, ...styles, by]) {
     const word = part?.trim();
     if (word && !parts.includes(word)) parts.push(word);
   }

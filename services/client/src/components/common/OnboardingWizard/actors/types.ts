@@ -70,6 +70,14 @@ export type UploadFilesResult = {
   backLabelFileId?: string;
 };
 
+/** C11: where and when a label was shot, kept with its draft. */
+export type ShotFacts = {
+  /** The place ＋ names: its page's, or one the person is surely at. */
+  placeId?: string;
+  /** ISO. Absent for a photo picked from the library: not known. */
+  photoTakenAt?: string;
+};
+
 export type FetchDefaultsInput = {
   urqlClient: Client;
   itemType: ApiItemType;
@@ -89,6 +97,7 @@ export type FetchDefaultsInput = {
    * question a second time.
    */
   routedItemType?: ApiItemType | null;
+  shot?: ShotFacts;
   /**
    * X05: track the read in `captureDrafts` under the session id, so it
    * survives leaving the page ("Keep going in the background") and a return
@@ -122,6 +131,7 @@ export type RereadLabelsInput = {
   /** The draft the form holds, and when it was read, if it was. */
   heldId: string;
   readAt?: string;
+  shot?: ShotFacts;
 };
 
 export type RereadLabelsResult = DefaultValuesResult & {

@@ -42,6 +42,7 @@ import type { AddableCellar } from "./CellarPicker";
 import type { ImportStart } from "./import/ImportDialog";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
+import { type SurePlace, SurePlaceProbe } from "./sure-place";
 import { WebcamCapture } from "./WebcamCapture";
 import { useWhere, useWhereCellars } from "./where";
 
@@ -125,6 +126,9 @@ export function AddDialog({
   onImport,
 }: AddDialogProps) {
   const where = useWhere();
+  // Check-in-from-add: Label names a place only when it is sure of it, as on
+  // phones; Menu keeps the wider guess. A match never waits here (C13).
+  const [sure, setSure] = useState<SurePlace | undefined>();
   const navigate = useNavigate();
   const online = useOnlineStatus();
   // Only the cellars the viewer may add to (creator or co-owner), read
@@ -337,6 +341,12 @@ export function AddDialog({
         // CAPTURE-26, H-46: the body scrolls, so the title and X stay in view.
         className="flex max-h-[calc(85dvh-2px)] flex-col"
       >
+        <SurePlaceProbe
+          {...(where.onPlacePage === true && where.place !== undefined
+            ? { page: where.place }
+            : {})}
+          onPlace={setSure}
+        />
         <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
             <Button
@@ -361,9 +371,9 @@ export function AddDialog({
                 }}
               />
               {/* V1-9, L3: Add pressed at a place says so, as on phones. */}
-              {where.place !== undefined && (
+              {sure !== undefined && (
                 <p className="t-cap max-w-full truncate text-ink-2">
-                  At {where.place.name}
+                  At {sure.name}
                 </p>
               )}
             </div>
@@ -486,9 +496,9 @@ export function AddDialog({
                   {...(current === undefined
                     ? {}
                     : { cellarId: current.id, cellarName: current.name })}
-                  {...(where.place === undefined
+                  {...(sure === undefined
                     ? {}
-                    : { contextPlace: where.place })}
+                    : { contextPlace: { id: sure.id, name: sure.name } })}
                   initialPhoto={photo ?? undefined}
                   onScanAsMenu={(shot) => {
                     setTab("menu");

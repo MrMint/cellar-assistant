@@ -712,11 +712,26 @@ describe("a cellar's own add page (FI1-17)", () => {
         mode="bottle"
         cellars={[{ id: "c1", name: "Home Cellar" }]}
         contextPlace={{ id: "p1", name: "Corner Bar" }}
+        fromPlacePage
       />,
     );
     await settle();
     assert.match(heading(), /Add to Home Cellar.*At Corner Bar/);
     assert.ok(document.querySelector('h1 [data-slot="cellar-picker"]'));
+  });
+
+  test("C5: a place that is only near is not named on Label", async () => {
+    await render(
+      <CaptureSurface
+        type="WINE"
+        mode="bottle"
+        cellars={[{ id: "c1", name: "Home Cellar" }]}
+        contextPlace={{ id: "p1", name: "Corner Bar" }}
+      />,
+    );
+    await settle();
+    assert.match(heading(), /Add to Home Cellar/);
+    assert.doesNotMatch(heading(), /Corner Bar/);
   });
 });
 

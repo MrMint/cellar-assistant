@@ -142,6 +142,55 @@ export const forgetDraft = (userId: string | null, itemId: string): void => {
 };
 
 /**
+ * C10: the ids a new drink's check-in is sent under, and what was sent with
+ * them. Kept beside what is typed, so however often it is sent, after a
+ * reload or a second opening too, it is the one check-in. `sent` is what each
+ * try said: any of them may have been saved, its answer lost.
+ */
+export type KeptSend = {
+  readonly batchId: string;
+  readonly checkInId: string;
+  readonly sent: readonly LogDraft[];
+};
+
+const sendKey = (userId: string, draftId: string): string =>
+  `${keptDraftKey(userId, draftId)}:send`;
+
+export const readKeptSend = (
+  userId: string | null,
+  draftId: string,
+): KeptSend | null => {
+  if (userId === null) return null;
+  try {
+    const kept = parsed(storage()?.getItem(sendKey(userId, draftId)) ?? null);
+    const sent = (Array.isArray(kept?.sent) ? kept.sent : []).flatMap(
+      (each) => draftOf(each) ?? [],
+    );
+    return typeof kept?.batchId === "string" &&
+      typeof kept.checkInId === "string" &&
+      sent.length > 0
+      ? { batchId: kept.batchId, checkInId: kept.checkInId, sent }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+export const keepSend = (
+  userId: string | null,
+  draftId: string,
+  send: KeptSend | null,
+): void => {
+  if (userId === null) return;
+  try {
+    if (send === null) storage()?.removeItem(sendKey(userId, draftId));
+    else storage()?.setItem(sendKey(userId, draftId), JSON.stringify(send));
+  } catch {
+    // A full or refused store: they live as long as the sheet does.
+  }
+};
+
+/**
  * Keep an edit of `entryId` that is not saved yet, over what is `saved`; one
  * that changes nothing is forgotten instead.
  */

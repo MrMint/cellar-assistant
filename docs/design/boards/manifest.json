@@ -5763,9 +5763,19 @@
     {
       "board": "Check-in-from-add",
       "step": "unsaved-where",
-      "route": null,
+      "route": "/add",
       "viewport": "phone",
       "fixture": "full",
+      "setup": [
+        "geolocation 43.0749,-89.3816",
+        "ai scenario sure-weizen",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Where",
+        "wait 2000"
+      ],
+      "writes": true,
       "owner": "qa2"
     },
     {
@@ -5819,9 +5829,10 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Check in",
-        "tap 4 stars",
-        "fill What did you notice? = Grapefruit, dry finish",
-        "network offline",
+        "hold ~4 stars",
+        "fill Tasting note = Grapefruit, dry finish",
+        "wait 5000",
+        "offline",
         "tap Check in"
       ],
       "writes": true,
@@ -5840,8 +5851,8 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Check in",
-        "tap 4 stars",
-        "fill What did you notice? = Grapefruit, dry finish",
+        "hold ~4 stars",
+        "fill Tasting note = Grapefruit, dry finish",
         "tap Check in",
         "wait 1500"
       ],
@@ -5944,9 +5955,7 @@
         "tap ~Add Ron Zacapa",
         "wait 1500",
         "tap Take photo",
-        "wait 6000",
-        "tap ~Add Norton",
-        "wait 1500"
+        "wait 6000"
       ],
       "writes": true,
       "owner": "qa2"
@@ -6003,8 +6012,14 @@
       "step": "no-cellar",
       "route": "/add",
       "viewport": "phone",
-      "fixture": "first-run",
-      "setup": ["ai scenario sure-beer", "tap Take photo", "wait 6000"],
+      "fixture": "full",
+      "setup": [
+        "tap ~Add to",
+        "tap ~add to a cellar",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000"
+      ],
       "writes": true,
       "owner": "qa2"
     },
@@ -6034,8 +6049,8 @@
         "tap Take photo",
         "wait 6000",
         "tap ~Check in",
-        "tap 4 stars",
-        "fill What did you notice? = Grapefruit, dry finish",
+        "hold ~4 stars",
+        "fill Tasting note = Grapefruit, dry finish",
         "network offline"
       ],
       "writes": true,

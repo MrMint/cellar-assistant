@@ -31,6 +31,7 @@ import type {
   RereadLabelsResult,
   SearchByImageInput,
   SearchCatalogInput,
+  ShotFacts,
   TopCandidate,
   UploadItemImageInput,
   UploadItemImageResult,
@@ -260,6 +261,8 @@ export const OnboardingMachine = createMachine(
          * it rather than asking (and charging) the type question again.
          */
         routedItemType?: ApiItemType | null;
+        /** C11: where and when the label was shot. */
+        shot?: ShotFacts;
         backLabelFileId?: string;
         displayImageDataUrl?: string;
         /**
@@ -403,6 +406,7 @@ export const OnboardingMachine = createMachine(
             frontLabelFileId?: string;
             /** F-6: the router's answer for this shot (`routedItemType`). */
             routedItemType?: ApiItemType | null;
+            shot?: ShotFacts;
           }
         | { type: "SET_TYPE"; itemType: ApiItemType }
         /** `chosen`: the person picked it; a default or a refusal is not. */
@@ -582,6 +586,7 @@ export const OnboardingMachine = createMachine(
                   defaults: undefined,
                   catalogMatch: undefined,
                   routedItemType: ({ event }) => event.routedItemType,
+                  shot: ({ event }) => event.shot,
                 }),
                 "startImageSearch",
               ],
@@ -599,6 +604,7 @@ export const OnboardingMachine = createMachine(
                   defaults: undefined,
                   catalogMatch: undefined,
                   routedItemType: ({ event }) => event.routedItemType,
+                  shot: ({ event }) => event.shot,
                 }),
               ],
               target: "upload",
@@ -705,6 +711,7 @@ export const OnboardingMachine = createMachine(
               noCellar,
               routedItemType,
               kindGiven,
+              shot,
             },
           }) => ({
             urqlClient,
@@ -719,6 +726,7 @@ export const OnboardingMachine = createMachine(
             ...(resumed || !isNotNil(cellarId) ? {} : { cellarId }),
             ...(noCellar && !resumed ? { noCellar } : {}),
             ...(routedItemType === undefined ? {} : { routedItemType }),
+            ...(shot === undefined ? {} : { shot }),
             draft:
               draft === undefined
                 ? undefined
@@ -1111,6 +1119,7 @@ export const OnboardingMachine = createMachine(
                 noCellar: context.noCellar,
                 heldId: context.filedAs,
                 readAt: context.readAt,
+                shot: context.shot,
               }),
               onDone: {
                 target: "idle",

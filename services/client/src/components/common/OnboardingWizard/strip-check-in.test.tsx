@@ -1,0 +1,737 @@
+/**
+ * Check-in-from-add on the strip, over a stubbed API: at a place a sure match
+ * waits for Check in or Add, each has an Undo of its own, and a drink the
+ * catalog lacks is made by its check-in.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "./batch-server.testing";
+
+GlobalRegistrator.register({ url: "http://localhost/add" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+delete (Element.prototype as { animate?: unknown }).animate;
+
+mock.module("next/navigation", () => ({
+  useRouter: () => ({
+    push: () => {},
+    replace: () => {},
+    back: () => {},
+    refresh: () => {},
+    prefetch: () => {},
+  }),
+  usePathname: () => "/add",
+  useSearchParams: () => new URLSearchParams(),
+}));
+
+const toasts: string[] = [];
+const notifyModule = await import("@/components/app/notify");
+mock.module("@/components/app/notify", () => ({
+  ...notifyModule,
+  notify: (title: string) => {
+    toasts.push(title);
+  },
+}));
+const auth = await import("@/lib/api/auth-client");
+mock.module("@/lib/api/auth-client", () => ({
+  ...auth,
+  useSession: () => ({ session: null, status: "ready" }),
+}));
+mock.module("@/hooks/useBackgroundRefresh", () => ({
+  useBackgroundRefresh: () => () => {},
+}));
+window.matchMedia = ((query: string) =>
+  ({
+    matches: false,
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  }) as unknown as MediaQueryList) as typeof window.matchMedia;
+
+type Variables = Record<string, unknown>;
+const sent: { operationName: string; variables: Variables }[] = [];
+/** The draft, as the server has it. */
+let draft: Variables = {};
+const shelf = new Set<string>();
+/** The check-in of a new drink its batch made, until Undo. */
+let newCheckIn: { batchId: string; checkInId: string } | null = null;
+let newStays = false;
+let deleteFails = false;
+let reviewed = false;
+
+const refused = {
+  __typename: "ConflictError",
+  code: "CONFLICT",
+  reason: null,
+  retryAt: null,
+  message: "draft 7 is closed",
+};
+const session = (id: unknown) => ({
+  __typename: "ItemOnboarding",
+  id,
+  itemType: "WINE",
+  status: "COMPLETED",
+  defaults: null,
+  confidence: 0.95,
+  barcode: null,
+  barcodeType: null,
+  frontLabelImageId: null,
+  backLabelImageId: null,
+  aiModel: null,
+  userId: "me",
+  reopenCount: 0,
+  createdAt: "2030-01-01T00:00:00Z",
+  updatedAt: "2030-01-01T00:00:00Z",
+  cellarId: null,
+  quantity: 1,
+  draftFields: null,
+  confirmedFields: [],
+  vintageAnswer: null,
+  toFinishReason: null,
+  detectedItemType: "WINE",
+  duplicateChecked: true,
+  candidates: { __typename: "C", edges: [] },
+  ...draft,
+});
+const wine = (id: string, name: string) => ({
+  __typename: "Wine",
+  id,
+  type: "WINE",
+  name,
+  vintage: "2019",
+  brands: { __typename: "B", edges: [] },
+  myBottles: { __typename: "M", edges: [] },
+  images: { __typename: "I", edges: [] },
+});
+const batches = batchServer({
+  put: (id) => shelf.add(id),
+  take: (ids) => ids.filter((id) => shelf.delete(id)),
+});
+const newBatch = (id: string, done: boolean) => ({
+  ...batches.answers.AddBottles({
+    input: { batchId: `x-${id}`, cellarId: "x", item: {}, quantity: 0 },
+  }).answer,
+  id,
+  action: "CHECK_IN_NEW",
+  status: done ? "COMPLETED" : "UNDONE",
+  drinksTotal: 1,
+  drinksDone: done ? 1 : 0,
+  checkInId: done ? newCheckIn?.checkInId : null,
+});
+const base: Record<string, (v: Variables) => unknown> = {
+  ...batches.answers,
+  CreateUploadTarget: () => ({
+    createUploadTarget: {
+      __typename: "UploadTarget",
+      fileId: "file-label",
+      bucket: "b",
+      key: "k",
+      uploadUrl: "http://localhost/upload/file-label",
+      expiresAt: "2030-01-01T00:00:00Z",
+    },
+  }),
+  VerifyUpload: () => ({
+    verifyUpload: {
+      __typename: "File",
+      id: "file-label",
+      bucket: "b",
+      key: "k",
+      size: 3,
+      mimeType: "image/jpeg",
+      verifiedAt: "2030-01-01T00:00:00Z",
+    },
+  }),
+  OnboardingStart: (v) => ({ startItemOnboarding: session(v.onboardingId) }),
+  WhichOne: (v) => ({ itemOnboarding: session(v.onboardingId) }),
+  DraftNow: (v) => ({ itemOnboarding: session(v.onboardingId) }),
+  DraftItem: (v) => ({
+    itemOnboarding: { ...session(v.onboardingId), itemId: "made-1" },
+  }),
+  DraftBottles: () => ({
+    myCellars: { __typename: "CellarConnection", edges: [] },
+  }),
+  AttachItemImage: () => ({
+    attachItemImage: { __typename: "ItemImage", id: "img-1" },
+  }),
+  SaveOnboardingDraft: (v) => {
+    if (draft.status === "MATCHED" || draft.status === "CONFIRMED") {
+      return { saveDraft: refused };
+    }
+    draft = { ...draft, status: "NEEDS_DETAILS" };
+    return { saveDraft: session((v.input as Variables).onboardingId) };
+  },
+  CloseItemOnboarding: (v) => {
+    draft = { ...draft, status: "MATCHED" };
+    return { closeItemOnboarding: session(v.onboardingId) };
+  },
+  ReopenDraft: (v) => {
+    draft = {
+      ...draft,
+      status: "NEEDS_DETAILS",
+      reopenCount: Number(draft.reopenCount ?? 0) + 1,
+    };
+    return { reopenDraft: session(v.onboardingId) };
+  },
+  ConfirmNeedsDetailsDraft: (v) => {
+    draft = { ...draft, status: "CONFIRMED" };
+    return {
+      confirmItemOnboarding: {
+        __typename: "ConfirmedItemOnboarding",
+        onboardingId: v.onboardingId,
+        itemType: "WINE",
+        itemId: "made-1",
+        cellarItemId: null,
+        cellarItemIds: [],
+      },
+    };
+  },
+  ItemSummary: () => ({
+    item: { __typename: "QueryItemSuccess", data: { __typename: "Wine" } },
+  }),
+  LogDrink: (v) => ({
+    logDrink: {
+      __typename: "LoggedDrinkPayload",
+      drinkerCount: 1,
+      entryIds: [v.id],
+      entry: { __typename: "ItemCheckIn", id: v.id },
+    },
+  }),
+  DeleteDrinkLog: (v) =>
+    deleteFails
+      ? {}
+      : {
+          deleteDrinkLog: {
+            __typename: "DeletedDrinkLogPayload",
+            ids: [v.id],
+          },
+        },
+  CheckInNewDrink: (v) => {
+    const { batchId, checkInId } = v.input as Record<string, string>;
+    newCheckIn = { batchId, checkInId };
+    draft = { ...draft, status: "CONFIRMED" };
+    return { answer: newBatch(batchId, true) };
+  },
+  UndoBatch: (v) => {
+    if (newCheckIn?.batchId !== v.id) return batches.answers.UndoBatch(v);
+    if (newStays) return { answer: newBatch(String(v.id), true) };
+    newCheckIn = null;
+    draft = { ...draft, status: "NEEDS_DETAILS" };
+    return { answer: newBatch(String(v.id), false) };
+  },
+  CheckInOffers: (v) => ({
+    item: {
+      __typename: "QueryItemSuccess",
+      data: {
+        __typename: "Wine",
+        id: v.itemId,
+        myReview: reviewed ? { __typename: "ItemReview", id: "r1" } : null,
+        myBottles: {
+          edges: [...shelf].map((id) => ({
+            node: {
+              __typename: "CellarItem",
+              id,
+              cellarId: "home",
+              openAt: null,
+              emptyAt: null,
+            },
+          })),
+        },
+      },
+    },
+  }),
+  OpenCellarItem: (v) => ({
+    openCellarItem: { __typename: "CellarItem", id: v.cellarItemId },
+  }),
+};
+let answers = base;
+globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
+  if (String(url).includes("/upload/")) return new Response(null);
+  if (!String(url).includes("/api/graphql")) {
+    return new Response(null, { status: 404 });
+  }
+  const body = JSON.parse(String(init?.body ?? "{}")) as {
+    query?: string;
+    variables?: Variables;
+  };
+  const operationName =
+    /(?:mutation|query)\s+(\w+)/.exec(body.query ?? "")?.[1] ?? "";
+  const variables = body.variables ?? {};
+  sent.push({ operationName, variables });
+  return new Response(
+    JSON.stringify({ data: answers[operationName]?.(variables) ?? {} }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
+}) as typeof fetch;
+
+const { act } = await import("react");
+const { createRoot } = await import("react-dom/client");
+const { Client, Provider, fetchExchange } = await import("urql");
+const { ItemOnboarding } = await import("./ItemOnboarding");
+const { resetLayers } = await import("@/components/app/overlays/layers");
+type Props = import("./ItemOnboarding").ItemOnboardingProps;
+
+let root: ReturnType<typeof createRoot>;
+const flush = async () => {
+  for (let i = 0; i < 14; i += 1) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 5));
+    });
+  }
+};
+const page = () => document.body.textContent ?? "";
+const button = (name: RegExp) =>
+  [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) =>
+    name.test(b.getAttribute("aria-label") ?? b.textContent ?? ""),
+  );
+const click = async (name: RegExp) => {
+  const el = button(name);
+  assert.ok(el, `${name}: ${page()}`);
+  await act(async () => el.click());
+  await flush();
+};
+const gone = (name: RegExp) =>
+  assert.equal(
+    [...document.querySelectorAll("button")]
+      .map((b) => b.getAttribute("aria-label") ?? b.textContent ?? "")
+      .filter((words) => name.test(words))
+      .join(),
+    "",
+  );
+/** The check-in sheet's own button. */
+const send = () => click(/^Check in$/);
+const strip = () =>
+  document.querySelector('[data-slot="capture-strip"]')?.textContent ?? "";
+const of = (operation: string) =>
+  sent.filter((s) => s.operationName === operation).map((s) => s.variables);
+
+const BAR = { id: "bar-1", name: "Lakeside Tap House" };
+const home = {
+  cellarId: "home",
+  cellarName: "Home Cellar",
+  cellars: [{ id: "home", name: "Home Cellar" }],
+};
+const shoot = async (props: Partial<Props> = {}) => {
+  const client = new Client({
+    url: "http://localhost/api/graphql",
+    exchanges: [fetchExchange],
+    requestPolicy: "network-only",
+    preferGetMethod: false,
+  });
+  await act(async () =>
+    root.render(
+      <Provider value={client}>
+        <ItemOnboarding
+          type="WINE"
+          chooseType
+          {...home}
+          readNow={{
+            photo: "data:image/jpeg;base64,/9j/AA==",
+            itemType: "WINE",
+          }}
+          {...props}
+        />
+      </Provider>,
+    ),
+  );
+  await flush();
+  await flush();
+};
+const atBar = { waits: true, contextPlace: BAR };
+/** The label is one the catalog holds. */
+const known = () => {
+  draft = {
+    defaults: { name: "Ridge", wine: { style: "RED", vintage: 2019 } },
+  };
+  answers = {
+    ...base,
+    OnboardingCatalogMatches: () => ({
+      itemSearch: {
+        __typename: "ItemSearchConnection",
+        edges: [
+          {
+            node: {
+              __typename: "ItemSearchResult",
+              distance: null,
+              item: wine("w1", "Ridge"),
+            },
+          },
+        ],
+      },
+    }),
+  };
+};
+/** The label is of a drink it lacks. */
+const unknown = () => {
+  answers = base;
+  draft = {
+    defaults: {
+      name: "Sotol",
+      brandName: "Demo Maker",
+      wine: { style: "RED", vintage: 2019 },
+    },
+  };
+};
+
+beforeEach(() => {
+  root = createRoot(document.body.appendChild(document.createElement("div")));
+  sent.length = 0;
+  toasts.length = 0;
+  shelf.clear();
+  batches.reset();
+  newCheckIn = null;
+  newStays = false;
+  deleteFails = false;
+  reviewed = false;
+  window.localStorage.clear();
+  window.sessionStorage.clear();
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.innerHTML = "";
+  resetLayers();
+});
+
+describe("a drink the catalog holds, at a place", () => {
+  beforeEach(known);
+
+  test("it waits: nothing is added, and its draft keeps the place", async () => {
+    await shoot(atBar);
+    assert.equal(shelf.size, 0);
+    assert.ok(button(/^Check in Ridge$/), page());
+    assert.ok(button(/^Add Ridge$/));
+    const [saved] = of("SaveOnboardingDraft") as { input: Variables }[];
+    assert.equal(saved.input.placeId, BAR.id);
+    assert.equal(draft.status, "NEEDS_DETAILS");
+  });
+
+  test("Check in: from the photo, at the place, no bottle, and off To finish", async () => {
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    assert.equal(of("LogDrink").length, 0, "the sheet first");
+    await send();
+    const [log] = of("LogDrink") as { input: Variables }[];
+    assert.deepEqual(log.input.item, { type: "WINE", id: "w1" });
+    assert.equal(log.input.placeId, BAR.id);
+    assert.equal(log.input.photoFileId, "file-label");
+    assert.equal(shelf.size, 0);
+    assert.match(strip(), /Checked in/);
+    assert.equal(draft.status, "MATCHED");
+    gone(/^Check in Ridge$/);
+    assert.ok(button(/^Add Ridge$/));
+  });
+
+  test("its Undo takes the check-in, and the photo asks again", async () => {
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    await send();
+    await click(/^Undo the check-in$/);
+    assert.equal(of("DeleteDrinkLog").length, 1);
+    assert.equal(draft.status, "NEEDS_DETAILS");
+    assert.ok(button(/^Check in Ridge$/));
+    assert.ok(button(/^Add Ridge$/));
+  });
+
+  test("an Undo that fails leaves it checked in, and says so", async () => {
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    await send();
+    deleteFails = true;
+    await click(/^Undo the check-in$/);
+    assert.match(strip(), /Checked in/);
+    assert.match(toasts.join(), /still checked in/);
+    assert.equal(draft.status, "MATCHED");
+  });
+
+  test("Add files one, and its Undo asks again", async () => {
+    await shoot(atBar);
+    await click(/^Add Ridge$/);
+    assert.equal(shelf.size, 1);
+    assert.match(strip(), /Added to Home Cellar/);
+    assert.equal(draft.status, "MATCHED");
+    await click(/^Undo, take/);
+    assert.equal(shelf.size, 0);
+    assert.equal(draft.status, "NEEDS_DETAILS");
+    assert.ok(button(/^Add Ridge$/));
+    assert.deepEqual(toasts, []);
+    await click(/^Add Ridge$/);
+    assert.equal(shelf.size, 1, "and it can be added again");
+  });
+
+  test("checked in, then added: Undo takes the bottle, then the check-in", async () => {
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    await send();
+    await click(/^Add Ridge$/);
+    assert.equal(shelf.size, 1);
+    await click(/^Undo, take/);
+    assert.equal(shelf.size, 0);
+    assert.equal(of("DeleteDrinkLog").length, 0);
+    assert.equal(draft.status, "MATCHED", "still checked in");
+    await click(/^Undo the check-in$/);
+    assert.equal(of("DeleteDrinkLog").length, 1);
+    assert.ok(button(/^Check in Ridge$/));
+  });
+
+  test("closing the sheet changes nothing", async () => {
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    await act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      );
+    });
+    await flush();
+    assert.equal(of("LogDrink").length, 0);
+    assert.equal(draft.status, "NEEDS_DETAILS");
+    assert.match(strip(), /Ridge/);
+  });
+});
+
+describe("a drink the catalog holds, at home", () => {
+  beforeEach(known);
+
+  test("it lands at once; Check in is on top, and its Undo keeps the bottle", async () => {
+    await shoot();
+    assert.equal(shelf.size, 1);
+    await click(/^Check in Ridge$/);
+    // The sheet says what it is, as it does when the drink waited.
+    const head = document.querySelector('[data-slot="check-in-head"]');
+    assert.match(head?.textContent ?? "", /Ridge2019/);
+    await send();
+    assert.match(strip(), /Checked in/);
+    assert.ok(button(/^Open it/), page());
+    await click(/^Undo the check-in$/);
+    assert.equal(shelf.size, 1);
+    assert.match(strip(), /Added to Home Cellar/);
+    assert.equal(draft.status, "MATCHED");
+  });
+
+  test("Open it opens that bottle, and Undo says it stays open", async () => {
+    await shoot();
+    await click(/^Check in Ridge$/);
+    await send();
+    await click(/^Open it/);
+    assert.deepEqual(
+      of("OpenCellarItem").map((v) => v.cellarItemId),
+      [...shelf],
+    );
+    gone(/^Open it/);
+    await click(/^Undo the check-in$/);
+    assert.match(toasts.join(), /still open/);
+  });
+
+  test("with no cellar, it is saved, and Check in is the one button", async () => {
+    await shoot({
+      ...atBar,
+      cellarId: undefined,
+      cellarName: undefined,
+      cellars: undefined,
+    });
+    assert.match(strip(), /Saved, not in a cellar/);
+    assert.ok(button(/^Check in Ridge$/));
+    gone(/^Add Ridge$/);
+  });
+});
+
+describe("a drink the catalog lacks", () => {
+  beforeEach(unknown);
+
+  test("its check-in makes it, once, and one Undo takes both back", async () => {
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    assert.match(page(), /New to the catalog/);
+    await send();
+    const made = of("CheckInNewDrink") as { input: Variables }[];
+    assert.equal(made.length, 1);
+    const { input } = made[0];
+    assert.equal((input.fields as Variables).name, "Sotol");
+    assert.deepEqual(input.confirmedFields, ["name"]);
+    assert.equal(of("LogDrink").length, 0);
+    assert.match(strip(), /Checked in/);
+    await click(/^Undo the check-in$/);
+    assert.deepEqual(of("UndoBatch"), [{ id: input.batchId }]);
+    assert.equal(draft.status, "NEEDS_DETAILS");
+    assert.ok(button(/^Check in Sotol$/));
+    assert.ok(button(/^Add new Sotol$/));
+  });
+
+  test("changed since, it stays, and says so", async () => {
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    await send();
+    newStays = true;
+    await click(/^Undo the check-in$/);
+    assert.match(strip(), /Checked in/);
+    assert.match(toasts.join(), /your check-in stays/);
+  });
+
+  test("checked in, Add puts in a bottle of what it made", async () => {
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    await send();
+    await click(/^Add Sotol$/);
+    const [add] = of("AddBottles") as { input: Variables }[];
+    assert.equal((add.input.item as Variables).id, "made-1");
+    assert.equal(shelf.size, 1);
+    await click(/^Undo, take/);
+    assert.equal(shelf.size, 0);
+    assert.equal(draft.status, "CONFIRMED", "the check-in stands");
+    assert.match(strip(), /Checked in/);
+  });
+
+  test("two taps on that Add put in one bottle", async () => {
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    await send();
+    await act(async () => {
+      const add = button(/^Add Sotol$/);
+      add?.click();
+      add?.click();
+    });
+    await flush();
+    assert.equal(of("AddBottles").length, 1);
+  });
+
+  test("Add new at a place, then Undo: it asks again", async () => {
+    await shoot(atBar);
+    await click(/^Add new Sotol$/);
+    assert.equal(shelf.size, 1);
+    await click(/^Undo, take/);
+    assert.equal(shelf.size, 0);
+    assert.ok(button(/^Check in Sotol$/), page());
+    assert.ok(button(/^Add new Sotol$/));
+  });
+});
+
+describe("Which one? at a place", () => {
+  test("a row names the drink; the strip asks what to do with it", async () => {
+    answers = base;
+    draft = {
+      defaults: { name: "Boon", wine: { style: "RED" } },
+      candidates: {
+        __typename: "C",
+        edges: ["Boon Oude", "Boon Black"].map((name, i) => ({
+          __typename: "E",
+          node: {
+            __typename: "N",
+            confidence: 0.5,
+            item: wine(`c${i}`, name),
+          },
+        })),
+      },
+    };
+    await shoot(atBar);
+    await click(/^Finish$/);
+    gone(/^Add,|^Add$/);
+    await click(/^Boon Black/);
+    assert.equal(shelf.size, 0);
+    await click(/^Check in Boon Black$/);
+    await send();
+    const [log] = of("LogDrink") as { input: Variables }[];
+    assert.deepEqual(log.input.item, { type: "WINE", id: "c1" });
+    assert.equal(draft.status, "MATCHED");
+  });
+});
+
+describe("the rest of the visit", () => {
+  test("after one Add, the next photo lands as at home", async () => {
+    known();
+    await shoot(atBar);
+    await click(/^Add Ridge$/);
+    draft = {
+      defaults: { name: "Ridge", wine: { style: "RED", vintage: 2019 } },
+    };
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "again.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await flush();
+    await flush();
+    assert.equal(shelf.size, 2);
+  });
+
+  test("a read short of sure: its form checks in, then the camera", async () => {
+    unknown();
+    draft = {
+      defaults: { name: "Sotol", beer: { style: "LAGER" } },
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      confidence: 0.4,
+    };
+    await shoot({
+      ...atBar,
+      readNow: { photo: "data:image/jpeg;base64,/9j/AA==", itemType: "BEER" },
+    });
+    draft = {
+      ...draft,
+      cellarId: "home",
+      draftFields: { name: "Sotol", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+    };
+    await click(/^Finish$/);
+    const field = document.querySelector<HTMLInputElement>('[name="name"]');
+    assert.ok(field, page());
+    // Pressed from inside a field, the button stays under the finger: a blur
+    // here would bring the count row back and move it.
+    await act(async () => field.focus());
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => button(/^Check in$/)?.dispatchEvent(press));
+    assert.ok(press.defaultPrevented);
+    await click(/^Check in$/);
+    assert.match(page(), /New to the catalog/);
+    assert.equal(of("CheckInNewDrink").length, 0);
+    const sheet = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].filter((b) => b.textContent === "Check in");
+    await act(async () => sheet.at(-1)?.click());
+    await flush();
+    const [made] = of("CheckInNewDrink") as { input: Variables }[];
+    assert.equal((made?.input.fields as Variables)?.name, "Sotol");
+    assert.equal(document.querySelector('[name="name"]'), null, "the camera");
+    assert.match(strip(), /Sotol/);
+    assert.match(strip(), /Checked in/);
+  });
+
+  test("Is this it? at a place: the pick waits for its answer", async () => {
+    answers = base;
+    draft = {
+      defaults: { name: "Boon", wine: { style: "RED", vintage: 2019 } },
+      candidates: {
+        __typename: "C",
+        edges: [
+          {
+            __typename: "E",
+            node: {
+              __typename: "N",
+              confidence: 0.9,
+              item: wine("c1", "Boon Oude"),
+            },
+          },
+        ],
+      },
+    };
+    await shoot(atBar);
+    await click(/^Finish$/);
+    await click(/^It’s the/);
+    assert.equal(shelf.size, 0);
+    assert.ok(button(/^Check in Boon Oude$/), page());
+    await click(/^Add Boon Oude$/);
+    assert.equal(shelf.size, 1);
+  });
+});

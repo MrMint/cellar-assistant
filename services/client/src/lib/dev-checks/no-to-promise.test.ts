@@ -65,6 +65,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "settles each answer only onto its own row id, and Undo runs once per " +
       "filed row.",
   },
+  "capture/sure-place.ts": {
+    calls: 3,
+    reason:
+      "`useSurePlace()` reads as `useWhere()` does, through the urql context " +
+      "directly: a picked place's kind, the places around a fix, and which " +
+      "of the nearest few are the viewer's. Each is inside an effect whose " +
+      "`live` flag drops a stale answer.",
+  },
   "capture/where.ts": {
     calls: 4,
     reason:
@@ -185,6 +193,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "ensureBarcode + linkBarcodeItem for a typed code. Each step needs the " +
       "previous one's answer; nothing here is a list, and the form's submit " +
       "is the only caller, so there is nothing for a newer request to race.",
+  },
+  "common/OnboardingWizard/strip-answers.ts": {
+    calls: 1,
+    reason:
+      "`Add` on the strip after a new drink's check-in: one network-only read " +
+      "of the item its draft became, just before the bottle is filed. The " +
+      "caller's `createLatestOnly` (one per photo) drops an older tap's " +
+      "answer, and nothing is filed from it.",
   },
   "common/OnboardingWizard/draft-bottles.ts": {
     calls: 1,
