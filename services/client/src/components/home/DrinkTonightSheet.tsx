@@ -215,7 +215,9 @@ function PickCard({
       <div
         className={cn(
           "flex min-w-0 flex-col gap-2",
-          desktop ? "flex-1" : "flex-[169_1_8.5rem] py-3 pr-3 pl-3 min-[375px]:pl-4",
+          desktop
+            ? "flex-1"
+            : "flex-[169_1_8.5rem] py-3 pr-3 pl-3 min-[375px]:pl-4",
         )}
       >
         <p
