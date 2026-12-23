@@ -2,31 +2,37 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { browserTimeZone, setTimeZoneCookie } from "@/lib/time-zone/client";
+import {
+  browserTimeZone,
+  setTimeZoneCookie,
+  timeZoneCookie,
+} from "@/lib/time-zone/client";
 
-const REFRESHED_KEY = "ca-tz-refreshed";
+/** The pages whose diary the server cuts by the zone (`FinishedDiary`). */
+const DIARIES = "/cellars/";
 
 /**
- * Tells the server which zone to cut months in (X04): when the zone the page
- * was rendered with is not the browser's — the first visit, or after moving —
- * it writes the `ca-tz` cookie and re-renders the page once. At most once a
- * session, so a browser that refuses cookies is not refreshed in a loop: it
- * keeps UTC months.
+ * Tells the server where the person's day turns (X04, R-352), from the
+ * signed-in layout: it writes the `ca-tz` cookie on every visit, since Safari
+ * keeps one written by a script for 7 days, and again when the app comes back
+ * into view, perhaps in another zone. A diary cut in the wrong one is then
+ * drawn again. Home isn't: its row corrects itself without moving
+ * (`DrinkTonightHere`). A browser that refuses the cookie is not refreshed.
  */
-export function TimeZoneSync({ renderedZone }: { renderedZone: string }) {
+export function TimeZoneSync() {
   const router = useRouter();
   useEffect(() => {
-    const zone = browserTimeZone();
-    if (zone === null || zone === renderedZone) return;
-    setTimeZoneCookie(zone);
-    try {
-      if (sessionStorage.getItem(REFRESHED_KEY) === zone) return;
-      sessionStorage.setItem(REFRESHED_KEY, zone);
-    } catch {
-      // No session storage (a locked-down browser): refresh anyway, once per
-      // mount, which is all this effect can do.
-    }
-    router.refresh();
-  }, [renderedZone, router]);
+    const tell = () => {
+      const zone = browserTimeZone();
+      if (zone === null || document.visibilityState === "hidden") return;
+      const told = timeZoneCookie();
+      setTimeZoneCookie(zone);
+      if (told === zone || timeZoneCookie() !== zone) return;
+      if (window.location.pathname.startsWith(DIARIES)) router.refresh();
+    };
+    tell();
+    document.addEventListener("visibilitychange", tell);
+    return () => document.removeEventListener("visibilitychange", tell);
+  }, [router]);
   return null;
 }

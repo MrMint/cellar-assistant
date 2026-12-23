@@ -544,6 +544,9 @@ describe("a drink the catalog holds, at home", () => {
     await shoot();
     assert.equal(shelf.size, 1);
     await click(/^Check in Ridge$/);
+    // The sheet says what it is, as it does when the drink waited.
+    const head = document.querySelector('[data-slot="check-in-head"]');
+    assert.match(head?.textContent ?? "", /Ridge2019/);
     await send();
     assert.match(strip(), /Checked in/);
     assert.ok(button(/^Open it/), page());
@@ -624,6 +627,33 @@ describe("a drink the catalog lacks", () => {
     assert.equal(shelf.size, 0);
     assert.equal(draft.status, "CONFIRMED", "the check-in stands");
     assert.match(strip(), /Checked in/);
+  });
+
+  test("two taps on that Add put in one bottle", async () => {
+    await shoot(atBar);
+    await click(/^Check in Sotol$/);
+    await send();
+    await act(async () => {
+      const add = button(/^Add Sotol$/);
+      add?.click();
+      add?.click();
+    });
+    await flush();
+    assert.equal(of("AddBottles").length, 1);
+  });
+
+  test("two taps on Add new put in one bottle, asked for once", async () => {
+    await shoot(atBar);
+    const before = of("SaveOnboardingDraft").length;
+    await act(async () => {
+      const add = button(/^Add new Sotol$/);
+      add?.click();
+      add?.click();
+    });
+    await flush();
+    assert.equal(of("SaveOnboardingDraft").length, before + 1);
+    assert.equal(of("ConfirmDrafts").length, 1);
+    assert.equal(shelf.size, 1);
   });
 
   test("Add new at a place, then Undo: it asks again", async () => {
@@ -727,7 +757,17 @@ describe("the rest of the visit", () => {
       confirmedFields: ["name", "style"],
     };
     await click(/^Finish$/);
-    assert.ok(document.querySelector('[name="name"]'), page());
+    const field = document.querySelector<HTMLInputElement>('[name="name"]');
+    assert.ok(field, page());
+    // Pressed from inside a field, the button stays under the finger: a blur
+    // here would bring the count row back and move it.
+    await act(async () => field.focus());
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => button(/^Check in$/)?.dispatchEvent(press));
+    assert.ok(press.defaultPrevented);
     await click(/^Check in$/);
     assert.match(page(), /New to the catalog/);
     assert.equal(of("CheckInNewDrink").length, 0);

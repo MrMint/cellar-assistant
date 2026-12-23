@@ -109,6 +109,7 @@ export const batchServer = ({
       drinksTotal: 0,
       drinksDone: 0,
       draftsMade: 0,
+      draftsStayed: 0,
       locationsCleared: 0,
       checkInId: null,
       bottleIds: idsOf(batch, "DONE", "STAYED"),

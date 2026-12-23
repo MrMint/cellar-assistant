@@ -57,6 +57,82 @@ export const BATCH_STATUSES = [
 ] as const;
 export type BatchStatus = (typeof BATCH_STATUSES)[number];
 
+/* -------------------------------------------------------------------------- */
+/* Whether two makers are one (LB22)                                           */
+/* -------------------------------------------------------------------------- */
+
+/** Letters NFD does not take apart: SQL `fold_accents`'s list. */
+const WHOLE_LETTERS: Readonly<Record<string, string>> = {
+  æ: "ae",
+  œ: "oe",
+  ß: "ss",
+  ø: "o",
+  ł: "l",
+  đ: "d",
+  ı: "i",
+};
+
+/**
+ * Words for a producer, which say nothing of whose it is. "Wine" is not one:
+ * Stag's Leap Wine Cellars and Stags' Leap Winery are two houses.
+ */
+const PRODUCER_WORDS: ReadonlySet<string> = new Set(
+  (
+    "bodega bodegas domaine domaines dom chateau chateaux ch " +
+    "winery wineries vineyard vineyards cellar cellars estate estates " +
+    "cave caves cantina cantine tenuta tenute weingut quinta finca " +
+    "brewery breweries brewing distillery distilleries distilling " +
+    "roaster roasters roastery roasting co company"
+  ).split(" "),
+);
+
+/** Left alone, these tell no maker from another either. */
+const JOINING_WORDS: ReadonlySet<string> = new Set(["and", "the"]);
+
+/** Lower case without accents, as SQL's `lower(fold_accents(text))`. */
+export const foldAccents = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[æœßøłđı]/g, (letter) => WHOLE_LETTERS[letter] ?? letter)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .normalize("NFC");
+
+/**
+ * What tells a maker from another, or "" when nothing does: its words without
+ * case, accents, punctuation and spacing, "&" read as "and", and the words for
+ * a producer left out.
+ */
+export const makerKey = (maker: string | null | undefined): string => {
+  const words = foldAccents(maker ?? "")
+    .replace(/['’‘ʼ`´′]/g, "")
+    .replace(/&/g, " and ")
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter((word) => word !== "" && !PRODUCER_WORDS.has(word));
+  return words.every((word) => JOINING_WORDS.has(word)) ? "" : words.join("");
+};
+
+/**
+ * Two makers compared (LB22), the one rule for a file's matches, for what a
+ * batch files a draft onto and for the count of new drinks:
+ *
+ *   - `SAME`: both name one maker, or neither names any. Only this files a
+ *     drink onto another that nobody picked.
+ *   - `UNKNOWN`: one side names none, or only a word for a producer.
+ *   - `OTHER`: two makers.
+ */
+export type MakerMatch = "SAME" | "UNKNOWN" | "OTHER";
+export const makerMatch = (
+  ours: string | null | undefined,
+  theirs: string | null | undefined,
+): MakerMatch => {
+  const [a, b] = [makerKey(ours), makerKey(theirs)];
+  if (a !== "" && b !== "") return a === b ? "SAME" : "OTHER";
+  const unnamed = (maker: string | null | undefined): boolean =>
+    (maker ?? "").trim() === "";
+  return unnamed(ours) && unnamed(theirs) ? "SAME" : "UNKNOWN";
+};
+
 /** `batch_entries.kind`, held to its check constraint by a test. */
 export const BATCH_ENTRY_KINDS = ["BOTTLE", "DRAFT", "ROW"] as const;
 export type BatchEntryKind = (typeof BATCH_ENTRY_KINDS)[number];
@@ -454,6 +530,8 @@ export type ClaimedDraft = {
   /** The ids `confirm` would give them, one per bottle. */
   readonly bottleIds: readonly string[];
   readonly bottle: BatchBottleFields;
+  /** The draft's label photo (a `files.id`), which its drink gets. */
+  readonly labelFileId: string | null;
   readonly afterStamp: WriteStamp;
 };
 
@@ -537,6 +615,8 @@ export type BottleBatchDto = JobDto & {
   readonly drinksDone: number;
   /** Drafts an import made. */
   readonly draftsMade: number;
+  /** Drafts an import made that its undo left, changed since (R-338). */
+  readonly draftsStayed: number;
   /** Moved bottles that had a spot and lost it (B14). */
   readonly locationsCleared: number;
   /**

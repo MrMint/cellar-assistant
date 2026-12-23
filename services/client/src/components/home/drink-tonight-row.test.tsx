@@ -46,10 +46,11 @@ mock.module("@/components/capture/where", () => ({
   ],
 }));
 
-const { act } = await import("react");
-const { createRoot } = await import("react-dom/client");
+const { act, Activity } = await import("react");
+const { createRoot, hydrateRoot } = await import("react-dom/client");
+const { renderToString } = await import("react-dom/server");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { DrinkTonight } = await import("./DrinkTonight");
+const { DrinkTonight, DrinkTonightHere } = await import("./DrinkTonight");
 const { threePicks, tonightAnswer } = await import("./drink-tonight");
 
 type Reason = "OPEN" | "CLOSING" | "RATED";
@@ -113,6 +114,10 @@ let server: Row[] = ALL;
 let skips = new Set<string>();
 let refuse = false;
 let asked: (string | null)[] = [];
+/** How long a read takes to answer, and whether it does. */
+let slow = 0;
+let offline = false;
+let zones: string[] = [];
 const sent: string[] = [];
 const answerFor = (cellarId: string | null) => ({
   me: {
@@ -139,7 +144,11 @@ const client = new Client({
   fetch: (async (_url: unknown, init?: RequestInit) => {
     const { query, variables } = JSON.parse(String(init?.body)) as {
       query: string;
-      variables: { cellarId?: string | null; item?: { id: string } };
+      variables: {
+        timeZone?: string;
+        cellarId?: string | null;
+        item?: { id: string };
+      };
     };
     const reply = (data: unknown) =>
       new Response(JSON.stringify({ data }), {
@@ -147,6 +156,9 @@ const client = new Client({
       });
     if (query.includes("query DrinkTonight")) {
       asked.push(variables.cellarId ?? null);
+      zones.push(variables.timeZone ?? "");
+      if (slow > 0) await new Promise((resolve) => setTimeout(resolve, slow));
+      if (offline) throw new TypeError("offline");
       return reply(answerFor(variables.cellarId ?? null));
     }
     const id = variables.item?.id ?? "";
@@ -228,6 +240,9 @@ beforeEach(() => {
   skips = new Set();
   refuse = false;
   asked = [];
+  slow = 0;
+  offline = false;
+  zones = [];
   sent.length = 0;
   toasts.length = 0;
   refreshes = 0;
@@ -281,6 +296,123 @@ describe("the row", () => {
     assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
     await tap(row());
     assert.equal(status(), "");
+  });
+
+  test("nothing fits there and one is put away: the rest still stand (R-351)", async () => {
+    server = ALL.filter(({ cellar }) => cellar === "c-1");
+    skips = new Set(["Cloudy"]);
+    picked = { kind: "cellar", id: "c-2", at: 0 };
+    await draw();
+    assert.equal(
+      row()?.getAttribute("aria-label"),
+      "Drink tonight, and 1 more: Rye",
+    );
+    skips = new Set(ALL.map(({ id }) => id));
+    await draw(served());
+    assert.equal(
+      row()?.getAttribute("aria-label"),
+      "Drink tonight, all skipped until tomorrow",
+    );
+  });
+});
+
+describe("the day is the browser's (R-352)", () => {
+  const HERE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const ELSEWHERE = "Pacific/Kiritimati";
+  type First = ReturnType<typeof served> | null;
+  const tree = (first: First, zone: string | null) => (
+    <Provider value={client}>
+      <DrinkTonightHere first={first} zone={zone} />
+    </Provider>
+  );
+  const show = async (first: First, zone: string | null) => {
+    await act(async () => root.render(tree(first, zone)));
+  };
+  const pending = () => container.querySelector("[data-tonight-pending]");
+  /** The very first visit: the server's HTML, then the browser over it. */
+  const arrive = async () => {
+    await act(async () => root.unmount());
+    container.innerHTML = renderToString(tree(null, null));
+    assert.ok(pending(), "what is under the row must wait");
+    await act(async () => {
+      root = hydrateRoot(container, tree(null, null));
+    });
+  };
+
+  test("the first visit: nothing is drawn, or under it, until the answer", async () => {
+    await arrive();
+    await settle();
+    assert.equal(pending(), null);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.deepEqual(zones, [HERE]);
+    // Once the cookie is told, the server's own answer takes over the same row.
+    const before = row();
+    await show(served(), HERE);
+    await settle();
+    assert.equal(row(), before);
+    assert.equal(zones.length, 1);
+  });
+
+  test("the first visit, nothing fits: no row, and no hold left", async () => {
+    server = [];
+    await arrive();
+    await settle();
+    assert.equal(container.innerHTML, "");
+  });
+
+  test("back on Home with no answer, or a late one: the row stays (R-372)", async () => {
+    const page = (mode: "visible" | "hidden") => (
+      <Activity mode={mode}>{tree(null, null)}</Activity>
+    );
+    const comeBack = async (ms: number) => {
+      await act(async () => root.render(page("hidden")));
+      await act(async () => root.render(page("visible")));
+      await settle(ms);
+    };
+    await act(async () => root.render(page("visible")));
+    await settle();
+    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    offline = true;
+    await comeBack(40);
+    assert.equal(asked.length, 2);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    offline = false;
+    slow = 2300;
+    await comeBack(2400);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    // One that does answer is the day's, a day with nothing included.
+    slow = 0;
+    server = ALL.slice(1);
+    await comeBack(40);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /: Saison$/);
+    server = [];
+    await comeBack(40);
+    assert.equal(row(), null);
+  });
+
+  test("the right zone: nothing is read again", async () => {
+    await show(served(), HERE);
+    await settle();
+    assert.deepEqual(asked, []);
+  });
+
+  test("another zone: the row drawn takes the right day's drink in place", async () => {
+    const first = served();
+    server = ALL.slice(1);
+    await show(first, ELSEWHERE);
+    const before = row();
+    await settle();
+    assert.equal(row(), before);
+    assert.match(before?.getAttribute("aria-label") ?? "", /: Saison$/);
+    assert.deepEqual(zones, [HERE]);
+  });
+
+  test("another zone where nothing fits: the row stays", async () => {
+    const first = served();
+    server = [];
+    await show(first, ELSEWHERE);
+    await settle();
+    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
   });
 });
 
@@ -367,6 +499,62 @@ describe("the sheet", () => {
     await tap(button("Show them again"));
     assert.deepEqual(up(), ["Cloudy", "Saison"]);
     assert.equal(skips.size, 0);
+  });
+
+  test("the last at the picked cellar skipped: the others' come up, and Undo goes back (R-351)", async () => {
+    picked = { kind: "cellar", id: "c-2", at: 0 };
+    await draw();
+    await tap(row());
+    assert.deepEqual(up(), ["Saison"]);
+    await tap(button("Not tonight, Saison"));
+    assert.deepEqual(up(), ["Cloudy", "Rye", "Barolo"]);
+    assert.equal(status(), "Skipped until tomorrow");
+    await tap(button("Undo"));
+    assert.deepEqual(up(), ["Saison"]);
+    assert.equal(status(), "Lake House Fridge");
+    assert.equal(skips.size, 0);
+  });
+
+  describe("the others are still being read (R-371)", () => {
+    const skipTheLast = async () => {
+      picked = { kind: "cellar", id: "c-2", at: 0 };
+      await draw();
+      await tap(row());
+      slow = 100;
+    };
+
+    for (const wait of [20, 150]) {
+      test(`Undo ${wait} ms after the skip brings it back up, for good`, async () => {
+        await skipTheLast();
+        await act(async () => button("Not tonight, Saison").click());
+        await settle(wait);
+        await tap(button("Undo"));
+        assert.deepEqual(up(), ["Saison"]);
+        await settle(300);
+        assert.deepEqual(up(), ["Saison"]);
+        assert.equal(status(), "Lake House Fridge");
+        assert.equal(skips.size, 0);
+      });
+    }
+
+    test("a skip that fails goes back the same way", async () => {
+      await skipTheLast();
+      refuse = true;
+      await tap(button("Not tonight, Saison"));
+      await settle(300);
+      assert.deepEqual(up(), ["Saison"]);
+      assert.equal(status(), "Lake House Fridge");
+    });
+
+    test("an Undo that fails reads the others again", async () => {
+      await skipTheLast();
+      await tap(button("Not tonight, Saison"));
+      refuse = true;
+      await tap(button("Undo"));
+      await settle(300);
+      assert.deepEqual(up(), ["Cloudy", "Rye", "Barolo"]);
+      assert.equal(status(), "Skipped until tomorrow");
+    });
   });
 
   test("closing after a skip refreshes Home; only looking does not", async () => {

@@ -17,6 +17,7 @@ import {
 import { Photo } from "@/components/app/parts/Photo";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
+import { RatePourProvider } from "@/components/pour/rate-pour";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -289,18 +290,25 @@ export function SearchQuickLook({
             }
           >
             {paneRow?.look !== undefined && (
-              <Suspense fallback={null}>
-                {paneRow.look.kind === "item" ? (
-                  <ItemPane
-                    key={paneRow.key}
-                    itemId={paneRow.look.itemId}
-                    itemType={paneRow.look.itemType}
-                    cellarId={paneRow.look.cellarId}
-                  />
-                ) : (
-                  <PlacePane key={paneRow.key} placeId={paneRow.look.placeId} />
-                )}
-              </Suspense>
+              // Around the keyed pane, so a pour's "Rate it" outlives Next
+              // (R-367); it goes with the pane.
+              <RatePourProvider>
+                <Suspense fallback={null}>
+                  {paneRow.look.kind === "item" ? (
+                    <ItemPane
+                      key={paneRow.key}
+                      itemId={paneRow.look.itemId}
+                      itemType={paneRow.look.itemType}
+                      cellarId={paneRow.look.cellarId}
+                    />
+                  ) : (
+                    <PlacePane
+                      key={paneRow.key}
+                      placeId={paneRow.look.placeId}
+                    />
+                  )}
+                </Suspense>
+              </RatePourProvider>
             )}
           </DesktopPane>
         </div>

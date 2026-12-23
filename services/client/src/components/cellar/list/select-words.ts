@@ -2,6 +2,7 @@ import { batchState } from "@/components/batch/batch-words";
 import type { BottleBatch } from "@/lib/api/batch";
 import { formatCount } from "./model";
 import {
+  type Again,
   actCount,
   MOST_BOTTLES,
   type SelectAct,
@@ -10,13 +11,19 @@ import {
 
 const VERBS: Record<
   SelectAction,
-  { doing: string; not: string; couldnt: string }
+  { go: string; doing: string; done: string; couldnt: string }
 > = {
-  MOVE: { doing: "Moving", not: "not moved", couldnt: "move them" },
-  FINISH: { doing: "Finishing", not: "not finished", couldnt: "finish them" },
+  MOVE: { go: "Move", doing: "Moving", done: "moved", couldnt: "move them" },
+  FINISH: {
+    go: "Finish",
+    doing: "Finishing",
+    done: "finished",
+    couldnt: "finish them",
+  },
   PUT_BACK: {
+    go: "Put back",
     doing: "Putting back",
-    not: "not put back",
+    done: "put back",
     couldnt: "put them back",
   },
 };
@@ -69,7 +76,7 @@ export const selectedWords = ({
     ...(count > MOST_BOTTLES
       ? [`${formatCount(MOST_BOTTLES)} at most at a time`]
       : []),
-    ...(left === null ? [] : [VERBS[left].not]),
+    ...(left === null ? [] : [`not ${VERBS[left].done}`]),
     ...(here === count
       ? []
       : [here === 0 ? "none shown here" : `${formatCount(here)} shown here`]),
@@ -84,6 +91,20 @@ export const selectedWords = ({
 /** "Couldn’t move them": the server took none of it. */
 export const refusedWords = (act: SelectAct): string =>
   `Couldn’t ${VERBS[act.action].couldnt}`;
+
+/** Under "Couldn’t reach the server", while that is being asked. */
+export const checkingWords = (act: SelectAct): string =>
+  `Checking if they were ${VERBS[act.action].done}`;
+
+/** "Try again" for the same bottles; for others what it does: "Finish 1". */
+export const againWords = (act: SelectAct, again: Again): string =>
+  again.same
+    ? "Try again"
+    : `${VERBS[act.action].go} ${formatCount(again.picks.length)}`;
+
+/** Some of an act's bottles were deleted, or left your cellars, meanwhile. */
+export const goneWords = (gone: number): string =>
+  `${formatCount(gone)} ${gone === 1 ? "is" : "are"} no longer there`;
 
 /** Stopped with a rest nobody has ticked: "Move the other 16" (LB3). */
 export const isStopped = (batch: BottleBatch): boolean =>

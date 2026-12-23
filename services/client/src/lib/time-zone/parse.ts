@@ -1,12 +1,13 @@
 /**
  * The viewer's IANA time zone, carried to the server in a cookie (X04).
  *
- * The cellar dashboard counts "finished this month" and pours per month, and
- * the Finished diary heads its entries by month: which month an instant is in
+ * The Finished diaries head their entries by month and say the day, and Home's
+ * Drink tonight picks for the evening it is: which one an instant is in
  * depends on where the viewer lives. The server cannot know that, so the
  * browser writes it here (`client.ts`) and the server reads it
- * (`server.ts`). Without the cookie — the very first visit — months are cut
- * in UTC, and the page re-renders once the browser has written it.
+ * (`server.ts`). `TimeZoneSync`, in the signed-in layout, writes it on every
+ * visit. Without it — the very first one — a diary is cut in UTC and drawn
+ * again once it is written, and Home's row is asked for by the browser.
  *
  * A zone name and nothing else: no location, no offset history.
  */

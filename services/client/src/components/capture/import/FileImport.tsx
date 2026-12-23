@@ -232,12 +232,8 @@ export function FileImport({
     batch?.cellars.find(({ cellar }) => cellar?.id === id)?.cellar?.name;
   const into = nameOfCellar(run?.cellarId ?? batch?.cellars[0]?.cellar?.id);
   const undone =
-    state !== "undone" || batch === null ? null : batch.bottlesTotal > 0 ? (
+    state !== "undone" || batch === null ? null : (
       <BatchLine batch={batch} onDismiss={startOver} />
-    ) : (
-      <p role="status" className="t-cap text-ink-2">
-        Taken out of To finish
-      </p>
     );
 
   return (

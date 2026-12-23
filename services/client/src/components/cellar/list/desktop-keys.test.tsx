@@ -925,3 +925,45 @@ describe("the arrangement is kept on the device (V3-13)", () => {
     await shelf.done();
   });
 });
+
+test("⌘A on Highlights ticks every bottle of the list it turns into (R-359)", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({
+    ...bottle(i + 10),
+    favorite: i < 5,
+    rating: i < 20 ? 5 : null,
+    addedAt: "2026-01-01T00:00:00Z",
+  }));
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <TooltipProvider>
+        <NuqsTestingAdapter hasMemory searchParams="?sort=shelves">
+          <CellarList
+            source={{ kind: "cellar", id: "c1", name: "Home" }}
+            bottles={many}
+            bottleCount={40}
+            capped={false}
+            search=""
+            status="in-cellar"
+            statusCounts={{ "in-cellar": 40, finished: 0, all: 40 }}
+            needsDetails={0}
+            canEdit
+          />
+        </NuqsTestingAdapter>
+      </TooltipProvider>,
+    ),
+  );
+  assert.ok(container.querySelectorAll("h2").length > 1, "it is the shelves");
+  await act(async () => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", metaKey: true, bubbles: true }),
+    );
+  });
+  assert.equal(
+    container
+      .querySelector('[data-slot="cellar-select-bar"]')
+      ?.getAttribute("aria-label"),
+    "40 selected",
+  );
+});

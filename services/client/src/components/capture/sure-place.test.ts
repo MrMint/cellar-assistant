@@ -23,10 +23,13 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
   }),
 }));
 
-const { act } = await import("react");
+const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { cellarHere, FRESH_MS, sureFix, useSurePlace, WAITING_KINDS, waitsAt } =
+const { PLACE_CATEGORY_TIERS } =
+  await import("@cellar-assistant/contracts/place-categories");
+const { NEW_PLACE_KINDS } = await import("./new-place");
+const { cellarHere, FRESH_MS, sureFix, useSurePlace, waitsAt } =
   await import("./sure-place");
 const { forgetWhere, rememberWherePick } = await import("./where");
 
@@ -138,9 +141,7 @@ const sure = async (page?: { id: string; name: string }) => {
   const root = createRoot(document.createElement("div"));
   await act(async () => {
     root.render(
-      <Provider value={client}>
-        <Probe />
-      </Provider>,
+      createElement(Provider, { value: client }, createElement(Probe)),
     );
     await new Promise((r) => setTimeout(r, 40));
   });
@@ -158,16 +159,20 @@ afterEach(() => {
 
 describe("the kinds that wait (C6)", () => {
   test("where you drink, and nowhere else", () => {
-    assert.deepEqual([...WAITING_KINDS].sort(), [
-      "bar",
-      "brewery",
-      "cafe",
-      "coffee_shop",
-      "pub",
-      "restaurant",
-      "wine_bar",
-      "winery",
-    ]);
+    for (const { category, label } of NEW_PLACE_KINDS) {
+      // The create sheet's own kinds: "Beer" files a taproom.
+      assert.equal(waitsAt(category), label !== "Shop", label);
+    }
+    for (const kind of [
+      ...["bar", "wine_bar", "beer_bar", "cocktail_bar", "pub", "gastropub"],
+      ...["brewery", "winery", "cafe", "coffee_shop", "restaurant"],
+      ...["italian_restaurant", "espresso_bar"],
+    ]) {
+      assert.equal(waitsAt(kind), true, kind);
+    }
+    for (const kind of PLACE_CATEGORY_TIERS.retail) {
+      assert.equal(waitsAt(kind), false, kind);
+    }
     assert.equal(waitsAt("BAR"), true);
     assert.equal(waitsAt("liquor_store"), false);
     assert.equal(waitsAt(null), false);

@@ -1029,6 +1029,8 @@ describe.skipIf(skip)("what the drafts need (qa2 PR 2)", () => {
   it.each([
     ["two makers", ["Demo Estate", "Other Estate"], 2],
     ["the same maker twice", ["Château Demo", "chateau  demo"], 1],
+    ["one maker spelled two ways", ["Bodega Demo", "Bodegas Démo"], 1],
+    ["a word for a maker twice", ["Bodega", "Bodega"], 2],
     ["one maker missing", ["Demo Estate", null], 2],
     ["both unnamed", [null, null], 1],
   ] as const)("LB20: one name and year, %s", async (_case, makers, drinks) => {
@@ -1062,7 +1064,7 @@ describe.skipIf(skip)("what the drafts need (qa2 PR 2)", () => {
         db,
         viewer,
         home,
-        reserve(theirs.toUpperCase()),
+        reserve(`Bodegas ${theirs.toUpperCase()}`),
       );
       await seedDraft(db, viewer, home, reserve("Other Estate"));
       await seedDraft(db, viewer, home, reserve(null));

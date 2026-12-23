@@ -15,6 +15,8 @@ export type Pick = {
   /** Your rating, or null when not rated. */
   rating: number | null;
   finished: boolean;
+  /** When it was finished, for a row of the diary: this finish, no other. */
+  emptyAt?: string | null;
 };
 
 /** What one tick box stands for: a tile's bottles, or one diary row's. */
@@ -110,6 +112,7 @@ export const diaryTile = (
       type: cell.type,
       rating: cell.item.myScore ?? null,
       finished: true,
+      emptyAt: cell.bottle.emptyAt ?? null,
     },
   ],
 });

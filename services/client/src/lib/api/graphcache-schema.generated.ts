@@ -1195,6 +1195,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           {
+            name: "draftsStayed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
             name: "drinksDone",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
@@ -4659,6 +4663,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "ENUM", name: "ItemType" },
             },
           },
+          { name: "maker", type: { kind: "SCALAR", name: "String" } },
           {
             name: "name",
             type: {

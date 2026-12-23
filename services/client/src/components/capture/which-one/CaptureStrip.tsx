@@ -32,7 +32,7 @@ import {
 } from "./strip";
 
 const LINE_BUTTON =
-  "t-head min-h-11 shrink-0 rounded-md border border-edge-2 px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60 disabled:opacity-40";
+  "t-head min-h-11 shrink-0 rounded-md px-2.5 text-act-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:opacity-60 disabled:opacity-40";
 
 export type CaptureStripProps = {
   /** Every photo taken this visit, in the order taken. */
@@ -186,7 +186,7 @@ export function CaptureStrip({
               feedback("press");
               offer.act(last);
             }}
-            className={LINE_BUTTON}
+            className={cn("border border-edge-2", LINE_BUTTON)}
           >
             {offer.word}
           </button>
@@ -201,7 +201,7 @@ export function CaptureStrip({
               if (line.action === "undo") onUndo(last);
               else onFinish(last);
             }}
-            className={LINE_BUTTON}
+            className={cn("border border-edge-2", LINE_BUTTON)}
           >
             {line.action === "undo" ? "Undo" : "Finish"}
           </button>

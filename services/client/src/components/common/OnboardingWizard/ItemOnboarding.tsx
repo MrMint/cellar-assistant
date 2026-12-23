@@ -114,6 +114,7 @@ import {
   photoHandoff,
 } from "@/lib/capture/photo-handoff";
 import { feedback } from "@/lib/feedback";
+import { createLatestOnly, type LatestOnly } from "@/lib/latest-only";
 import { AiStatus } from "../AiStatus";
 import { AnimationShowcase, type ShowcaseStage } from "../AnimationShowcase";
 import { closeSettled } from "./actors/closeOnboarding";
@@ -134,7 +135,7 @@ import {
 } from "./address-barcode";
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
-import { catalogMatchSummary } from "./catalog-match";
+import { type CatalogMatch, catalogMatchSummary } from "./catalog-match";
 import {
   AlreadyAddedError,
   closedDraft,
@@ -297,6 +298,14 @@ const asButtons = (
 ): boolean =>
   refusedBy !== undefined &&
   cellars.filter(({ id }) => id !== refusedBy).length <= 1;
+
+/** "2019 · Red · Ridge": what is said under a catalog drink's name. */
+const matchMeta = ({ item, brandName }: CatalogMatch): string =>
+  quickAddWords({
+    vintage: item.vintage,
+    style: item.subtitle,
+    maker: brandName,
+  }).meta;
 
 /** VN-1: how long a tap waits for the draft to be read again. */
 const LOOK_MS = 4_000;
@@ -793,12 +802,16 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const saysAdded = useAlreadyAdded();
   const alreadyAdded = useRef(saysAdded);
   alreadyAdded.current = saysAdded;
+  // Two taps before the strip redraws: the first is the one that adds.
+  const addingNew = useRef(new Set<string>());
   const addNewEntry = useCallback(
     async (entry: VisitEntry) => {
       const { defaults, itemType } = entry;
       if (entry.busy || defaults === undefined || itemType === undefined) {
         return;
       }
+      if (addingNew.current.has(entry.id)) return;
+      addingNew.current.add(entry.id);
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
         // Its draft first, so the confirm finds the session saved.
@@ -816,6 +829,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             : await addNewBottles({
                 ...add,
                 client: urqlClient,
+                save: (variables) => saveCount(variables),
                 cellarId: entry.cellarId,
                 quantity: 1,
               });
@@ -848,19 +862,35 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         notify(error instanceof Error ? error.message : "It wasn't added.", {
           tone: "error",
         });
+      } finally {
+        addingNew.current.delete(entry.id);
       }
     },
-    [confirmOnboarding, replaceEntry, wantFiled, urqlClient, refresh],
+    [
+      confirmOnboarding,
+      saveCount,
+      replaceEntry,
+      wantFiled,
+      urqlClient,
+      refresh,
+    ],
   );
   // C2: `Add` on a drink the photo was sure of, or on one checked in.
+  // Two taps before the strip redraws: only the newer one files.
+  const adding = useRef(new Map<string, LatestOnly>());
   const addKnownEntry = useCallback(
     async (entry: VisitEntry) => {
       const { cellarId } = entry;
       if (entry.busy || cellarId === undefined) return;
+      const gate = adding.current.get(entry.id) ?? createLatestOnly();
+      adding.current.set(entry.id, gate);
+      const isNewest = gate.begin();
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
         await entry.saved?.catch(() => undefined);
-        const { item, ...added } = await addKnown(urqlClient, entry, cellarId);
+        const known = await addKnown(urqlClient, entry, cellarId, isNewest);
+        if (known === null) return;
+        const { item, ...added } = known;
         const [cellarItemId] = added.cellarItemIds;
         refresh();
         feedback("success");
@@ -2340,6 +2370,10 @@ const ItemOnboardingRun = ({
       name,
       itemType,
       item: { id: context.existingItemId, type: itemType },
+      // Under the name in Check in's sheet, as when it waited.
+      ...(context.catalogMatch?.item.itemId === context.existingItemId
+        ? { meta: matchMeta(context.catalogMatch) }
+        : {}),
       href,
       ...(context.frontLabelFileId === undefined
         ? {}
@@ -2384,6 +2418,7 @@ const ItemOnboardingRun = ({
     context.batchId,
     context.filedCount,
     context.imageError,
+    context.catalogMatch,
     context.displayImageDataUrl,
     context.resumed,
     context.sessionOpen,
@@ -2399,7 +2434,7 @@ const ItemOnboardingRun = ({
   const matched = useCallback((): VisitEntry | null => {
     const { catalogMatch, cellarId, displayImageDataUrl, shot } = context;
     if (catalogMatch === undefined) return null;
-    const { item, brandName } = catalogMatch;
+    const { item } = catalogMatch;
     return {
       id: context.itemOnboardingId,
       status: "answer",
@@ -2407,11 +2442,7 @@ const ItemOnboardingRun = ({
       name: item.name,
       itemType,
       item: { id: item.itemId, type: itemType },
-      meta: quickAddWords({
-        vintage: item.vintage,
-        style: item.subtitle,
-        maker: brandName,
-      }).meta,
+      meta: matchMeta(catalogMatch),
       ...(displayImageDataUrl === undefined
         ? {}
         : { photo: displayImageDataUrl }),

@@ -4,6 +4,8 @@ import {
   DRAFT_NEEDS,
   draftNeedOf,
   fieldsOf,
+  importNeedOf,
+  isItemYear,
   needsOf,
 } from "./draft-needs.ts";
 import {
@@ -74,6 +76,83 @@ const candidates = (...confidences: number[]) =>
     confidence,
   }));
 const photo = { frontLabelImageId: PHOTO, imageId: PHOTO } as const;
+
+describe("what no drink may have (R-337)", () => {
+  const LONG = "x".repeat(201);
+  const wine = (name: string, vintage: string) => ({
+    name,
+    attributes: { style: "RED", vintage },
+  });
+  it.each([
+    ["a year to come", draft({ fields: wine("A", "2091-01-01") }), "NO_YEAR"],
+    ["one before 1700", draft({ fields: wine("A", "1699") }), "NO_YEAR"],
+    ["the oldest there is", draft({ fields: wine("A", "1700-01-01") }), null],
+    [
+      "a beer's",
+      draft({
+        itemType: "BEER",
+        fields: { name: "A", attributes: { vintage: "2091-01-01" } },
+      }),
+      "NO_YEAR",
+    ],
+    [
+      "a sake's",
+      draft({
+        itemType: "SAKE",
+        fields: { name: "A", attributes: { vintageYear: 2091 } },
+      }),
+      "NO_YEAR",
+    ],
+    [
+      "one left beside No vintage",
+      draft({
+        fields: wine("A", "2091-01-01"),
+        vintageAnswer: "NON_VINTAGE",
+      }),
+      null,
+    ],
+    ["a long name", draft({ fields: wine(LONG, "2019") }), "CHECK_NAME"],
+    ["the longest name", draft({ fields: wine(LONG.slice(1), "2019") }), null],
+  ] as const)("%s", (_, given, need) => {
+    expect(draftNeedOf(given)).toBe(need);
+  });
+
+  it("knows this year, and not the next", () => {
+    const year = new Date().getUTCFullYear();
+    expect(isItemYear(year)).toBe(true);
+    expect(isItemYear(year + 2)).toBe(false);
+  });
+});
+
+describe("importNeedOf", () => {
+  const row = {
+    itemType: "WINE",
+    name: "Hillside",
+    vintage: 2019,
+    style: "RED",
+  } as const;
+  it.each([
+    ["everything there", row, null],
+    ["the catalog's", { ...row, itemId: PHOTO, style: null }, null],
+    ["one asked about", { ...row, askWhichOne: true }, "SEVERAL_MATCHES"],
+    ["no name", { ...row, name: null }, "NO_NAME"],
+    ["a long one", { ...row, name: "x".repeat(201) }, "CHECK_NAME"],
+    ["no kind", { ...row, itemType: null }, "NO_KIND"],
+    ["no style", { ...row, style: null }, "NO_KIND"],
+    ["no year", { ...row, vintage: null }, "NO_YEAR"],
+    ["none said", { ...row, vintage: null, nonVintage: true }, null],
+    ["a year to come", { ...row, vintage: 2091 }, "NO_YEAR"],
+    ["a beer to come", { ...row, itemType: "BEER", vintage: 2091 }, "NO_YEAR"],
+    ["a beer with no year", { ...row, itemType: "BEER", vintage: null }, null],
+    [
+      "a tea, which keeps none",
+      { ...row, itemType: "TEA", vintage: 2091 },
+      null,
+    ],
+  ] as const)("%s", (_, given, need) => {
+    expect(importNeedOf(given)).toBe(need);
+  });
+});
 
 describe("draftNeedOf", () => {
   it.each([

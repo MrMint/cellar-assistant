@@ -646,11 +646,16 @@ export type ImportRowInput = {
    */
   readonly nonVintage?: boolean;
   readonly quantity?: number | null;
+  /**
+   * R-336: the maker the file named, empty for a blank cell. Left out, the
+   * file has no makers to go by and none are compared.
+   */
+  readonly maker?: string | null;
 };
 
 /**
- * `MATCH`: one catalogue item is this row (its name, and its vintage where
- * the kind has one). `CHECK`: look-alikes, none sure. `NEW`: nothing alike.
+ * `MATCH`: one catalogue item is this row (its name, its vintage where the
+ * kind has one, and its maker where the file has makers). `CHECK`: look-alikes, none sure. `NEW`: nothing alike.
  */
 export const IMPORT_MATCH_STATUSES = ["MATCH", "NEW", "CHECK"] as const;
 export type ImportMatchStatus = (typeof IMPORT_MATCH_STATUSES)[number];
@@ -661,6 +666,8 @@ export type ImportCandidateDto = {
   readonly itemType: ItemType;
   /** The item's vintage year, when it has one. */
   readonly vintage: number | null;
+  /** The item's own maker, when it has one. */
+  readonly maker?: string | null;
   /** 0..1, best first. */
   readonly score: number;
 };
@@ -670,11 +677,16 @@ export type ImportMatchDto = {
   readonly status: ImportMatchStatus;
   /** At most {@link IMPORT_CANDIDATES_MAX}, best first; a `MATCH` is the first. */
   readonly candidates: readonly ImportCandidateDto[];
-  /** VF-5: for a `MATCH`, that item's unfinished bottles in this cellar. */
+  /**
+   * VF-5, LB22: the unfinished bottles in this cellar of the row's name, kind
+   * and year, a `MATCH` or not, but those a plainly different maker made. For
+   * a row sent with no `maker` at all (1.12.0): the `MATCH`'s own bottles.
+   */
   readonly inCellar?: number;
   /**
    * VF-5: for a row that is not a `MATCH`, whether a draft of the caller's
-   * own with this name and year is already in To finish.
+   * own with this name and year is already in To finish, but one that names
+   * a plainly different maker. With no `maker` sent, whoever made it.
    */
   readonly draftWaiting?: boolean;
 };

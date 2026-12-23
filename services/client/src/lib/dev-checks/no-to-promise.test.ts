@@ -42,19 +42,19 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "on a tap: nothing is drawn from it, only ticked. The button is off " +
       "while it reads, so there is never a second one.",
   },
+  "cellar/list/read-entries.ts": {
+    calls: 1,
+    reason:
+      "What became of a batch's bottles once it has ended: every page of its " +
+      "entries, before the list is narrowed to them. Each caller's `live` " +
+      "(its effect's flag) drops a late answer.",
+  },
   "cellar/list/useSelectActs.ts": {
     calls: 1,
     reason:
-      "Which bottles a stopped or failed batch changed, asked once when it " +
-      "ends so the rest stay ticked. Its effect's `live` flag drops a late " +
-      "answer, and so does selecting having ended.",
-  },
-  "cellar/list/useStayed.ts": {
-    calls: 1,
-    reason:
-      "See them needs the ids of every bottle an Undo left, all pages, " +
-      "before the list is narrowed to them. Its effect's `live` flag drops " +
-      "the answer once the batch in the address changes.",
+      "Which bottles a stopped or failed batch changed, asked when it ends " +
+      "so the rest stay ticked, and again every 2 s until answered. Its " +
+      "effect's `live` flag drops a late answer.",
   },
   "capture/batch/capture-deps.ts": {
     calls: 6,
@@ -64,6 +64,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "removeItemFromCellar, reopenDraft and count save. The queue is the gate: it runs at most 3 reads, " +
       "settles each answer only onto its own row id, and Undo runs once per " +
       "filed row.",
+  },
+  "capture/sure-place.ts": {
+    calls: 3,
+    reason:
+      "`useSurePlace()` reads as `useWhere()` does, through the urql context " +
+      "directly: a picked place's kind, the places around a fix, and which " +
+      "of the nearest few are the viewer's. Each is inside an effect whose " +
+      "`live` flag drops a stale answer.",
   },
   "capture/where.ts": {
     calls: 4,
@@ -185,6 +193,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "ensureBarcode + linkBarcodeItem for a typed code. Each step needs the " +
       "previous one's answer; nothing here is a list, and the form's submit " +
       "is the only caller, so there is nothing for a newer request to race.",
+  },
+  "common/OnboardingWizard/strip-answers.ts": {
+    calls: 1,
+    reason:
+      "`Add` on the strip after a new drink's check-in: one network-only read " +
+      "of the item its draft became, just before the bottle is filed. The " +
+      "caller's `createLatestOnly` (one per photo) drops an older tap's " +
+      "answer, and nothing is filed from it.",
   },
   "common/OnboardingWizard/draft-bottles.ts": {
     calls: 1,

@@ -34,6 +34,7 @@ import {
   fieldsOf,
   ITEM_TYPES,
   isItemType,
+  makerMatch,
   NON_VINTAGE,
   requireReverseEdgeBatch,
   sanitiseFieldConfidence,
@@ -205,10 +206,6 @@ type MatchedDraft = Pick<
   "id" | "itemType" | "draftFields" | "vintageAnswer" | "defaults"
 >;
 
-/** A maker as compared, folded as names are; none is "". */
-const makerOf = (brand: string | null | undefined): string =>
-  normalisedName(brand ?? "");
-
 /** What a draft is matched by: its kind, name, maker and year. */
 const drinkOf = (draft: MatchedDraft) => {
   const {
@@ -238,8 +235,8 @@ const namesakeKey = (type: string, name: string): string =>
 
 /**
  * The one drink a draft already is (D9, LB20): of its kind, with its name, year
- * and maker, both named alike or both unnamed; names compare with case, spacing
- * and accents aside. Two such are no answer. After "None of these" only a drink
+ * and maker, by {@link makerMatch}; names compare with case, spacing and
+ * accents aside. Two such are no answer. After "None of these" only a drink
  * `made` in the same batch counts, never one the catalog had before.
  *
  * Unlike a sheet's blank year (`verdictOf`), a wine draft's "No vintage" is an
@@ -254,7 +251,7 @@ const sameDrink = (
     key === null || sameVintage(type, { [key]: vintage }, row.vintage);
   const kept = namesakes.filter(
     (row) =>
-      makerOf(row.brand) === makerOf(brandName) &&
+      makerMatch(row.brand, brandName) === "SAME" &&
       (!noneOfThese || made.has(row.item_id)) &&
       (vintage === undefined || agrees(row)),
   );

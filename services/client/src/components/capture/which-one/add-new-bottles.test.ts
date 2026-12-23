@@ -12,6 +12,7 @@ import {
   AddConflict,
   finishBatchId,
 } from "@/components/common/OnboardingWizard/draft-bottles";
+import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
 import { addNewBottles } from "./add-new";
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
@@ -139,6 +140,8 @@ const add = (quantity = 1, itemType: "BEER" | "WINE" = "BEER") => {
   defaults.brandName = "Boon";
   return addNewBottles({
     client,
+    save: (variables) =>
+      client.mutation(SaveDraftMutation, variables).toPromise(),
     confirm: async () => {
       confirms += 1;
       return {

@@ -1073,8 +1073,15 @@ export const OnboardingItemForm = ({
             stuck, it sits on the scroller's foot, not the main's 16 px
             padding above it (a sticky box keeps clear of its scroller's
             padding), so no field shows under it. */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the focus where it is; its buttons do the work. */}
         <div
           data-slot="draft-footer"
+          // A press here must not take the focus out of a field first: the
+          // count row would come back under the finger, move the button up,
+          // and the tap would land on nothing.
+          onMouseDown={(event) => {
+            if (inField) event.preventDefault();
+          }}
           className="sticky -bottom-4 z-10 -mx-4 flex flex-wrap items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
           {elsewhere && (

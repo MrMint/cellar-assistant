@@ -159,6 +159,10 @@ const BottleBatchType = builder
       draftsMade: t.exposeInt("draftsMade", {
         description: "Rows of an import that became a draft to finish.",
       }),
+      draftsStayed: t.exposeInt("draftsStayed", {
+        description:
+          "Of those, the ones an undo left on To finish: changed since.",
+      }),
       locationsCleared: t.exposeInt("locationsCleared", {
         description:
           "Moved bottles that had a location in the old cellar and have none " +

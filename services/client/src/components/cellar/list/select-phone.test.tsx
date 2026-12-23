@@ -44,6 +44,12 @@ type Sent = { op: string; input: Record<string, unknown> };
 const sent: Sent[] = [];
 /** How the next batch goes: at once, part way and still going, or refused. */
 let how: "done" | "running" | "refused" = "done";
+/** Bottles that fail, and why. */
+let fails: Record<string, string> = {};
+/** The answer to the next write is lost: after it was taken, or before. */
+let lose: "after" | "before" | null = null;
+/** Nothing gets through. */
+let down = false;
 let batch: Record<string, unknown> | null = null;
 let went: string[] = [];
 const start = Date.now();
@@ -64,7 +70,11 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
         },
       };
     const ids = input.bottleIds as string[];
-    went = how === "done" ? ids : ids.slice(0, 1);
+    went =
+      how === "done"
+        ? ids.filter((id) => fails[id] === undefined)
+        : ids.slice(0, 1);
+    const failed = ids.filter((id) => fails[id] !== undefined).length;
     batch = {
       __typename: "BottleBatch",
       id: input.batchId,
@@ -75,7 +85,7 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
       undoableUntil: new Date(start + 86_400_000).toISOString(),
       bottlesTotal: ids.length,
       bottlesDone: went.length,
-      bottlesFailed: 0,
+      bottlesFailed: failed,
       bottlesSkipped: 0,
       bottlesUndone: 0,
       bottlesStayed: 0,
@@ -104,8 +114,35 @@ const answer = (op: string, variables: Record<string, unknown>): unknown => {
     case "UndoBatch":
       batch = { ...batch, status: "UNDONE", bottlesUndone: went.length };
       return { answer: batch };
+    case "ResumeBatch":
+      went = [...went, ...Object.keys(fails)];
+      batch = { ...batch, bottlesDone: went.length, bottlesFailed: 0 };
+      return { answer: batch };
     case "BottleBatch":
-      return { bottleBatch: batch };
+      return { bottleBatch: batch?.id === variables.id ? batch : null };
+    case "BatchEntries":
+      return {
+        bottleBatch: {
+          __typename: "BottleBatch",
+          id: batch?.id,
+          entries: {
+            totalCount: Object.keys(fails).length,
+            pageInfo: { hasNextPage: false, endCursor: null },
+            edges: Object.entries(fails).map(([id, code]) => ({
+              node: {
+                __typename: "BatchEntry",
+                id: `e-${id}`,
+                status: "FAILED",
+                code,
+                cellarItemId: id,
+                draftId: null,
+                rowIndex: null,
+                bottles: 1,
+              },
+            })),
+          },
+        },
+      };
     case "SelectBatchBottles":
       return {
         bottleBatch: {
@@ -145,7 +182,14 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
       op,
       input: (variables.input ?? variables) as Record<string, unknown>,
     });
-  return Response.json({ data: answer(op, variables) });
+  if (down) throw new TypeError("Failed to fetch");
+  const write = /^(Move|Finish|PutBack)Bottles$/.test(op);
+  const lost = write ? lose : null;
+  if (write) lose = null;
+  if (lost === "before") throw new TypeError("Failed to fetch");
+  const data = answer(op, variables);
+  if (lost === "after") throw new TypeError("Failed to fetch");
+  return Response.json({ data });
 }) as typeof fetch;
 
 const { MotionGlobalConfig } = await import("motion/react");
@@ -157,6 +201,9 @@ const { NuqsTestingAdapter } = await import("nuqs/adapters/testing");
 const { TooltipProvider } = await import("@/components/ui/tooltip");
 const { AllDiary } = await import("./AllDiary");
 const { CellarList } = await import("./CellarList");
+const { useDiaryPicks } = await import("./pick-context");
+const { diaryTile } = await import("./picks");
+type PickTile = ReturnType<typeof diaryTile>;
 type Props = Parameters<typeof CellarList>[0];
 type Bottle = Props["bottles"][number];
 
@@ -231,11 +278,16 @@ beforeEach(async () => {
   window.localStorage.clear();
   sent.length = 0;
   how = "done";
+  fails = {};
+  lose = null;
+  down = false;
   batch = null;
   client = new Client({
     url: "http://localhost/api/graphql",
     exchanges: [fetchExchange],
     preferGetMethod: false,
+    // As the app does: each call finds the fetch of its moment.
+    fetch: (...args) => globalThis.fetch(...args),
   });
   const host = document.createElement("div");
   document.body.append(host);
@@ -424,5 +476,363 @@ describe("selecting on a phone", () => {
     assert.equal(rows(), 1);
     await tap(named(/^Undo/));
     assert.equal(rows(), 2);
+  });
+});
+
+const dock = () => slot("cellar-select-dock")?.textContent ?? "";
+const ids = (at: number) => batches()[at]?.input.bottleIds;
+
+describe("Try again does what is ticked now (R-354, R-357)", () => {
+  test("refused: other ticks are a new act, and the button says how many", async () => {
+    how = "refused";
+    await tap(slot("cellar-select"));
+    await tap(slot("cellar-select-all"));
+    await tap(slot("cellar-select-finish"));
+    how = "done";
+    await tap(box("b1"));
+    assert.equal(named(/^Try again$/), undefined);
+    const again = [...document.querySelectorAll("button")].filter(
+      (b) => b.textContent === "Finish 3",
+    );
+    // The line's, and the bar's own.
+    assert.equal(again.length, 2);
+    await tap(again[0]);
+    assert.deepEqual(ids(1), ["b2", "b3", "b4"]);
+    assert.notEqual(batches()[1]?.input.batchId, batches()[0]?.input.batchId);
+  });
+
+  test("refused: the same bottles ticked again are the same batch, from the bar too", async () => {
+    how = "refused";
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(box("b2"));
+    await tap(slot("cellar-select-finish"));
+    how = "done";
+    await tap(box("b1"));
+    await tap(box("b1"));
+    assert.ok(named(/^Try again$/));
+    await tap(slot("cellar-select-finish"));
+    assert.equal(batches()[1]?.input.batchId, batches()[0]?.input.batchId);
+    assert.deepEqual(ids(1), ids(0));
+  });
+
+  test("refused: its line can be put away, and goes with Select", async () => {
+    how = "refused";
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-finish"));
+    assert.match(dock(), /Nothing has changed/);
+    await tap(named(/^Close$/));
+    assert.doesNotMatch(dock(), /Nothing has changed/);
+    await tap(slot("cellar-select-finish"));
+    assert.match(dock(), /Nothing has changed/);
+    await tap(named(/^Stop selecting$/));
+    assert.doesNotMatch(document.body.textContent ?? "", /Nothing has changed/);
+  });
+
+  test("part failure: Try again is that batch; with other ticks, a new act without the ones that went", async () => {
+    fails = { b2: "INTERNAL", b3: "INTERNAL" };
+    await tap(slot("cellar-select"));
+    await tap(slot("cellar-select-all"));
+    await tap(slot("cellar-select-finish"));
+    assert.equal(head(), "2 selected", "b1 and b4 went");
+    assert.ok(named(/^Try again$/));
+    await tap(box("b2"));
+    assert.equal(named(/^Try again$/), undefined);
+    fails = {};
+    await tap(named(/^Finish 1$/));
+    assert.deepEqual(ids(1), ["b3"]);
+    assert.equal(
+      sent.some((s) => s.op === "ResumeBatch"),
+      false,
+    );
+  });
+
+  test("part failure: the same ticks go on with the batch", async () => {
+    fails = { b2: "INTERNAL" };
+    await tap(slot("cellar-select"));
+    await tap(slot("cellar-select-all"));
+    await tap(slot("cellar-select-finish"));
+    await tap(named(/^Try again$/));
+    assert.equal(sent.at(-1)?.op, "ResumeBatch");
+    assert.equal(batches().length, 1);
+    assert.equal(slot("cellar-select-head"), null, "they all went");
+  });
+});
+
+describe("a bottle that no longer exists (R-360)", () => {
+  test("leaves the list and the ticks, and is said to be gone", async () => {
+    fails = { b1: "INTERNAL", b2: "NOT_FOUND" };
+    await tap(slot("cellar-select"));
+    await tap(slot("cellar-select-all"));
+    await tap(slot("cellar-select-finish"));
+    assert.equal(head(), "1 selected");
+    assert.ok(box("b1"));
+    assert.equal(box("b2"), null);
+    assert.match(document.body.textContent ?? "", /1 is no longer there/);
+  });
+
+  test("all that failed is gone: no Try again that does nothing", async () => {
+    fails = { b2: "NOT_FOUND" };
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(box("b2"));
+    await tap(slot("cellar-select-finish"));
+    assert.equal(slot("cellar-select-head"), null);
+    assert.equal(named(/^Try again$/), undefined);
+    assert.match(document.body.textContent ?? "", /no longer there/);
+  });
+
+  test("the only one is gone: said, and it can be put away", async () => {
+    fails = { b1: "NOT_FOUND" };
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-finish"));
+    assert.match(document.body.textContent ?? "", /no longer there/);
+    assert.equal(named(/^Try again$/), undefined);
+    await tap(named(/^Close$/));
+    assert.doesNotMatch(document.body.textContent ?? "", /no longer there/);
+  });
+});
+
+describe("a lost answer is not a refusal (R-356)", () => {
+  const finishTwo = async () => {
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(box("b2"));
+    await tap(slot("cellar-select-finish"));
+  };
+
+  test("the write was taken: its result, with Undo, and no second write", async () => {
+    lose = "after";
+    await finishTwo();
+    await settle();
+    assert.match(dock(), /Finished 2/);
+    assert.ok(named(/^Undo/));
+    assert.equal(batches().length, 1);
+  });
+
+  test("the write never came: the server says so, and only then has nothing changed", async () => {
+    lose = "before";
+    await finishTwo();
+    await settle();
+    assert.match(dock(), /Couldn’t finish them\s*Nothing has changed/);
+    await tap(named(/^Try again$/));
+    assert.equal(batches()[1]?.input.batchId, batches()[0]?.input.batchId);
+    assert.match(dock(), /Finished 2/);
+  });
+
+  test("offline: it could not be reached; back online its real result shows by itself", async () => {
+    lose = "after";
+    const reach = globalThis.fetch;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      try {
+        return await reach(...args);
+      } finally {
+        down = true;
+      }
+    }) as typeof fetch;
+    try {
+      await finishTwo();
+      assert.match(
+        dock(),
+        /Couldn’t reach the server\s*Checking if they were finished/,
+      );
+      assert.doesNotMatch(dock(), /Nothing has changed/);
+      assert.ok(named(/^Try again$/));
+    } finally {
+      globalThis.fetch = reach;
+    }
+    down = false;
+    await settle(2_100);
+    assert.match(dock(), /Finished 2/);
+    assert.equal(batches().length, 1);
+  });
+
+  test("offline, other ticks: what became of the first act is asked before another is sent", async () => {
+    down = true;
+    await finishTwo();
+    assert.match(dock(), /Couldn’t reach the server/);
+    await tap(box("b2"));
+    down = false;
+    await tap(slot("cellar-select-finish"));
+    await settle();
+    assert.deepEqual(ids(1), ["b1"]);
+    assert.notEqual(batches()[1]?.input.batchId, batches()[0]?.input.batchId);
+  });
+});
+
+describe("Finished is counted once (R-355, R-358, R-361)", () => {
+  const finished = (
+    entries: readonly ReturnType<typeof diaryEntry>[],
+    over: Partial<Props> = {},
+  ) =>
+    draw({
+      source: { kind: "all", cellars: [{ id: "c2", name: "Lake House" }] },
+      status: "finished",
+      statusCounts: { "in-cellar": 4, finished: entries.length, all: 7 },
+      bottles: [],
+      body: <AllDiary entries={entries} timeZone="UTC" />,
+      ...over,
+    });
+  const row = (id: string) =>
+    document.querySelector<HTMLInputElement>(
+      `input[aria-label^="Select Demo Reserva ${id} in Lake House"]`,
+    );
+  const all = () => slot("cellar-select-all")?.textContent;
+  type Entry = ReturnType<typeof diaryEntry>;
+  const f = ["f1", "f2", "f3"].map(diaryEntry);
+  const [f1, f2, f3] = f as [Entry, Entry, Entry];
+
+  test("one put back is off the count once, before and after the page is read again", async () => {
+    await finished(f);
+    await tap(slot("cellar-select"));
+    await tap(row("f1"));
+    await tap(slot("cellar-select-put-back"));
+    await tap(slot("cellar-select"));
+    assert.equal(all(), "Select all 2");
+    await finished([f2, f3]);
+    assert.equal(all(), "Select all 2");
+    await tap(row("f2"));
+    await tap(row("f3"));
+    assert.equal(slot("cellar-select-clear")?.textContent, "Clear");
+  });
+
+  test("one finished again is on show again", async () => {
+    await finished(f);
+    await tap(slot("cellar-select"));
+    await tap(row("f1"));
+    await tap(slot("cellar-select-put-back"));
+    await finished([f2, f3]);
+    const again = {
+      ...f1,
+      emptyAt: "2026-04-04T12:00:00Z",
+      cell: {
+        ...f1.cell,
+        bottle: { openAt: null, emptyAt: "2026-04-04T12:00:00Z" },
+      },
+    } as unknown as Entry;
+    await finished([again, f2, f3]);
+    await tap(slot("cellar-select"));
+    assert.ok(row("f1"));
+    assert.equal(all(), "Select all 3");
+  });
+
+  test("ending Select cancels a Select all still reading", async () => {
+    let answerAll = () => {};
+    const readAll = () =>
+      new Promise<readonly PickTile[]>((resolve) => {
+        answerAll = () => resolve(f.map((e) => diaryTile(e.cell, "c2")));
+      });
+    const page = {};
+    const tiles = [diaryTile(f1.cell, "c2")];
+    const diary = { tiles, total: 3, page, readAll };
+    const Paged = () => {
+      useDiaryPicks(diary);
+      return null;
+    };
+    await finished(f, { body: <Paged /> });
+    await tap(slot("cellar-select"));
+    await tap(slot("cellar-select-all"));
+    await tap(named(/^Stop selecting$/));
+    await act(async () => answerAll());
+    await settle();
+    assert.equal(slot("cellar-select-head"), null, "it stays ended");
+    // And it can be asked for again.
+    await tap(slot("cellar-select"));
+    await tap(slot("cellar-select-all"));
+    await act(async () => answerAll());
+    await settle();
+    assert.equal(head(), "3 selected");
+  });
+
+  test("under a search the button counts the ticks on show, and Clear drops only those", async () => {
+    await finished(f);
+    await tap(slot("cellar-select"));
+    await tap(row("f1"));
+    await finished([f2, f3], { search: "reserva" });
+    assert.equal(all(), "Select all 2");
+    await tap(slot("cellar-select-all"));
+    assert.equal(head(), "3 selected");
+    assert.equal(slot("cellar-select-clear")?.textContent, "Clear");
+    await tap(slot("cellar-select-clear"));
+    assert.equal(head(), "1 selected", "the one out of sight stays");
+    assert.equal(all(), "Select all 2");
+  });
+});
+
+describe("selecting leaves the list where it was (R-362, R-365)", () => {
+  const realRect = Element.prototype.getBoundingClientRect;
+  let scroller: HTMLElement;
+  // The title row (200) stands over the tiles, and goes while selecting.
+  beforeEach(() => {
+    const host = document.body.firstElementChild;
+    assert.ok(host instanceof HTMLElement);
+    scroller = host;
+    scroller.setAttribute("data-app-scroller", "");
+    Element.prototype.getBoundingClientRect = function rect(this: Element) {
+      const at = /^cellar-tile-b(\d)$/.exec(this.id)?.[1];
+      const over = slot("cellar-select-head") === null ? 200 : 0;
+      const top =
+        at === undefined ? 0 : over + Number(at) * 300 - scroller.scrollTop;
+      return new DOMRect(0, top, 100, at === undefined ? 0 : 300);
+    };
+  });
+  afterEach(() => {
+    Element.prototype.getBoundingClientRect = realRect;
+  });
+
+  test("Select, then ✕: the tile in view stays in view, and focus does not scroll", async () => {
+    const focused: (FocusOptions | undefined)[] = [];
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function on(this: HTMLElement, options) {
+      if (this.dataset.slot === "cellar-select") focused.push(options);
+      focus.call(this, options);
+    };
+    try {
+      scroller.scrollTop = 700;
+      await tap(slot("cellar-select"));
+      assert.equal(scroller.scrollTop, 500);
+      await tap(named(/^Stop selecting$/));
+      assert.equal(scroller.scrollTop, 700);
+      assert.deepEqual(focused, [{ preventScroll: true }]);
+    } finally {
+      HTMLElement.prototype.focus = focus;
+    }
+  });
+
+  test("an act that takes the last tick leaves it there too", async () => {
+    scroller.scrollTop = 700;
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(slot("cellar-select-finish"));
+    assert.equal(slot("cellar-select-head"), null);
+    assert.equal(scroller.scrollTop, 700);
+  });
+
+  test("Select from a peek keeps that bottle where it was", async () => {
+    scroller.scrollTop = 700;
+    const link = document.querySelector<HTMLElement>('[data-key="b2"] a');
+    assert.ok(link);
+    await act(async () => {
+      link.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          isPrimary: true,
+          pointerType: "touch",
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 700));
+    });
+    await tap(slot("cellar-peek-select"));
+    assert.equal(head(), "1 selected");
+    assert.equal(scroller.scrollTop, 500);
+  });
+
+  test("at the top it stays at the top", async () => {
+    await tap(slot("cellar-select"));
+    await tap(named(/^Stop selecting$/));
+    assert.equal(scroller.scrollTop, 0);
   });
 });

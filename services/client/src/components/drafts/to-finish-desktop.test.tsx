@@ -966,7 +966,8 @@ describe("the pane's name box", () => {
     };
     assert.deepEqual(
       [input.onboardingId, input.fields, input.confirmedFields],
-      [DRAFT_ID, { name: "Quayside Oyster Stout" }, ["name"]],
+      // R-347: it may be half typed, so it isn't confirmed yet.
+      [DRAFT_ID, { name: "Quayside Oyster Stout" }, []],
     );
     // WM-5: the count and the cellar weren't changed here.
     assert.equal("cellarId" in input || "quantity" in input, false);

@@ -94,6 +94,7 @@ import {
   requireBottleCount,
   runPage,
   undoPage,
+  withLabel,
 } from "../lib/batch/index.ts";
 import { actorDb, type DbOrTx } from "../lib/db.ts";
 import { requireSignedIn, requireViewer } from "../lib/guards.ts";
@@ -718,6 +719,10 @@ export class BottleBatchJobActor
           : sql`${batchEntries.subjectId} <> all(${sql.param([...kept])}::uuid[])`,
       );
       await tx.delete(batchEntries).where(this.#mine(gone));
+      // The number is the last word: a retry adds none on top of it (H-183).
+      await tx
+        .delete(batchEntries)
+        .where(this.#mine(eq(batchEntries.status, "FAILED")));
       await this.#insertEntries(
         tx,
         nextSeq,
@@ -771,9 +776,10 @@ export class BottleBatchJobActor
     );
     // Before the bottles, so that none is there without its entry knowing.
     await store([...kept, ...added]);
+    const { bottle } = await withLabel(this.deps, run, claimed);
     const answers = await addBottles(this.deps, run, claimed.cellarId, {
       item: claimed.item,
-      bottle: claimed.bottle,
+      bottle,
       ids: added,
       openId: null,
     });
@@ -837,6 +843,8 @@ export class BottleBatchJobActor
     const isDrink = sql`${kind} <> 'BOTTLE'`;
     /** The act happened to it, undone since or not. */
     const went = sql`${status} in ('DONE', 'UNDONE', 'STAYED')`;
+    const draftsOf = (which: BatchEntryStatus) =>
+      sql<number>`(count(*) filter (where ${kind} = 'ROW' and ${status} = ${which} and ${subjectId} is not null and cardinality(${bottleIds}) = 0))::int`;
     const payload = this.payloadOf(job);
     const [sums] = await this.db
       .select({
@@ -848,7 +856,8 @@ export class BottleBatchJobActor
         bottlesStayed: sumOf("STAYED"),
         drinksTotal: sql<number>`(count(*) filter (where ${isDrink}))::int`,
         drinksDone: sql<number>`(count(*) filter (where ${isDrink} and ${status} = 'DONE'))::int`,
-        draftsMade: sql<number>`(count(*) filter (where ${kind} = 'ROW' and ${status} = 'DONE' and ${subjectId} is not null and cardinality(${bottleIds}) = 0))::int`,
+        draftsMade: draftsOf("DONE"),
+        draftsStayed: draftsOf("STAYED"),
         locationsCleared: sql<number>`(count(*) filter (where ${went} and ${batchEntries.before} ->> 'location' is not null))::int`,
       })
       .from(batchEntries)
@@ -882,6 +891,7 @@ export class BottleBatchJobActor
       drinksTotal: sums?.drinksTotal ?? 0,
       drinksDone: sums?.drinksDone ?? 0,
       draftsMade: sums?.draftsMade ?? 0,
+      draftsStayed: sums?.draftsStayed ?? 0,
       locationsCleared:
         payload.action === "MOVE" && payload.location === null
           ? (sums?.locationsCleared ?? 0)

@@ -37,8 +37,10 @@ import {
   vintageAnswerFor,
 } from "@/components/common/OnboardingWizard/draft-save";
 import { findBottle } from "@/components/common/OnboardingWizard/finished-draft";
-import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
-import type { ChosenDraft } from "@/components/common/OnboardingWizard/undo-file";
+import type {
+  ChosenDraft,
+  SaveDraft,
+} from "@/components/common/OnboardingWizard/undo-file";
 import { NON_VINTAGE } from "@/components/item-api/itemFormRules";
 import { CONFIDENCE_THRESHOLDS } from "@/constants";
 import { type BatchResult, confirmDrafts, resumeBatch } from "@/lib/api/batch";
@@ -136,11 +138,13 @@ const finishAsBatch = async (
  */
 export const addNewBottles = async ({
   client,
+  save,
   quantity,
   cellarId,
   ...add
 }: Omit<Parameters<typeof addNew>[0], "cellarId"> & {
   client: Client;
+  save: SaveDraft;
   cellarId: string;
   quantity: number;
 }): Promise<AddedNewBottles> => {
@@ -194,8 +198,7 @@ export const addNewBottles = async ({
     ({ reopenCount } = await saveOnboardingDraft({
       ...asRead,
       values,
-      save: (variables) =>
-        client.mutation(SaveDraftMutation, variables).toPromise(),
+      save,
       onConflict: async () => {
         closed = true;
       },
