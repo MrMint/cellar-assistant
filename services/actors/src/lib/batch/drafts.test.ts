@@ -11,6 +11,7 @@ import {
   type BatchJson,
   type BatchPayloadOf,
   type BatchRun,
+  type BottleBatchInput,
   CheckInActorDescriptor,
   type Ctx,
   type DraftsPayload,
@@ -336,9 +337,138 @@ const jobWorld = (db: DbOrTx) => {
     },
   };
 };
+type JobWorld = ReturnType<typeof jobWorld>;
+
+/** Starts a batch, or undoes one, and sees it through. */
+const through = async (
+  w: JobWorld,
+  ctx: Ctx,
+  batchId: string,
+  input?: BottleBatchInput,
+) => {
+  const job = await w.job(batchId);
+  await (input === undefined ? job.undo(ctx) : job.start(ctx, input));
+  await w.deliverAll(batchId);
+  return (await w.job(batchId)).get(ctx);
+};
+
 const newestFirst = <T>(entries: readonly T[]): T[] => [...entries].reverse();
 
 /* -------------------------------------------------------------------------- */
+
+describe("undone after a later batch over their bottles was (R-332)", () => {
+  /** Two drinks: one of three bottles, one of one. */
+  const ACTIONS = {
+    CONFIRM_DRAFTS: async (db: DbOrTx, me: string, cellarId: string) => {
+      await seedDraft(db, me, { cellarId, quantity: 3 });
+      await seedDraft(db, me, { cellarId, quantity: 1 });
+      return { payload: confirmAll(2, 4), call: { page: 0 } };
+    },
+    IMPORT: async (db: DbOrTx, me: string, cellarId: string) => ({
+      payload: importInto(cellarId),
+      call: {
+        page: 0,
+        rows: [
+          { ...READY, quantity: 3 },
+          {
+            rowIndex: 1,
+            itemType: "BEER",
+            itemId: await seedBeer(db, me),
+            name: "B",
+            quantity: 1,
+          },
+        ],
+      },
+    }),
+  } satisfies Record<
+    string,
+    (db: DbOrTx, me: string, cellarId: string) => Promise<BottleBatchInput>
+  >;
+
+  const scene = async (db: DbOrTx, action: keyof typeof ACTIONS) => {
+    const me = await seedUser(db);
+    const ctx = userCtx(me, "r");
+    const cellarId = await seedCellar(db, me);
+    const w = jobWorld(db);
+    const first = randomUUID();
+    const input = await ACTIONS[action](db, me, cellarId);
+    expect(await through(w, ctx, first, input)).toMatchObject({
+      bottlesDone: 4,
+    });
+    const ids = (await bottlesIn(db, cellarId)).map(({ id }) => id);
+    const finish = async () => {
+      const later = randomUUID();
+      const payload = { action: "FINISH" } as const;
+      await through(w, ctx, later, { payload, call: { page: 0, ids } });
+      return later;
+    };
+    return { me, ctx, cellarId, w, first, ids, finish };
+  };
+
+  it.each(["CONFIRM_DRAFTS", "IMPORT"] as const)("%s", (action) =>
+    withDb(async (db) => {
+      const { me, ctx, cellarId, w, first, finish } = await scene(db, action);
+      const later = await finish();
+      const early = await through(w, ctx, first);
+      expect(early).toMatchObject({
+        status: "UNDONE",
+        bottlesUndone: 0,
+        bottlesStayed: 4,
+        undoableUntil: null,
+      });
+      expect(await through(w, ctx, later)).toMatchObject({ bottlesUndone: 4 });
+      expect(
+        (await (await w.job(first)).get(ctx)).undoableUntil,
+      ).not.toBeNull();
+      expect(await through(w, ctx, first)).toMatchObject({
+        bottlesUndone: 4,
+        bottlesStayed: 0,
+        undoableUntil: null,
+      });
+      expect(await bottlesIn(db, cellarId)).toEqual([]);
+      expect(await winesOf(db, me)).toEqual([]);
+    }),
+  );
+
+  it.each(["CONFIRM_DRAFTS", "IMPORT"] as const)(
+    "%s keeps a drink with a bottle that was logged or edited before the later one",
+    (action) =>
+      withDb(async (db) => {
+        const { me, ctx, cellarId, w, first, ids, finish } = await scene(
+          db,
+          action,
+        );
+        const bottles = await bottlesIn(db, cellarId);
+        // One of the three is logged, which leaves its own row alone.
+        const [logged] = bottles.filter(
+          ({ wineId, beerId }) =>
+            bottles.filter(
+              (each) => each.wineId === wineId && each.beerId === beerId,
+            ).length === 3,
+        );
+        const lone = bottles.find(
+          ({ wineId, beerId }) =>
+            wineId !== logged?.wineId || beerId !== logged?.beerId,
+        );
+        await db.execute(sql`
+          insert into public.check_ins (user_id, created_by_id, group_id, wine_id, cellar_item_id, updated_at)
+          select ${me}, ${me}, gen_random_uuid(), wine_id, id, clock_timestamp()
+          from public.cellar_items where id = ${logged?.id}`);
+        await (
+          await activate(createActor(CellarActor, cellarId, db))
+        ).updateItem(ctx, lone?.id ?? "", { location: null });
+        await through(w, ctx, await finish());
+        const kept = await through(w, ctx, first);
+        expect(kept).toMatchObject({
+          status: "UNDONE",
+          bottlesUndone: 0,
+          bottlesStayed: 4,
+          undoableUntil: null,
+        });
+        expect(await bottlesIn(db, cellarId)).toHaveLength(ids.length);
+      }),
+  );
+});
 
 describe("CONFIRM_DRAFTS, opened", () => {
   it("takes the ready drafts, less those left out", async () => {

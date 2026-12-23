@@ -116,6 +116,19 @@ describe("CountRow", () => {
     assert.equal(field().value, "1");
   });
 
+  test("H-182: the field and the line grow with the text", async () => {
+    await render(<Row start={48} />);
+    // `ch` and `lh` follow the text's own size; 48 and 17 px at the usual one.
+    assert.match(field().className, /w-\[max\(3rem,calc\(2ch\+1rem\)\)\]/);
+    assert.match(
+      field().className,
+      /\bh-auto\b.*\bmin-h-11\b|\bmin-h-11\b.*\bh-auto\b/,
+    );
+    const under = box.querySelector('[data-slot="count-line"]')?.className;
+    assert.match(under ?? "", /min-h-\[1lh\]/);
+    assert.doesNotMatch(under ?? "", /truncate|\sh-\[/);
+  });
+
   test("a failed save takes the line; a save under way holds the row", async () => {
     await render(<Row start={99} line="Couldn’t save. Try again." busy />);
     assert.equal(line(), "Couldn’t save. Try again.");

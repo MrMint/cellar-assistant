@@ -346,6 +346,14 @@ export const hasDrinkBy = (bottles: readonly ListBottle[]): boolean =>
   bottles.some((b) => (b.drinkBy ?? null) !== null);
 
 /**
+ * A tile's link to another of its bottles. The bottle is the last part of the
+ * path, whichever one it names now: under Open that is no longer the tile's
+ * key (R-339).
+ */
+const bottleHref = (href: string, id: string): string =>
+  href.replace(/[^/?#]+(?=$|[?#])/, id);
+
+/**
  * Identical bottles that differ in what the arrangement sorts by are one
  * tile per value, each standing for its own bottles: per place under By
  * location (CELLAR-10), per date under Drink by.
@@ -367,7 +375,7 @@ const splitTile = (
       {
         ...bottle,
         key: lead.id,
-        href: bottle.href.replace(bottle.key, lead.id),
+        href: bottleHref(bottle.href, lead.id),
         open: lead.open,
         openCount: held.filter((b) => b.open).length,
         percent: lead.percent,
@@ -685,17 +693,29 @@ export const filterBottles = (
  * left and where it leads are theirs. Its key stays, so turning Open on moves
  * neither focus nor the selection.
  */
-export const onlyOpen = (bottle: ListBottle): ListBottle => {
-  const held = (bottle.bottles ?? []).filter((b) => b.open);
+export const onlyOpen = (bottle: ListBottle): ListBottle =>
+  standingFor(bottle, (held) => held.open);
+
+/** Select and See them: a tile stands for those of its bottles alone. */
+export const onlyThese = (
+  bottle: ListBottle,
+  ids: ReadonlySet<string>,
+): ListBottle => standingFor(bottle, (held) => ids.has(held.id));
+
+const standingFor = (
+  bottle: ListBottle,
+  stays: (held: HeldBottle) => boolean,
+): ListBottle => {
+  const held = (bottle.bottles ?? []).filter(stays);
   if (held.length === 0 || held.length === (bottle.bottles ?? []).length)
     return bottle;
   const lead = held.find((b) => b.id === bottle.key) ?? held[0];
   if (lead === undefined) return bottle;
   return {
     ...bottle,
-    href: bottle.href.replace(bottle.key, lead.id),
-    open: true,
-    openCount: held.length,
+    href: bottleHref(bottle.href, lead.id),
+    open: lead.open,
+    openCount: held.filter((b) => b.open).length,
     percent: lead.percent,
     count: held.length,
     bottleIds: held.map((b) => b.id),

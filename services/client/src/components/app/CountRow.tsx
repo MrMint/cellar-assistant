@@ -44,7 +44,8 @@ export const countLimit = (
  * How many (Capture-Quantity): 6, 12, then − number ＋. It only counts; the
  * one button under it writes and repeats the number. The number is a field,
  * and nothing here focuses it, so a sheet never opens on the number pad. The
- * line's space is always kept, so nothing moves while you count.
+ * line's space is always kept, so nothing moves while you count; only a
+ * failure too long for one line takes a second.
  */
 export function CountRow({
   value,
@@ -118,7 +119,8 @@ export function CountRow({
             value={value === null ? typed : String(value)}
             onFocus={(event) => event.target.select()}
             onChange={(event) => type(event.target.value)}
-            className="tabular w-12 px-0 text-center text-[20px] leading-6 aria-invalid:border-edge-2 aria-invalid:focus-visible:border-act-ink"
+            // H-182: as wide as two digits at any text size, and 48 at the usual.
+            className="tabular h-auto min-h-11 w-[max(3rem,calc(2ch+1rem))] px-0 text-center text-[20px] leading-6 aria-invalid:border-edge-2 aria-invalid:focus-visible:border-act-ink"
           />
           <IconButton
             aria-label="One more"
@@ -136,7 +138,7 @@ export function CountRow({
         role="status"
         data-slot="count-line"
         className={cn(
-          "t-cap tabular mt-1 h-[17px] truncate",
+          "t-cap tabular mt-1 min-h-[1lh]",
           line ? "text-danger" : "text-right text-ink-2",
         )}
       >

@@ -1,20 +1,26 @@
 "use client";
 
 import { type ReactNode, useMemo } from "react";
+import { type OperationResult, useClient } from "urql";
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { formatKitScore, StarGlyph } from "@/components/app/parts/Stars";
 import { ShowMore } from "@/components/app/ShowMore";
 import { ApiError } from "@/components/cellar-api/ApiError";
+import type { ResultOf } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
 import { toPage } from "@/lib/paging/paged-connection";
 import { usePagedConnection } from "@/lib/paging/use-paged-connection";
+import { cn } from "@/lib/utils";
 import { cellarBottleHref, type DiaryEntry, diaryEntry } from "./adapter";
 import { BottleThumb } from "./BottleThumb";
 import { CellarItemsEmpty } from "./CellarItemsEmpty";
 import { type CellarItemsArgs, cellarDiaryVariables } from "./cellarItemsQuery";
 import { diaryMonths, finishedLine, logLine } from "./diary";
 import { GetCellarDiaryQuery } from "./fragments";
+import { RowCheckbox } from "./list/ListTile";
+import { useDiaryPicks } from "./list/pick-context";
+import { diaryTile, type PickMark, type PickTile } from "./list/picks";
 
 type DiaryArgs = Pick<CellarItemsArgs, "search" | "types">;
 
@@ -83,8 +89,45 @@ export function FinishedDiary({
     initialArgs: filterKey,
   });
 
-  const entries = list.rows;
-  if (entries.length === 0) {
+  const rows = list.rows;
+  const total = list.totalCount ?? totalCount ?? rows.length;
+  const client = useClient();
+  // Select all takes every finished bottle, so it reads what isn't drawn yet.
+  const diary = useMemo(
+    () => ({
+      tiles: rows.map((entry) => diaryTile(entry.cell, cellarId)),
+      total,
+      readAll: async (): Promise<PickTile[]> => {
+        const args = JSON.parse(filterKey) as DiaryArgs;
+        const all: PickTile[] = [];
+        let after: string | null = null;
+        for (;;) {
+          const read: OperationResult<ResultOf<typeof GetCellarDiaryQuery>> =
+            await client
+              .query(
+                GetCellarDiaryQuery,
+                cellarDiaryVariables(cellarId, args, after),
+                { requestPolicy: "network-only" },
+              )
+              .toPromise();
+          const cellar = unwrapResult(read.data?.cellar, "Cellar");
+          if (!cellar.ok) throw new Error("The diary could not be read");
+          const { edges, pageInfo } = cellar.data.itemGroups;
+          for (const edge of edges)
+            all.push(diaryTile(diaryEntry(edge.node).cell, cellarId));
+          if (!pageInfo.hasNextPage || pageInfo.endCursor == null) return all;
+          after = pageInfo.endCursor;
+        }
+      },
+    }),
+    [rows, total, client, cellarId, filterKey],
+  );
+  const picks = useDiaryPicks(diary);
+  const entries =
+    picks === null
+      ? rows
+      : rows.filter((entry) => picks.shows(entry.cell.item.id));
+  if (rows.length === 0) {
     if (list.failure !== null) return <ApiError error={list.failure} />;
     return (
       <CellarItemsEmpty
@@ -117,6 +160,8 @@ export function FinishedDiary({
               cellarId={cellarId}
               entry={entry}
               timeZone={timeZone}
+              mark={picks?.markOf(entry.id)}
+              onPick={picks?.onPick}
             />
           ))}
         </DiaryMonth>
@@ -165,16 +210,25 @@ export type DiaryRowEntry = DiaryEntry & {
  * One finished bottle as the shared row (CEL-34, RA-17): the thumb, the name
  * alone (CEL-32: the year goes in the meta, never in the name), the meta led
  * by your rating ("4.5 ★"), then the year and when it was finished; your
- * log and note under it; a chevron at the end.
+ * log and note under it; a chevron at the end, or while selecting its box
+ * (Select-phone `finished-view`), and then the whole row ticks it.
  */
 export function DiaryRow({
   cellarId,
+  where,
   entry,
   timeZone,
+  mark,
+  onPick,
 }: {
   cellarId: string;
+  /** All bottles: the cellar it was in. */
+  where?: string;
   entry: DiaryRowEntry;
   timeZone: string;
+  /** Its box while selecting; undefined draws none. */
+  mark?: PickMark;
+  onPick?: (key: string, range: boolean) => void;
 }) {
   const { cell, log } = entry;
   const { item } = cell;
@@ -184,21 +238,31 @@ export function DiaryRow({
   const meta = [item.vintage, finishedLine(entry, timeZone)]
     .filter(Boolean)
     .join(" · ");
+  const picking = mark !== undefined && onPick !== undefined;
   return (
     <div
       data-slot="diary-entry"
-      className="relative flex min-h-[60px] items-center gap-3 py-2 pr-1 pl-3 has-[a[data-slot=link]:active]:bg-raised [@media(hover:hover)]:hover:bg-raised"
+      data-picked={mark ? "" : undefined}
+      className={cn(
+        "relative flex min-h-[60px] items-center gap-3 py-2 pr-1 pl-3 has-[a[data-slot=link]:active]:bg-raised [@media(hover:hover)]:hover:bg-raised",
+        picking && "pr-12",
+        mark && "bg-sel [@media(hover:hover)]:hover:bg-sel",
+      )}
     >
       <BottleThumb cell={cell} className="w-10" />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Link
-          overlay
-          underline="none"
-          href={cellarBottleHref(cellarId, cell)}
-          className="t-head truncate text-ink outline-none"
-        >
-          {item.name}
-        </Link>
+        {picking ? (
+          <span className="t-head truncate text-ink">{item.name}</span>
+        ) : (
+          <Link
+            overlay
+            underline="none"
+            href={cellarBottleHref(cellarId, cell)}
+            className="t-head truncate text-ink outline-none"
+          >
+            {item.name}
+          </Link>
+        )}
         <span
           data-slot="diary-meta"
           className="t-cap flex min-w-0 items-center gap-2 text-ink-2"
@@ -219,12 +283,25 @@ export function DiaryRow({
           )}
           <span className="truncate">{meta}</span>
         </span>
+        {where !== undefined && (
+          <span className="t-cap truncate text-ink-2">
+            {[where, item.plate?.producer].filter(Boolean).join(" · ")}
+          </span>
+        )}
         {yourLog !== null && <p className="t-cap m-0 text-ink-2">{yourLog}</p>}
         {note !== null && (
           <p className="t-body m-0 line-clamp-2 text-ink-2 italic">“{note}”</p>
         )}
       </div>
-      <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+      {picking ? (
+        <RowCheckbox
+          name={`Select ${item.name}${where === undefined ? "" : ` in ${where}`}, ${finishedLine(entry, timeZone)}`}
+          mark={mark}
+          onToggle={(range) => onPick(entry.id, range)}
+        />
+      ) : (
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+      )}
     </div>
   );
 }

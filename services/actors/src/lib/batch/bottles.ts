@@ -325,6 +325,7 @@ const readBefore = async (
     .select({
       id: cellarItems.id,
       stamp: sql<string>`${cellarItems.updatedAt}::text`,
+      batchId: cellarItems.batchId,
       cellarId: cellarItems.cellarId,
       location: cellarItems.location,
       percentageRemaining: sql<number>`${cellarItems.percentageRemaining}::float8`,

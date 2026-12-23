@@ -15,7 +15,7 @@ import {
   useForm,
   useWatch,
 } from "react-hook-form";
-import { useMutation, useQuery } from "urql";
+import { useMutation } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import {
   AI,
@@ -93,6 +93,7 @@ import {
 import { KeptDraftNote } from "./KeptDraftNote";
 import { LoadingButton } from "./LoadingButton";
 import { confirmedFields } from "./parts/item-writes";
+import { useServerAnswer } from "./parts/server-answer";
 import { saveWords } from "./save-words";
 import { shownBrandOf } from "./shown-brand";
 
@@ -914,8 +915,7 @@ export function ItemEditSheet({
   itemId: string;
   type: ApiItemType;
 }) {
-  // R-314: each opening, and each item, reads for itself. `useQuery` keeps
-  // its last answer through a pause and through a change of item.
+  // R-314: each opening, and each item, reads for itself.
   const [opening, setOpening] = useState({ open, count: 0 });
   if (opening.open !== open) {
     setOpening({ open, count: opening.count + (open ? 1 : 0) });
@@ -950,27 +950,22 @@ function ItemEditRead({
   type: ApiItemType;
   onSaved: () => void;
 }) {
+  const variables = { itemId, type };
   const asked = {
-    variables: { itemId, type },
+    showing: `${type}:${itemId}`,
     pause: !open,
     requestPolicy: "network-only",
   } as const;
-  const [summary] = useQuery({ query: ItemSummaryQuery, ...asked });
-  const [extras] = useQuery({ query: ItemCorrectionQuery, ...asked });
-  const [unchecked] = useQuery({ query: ItemUncheckedFieldsQuery, ...asked });
+  const summary = useServerAnswer(ItemSummaryQuery, variables, asked);
+  const extras = useServerAnswer(ItemCorrectionQuery, variables, asked);
+  const unchecked = useServerAnswer(ItemUncheckedFieldsQuery, variables, asked);
   const [form, setForm] = useState<Omit<
     ItemFormProps,
     "id" | "type" | "onSaved"
   > | null>(null);
 
-  // `stale`: an older answer, shown while the server's is on its way.
-  const waiting = [summary, extras, unchecked].some(
-    (read) =>
-      read.fetching ||
-      read.stale ||
-      (read.data === undefined && read.error === undefined),
-  );
-  const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
+  const waiting = summary === null || extras === null || unchecked === null;
+  const read = unwrapResult(summary?.data?.item, "QueryItemSuccess");
   if (form === null && !waiting && read.ok) {
     const core = readFragment(ItemCoreFragment, read.data.data);
     const attributes = readFragment(
@@ -979,8 +974,8 @@ function ItemEditRead({
     ) as unknown as Record<string, unknown>;
     // A failed read of the brand or the guesses leaves them out rather than
     // the form: it still edits the item's own columns.
-    const correction = unwrapResult(extras.data?.item, "QueryItemSuccess");
-    const checks = unwrapResult(unchecked.data?.item, "QueryItemSuccess");
+    const correction = unwrapResult(extras?.data?.item, "QueryItemSuccess");
+    const checks = unwrapResult(unchecked?.data?.item, "QueryItemSuccess");
     const tools = correction.ok ? correction.data.data.correction : null;
     setForm({
       defaultValues: {
@@ -1026,9 +1021,9 @@ function ItemEditRead({
   if (read.ok) return null;
   return (
     <p role="alert" className="t-body pb-4 text-danger">
-      {summary.error === undefined
+      {summary?.error === undefined
         ? read.error.message
-        : `Couldn’t read this item: ${summary.error.message}`}
+        : `Couldn’t read this item: ${summary?.error.message}`}
     </p>
   );
 }

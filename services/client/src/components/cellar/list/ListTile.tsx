@@ -4,16 +4,12 @@ import Image from "next/image";
 import {
   createContext,
   type MouseEvent,
+  memo,
   useCallback,
   useContext,
   useState,
 } from "react";
-import {
-  Cellar,
-  Check,
-  ChevronRight,
-  ICON_STROKE,
-} from "@/components/app/icons";
+import { Cellar, ChevronRight, ICON_STROKE } from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
@@ -38,6 +34,8 @@ import {
   openBadge,
   tileBadge,
 } from "./model";
+import { PickBox, PickInput } from "./PickBox";
+import type { PickMark } from "./picks";
 import { ListOverlayContext, useBottleKeyWrites } from "./rate";
 import { useFavorite } from "./useFavorite";
 
@@ -62,10 +60,10 @@ export type ListItemProps = {
    */
   anchor?: boolean;
   /**
-   * DSA-81: the tile's checkbox, drawn while the shelf is selecting
-   * (true/false); undefined draws none.
+   * DSA-81: the tile's checkbox, drawn while the shelf is selecting;
+   * undefined draws none.
    */
-  picked?: boolean;
+  picked?: PickMark;
   /**
    * Cellars-desktop `shelf` (DSA-75): from `md` every tile is one cell; the
    * note's wide tile is the phone's.
@@ -111,6 +109,10 @@ const paneClick =
     event.preventDefault();
     onOpen(key);
   };
+
+/** "Select Estate Red in Bar Cart, 3 bottles": what one box ticks. */
+const pickName = (bottle: ListBottle): string =>
+  `Select ${bottle.name}${bottle.where === undefined ? "" : ` in ${bottle.where}`}${bottle.count > 1 ? `, ${bottle.count} bottles` : ""}`;
 
 const selectionClass = (selected: TileSelect | undefined) =>
   selected === "keyboard"
@@ -174,7 +176,7 @@ function WhereName({ where }: { where: string | undefined }) {
  * heart toggles the favourite. Hold 400 ms to peek; on desktop a click
  * selects it and opens the pane.
  */
-export function ListTile({
+export const ListTile = memo(function ListTile({
   bottle,
   onPeek,
   onOpen,
@@ -210,6 +212,10 @@ export function ListTile({
     recordFavourite,
   );
   const glyph = itemTypeTokens[bottle.type].glyph;
+  const picking = picked !== undefined;
+  // On a phone the whole tile is the box; at a desk the name stays a link, so
+  // the keys keep their place in the list.
+  const whole = picking && onOpen === undefined;
   return (
     <div
       id={anchor ? tileId(bottle.key) : undefined}
@@ -217,14 +223,18 @@ export function ListTile({
       data-key={bottle.key}
       data-hold={hold.phase}
       data-selected={selected ?? undefined}
-      data-picked={picked === true ? "" : undefined}
+      data-picked={picked ? "" : undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
         // `touch-none-select`: no iOS link callout or text selection over a
         // hold to peek (touch audit 12), as the row tile has.
         "touch-none-select relative scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 transition-transform duration-(--ca-dur-micro) ease-standard data-[hold=lifted]:scale-103 motion-reduce:data-[hold=lifted]:scale-100",
         bottle.note !== null && !flat && "col-span-2",
-        picked === true
+        // The box, and ×N under it, stand in the note's corner: the note starts
+        // under them.
+        picking &&
+          (bottle.count > 1 ? "[&_.t-quote]:pt-14" : "[&_.t-quote]:pt-9"),
+        picked
           ? "rounded-md outline-2 outline-ink outline-offset-2"
           : selectionClass(selected),
         // Desktop hover (KIT § 3): the photo 1.03.
@@ -233,18 +243,19 @@ export function ListTile({
     >
       <CellarTile
         name={
-          <Link
-            href={shelfHref(bottle.href)}
-            overlay
-            onClick={paneClick(onOpen, bottle.key, {
-              picking: picked !== undefined,
-              onPick,
-            })}
-            className={linkRing(picked === true ? null : selected)}
-          >
-            {bottle.name}
-            <WhereName where={bottle.where} />
-          </Link>
+          whole ? (
+            bottle.name
+          ) : (
+            <Link
+              href={shelfHref(bottle.href)}
+              overlay
+              onClick={paneClick(onOpen, bottle.key, { picking, onPick })}
+              className={linkRing(picked ? null : selected)}
+            >
+              {bottle.name}
+              <WhereName where={bottle.where} />
+            </Link>
+          )
         }
         maker={bottle.maker}
         where={bottle.where}
@@ -277,7 +288,9 @@ export function ListTile({
                 </span>
               </span>
             )
-          ) : overlay === null || bottle.rating === null ? undefined : (
+          ) : picking ||
+            overlay === null ||
+            bottle.rating === null ? undefined : (
             <RateButton
               bottle={bottle}
               onRate={() => {
@@ -289,12 +302,15 @@ export function ListTile({
         }
         rating={shown}
         ratingTone={visitor === null ? "owner" : "other"}
+        // Nothing else to hit while a tap ticks (S9).
         heart={
-          <Heart
-            on={favourite.on}
-            onToggle={favourite.set}
-            label={`Favorite ${bottle.name}`}
-          />
+          picking ? undefined : (
+            <Heart
+              on={favourite.on}
+              onToggle={favourite.set}
+              label={`Favorite ${bottle.name}`}
+            />
+          )
         }
         wide={
           bottle.note === null || flat
@@ -307,15 +323,19 @@ export function ListTile({
       />
       {picked !== undefined && onPick !== undefined && (
         <TileCheckbox
-          name={bottle.name}
-          checked={picked}
+          name={pickName(bottle)}
+          mark={picked}
+          whole={whole}
           onToggle={(range) => onPick(bottle.key, range)}
         />
       )}
-      {bottle.count > 1 && picked === undefined && (
+      {bottle.count > 1 && (
         <span
           data-slot="cellar-list-count"
-          className="t-micro tabular pointer-events-none absolute top-2 right-2 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass"
+          className={cn(
+            "t-micro tabular pointer-events-none absolute right-2 rounded-sm bg-glass px-[7px] py-[3px] text-on-glass",
+            picking ? "top-11" : "top-2",
+          )}
         >
           ×{bottle.count}
         </span>
@@ -325,49 +345,37 @@ export function ListTile({
       )}
     </div>
   );
-}
+});
 
 /**
- * The tile's checkbox while selecting (Cellars-desktop `select`): a 20 box
- * on a 32 glass disc at the top right, so its ring reads on any photo.
+ * The tile's checkbox while selecting: a box on a disc at the top right, so
+ * it reads on any photo. `whole` (Select-phone `some`): a tap anywhere on the
+ * tile ticks it.
  */
 function TileCheckbox({
   name,
-  checked,
+  mark,
+  whole,
   onToggle,
 }: {
   name: string;
-  checked: boolean;
+  mark: PickMark;
+  whole: boolean;
   onToggle: (range: boolean) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
     <label
       data-slot="cellar-tile-check"
-      className="absolute top-1 right-1 z-10 flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink"
+      className={cn(
+        "absolute z-10 flex cursor-pointer rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink",
+        whole
+          ? "inset-0 items-start justify-end p-2.5"
+          : "top-1 right-1 size-11 items-center justify-center",
+      )}
     >
-      <input
-        type="checkbox"
-        className="sr-only"
-        aria-label={`Select ${name}`}
-        checked={checked}
-        onChange={() => {}}
-        onClick={(event) => {
-          feedback("toggle");
-          onToggle(event.shiftKey);
-        }}
-      />
-      <span className="flex size-8 items-center justify-center rounded-md bg-glass backdrop-blur-md">
-        <span
-          className={cn(
-            "flex size-5 items-center justify-center rounded-sm",
-            checked
-              ? "bg-primary text-primary-foreground"
-              : "ring-[1.5px] ring-on-glass ring-inset",
-          )}
-        >
-          {checked && <Check aria-hidden className="size-3.5 stroke-[2.5]" />}
-        </span>
-      </span>
+      <PickInput name={name} mark={mark} onToggle={onToggle} />
+      <PickBox mark={mark} disc />
     </label>
   );
 }
@@ -467,12 +475,14 @@ function RateChoices({
  * where it lives (CELLAR-10); a chevron at the end. Unrated says nothing. No
  * heart: rows are for scanning.
  */
-export function ListRow({
+export const ListRow = memo(function ListRow({
   bottle,
   onPeek,
   onOpen,
   selected,
   anchor = true,
+  picked,
+  onPick,
 }: ListItemProps) {
   const hold = useHoldToPeek(() => onPeek(bottle.key));
   const shelfHref = useContext(ShelfHrefContext);
@@ -490,6 +500,7 @@ export function ListRow({
   )
     .filter(Boolean)
     .join(" · ");
+  const picking = picked !== undefined && onPick !== undefined;
   return (
     <div
       id={anchor ? tileId(bottle.key) : undefined}
@@ -497,9 +508,13 @@ export function ListRow({
       data-key={bottle.key}
       data-hold={hold.phase}
       data-selected={selected ?? undefined}
+      data-picked={picked ? "" : undefined}
       {...(onOpen === undefined ? hold.handlers : {})}
       className={cn(
         "touch-none-select relative flex min-h-[76px] scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 items-center gap-3 py-1.5 pr-1 pl-3 transition-[background-color,transform] duration-(--ca-dur-micro) ease-standard has-[a[data-slot=link]:active]:scale-99 has-[a[data-slot=link]:active]:bg-raised data-[hold=lifted]:scale-101 [@media(hover:hover)]:hover:bg-raised",
+        // Clear of the box, which lies over the row's end.
+        picking && "pr-12",
+        picked && "bg-sel [@media(hover:hover)]:hover:bg-sel",
         selectionClass(selected),
       )}
     >
@@ -524,15 +539,19 @@ export function ListRow({
         )}
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <Link
-          href={shelfHref(bottle.href)}
-          overlay
-          onClick={paneClick(onOpen, bottle.key)}
-          className={cn("t-head line-clamp-2 text-ink", linkRing(selected))}
-        >
-          {bottle.name}
-          <WhereName where={bottle.where} />
-        </Link>
+        {picking ? (
+          <span className="t-head line-clamp-2 text-ink">{bottle.name}</span>
+        ) : (
+          <Link
+            href={shelfHref(bottle.href)}
+            overlay
+            onClick={paneClick(onOpen, bottle.key)}
+            className={cn("t-head line-clamp-2 text-ink", linkRing(selected))}
+          >
+            {bottle.name}
+            <WhereName where={bottle.where} />
+          </Link>
+        )}
         <span className="t-cap flex min-w-0 items-center gap-1 text-ink-2">
           {shown !== null && (
             <span
@@ -581,7 +600,37 @@ export function ListRow({
           </span>
         )}
       </div>
-      <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+      {picking ? (
+        <RowCheckbox
+          name={pickName(bottle)}
+          mark={picked}
+          onToggle={(range) => onPick(bottle.key, range)}
+        />
+      ) : (
+        <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
+      )}
     </div>
+  );
+});
+
+/** A row's box, in the chevron's place (`rows`); the whole row ticks it. */
+export function RowCheckbox({
+  name,
+  mark,
+  onToggle,
+}: {
+  name: string;
+  mark: PickMark;
+  onToggle: (range: boolean) => void;
+}) {
+  return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
+    <label
+      data-slot="cellar-row-check"
+      className="absolute inset-0 z-10 flex cursor-pointer items-center justify-end rounded-md pr-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink has-[:focus-visible]:-outline-offset-2"
+    >
+      <PickInput name={name} mark={mark} onToggle={onToggle} />
+      <PickBox mark={mark} />
+    </label>
   );
 }

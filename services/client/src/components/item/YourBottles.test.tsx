@@ -60,7 +60,13 @@ mock.module("urql", () => ({
     },
   ],
   useClient: () => ({
-    query: () => ({ toPromise: async () => ({ data: undefined }) }),
+    query: () => ({
+      toPromise: async () => ({ data: undefined }),
+      subscribe: (see: (answer: object) => void) => {
+        see({});
+        return { unsubscribe: () => {} };
+      },
+    }),
   }),
 }));
 mock.module("next/navigation", () => ({

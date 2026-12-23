@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
 import { batchState } from "@/components/batch/batch-words";
 import { useLastBatch } from "@/components/batch/useLastBatch";
+import { FINISH_BATCHES } from "@/components/drafts/finish-many";
 import {
   ToFinishRow,
   type ToFinishRowProps,
@@ -59,9 +60,6 @@ export const homeToFinishProps = ({
 
 const noJobs = () => null;
 
-/** The batches To finish speaks for: drafts put in together, and an import. */
-const ADDING = ["CONFIRM_DRAFTS", "IMPORT"] as const;
-
 /**
  * Home's To finish row (HOM-5, H-15, H5-2; Landing `home`): one row, only
  * when something waits, linking to `/to-finish` — `ToFinishRow` (MC-tofinish
@@ -107,7 +105,7 @@ export function HomeInbox({
     noJobs,
   );
   const online = useOnline();
-  const { batch } = useLastBatch({ actions: ADDING });
+  const { batch } = useLastBatch({ actions: FINISH_BATCHES });
   const adding = batch !== null && batchState(batch) === "running";
 
   return (
