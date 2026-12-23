@@ -1412,10 +1412,10 @@ describe("NeedsDetailsScreen", () => {
     await flush(10);
     assert.equal(
       (
-        ops("ConfirmNeedsDetailsDraft")[0]?.variables.input as {
-          keepPhoto?: boolean;
-        }
-      ).keepPhoto,
+        ops("ConfirmNeedsDetailsDraft")[0]?.variables.input as
+          | { keepPhoto?: boolean }
+          | undefined
+      )?.keepPhoto,
       true,
     );
     assert.equal(shelf.size, 3);
