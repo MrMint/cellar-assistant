@@ -68,6 +68,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
 import { cn } from "@/lib/utils";
@@ -355,6 +356,7 @@ export function CreatePlaceForm({
     longitude: startLongitude,
   };
   const navigate = useNavigate();
+  const isDesktop = useMediaQuery(breakpointUp("md"));
   const leaving = useLeaveOnce(navigate);
   const fieldId = useId();
   const idOf = (name: keyof FormFields) => `${fieldId}-${name}`;
@@ -701,8 +703,12 @@ export function CreatePlaceForm({
         // X27 / D28: saved now, shared once the review approves it.
         notify(`Saved ${input.name.trim()}`, {
           tone: "success",
+          // One of the two says it: from `md` the form has the line over its
+          // button, and the place that opens has it again (R-563).
           description:
-            result.reviewStatus === "APPROVED" ? undefined : UNDER_REVIEW_LINE,
+            result.reviewStatus === "APPROVED" || isDesktop
+              ? undefined
+              : UNDER_REVIEW_LINE,
         });
         openPlace(result.placeId);
       } else {

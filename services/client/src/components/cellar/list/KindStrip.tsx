@@ -8,8 +8,10 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { type CountNoun, formatCount } from "./model";
 
+const nounFor = (count: number, noun: CountNoun): string =>
+  count === 1 ? noun[0] : noun[1];
 const counted = (count: number, noun: CountNoun): string =>
-  `${formatCount(count)} ${count === 1 ? noun[0] : noun[1]}`;
+  `${formatCount(count)} ${nounFor(count, noun)}`;
 
 /**
  * Open is a switch (All-bottles): a tick box, the word and how many, apart
@@ -31,7 +33,7 @@ export function OpenSwitch({
     <button
       type="button"
       aria-pressed={on}
-      aria-label={`Open only, ${counted(count, noun)}`}
+      aria-label={`Open, ${counted(count, noun)}`}
       data-slot="cellar-open-switch"
       onClick={() => {
         feedback("toggle");
@@ -118,7 +120,8 @@ export function KindStrip({
       key={key}
       type="button"
       aria-pressed={on}
-      aria-label={`${label}, ${counted(count, noun)}`}
+      // WCAG 2.5.3: the words as they are drawn, count first (R-564).
+      aria-label={`${formatCount(count)} ${label}, ${nounFor(count, noun)}`}
       data-kind={key}
       data-zero={count === 0 ? "" : undefined}
       onClick={onClick}

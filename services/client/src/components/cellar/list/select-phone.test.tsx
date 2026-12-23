@@ -1279,6 +1279,39 @@ describe("a second tap after the bar has gone (R-414)", () => {
     assert.equal(batches().length, 0);
   });
 
+  test("R-562: what stands there takes a tap once it has been read", async () => {
+    await tap(slot("cellar-select"));
+    const all = slot("cellar-select-all");
+    assert.ok(all);
+    await press(all, 200);
+    await settle(320);
+    const clear = slot("cellar-select-clear");
+    assert.ok(clear);
+    await press(clear, 200);
+    assert.equal(head(), "Select bottles");
+  });
+
+  test("R-562: Select all takes a tap right after Back and Select", async () => {
+    await tap(slot("cellar-select"));
+    const all = slot("cellar-select-all");
+    assert.ok(all);
+    await press(all, 200);
+    await settle(320);
+    // The phone's Back, which is no tap.
+    await act(async () => {
+      window.history.back();
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    });
+    await settle();
+    const select = slot("cellar-select");
+    assert.ok(select);
+    await press(select, 20);
+    const again = slot("cellar-select-all");
+    assert.ok(again);
+    await press(again, 200);
+    assert.notEqual(head(), "Select bottles");
+  });
+
   test("two boxes ticked quickly are two ticks", async () => {
     await tap(slot("cellar-select"));
     for (const key of ["b1", "b1"]) {

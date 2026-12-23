@@ -273,7 +273,7 @@ describe("the row", () => {
     await draw();
     assert.equal(
       row()?.getAttribute("aria-label"),
-      "Drink tonight, and 2 more: Cloudy",
+      "Cloudy, Drink tonight, and 2 more",
     );
     assert.equal(row()?.textContent, "CloudyDrink tonight, and 2 more");
     // Every cellar's picks are the server's: nothing is read again here.
@@ -285,7 +285,7 @@ describe("the row", () => {
     await draw();
     assert.equal(
       row()?.getAttribute("aria-label"),
-      "Drink tonight, all skipped until tomorrow",
+      "Drink tonight, All skipped until tomorrow",
     );
   });
 
@@ -293,7 +293,7 @@ describe("the row", () => {
     picked = { kind: "cellar", id: "c-2", at: 0 };
     await draw();
     assert.deepEqual(asked, ["c-2"]);
-    assert.equal(row()?.getAttribute("aria-label"), "Drink tonight: Saison");
+    assert.equal(row()?.getAttribute("aria-label"), "Saison, Drink tonight");
     await tap(row());
     assert.equal(status(), "Lake House Fridge");
     // One cellar in play: the tile says where in it.
@@ -304,7 +304,7 @@ describe("the row", () => {
     server = ALL.filter(({ cellar }) => cellar === "c-1");
     picked = { kind: "cellar", id: "c-2", at: 0 };
     await draw();
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Cloudy, /);
     await tap(row());
     assert.equal(status(), "");
   });
@@ -316,13 +316,13 @@ describe("the row", () => {
     await draw();
     assert.equal(
       row()?.getAttribute("aria-label"),
-      "Drink tonight, and 1 more: Rye",
+      "Rye, Drink tonight, and 1 more",
     );
     skips = new Set(ALL.map(({ id }) => id));
     await draw(served());
     assert.equal(
       row()?.getAttribute("aria-label"),
-      "Drink tonight, all skipped until tomorrow",
+      "Drink tonight, All skipped until tomorrow",
     );
   });
 });
@@ -354,7 +354,7 @@ describe("the day is the browser's (R-352)", () => {
     await arrive();
     await settle();
     assert.equal(pending(), null);
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Cloudy, /);
     assert.deepEqual(zones, [HERE]);
     // Once the cookie is told, the server's own answer takes over the same row.
     const before = row();
@@ -382,20 +382,20 @@ describe("the day is the browser's (R-352)", () => {
     };
     await act(async () => root.render(page("visible")));
     await settle();
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Cloudy, /);
     offline = true;
     await comeBack(40);
     assert.equal(asked.length, 2);
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Cloudy, /);
     offline = false;
     slow = 2300;
     await comeBack(2400);
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Cloudy, /);
     // One that does answer is the day's, a day with nothing included.
     slow = 0;
     server = ALL.slice(1);
     await comeBack(40);
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Saison$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Saison, /);
     server = [];
     await comeBack(40);
     assert.equal(row(), null);
@@ -414,7 +414,7 @@ describe("the day is the browser's (R-352)", () => {
     const before = row();
     await settle();
     assert.equal(row(), before);
-    assert.match(before?.getAttribute("aria-label") ?? "", /: Saison$/);
+    assert.match(before?.getAttribute("aria-label") ?? "", /^Saison, /);
     assert.deepEqual(zones, [HERE]);
   });
 
@@ -423,7 +423,7 @@ describe("the day is the browser's (R-352)", () => {
     server = [];
     await show(first, ELSEWHERE);
     await settle();
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Cloudy$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Cloudy, /);
   });
 });
 
@@ -450,7 +450,7 @@ describe("the sheet", () => {
     assert.equal(status(), "Skipped until tomorrow");
     assert.deepEqual([...skips], ["Cloudy"]);
     // The row under it follows, for when the sheet closes.
-    assert.match(row()?.getAttribute("aria-label") ?? "", /: Barolo$/);
+    assert.match(row()?.getAttribute("aria-label") ?? "", /^Barolo, /);
     await tap(button("Undo"));
     assert.deepEqual(up(), ["Cloudy", "Saison", "Rye"]);
     assert.equal(status(), "");

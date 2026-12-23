@@ -138,8 +138,8 @@ describe("the cellar list", () => {
     // All-bottles: the Open switch, then "3 All", then kinds in the owner's
     // order, count over label, no glyph; a kind it never held has no cell.
     assert.match(text, /Open\s*1\s*3\s*All\s*2\s*Beer\s*1\s*Wine/);
-    assert.match(html, /aria-pressed="false" aria-label="Open only, 1 bottle"/);
-    assert.match(html, /aria-pressed="true" aria-label="All, 3 bottles"/);
+    assert.match(html, /aria-pressed="false" aria-label="Open, 1 bottle"/);
+    assert.match(html, /aria-pressed="true" aria-label="3 All, bottles"/);
     assert.doesNotMatch(text, /Spirit/);
   });
 
@@ -482,7 +482,7 @@ describe("All bottles", () => {
     assert.doesNotMatch(html, /cellar-edit|cellar-share|to-finish/);
     assert.match(html, /aria-label="Search all bottles"/);
     // A kind you own keeps its place at 0.
-    assert.match(html, /aria-label="Wine, 0 bottles"/);
+    assert.match(html, /aria-label="0 Wine, bottles"/);
   });
 
   test("a tile says its cellar, and its maker only when the name does not", () => {
@@ -531,7 +531,7 @@ describe("All bottles", () => {
   test("a kind with nothing open keeps its strip, and says how back", () => {
     const html = render(<CellarList {...all()} />, "?types=BEER&open=1");
     assert.match(textOf(html), /No open beer\s*Clear filters/);
-    assert.match(html, /aria-pressed="true" aria-label="Beer, 0 bottles"/);
-    assert.match(html, /aria-label="Open only, 0 bottles"/);
+    assert.match(html, /aria-pressed="true" aria-label="0 Beer, bottles"/);
+    assert.match(html, /aria-label="Open, 0 bottles"/);
   });
 });

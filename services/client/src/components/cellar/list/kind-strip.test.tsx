@@ -32,7 +32,7 @@ afterEach(async () => {
 
 const button = (name: string) => {
   const found = [...host.querySelectorAll("button")].find((b) =>
-    b.getAttribute("aria-label")?.startsWith(name),
+    b.getAttribute("aria-label")?.includes(name),
   );
   assert.ok(found, `a button named ${name}`);
   return found;
@@ -78,9 +78,9 @@ describe("KindStrip", () => {
     );
     assert.equal(
       button("Beer").getAttribute("aria-label"),
-      "Beer, 1,069 bottles",
+      "1,069 Beer, bottles",
     );
-    const wine = button("Wine, 0 bottles");
+    const wine = button("0 Wine, bottles");
     assert.equal(wine.disabled, false);
     assert.match(wine.className, /text-ink-3/);
     await act(async () => wine.click());
@@ -102,15 +102,42 @@ test("Open is a switch: pressed says so, and a tap turns it over", async () => {
       ),
     );
   await draw(false);
-  assert.equal(
-    button("Open only, 1 bottle").getAttribute("aria-pressed"),
-    "false",
-  );
+  assert.equal(button("Open, 1 bottle").getAttribute("aria-pressed"), "false");
   assert.equal(host.querySelector("svg"), null);
-  await act(async () => button("Open only").click());
+  await act(async () => button("Open").click());
   await draw(true);
-  assert.equal(button("Open only").getAttribute("aria-pressed"), "true");
+  assert.equal(button("Open").getAttribute("aria-pressed"), "true");
   assert.ok(host.querySelector("svg"), "the box is ticked");
-  await act(async () => button("Open only").click());
+  await act(async () => button("Open").click());
   assert.deepEqual(asked, [true, false]);
+});
+
+test("each is named by the words it shows, in their order (R-564)", async () => {
+  await act(async () =>
+    root.render(
+      <>
+        <OpenSwitch on={false} count={2} noun={NOUN} onChange={() => {}} />
+        <KindStrip
+          all={1069}
+          kinds={KINDS}
+          value={null}
+          noun={NOUN}
+          onChange={() => {}}
+        />
+      </>,
+    ),
+  );
+  const words = (text: string) =>
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9,]+|, /)
+      .filter(Boolean)
+      .join(" ");
+  for (const one of host.querySelectorAll("button")) {
+    const drawn = [...one.querySelectorAll("span:not([aria-hidden])")]
+      .map((span) => span.textContent ?? "")
+      .join(" ");
+    const name = one.getAttribute("aria-label") ?? "";
+    assert.ok(words(name).startsWith(words(drawn)), `${name}: ${drawn}`);
+  }
 });

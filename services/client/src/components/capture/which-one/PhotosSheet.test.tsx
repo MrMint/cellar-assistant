@@ -89,8 +89,8 @@ const button = (label: string) => {
   if (found === undefined) throw new Error(`no ${label}`);
   return found;
 };
-const tap = async (label: string, y: number, detail = 1) => {
-  await act(async () => {
+const press = (label: string, y: number, detail = 1) =>
+  act(async () => {
     button(label).dispatchEvent(
       new MouseEvent("click", {
         bubbles: true,
@@ -101,6 +101,8 @@ const tap = async (label: string, y: number, detail = 1) => {
       }),
     );
   });
+const tap = async (label: string, y: number, detail = 1) => {
+  await press(label, y, detail);
   await draw();
 };
 
@@ -220,6 +222,47 @@ describe("R-398: a sheet that opens under the finger", () => {
     await press("Home");
     expect(picked).toEqual(["row", "cellar"]);
   });
+});
+
+describe("R-561: a button that takes another's place, with nothing moved", () => {
+  const Camera = ({ onPhoto }: { onPhoto: () => void }) => {
+    const [off, setOff] = useState(false);
+    return (
+      <SteadyTaps layout="camera">
+        {off ? (
+          <button key="photo" type="button" onClick={onPhoto}>
+            Use a photo
+          </button>
+        ) : (
+          <button key="allow" type="button" onClick={() => setOff(true)}>
+            Allow camera
+          </button>
+        )}
+      </SteadyTaps>
+    );
+  };
+  for (const [later, taken] of [
+    [120, 0],
+    [350, 1],
+    [600, 1],
+  ] as const) {
+    test(`${later} ms after the first tap: ${taken}`, async () => {
+      let photos = 0;
+      await act(async () =>
+        root.render(
+          <Camera
+            onPhoto={() => {
+              photos += 1;
+            }}
+          />,
+        ),
+      );
+      await press("Allow camera", 500);
+      now += later;
+      await press("Use a photo", 504);
+      expect(photos).toBe(taken);
+    });
+  }
 });
 
 describe("R-514: the second of two quick taps", () => {

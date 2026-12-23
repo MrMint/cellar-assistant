@@ -236,7 +236,7 @@ test("the old overview lands on the cellar list: name, count, strip, tiles", asy
     page.locator('#main-content [data-slot="cellar-list-count"]').first(),
   ).toHaveText(/^3 bags · 2 open$/);
   const strip = page.getByRole("group", { name: "Show only" });
-  const open = strip.getByRole("button", { name: /^Open only, 2 / });
+  const open = strip.getByRole("button", { name: /^Open, 2 / });
   await expect(open).toHaveAttribute("aria-pressed", "false");
   await expect(strip.getByRole("button", { name: /Tea/ })).toContainText("3");
 
@@ -281,7 +281,7 @@ test("All bottles: every cellar in one list, each tile saying its cellar", async
   // Open leaves the pair at home; its tile stands for both.
   await page
     .getByRole("group", { name: "Show only" })
-    .getByRole("button", { name: /^Open only/ })
+    .getByRole("button", { name: /^Open, / })
     .click();
   await expect(lapsangs).toHaveCount(1);
   await expect(lapsangs).not.toContainText(cartName);
@@ -366,7 +366,7 @@ test("Select: a filter chosen meanwhile stays after Back, and one Back leaves th
   await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
   await settleNetwork(page);
   const select = page.getByRole("button", { name: "Select", exact: true });
-  const open = page.getByRole("button", { name: /^Open only/ });
+  const open = page.getByRole("button", { name: /^Open, / });
   const filtered = /[?&]open=1/;
 
   // Back ends Select. The filter chosen while selecting is the list's now, and
