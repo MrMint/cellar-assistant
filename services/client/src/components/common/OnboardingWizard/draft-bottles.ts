@@ -84,7 +84,7 @@ export const savedAs = (
   ]);
 
 /** One read of what the server has now, never the cache's. */
-const readOnce = <Data, Variables extends AnyVariables>(
+export const readOnce = <Data, Variables extends AnyVariables>(
   client: Client,
   query: TypedDocumentNode<Data, Variables>,
   variables: Variables,

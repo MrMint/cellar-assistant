@@ -10,7 +10,7 @@ import { dataUrlToFile } from "@/lib/items/data-url";
 import { readDefaults } from "./actors/fetchDefaults";
 import type { FetchDefaultsInput } from "./actors/types";
 import { finishLaterToast } from "./draft-save";
-import { keepRead } from "./keep-left-read";
+import { keepRead, type LeftReads } from "./keep-left-read";
 
 /** The photo once it is up, and what the router said of it. */
 type SentPhoto = {
@@ -66,6 +66,7 @@ export const holdPage = (): (() => void) => {
 /** Reads the photo `fileId` holds and puts it on To finish. */
 const keepPhoto = async (
   client: Client,
+  leftReads: LeftReads,
   { photo, read, resumeHref }: LeftPhoto,
   fileId: string,
 ): Promise<void> => {
@@ -82,7 +83,7 @@ const keepPhoto = async (
         ...read,
         urqlClient: client,
         frontLabelFileId: fileId,
-        keepsIfLeft: true,
+        leftReads,
       }),
   );
   const readAs = await reading.then(
@@ -91,7 +92,7 @@ const keepPhoto = async (
     // Broken off, its photo may be with the server all the same: ask it.
     () => id,
   );
-  await keepRead(client, readAs);
+  await keepRead(leftReads, readAs);
   // To finish has it now, and says more than this read does.
   captureDrafts.release(id);
 };
@@ -104,7 +105,11 @@ const keepPhoto = async (
 export const keepLeftPhoto = async (
   client: Client,
   left: LeftPhoto,
-  { openToFinish, onKept }: { openToFinish: () => void; onKept: () => void },
+  {
+    leftReads,
+    openToFinish,
+    onKept,
+  }: { leftReads: LeftReads; openToFinish: () => void; onKept: () => void },
 ): Promise<void> => {
   const say = (words: string, options: NotifyOptions = {}) =>
     void notify(words, {
@@ -132,6 +137,7 @@ export const keepLeftPhoto = async (
     const { itemType = left.read.itemType, routedItemType } = sent;
     await keepPhoto(
       client,
+      leftReads,
       {
         ...left,
         read: {
@@ -154,7 +160,7 @@ export const keepLeftPhoto = async (
         void keepLeftPhoto(
           client,
           { ...left, sending: sent },
-          { openToFinish, onKept },
+          { leftReads, openToFinish, onKept },
         ),
       durationMs: 60_000,
     });

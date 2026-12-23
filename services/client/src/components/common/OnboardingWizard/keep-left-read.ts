@@ -1,8 +1,23 @@
-import type { VariablesOf } from "gql.tada";
-import type { Client } from "urql";
-import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
+import type { ResultOf, VariablesOf } from "gql.tada";
+import type { OperationContext } from "urql";
+import type { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { unwrapResult } from "@/lib/api/result";
-import { KeepReadMutation, SaveDraftMutation } from "./queries";
+import type { KeepReadMutation, SaveDraftMutation } from "./queries";
+
+/** What `useMutation` of `Mutation` runs. */
+type Run<Mutation> = (
+  variables: VariablesOf<Mutation>,
+  context?: Partial<OperationContext>,
+) => Promise<{ data?: ResultOf<Mutation> | null }>;
+
+/** LB36: the page's own writes, for a read it is left with. */
+export type LeftReads = {
+  readonly save: Run<typeof SaveDraftMutation>;
+  readonly keep: Run<typeof KeepReadMutation>;
+  readonly drop: Run<typeof DiscardNeedsDetailsDraftMutation>;
+};
+
+const OUTLIVES = { fetchOptions: { keepalive: true } } as const;
 
 type Start = {
   readonly onboardingId: string;
@@ -15,16 +30,10 @@ type Start = {
  * whose bottle is in is no draft. Asked twice, it is the same draft.
  */
 export const keepRead = async (
-  client: Client,
+  { save }: Pick<LeftReads, "save">,
   onboardingId: string,
 ): Promise<void> => {
-  const { data } = await client
-    .mutation(
-      SaveDraftMutation,
-      { input: { onboardingId } },
-      { fetchOptions: { keepalive: true } },
-    )
-    .toPromise();
+  const { data } = await save({ input: { onboardingId } }, OUTLIVES);
   if (!unwrapResult(data?.saveDraft, "ItemOnboarding").ok) {
     throw new Error("not kept");
   }
@@ -58,14 +67,8 @@ export const whenPageGoes = (go: () => void): (() => void) => {
  * would wait behind it and give up, so the same start goes first: it waits as
  * long as the read does, and reads nothing twice.
  */
-const keepAsPageGoes = (client: Client, { onboardingId, input }: Start) =>
-  void client
-    .mutation(
-      KeepReadMutation,
-      { onboardingId, start: input, save: { onboardingId } },
-      { fetchOptions: { keepalive: true } },
-    )
-    .toPromise();
+const keepAsPageGoes = ({ keep }: LeftReads, { onboardingId, input }: Start) =>
+  void keep({ onboardingId, start: input, save: { onboardingId } }, OUTLIVES);
 
 /** The most a browser takes from breaking a request off to leaving. */
 const LEAVING_MS = 2_000;
@@ -76,13 +79,13 @@ const LEAVING_MS = 2_000;
  * to another address breaks the request off before it says the page goes.
  */
 export const watchRead = (
-  client: Client,
+  reads: LeftReads,
   start: Start,
 ): { end: (lost: boolean) => boolean } => {
   let went = false;
   const stop = whenPageGoes(() => {
     went = true;
-    keepAsPageGoes(client, start);
+    keepAsPageGoes(reads, start);
   });
   return {
     end: (lost) => {
@@ -94,7 +97,5 @@ export const watchRead = (
 };
 
 /** The read went on under another id, which is kept instead of this one. */
-export const dropRead = (client: Client, onboardingId: string): void =>
-  void client
-    .mutation(DiscardNeedsDetailsDraftMutation, { onboardingId })
-    .toPromise();
+export const dropRead = ({ drop }: LeftReads, onboardingId: string): void =>
+  void drop({ onboardingId });

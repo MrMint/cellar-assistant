@@ -114,7 +114,7 @@ export const readDefaults = async (
     routedItemType,
     kindGiven = false,
     shot,
-    keepsIfLeft = false,
+    leftReads,
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
@@ -133,10 +133,10 @@ export const readDefaults = async (
     ...(routedItemType === undefined ? {} : { routedItemType }),
     ...shotInput(shot),
   };
-  const keeps = keepsIfLeft ? { keepsIfLeft } : {};
+  const keeps = leftReads === undefined ? {} : { leftReads };
   const watch =
-    keepsIfLeft && frontLabelFileId !== undefined
-      ? watchRead(urqlClient, { onboardingId: itemOnboardingId, input })
+    leftReads !== undefined && frontLabelFileId !== undefined
+      ? watchRead(leftReads, { onboardingId: itemOnboardingId, input })
       : undefined;
   const response = await urqlClient
     .mutation(OnboardingStartMutation, {
@@ -278,7 +278,9 @@ export const readDefaults = async (
     };
   }
   if (moves && follow) {
-    if (pageWent) dropRead(urqlClient, itemOnboardingId);
+    if (pageWent && leftReads !== undefined) {
+      dropRead(leftReads, itemOnboardingId);
+    }
     const moved = await readDefaults(
       {
         urqlClient,

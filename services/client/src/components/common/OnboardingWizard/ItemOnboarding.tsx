@@ -191,6 +191,7 @@ import {
 } from "./undo-file";
 import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
+import { useLeftReads } from "./useLeftReads";
 import { useStripCheckIn } from "./useStripCheckIn";
 import { WhereTo } from "./WhereTo";
 
@@ -514,6 +515,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const urqlClient = useClient();
   const refresh = useBackgroundRefresh();
   const [, classify] = useMutation(ClassifyCapturePhotoMutation);
+  const leftReads = useLeftReads();
   const replaceEntry = useCallback(
     (id: string, next: (entry: VisitEntry) => VisitEntry | null) =>
       setEntries((before) =>
@@ -623,6 +625,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           })),
         },
         {
+          leftReads,
           openToFinish: () => navigate.push(TO_FINISH_HREF),
           onKept: () => {
             if (entry.replaces !== undefined) onShotSent(entry.replaces);
@@ -1777,6 +1780,7 @@ const ItemOnboardingRun = ({
 }) => {
   const urqlClient = useClient();
   const saveDraft = useDraftWrite(SaveDraftMutation);
+  const leftReads = useLeftReads();
   const navigate = useNavigate();
   const pathname = usePathname();
   const capabilities = useAiCapabilities();
@@ -1815,6 +1819,7 @@ const ItemOnboardingRun = ({
         onSending: (now) => {
           sending.current = now;
         },
+        leftReads,
         onAdding: (now) => {
           landing.current = now;
         },
@@ -1930,7 +1935,7 @@ const ItemOnboardingRun = ({
         async (refused: unknown): Promise<AddOutcome> => ({
           how: "failed",
           words: refused instanceof Error ? refused.message : "Not added",
-          saved: await keepRead(urqlClient, id).then(
+          saved: await keepRead(leftReads, id).then(
             () => true,
             () => false,
           ),
@@ -1955,10 +1960,10 @@ const ItemOnboardingRun = ({
     () =>
       pageKeeps
         ? whenPageGoes(() => {
-            keepRead(urqlClient, context.itemOnboardingId).catch(() => {});
+            keepRead(leftReads, context.itemOnboardingId).catch(() => {});
           })
         : undefined,
-    [pageKeeps, urqlClient, context.itemOnboardingId],
+    [pageKeeps, leftReads, context.itemOnboardingId],
   );
   /**
    * R-452, LB36: left before its photo was up, or read: it goes up, and is
@@ -1980,6 +1985,7 @@ const ItemOnboardingRun = ({
         sending: sent,
       },
       {
+        leftReads,
         openToFinish: () => navigate.push(TO_FINISH_HREF),
         onKept: refresh,
       },

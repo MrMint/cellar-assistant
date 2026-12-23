@@ -4,6 +4,7 @@ import type { Barcode } from "@/constants";
 import type { AiOutcome } from "@/lib/ai/outcome";
 import type { DraftMeta } from "@/lib/capture/draft-store";
 import type { OnboardingDefaults } from "../adapter";
+import type { LeftReads } from "../keep-left-read";
 
 /**
  * `82450ad1:…/OnboardingWizard/actors/types.ts`, over the new API. Two
@@ -114,7 +115,7 @@ export type FetchDefaultsInput = {
    */
   resumed?: boolean;
   /** LB36: a page that goes meanwhile leaves the read on To finish. */
-  keepsIfLeft?: boolean;
+  leftReads?: LeftReads;
   /**
    * VM-1: `itemType` was said (`?type=`, or `What is it?`'s answer), so it is
    * the kind of a draft that has none of its own. Else it is only a guess.

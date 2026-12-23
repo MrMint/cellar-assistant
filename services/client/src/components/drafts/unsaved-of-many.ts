@@ -5,7 +5,10 @@ import {
   readUnsaved,
   type Unsaved,
 } from "@/components/capture/which-one/unsaved";
-import { readDraftNow } from "@/components/common/OnboardingWizard/draft-bottles";
+import {
+  readDraftNow,
+  readOnce,
+} from "@/components/common/OnboardingWizard/draft-bottles";
 import { findBottle } from "@/components/common/OnboardingWizard/finished-draft";
 import { unwrapResult } from "@/lib/api/result";
 import { draftOf, fieldsOf, typedOf } from "./needs";
@@ -23,13 +26,7 @@ const readOne = async (
   if (now?.status !== "MATCHED") return null;
   const [bottle, { data }] = await Promise.all([
     findBottle(client, draftBottleId(onboardingId, now.reopenCount, 0)),
-    client
-      .query(
-        NeedsDetailsDraftQuery,
-        { onboardingId },
-        { requestPolicy: "network-only" },
-      )
-      .toPromise(),
+    readOnce(client, NeedsDetailsDraftQuery, { onboardingId }),
   ]);
   const found = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
   if (bottle === null || !found.ok) return null;
