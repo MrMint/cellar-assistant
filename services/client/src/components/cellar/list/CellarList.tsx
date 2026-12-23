@@ -32,8 +32,8 @@ import {
 import { Stars } from "@/components/app/parts/Stars";
 import { SCROLLER_SELECTOR } from "@/components/app/TabBar";
 import { useNavigate } from "@/components/app/useNavigate";
-import { LANDED_PARAM, parseLanded } from "@/components/capture/batch/landing";
 import { batchState, canResumeBatch } from "@/components/batch/batch-words";
+import { LANDED_PARAM, parseLanded } from "@/components/capture/batch/landing";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { ToFinishRow } from "@/components/drafts/ToFinishRow";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
@@ -94,9 +94,9 @@ import {
   wineStyleCounts,
   withOwnerNotes,
 } from "./model";
-import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
-import { type DiaryTiles, DiaryPicksContext } from "./pick-context";
+import { DiaryPicksContext, type DiaryTiles } from "./pick-context";
 import { bottlesIn, type Pick, type PickTile, pickTileOf } from "./picks";
+import { ListOverlayContext, useBottleKeyWrites, useListOverlay } from "./rate";
 import { SelectActions } from "./SelectActions";
 import { SelectBar } from "./SelectBar";
 import {
@@ -820,6 +820,7 @@ export function CellarList({
   // scrolled away, a one-line bar holds the name and the count.
   const titleRef = useRef<HTMLDivElement | null>(null);
   const [compact, setCompact] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the title leaves and comes back with selecting
   useEffect(() => {
     const title = titleRef.current;
     if (title === null) setCompact(false);

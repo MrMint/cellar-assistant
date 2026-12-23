@@ -360,6 +360,7 @@ function TileCheckbox({
   onToggle: (range: boolean) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
     <label
       data-slot="cellar-tile-check"
       className={cn(
@@ -617,6 +618,7 @@ export function RowCheckbox({
   onToggle: (range: boolean) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
     <label
       data-slot="cellar-row-check"
       className="absolute inset-0 z-10 flex cursor-pointer items-center justify-end rounded-md pr-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink has-[:focus-visible]:-outline-offset-2"

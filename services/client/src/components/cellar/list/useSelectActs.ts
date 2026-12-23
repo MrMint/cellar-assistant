@@ -3,9 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { useClient } from "urql";
 import {
+  type BatchAction,
   batchState,
   isBatchMoving,
-  type BatchAction,
 } from "@/components/batch/batch-words";
 import { type LastBatch, useLastBatch } from "@/components/batch/useLastBatch";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";

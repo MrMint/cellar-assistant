@@ -1,8 +1,9 @@
 "use client";
 
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useRef } from "react";
 import { afterHistorySettles } from "@/components/app/overlays/layers";
+import { useNavigate } from "@/components/app/useNavigate";
 
 /** What the server reads: another of these is another page from it. */
 const READ_BY_SERVER = ["search", "status"] as const;
@@ -14,7 +15,7 @@ const READ_BY_SERVER = ["search", "status"] as const;
  * written on the page's own ("the list, where you were").
  */
 export function useKeepQuery(selecting: boolean): void {
-  const router = useRouter();
+  const navigate = useNavigate();
   const query = useSearchParams()?.toString() ?? "";
   const kept = useRef({ query, page: "" });
   const was = useRef(false);
@@ -31,8 +32,8 @@ export function useKeepQuery(selecting: boolean): void {
       const url = want === "" ? pathname : `${pathname}?${want}`;
       const next = new URLSearchParams(want);
       if (READ_BY_SERVER.some((key) => now.get(key) !== next.get(key)))
-        router.replace(url, { scroll: false });
+        navigate.replace(url, { scroll: false });
       else window.history.replaceState(window.history.state, "", url);
     });
-  }, [selecting, query, router]);
+  }, [selecting, query, navigate]);
 }

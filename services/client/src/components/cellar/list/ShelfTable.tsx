@@ -822,6 +822,7 @@ function Checkbox({
   onToggle: (range: boolean) => void;
 }) {
   return (
+    // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
     <label className="flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink">
       <PickInput name={label} mark={mark} onToggle={onToggle} />
       <PickBox mark={mark} />

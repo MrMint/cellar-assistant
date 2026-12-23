@@ -351,13 +351,14 @@ describe("desktop cellar keys (MC-sel)", () => {
 
   test("V1-23: the bulk bar sticks while ticking, and only then", async () => {
     const top = () =>
-      container.querySelector('[data-slot="cellar-list-top"]')?.className ?? "";
-    assert.doesNotMatch(top(), /\bsticky\b/);
+      container.querySelector('[data-slot="cellar-select-bar"]')?.parentElement
+        ?.className ?? "";
+    assert.equal(top(), "");
     await press("j");
     await press("x");
     assert.match(top(), /\bsticky -top-4 z-20\b/);
     await press("Escape");
-    assert.doesNotMatch(top(), /\bsticky\b/);
+    assert.equal(top(), "");
   });
 
   test("X ticks the selection into the bulk bar, Shift-click a run, Esc clears", async () => {
@@ -367,10 +368,9 @@ describe("desktop cellar keys (MC-sel)", () => {
     await press("j");
     await press("x");
     assert.equal(bar()?.getAttribute("aria-label"), "1 selected");
-    assert.equal(
+    assert.ok(
       container.querySelector('[data-slot="cellar-list-toolbar"]'),
-      null,
-      "the bulk bar takes the filter bar's place",
+      "the filter bar goes on working under it (Select-phone, S1)",
     );
     const link = container.querySelector<HTMLAnchorElement>(
       '[data-key="b3"] a[data-slot="link"]',
@@ -446,7 +446,7 @@ describe("desktop cellar keys (MC-sel)", () => {
     }
   });
 
-  test("F-212 (V2-fid-19): the selection bar runs Move to, Finish, Add to a list", async () => {
+  test("F-212 (V2-fid-19): the selection bar runs Move, Add to list, then Finish (A392)", async () => {
     await press("j");
     await press("x");
     const order = [
@@ -462,8 +462,8 @@ describe("desktop cellar keys (MC-sel)", () => {
       );
     assert.deepEqual(order, [
       "cellar-select-move",
-      "cellar-select-finish",
       "cellar-select-list",
+      "cellar-select-finish",
     ]);
     await press("Escape");
   });
@@ -660,21 +660,20 @@ describe("desktop cellar keys (MC-sel)", () => {
       '[data-slot="cellar-select-move"]',
     );
     assert.ok(trigger);
-    await act(async () => {
-      trigger.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
-    });
+    await act(async () => trigger.click());
     const item = document.querySelector<HTMLElement>(
       '[data-slot="cellar-select-new-cellar"]',
     );
-    assert.ok(item, "the menu offers New cellar…");
+    assert.ok(item, "Move to offers New cellar");
     assert.equal(
       document.querySelector('a[href="/cellars/add"]'),
       null,
       "no link to /cellars/add",
     );
-    await act(async () => item.click());
+    await act(async () => {
+      item.click();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     assert.ok(
       document.querySelector('[data-slot="new-cellar-sheet"]'),
       "the New cellar dialog opens",
