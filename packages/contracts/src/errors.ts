@@ -187,6 +187,26 @@ export const ACTOR_ERROR_REASONS = [
    * once the map settles.
    */
   "STATEMENT_TIMEOUT",
+
+  /* -- batches (qa2 PR 2) ------------------------------------------------- */
+
+  /**
+   * Another confirm or import of yours is running (B18), or this batch still
+   * is and can't be undone yet. `CONFLICT`. A client waits for it.
+   */
+  "BATCH_RUNNING",
+  /** Undo more than a day after the batch. `CONFLICT`. */
+  "BATCH_EXPIRED",
+  /**
+   * "Make it 4" when fewer untouched bottles are left than must go. Nothing
+   * is written. `CONFLICT`.
+   */
+  "BATCH_TOUCHED",
+  /**
+   * The ready drafts are not the ones the button counted. Nothing is written.
+   * `CONFLICT`. A client reads the summary again and asks again.
+   */
+  "READY_CHANGED",
 ] as const;
 
 export type ActorErrorReason = (typeof ACTOR_ERROR_REASONS)[number];
@@ -278,6 +298,29 @@ export class ConflictError extends ActorError {
     super("CONFLICT", message, reason ?? null, retryAt ?? null);
   }
 }
+
+/**
+ * What a method or field declared ahead of its code throws (qa2 PR 2). A
+ * `CONFLICT` with no `reason` of its own: reasons are permanent once shipped,
+ * and this never reaches a released client. {@link isNotBuilt} knows it by its
+ * message, which is all that crosses the wire.
+ */
+export class NotBuiltError extends ConflictError {
+  constructor(what: string) {
+    super(`${what}${NOT_BUILT}`);
+  }
+}
+
+const NOT_BUILT = " is not built yet";
+
+export const notBuilt = (what: string): never => {
+  throw new NotBuiltError(what);
+};
+
+export const isNotBuilt = (error: unknown): boolean =>
+  error instanceof ActorError &&
+  error.code === "CONFLICT" &&
+  error.message.endsWith(NOT_BUILT);
 
 /** Input the actor rejected before touching the database. */
 export class ValidationError extends ActorError {

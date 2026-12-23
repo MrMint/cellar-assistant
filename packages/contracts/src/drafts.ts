@@ -14,6 +14,7 @@
  */
 import type { ActorDescriptor } from "./actors.ts";
 import type { Ctx } from "./ctx.ts";
+import type { DraftNeed, ToFinishSummaryDto } from "./draft-needs.ts";
 import type { ItemRef, ItemType } from "./items.ts";
 import { isItemType } from "./items.ts";
 import type { ItemOnboardingDto } from "./onboarding.ts";
@@ -21,6 +22,14 @@ import type { ItemOnboardingDto } from "./onboarding.ts";
 export type NeedsDetailsArgs = {
   /** One cellar's drafts; absent or `null` for all the viewer's. */
   readonly cellarId?: string | null;
+};
+
+/** qa2 PR 2: `toFinish`, narrowed to what the drafts still need. */
+export type ToFinishArgs = NeedsDetailsArgs & {
+  /** Drafts with one of these needs; absent or `null` for any. */
+  readonly needs?: readonly DraftNeed[] | null;
+  /** `true` the ready ones, `false` the others; absent or `null` for both. */
+  readonly ready?: boolean | null;
 };
 
 /**
@@ -318,10 +327,9 @@ export type DraftsCollectionActorInterface = {
    * `NEEDS_DETAILS` row, each `FAILED` row L26 lists, and each `COMPLETED`
    * row still at "Which one?" (MC-whichone) — each with its reason. One cellar's (rows aimed at it), or all of them.
    */
-  toFinish(
-    ctx: Ctx,
-    args: NeedsDetailsArgs,
-  ): Promise<readonly ToFinishRowDto[]>;
+  toFinish(ctx: Ctx, args: ToFinishArgs): Promise<readonly ToFinishRowDto[]>;
+  /** qa2 PR 2: what is ready to go in, and what the rest need. */
+  toFinishSummary(ctx: Ctx): Promise<ToFinishSummaryDto>;
   /**
    * How many rows To finish lists: `toFinish`'s, plus one per
    * `toFinishMenuMatches` scan when no cellar is named (a scan is aimed at no
@@ -366,6 +374,7 @@ export const DraftsCollectionActorDescriptor: ActorDescriptor<DraftsCollectionAc
     methods: {
       toFinish: {},
       toFinishCount: {},
+      toFinishSummary: {},
       toFinishMenuMatches: {},
       needsDetails: {},
       needsDetailsCount: {},

@@ -42,6 +42,13 @@
  * `services/actors/src/actors/cellar-actor.ts`'s module doc for the long form.
  */
 import type { ActorDescriptor } from "./actors.ts";
+import type {
+  AddManyInput,
+  BatchBottleResult,
+  MoveManyInput,
+  StampedBottlesInput,
+  UndoManyInput,
+} from "./batches.ts";
 import type { Ctx } from "./ctx.ts";
 import type { PermissionType } from "./enums.ts";
 import type { ItemRef, ItemType } from "./items.ts";
@@ -98,6 +105,8 @@ export type CellarDto = {
    * `CellarDashboardDto.openCount`, without the dashboard's check-in read.
    */
   readonly openCount: number;
+  /** qa2 PR 2: `openCount` by type; its `total` is `openCount`. */
+  readonly openCounts: ItemTypeCountsDto;
   /**
    * H5-186: where the cellar is, a `places.id`; the point is read from the
    * place. `null` when unset, when the viewer may not see that place, and for
@@ -439,6 +448,20 @@ export type CellarItemGroupsArgs = {
   /** Group identical bottles. Defaults to true; false gives one per bottle. */
   readonly group?: boolean | null;
 };
+
+/**
+ * qa2 PR 2: `CellarItemGroupsArgs` across every cellar the viewer created or
+ * co-owns, always grouped, one group per drink per cellar.
+ */
+export type ViewerItemGroupsArgs = Omit<CellarItemGroupsArgs, "group">;
+
+export type ViewerItemGroupDto = {
+  readonly cellarId: string;
+  readonly group: CellarItemGroupDto;
+};
+
+export type ViewerItemGroupPage = Page<ViewerItemGroupDto> &
+  Pick<CellarItemGroupPage, "bottleCount" | "meaning">;
 
 /**
  * X04 / D3: the cellar page's dashboard, computed over the cached bottles
@@ -922,6 +945,35 @@ export type InternalCellarActorInterface = {
    * create a cellar for one user at an address chosen for another.
    */
   createStarter(ctx: Ctx, input: StarterCellarInput): Promise<void>;
+
+  /*
+   * qa2 PR 2, for `BottleBatchJobActor`: at most `BATCH_PAGE_BOTTLES` bottles,
+   * one transaction and one reload each. `actorUserId` must own this cellar
+   * (and, for a move, the other one); not yours and not there are both
+   * `NOT_FOUND`. A bottle is written only if its `updated_at` is still the
+   * stamp given; one that already carries this `batchId` was written by an
+   * earlier try and answers as it did then.
+   */
+
+  /** All or none. */
+  addMany(ctx: Ctx, input: AddManyInput): Promise<readonly BatchBottleResult[]>;
+  moveMany(
+    ctx: Ctx,
+    input: MoveManyInput,
+  ): Promise<readonly BatchBottleResult[]>;
+  finishMany(
+    ctx: Ctx,
+    input: StampedBottlesInput,
+  ): Promise<readonly BatchBottleResult[]>;
+  putBackMany(
+    ctx: Ctx,
+    input: StampedBottlesInput,
+  ): Promise<readonly BatchBottleResult[]>;
+  /** `UNDONE` or `STAYED` for each. */
+  undoMany(
+    ctx: Ctx,
+    input: UndoManyInput,
+  ): Promise<readonly BatchBottleResult[]>;
 };
 
 export const CellarActorDescriptor: ActorDescriptor<
@@ -966,6 +1018,11 @@ export const CellarActorDescriptor: ActorDescriptor<
   },
   internalMethods: {
     createStarter: {},
+    addMany: {},
+    moveMany: {},
+    finishMany: {},
+    putBackMany: {},
+    undoMany: {},
   },
 };
 

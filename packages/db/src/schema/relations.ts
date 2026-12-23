@@ -66,6 +66,7 @@ export const relations = defineRelations(schema, (r) => ({
 		friendInvites: r.many.friendInvites(),
 		checkInTrash: r.many.checkInTrash(),
 		cellarTrash: r.many.cellarTrash(),
+		drinkTonightSkips: r.many.drinkTonightSkips(),
 		friendRequestsFriendId: r.many.friendRequests({
 			alias: "friendRequests_friendId_user_id"
 		}),
@@ -131,6 +132,10 @@ export const relations = defineRelations(schema, (r) => ({
 		wines: r.many.wines(),
 	},
 	itemOnboardings: {
+		place: r.one.places({
+			from: r.itemOnboardings.placeId,
+			to: r.places.id,
+		}),
 		beers: r.many.beers(),
 		coffees: r.many.coffees(),
 		fileBackLabelImageId: r.one.files({
@@ -1028,6 +1033,21 @@ export const relations = defineRelations(schema, (r) => ({
 		recipe: r.one.recipes({
 			from: r.checkIns.recipeId,
 			to: r.recipes.id
+		}),
+	},
+	batchEntries: {
+		job: r.one.jobs({
+			from: r.batchEntries.batchId,
+			to: r.jobs.id,
+		}),
+	},
+	jobs: {
+		batchEntries: r.many.batchEntries(),
+	},
+	drinkTonightSkips: {
+		user: r.one.user({
+			from: r.drinkTonightSkips.userId,
+			to: r.user.id,
 		}),
 	},
 	cellarTrash: {

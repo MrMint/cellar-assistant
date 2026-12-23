@@ -90,6 +90,40 @@ export const barcodes = pgTable("barcodes", {
 	// function is its mirror, created by the migration that added this.
 check("barcodes_code_canonical", sql`(code = canonical_barcode_code(code, NULL::text))`),]);
 
+// qa2 PR 2: one bottle, draft or spreadsheet row of a batch (a `jobs` row of
+// kind `bottle-batch`), and what became of it. Written only by
+// `BottleBatchJobActor`. The two cellar ids carry no foreign key on purpose:
+// Undo of a move whose old cellar was deleted has to say so, and restoring
+// that cellar has to make it undoable again. `after_stamp` is compared with
+// `updated_at` in SQL and read as text, because a JS Date drops the
+// microseconds the trigger's stamp has.
+export const batchEntries = pgTable("batch_entries", {
+	batchId: uuid("batch_id").notNull().references(() => jobs.id, { onDelete: "cascade" } ),
+	seq: integer().notNull(),
+	kind: text().notNull(),
+	subjectId: uuid("subject_id"),
+	status: text().default("PENDING").notNull(),
+	code: text(),
+	fromCellarId: uuid("from_cellar_id"),
+	toCellarId: uuid("to_cellar_id"),
+	bottles: integer().default(1).notNull(),
+	bottleIds: uuid("bottle_ids").array().default([]).notNull(),
+	input: jsonb(),
+	before: jsonb(),
+	afterStamp: timestamp("after_stamp", { withTimezone: true, mode: 'string' }),
+	createdItemType: itemType("created_item_type"),
+	createdItemId: uuid("created_item_id"),
+}, (table) => [
+	primaryKey({ columns: [table.batchId, table.seq], name: "batch_entries_pkey"}),
+	index("idx_batch_entries_batch_status").using("btree", table.batchId.asc().nullsLast(), table.status.asc().nullsLast(), table.seq.asc().nullsLast()),
+	index("idx_batch_entries_from_cellar_id").using("btree", table.fromCellarId.asc().nullsLast()),
+	index("idx_batch_entries_to_cellar_id").using("btree", table.toCellarId.asc().nullsLast()),
+	check("batch_entries_kind_check", sql`(kind = ANY (ARRAY['BOTTLE'::text, 'DRAFT'::text, 'ROW'::text]))`),
+	check("batch_entries_status_check", sql`(status = ANY (ARRAY['PENDING'::text, 'DONE'::text, 'SKIPPED'::text, 'FAILED'::text, 'UNDONE'::text, 'STAYED'::text]))`),
+	check("batch_entries_bottles_check", sql`(bottles >= 0)`),
+	check("batch_entries_created_item_check", sql`((created_item_type IS NULL) = (created_item_id IS NULL))`),
+]);
+
 export const beerStyle = pgTable("beer_style", {
 	value: text().primaryKey(),
 	comment: text(),
@@ -181,6 +215,9 @@ export const cellarItems = pgTable("cellar_items", {
 	// so "Put back" restores it. Set by `CellarActor.emptyItem`, cleared when
 	// the bottle is put back. Null: never finished, or finished from 0.
 	levelBeforeEmpty: numeric("level_before_empty", { mode: 'number' }),
+	// qa2 PR 2: the last batch (`jobs.id`) that wrote this bottle. No foreign
+	// key: batches are deleted after a week and the bottle is not.
+	batchId: uuid("batch_id"),
 	type: text().generatedAlwaysAs(sql`
 CASE
     WHEN (beer_id IS NOT NULL) THEN 'BEER'::text
@@ -327,6 +364,18 @@ export const country = pgTable("country", {
 	value: text().primaryKey(),
 	comment: text(),
 });
+
+// qa2 PR 2 (Drink tonight): a drink put away until the end of the person's
+// day (5 am their time). Read with `until > now()`; `UserActor`, its only
+// writer, deletes the expired rows on its next write.
+export const drinkTonightSkips = pgTable("drink_tonight_skips", {
+	userId: uuid("user_id").notNull().references(() => user.id, { onDelete: "cascade" } ),
+	itemType: itemType("item_type").notNull(),
+	itemId: uuid("item_id").notNull(),
+	until: timestamp({ withTimezone: true }).notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.userId, table.itemType, table.itemId], name: "drink_tonight_skips_pkey"}),
+]);
 
 export const files = pgTable("files", {
 	id: uuid().defaultRandom().primaryKey(),
@@ -539,9 +588,16 @@ export const itemOnboardings = pgTable("item_onboardings", {
 	// imported or typed row's count); 1 for everything else.
 	quantity: integer().default(1).notNull(),
 	noCellar: boolean("no_cellar"),
+	// qa2 PR 2: the last batch (`jobs.id`) that finished or changed this draft;
+	// no foreign key, as on `cellar_items.batch_id`.
+	batchId: uuid("batch_id"),
+	// qa2 PR 2: where and when the label was photographed. The owner's only.
+	placeId: uuid("place_id").references(() => places.id, { onDelete: "set null" } ),
+	photoTakenAt: timestamp("photo_taken_at", { withTimezone: true }),
 }, (table) => [
 	index("idx_item_onboardings_needs_details").using("btree", table.userId.asc().nullsLast(), table.cellarId.asc().nullsLast()).where(sql`(status = 'NEEDS_DETAILS'::text)`),
 	index("idx_item_onboardings_cellar_id").using("btree", table.cellarId.asc().nullsLast()),
+	index("idx_item_onboardings_place_id").using("btree", table.placeId.asc().nullsLast()),
 	check("item_onboardings_vintage_answer_check", sql`(vintage_answer = ANY (ARRAY['VINTAGE'::text, 'NON_VINTAGE'::text, 'UNANSWERED'::text]))`),
 	check("item_onboardings_source_check", sql`(source = ANY (ARRAY['capture'::text, 'import'::text]))`),
 	check("item_onboardings_read_failure_check", sql`(read_failure = ANY (ARRAY['PHOTO'::text, 'READER'::text]))`),
@@ -659,6 +715,7 @@ export const jobs = pgTable("jobs", {
 	startedAt: timestamp("started_at", { withTimezone: true }),
 	finishedAt: timestamp("finished_at", { withTimezone: true }),
 }, (table) => [
+	index("idx_jobs_bottle_batches").using("btree", table.createdBy.asc().nullsLast(), table.createdAt.desc().nullsFirst()).where(sql`(kind = 'bottle-batch'::text)`),
 	index("jobs_kind_status_idx").using("btree", table.kind.asc().nullsLast(), table.status.asc().nullsLast()),
 check("jobs_status_check", sql`(status = ANY (ARRAY['pending'::text, 'running'::text, 'completed'::text, 'failed'::text, 'cancelled'::text]))`),]);
 
