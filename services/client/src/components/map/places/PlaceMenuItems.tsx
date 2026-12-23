@@ -52,6 +52,8 @@ interface PlaceMenuItemsProps {
   onChanged?: () => void;
   /** The page's sample: one flat list of one-line rows (Places-Place `sample`). */
   compact?: boolean;
+  /** The whole menu by section: what the menu says of each line (R-474). */
+  descriptions?: boolean;
   /** The menu section these lines are ("Draft"), naming their list. */
   label?: string;
 }
@@ -66,6 +68,7 @@ export function PlaceMenuItems({
   onLoadMore,
   onChanged,
   compact = false,
+  descriptions,
   label,
 }: PlaceMenuItemsProps) {
   if (menuItems.length === 0) {
@@ -83,6 +86,7 @@ export function PlaceMenuItems({
         place={{ id: placeId, name: placeName }}
         onChanged={onChanged}
         compact={compact}
+        descriptions={descriptions}
         label={label}
       />
       <MenuLoadMore
@@ -273,6 +277,7 @@ export function PlaceMenuSection({
               userId={userId}
               menuItems={section.lines}
               compact
+              descriptions
               label={section.label}
               onChanged={onChanged}
             />

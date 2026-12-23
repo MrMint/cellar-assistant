@@ -543,6 +543,8 @@ export const AddToCellarSheet = ({
             </span>
             <SegmentedControl<VintagePick>
               aria-label="Vintage"
+              // R-491: each as wide as its words need, so none is cut.
+              className="[&_[data-slot=segment]]:flex-auto"
               value={pick}
               onValueChange={setPick}
               options={[

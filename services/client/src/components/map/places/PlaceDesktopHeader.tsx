@@ -73,6 +73,7 @@ export function PlaceOverflowMenu({
               pending.current = item.onSelect;
             }}
           >
+            {item.icon && <item.icon aria-hidden strokeWidth={ICON_STROKE} />}
             {item.label}
           </DropdownMenuItem>
         ))}

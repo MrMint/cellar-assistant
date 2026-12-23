@@ -110,7 +110,8 @@ export function WebcamCapture({
       <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
         <Button
           variant="ghost"
-          className="justify-self-start px-2"
+          // R-495: as narrow as its words allow, clear of the shutter.
+          className="gap-1 justify-self-start has-[>svg]:px-2 [&_svg]:size-4"
           onClick={onCancel}
         >
           <ChevronLeft aria-hidden />

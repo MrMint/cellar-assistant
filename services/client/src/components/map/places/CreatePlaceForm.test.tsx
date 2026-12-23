@@ -136,3 +136,24 @@ describe("the desktop add dialog's frame (F-184, Map-desktop add/add-busy)", () 
     );
   });
 });
+
+describe("the dialog's labels and who sees it (R-488, Map-desktop add)", () => {
+  const html = render(<CreatePlaceForm latitude={43.07} longitude={-89.4} />);
+
+  test("Name and Kind are visible labels from md", () => {
+    const label = /<label[^>]*class="([^"]*)"[^>]*>Name<\/label>/.exec(html);
+    const legend = /<legend class="([^"]*)">Kind<\/legend>/.exec(html);
+    for (const found of [label, legend]) {
+      const classes = found?.[1]?.split(" ") ?? [];
+      assert.ok(classes.includes("max-md:sr-only"));
+      assert.ok(!classes.includes("sr-only"));
+    }
+  });
+
+  test("a new place says only you see it until it's checked", () => {
+    assert.match(
+      html,
+      /data-slot="who-sees"[^>]*>.*?Only you see it until it(’|&#x27;)s checked\./,
+    );
+  });
+});

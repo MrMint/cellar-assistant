@@ -60,7 +60,13 @@ export function DrinkTonightSheet({
   // Always there, so its words are heard as they change and move nothing.
   const status = (
     <span role="status" className="t-cap block min-h-5 truncate">
-      {undoable ? "Skipped until tomorrow" : (scope.name ?? "")}
+      {/* R-496: with nothing left, the cellar is still named. */}
+      {[
+        undoable && picks.length > 0 ? null : scope.name,
+        undoable ? "Skipped until tomorrow" : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
     </span>
   );
   const undo = undoable && (
@@ -95,7 +101,8 @@ export function DrinkTonightSheet({
         <ul
           className={cn(
             "m-0 list-none p-0",
-            desktop ? "grid grid-cols-3 gap-4" : "flex flex-col gap-3",
+            // R-496: three cards fit a 390 × 844 phone.
+            desktop ? "grid grid-cols-3 gap-4" : "flex flex-col gap-2",
           )}
         >
           {picks.map((bottle, slot) => (
@@ -202,7 +209,7 @@ function PickCard({
         badge={bottle.badge}
         className={cn(
           "flex animate-in flex-col fade-in-0 duration-(--ca-dur-medium) *:data-[slot=cellar-tile-face]:aspect-auto *:data-[slot=cellar-tile-face]:flex-1",
-          desktop ? "min-h-75" : "min-h-54 flex-[173_1_9rem] rounded-none",
+          desktop ? "min-h-75" : "min-h-50 flex-[173_1_9rem] rounded-none",
         )}
       />
       <PressLink
@@ -288,12 +295,12 @@ function NothingElse({ tonight }: { tonight: ReturnType<typeof useTonight> }) {
 function PicksLoading({ desktop }: { desktop: boolean }) {
   return (
     <ShellBlocks
-      className={desktop ? "grid grid-cols-3 gap-4" : "flex flex-col gap-3"}
+      className={desktop ? "grid grid-cols-3 gap-4" : "flex flex-col gap-2"}
     >
       {[0, 1, 2].map((key) => (
         <Skeleton
           key={key}
-          className={cn("w-full rounded-md", desktop ? "h-120" : "h-54")}
+          className={cn("w-full rounded-md", desktop ? "h-120" : "h-50")}
         />
       ))}
     </ShellBlocks>

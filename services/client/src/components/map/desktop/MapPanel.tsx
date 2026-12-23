@@ -28,7 +28,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { inViewCountText, inViewRestWords } from "../core/in-view-count";
+import {
+  inViewCountText,
+  inViewRestWords,
+  offlineRestWords,
+} from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
 import { ListNameFailed, RetryListName } from "../core/MapPlaces";
@@ -80,6 +84,10 @@ export const MAP_PANEL_KEYS: KeyGroup = {
     { keys: "T", does: "List or table" },
     { keys: "S", does: "Sort" },
     { keys: "X", does: "Pick for a plan (⌘-click too)" },
+    // R-487: the renderer handles zoom and L; A is below.
+    { keys: "+ −", does: "Zoom in, out" },
+    { keys: "L", does: "Go to my location" },
+    { keys: "A", does: "Add a place here" },
   ],
 };
 
@@ -151,8 +159,8 @@ export function MapPanel({
   // or two.
   const offline = useConnectionLost();
   const keptKey = list.listId ?? "";
-  if (!offline && !searching) keepPlaces(keptKey, sorted);
-  const kept = keptPlaces(keptKey);
+  if (!offline && !searching) keepPlaces(keptKey, sorted, list.inView);
+  const { places: kept, count: keptCount } = keptPlaces(keptKey);
   const fromCache = offline && !searching && kept.length > 0;
   const rows: readonly PlaceResult[] = fromCache ? kept : sorted;
   // F-180: until the map has opened on its first view, nothing about this
@@ -269,6 +277,11 @@ export function MapPanel({
     if (hidden || id === null) return false;
     pick(id);
   });
+  // R-487: the same Add here dialog as its button; the key saves nothing.
+  useAppKey("a", () => {
+    if (hidden) return false;
+    onAddPlace();
+  });
   // Esc: the pane is a layer (its own Esc); then the picks; then the
   // selection, as the list selection's own Esc would.
   useAppKey("Escape", () => {
@@ -304,12 +317,17 @@ export function MapPanel({
   // W2-D3 (FR-3): once the list holds every row it will, its foot counts
   // the places in view it does not list ("more than" past the cap).
   const rest =
-    searching || fromCache || loading || list.failed || list.hasMore
+    searching || loading || list.failed
       ? null
-      : inViewRestWords(list.inView, rows.length);
+      : fromCache
+        ? offlineRestWords(keptCount, rows.length)
+        : list.hasMore
+          ? null
+          : inViewRestWords(list.inView, rows.length);
 
+  // R-476: offline the count stays what it was online.
   const picking = desk.picks.length > 0 || desk.pickMode;
-  const count = fromCache ? rows.length : list.inView;
+  const count = fromCache ? keptCount : list.inView;
   const row = (place: PlaceResult) => {
     const rank = list.ranks.get(place.id) ?? null;
     const props = selection.rowProps(place.id);
@@ -327,6 +345,8 @@ export function MapPanel({
         onMouseLeave={() => desk.setHovered(null)}
         className={cn(
           "group/row relative flex items-center gap-3 px-4",
+          // R-484: the resting pick box has its own room before the picture.
+          !listMap && !picking && "any-pointer-coarse:pl-4 pl-8",
           lit && "bg-raised",
           isOpen && "bg-sel ring-2 ring-ring ring-inset",
         )}
@@ -338,14 +358,14 @@ export function MapPanel({
             aria-label={`Pick ${place.name}`}
             className={cn(
               "z-10",
-              // MAP-21: at rest the box waits in the row's gutter and shows
+              // MAP-21: at rest the box waits in its own room at the row's start and shows
               // under the pointer or the focus, so nothing shifts.
               // VD-10: touch has no pointer to rest on a row, so with it the
               // box always shows, in the row, on a 44 px target.
               "any-pointer-coarse:before:absolute any-pointer-coarse:before:-inset-3.25 any-pointer-coarse:before:content-['']",
               picking
                 ? "relative size-5"
-                : "any-pointer-coarse:pointer-events-auto any-pointer-coarse:relative any-pointer-coarse:top-auto any-pointer-coarse:size-5 any-pointer-coarse:translate-y-0 any-pointer-coarse:opacity-100 absolute top-1/2 left-0 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
+                : "any-pointer-coarse:pointer-events-auto any-pointer-coarse:relative any-pointer-coarse:top-auto any-pointer-coarse:size-5 any-pointer-coarse:translate-y-0 any-pointer-coarse:opacity-100 absolute top-1/2 left-2 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
             )}
           />
         )}
