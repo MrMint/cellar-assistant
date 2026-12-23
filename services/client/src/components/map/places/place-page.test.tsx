@@ -469,3 +469,23 @@ test("VQ-5: Add to a list stays open, with what it holds, as the phone turns", a
     assert.equal(button("Picker add"), picker);
   }
 });
+
+test("R-481: offline, a phone's strip sits under the name, clear of the hero", async () => {
+  await open();
+  const slot = document.querySelector("[data-offline-slot]");
+  const hero = document.querySelector('[data-slot="place-hero-block"]');
+  assert.ok(slot, "the page places the strip itself");
+  assert.equal(hero?.nextElementSibling, slot);
+});
+
+test("R-498: every line of the phone's ⋯ leads with its icon", async () => {
+  api.listed = true;
+  await open();
+  await waitFor(() => /#3/.test(text()), "the rank");
+  press("More for Larkspur Wine Room");
+  await waitFor(() => button("Show on the map"), "the menu");
+  for (const name of ["Add a photo", "Show on the map", "Remove from list"]) {
+    const line = button(name);
+    assert.equal(line?.firstElementChild?.tagName.toLowerCase(), "svg", name);
+  }
+});

@@ -163,6 +163,8 @@ export type MenuLineRowProps = {
   onOpen?: () => void;
   /** The place page's sample: the name on one line, no description. */
   compact?: boolean;
+  /** R-474: a compact row still shows its description, when one was read. */
+  descriptions?: boolean;
   className?: string;
 };
 
@@ -179,6 +181,7 @@ export function MenuLineRow({
   status,
   onOpen,
   compact = false,
+  descriptions = !compact,
   className,
 }: MenuLineRowProps) {
   const name = menuLineText(line.menu_item_name);
@@ -225,7 +228,7 @@ export function MenuLineRow({
           </p>
         )}
       </div>
-      {!compact && line.menu_item_description && (
+      {descriptions && line.menu_item_description && (
         <p className="t-cap line-clamp-2 break-words text-ink-2">
           {line.menu_item_description}
         </p>

@@ -1337,6 +1337,7 @@ export function MapLibreRenderer({
             selectedId={marked?.id ?? null}
             hidden={hitsOnMap}
             lit={isDesktop ? lit : undefined}
+            route={isDesktop && planOpen ? picks : null}
             bounds={bounds ?? null}
             onView={setTileView}
           />

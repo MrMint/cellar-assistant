@@ -99,7 +99,15 @@ export type PlacesLayerOptions = {
    * pointer is on, here or on its row, and the picks.
    */
   lit?: readonly string[];
+  /**
+   * R-489: the open plan's stops. While there is one, every other mark
+   * fades so the route reads (Map-desktop `plan`).
+   */
+  route?: readonly string[] | null;
 };
+
+/** How far a mark off the open route fades (Map-desktop `plan`). */
+export const OFF_ROUTE_OPACITY = 0.45;
 
 /** How much bigger a lit mark draws (Map-desktop `row-hover`: "scaled up"). */
 export const LIT_SCALE = 1.15;
@@ -155,7 +163,19 @@ export function placesLayers({
   kindsOnServer = false,
   wantToGo,
   lit = [],
+  route = null,
 }: PlacesLayerOptions): PlacesLayers {
+  // A layer's opacity, and a mark's that is no one place (dots, clusters).
+  const placeOpacity: ExpressionSpecification =
+    route === null
+      ? placeOpacityExpression()
+      : [
+          "case",
+          ["in", ["get", "id"], ["literal", [...route]]],
+          placeOpacityExpression(),
+          ["*", OFF_ROUTE_OPACITY, placeOpacityExpression()],
+        ];
+  const areaOpacity = route === null ? 1 : OFF_ROUTE_OPACITY;
   const chips = kindsOnServer ? [] : kinds;
   const kind = kindsFilter(chips);
   const source = PLACES_TILE_SOURCE_ID;
@@ -184,8 +204,8 @@ export function placesLayers({
   } satisfies SymbolLayerSpecification["layout"];
   const pinPaint = {
     ...labelPaint,
-    "icon-opacity": placeOpacityExpression(),
-    "text-opacity": placeOpacityExpression(),
+    "icon-opacity": placeOpacity,
+    "text-opacity": placeOpacity,
   };
 
   return {
@@ -200,6 +220,8 @@ export function placesLayers({
         "circle-color": slotColorExpression(palette.kind),
         "circle-stroke-width": DOT_RIM_PX,
         "circle-stroke-color": palette.rim,
+        "circle-opacity": areaOpacity,
+        "circle-stroke-opacity": areaOpacity,
       },
     },
     placeDots: {
@@ -213,8 +235,8 @@ export function placesLayers({
         "circle-color": kindColorExpression(palette.kind),
         "circle-stroke-width": DOT_RIM_PX,
         "circle-stroke-color": palette.rim,
-        "circle-opacity": placeOpacityExpression(),
-        "circle-stroke-opacity": placeOpacityExpression(),
+        "circle-opacity": placeOpacity,
+        "circle-stroke-opacity": placeOpacity,
       },
     },
     placesFull: {
@@ -254,7 +276,7 @@ export function placesLayers({
         "text-allow-overlap": false,
         "text-ignore-placement": false,
       },
-      paint: labelPaint,
+      paint: { ...labelPaint, "text-opacity": areaOpacity },
     },
     clusters: {
       id: LAYER_IDS.CLUSTERS,
@@ -270,6 +292,7 @@ export function placesLayers({
         "icon-padding": [MARK_PADDING_PX],
         "symbol-sort-key": clusterSortKey(),
       },
+      paint: { "icon-opacity": areaOpacity },
     },
     placeLabels: {
       id: LAYER_IDS.PLACE_LABELS,
@@ -294,7 +317,7 @@ export function placesLayers({
         "text-allow-overlap": false,
         "text-ignore-placement": false,
       },
-      paint: { ...labelPaint, "text-opacity": placeOpacityExpression() },
+      paint: { ...labelPaint, "text-opacity": placeOpacity },
     },
     selectedRing: {
       id: LAYER_IDS.SELECTED_RING,
@@ -332,7 +355,7 @@ export function placesLayers({
         "icon-padding": [MARK_PADDING_PX],
         "symbol-sort-key": mineDrawKey(),
       },
-      paint: { "icon-opacity": placeOpacityExpression() },
+      paint: { "icon-opacity": placeOpacity },
     },
     lit: {
       id: LAYER_IDS.PLACES_LIT,
@@ -371,6 +394,7 @@ export function placesLayers({
         "icon-allow-overlap": true,
         "icon-ignore-placement": true,
       },
+      paint: { "icon-opacity": placeOpacity },
     },
   };
 }

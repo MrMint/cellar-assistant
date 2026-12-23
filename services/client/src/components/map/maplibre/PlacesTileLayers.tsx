@@ -35,12 +35,15 @@ export function PlacesTileLayers({
   palette,
   selectedId,
   lit = NONE_LIT,
+  route = null,
   bounds,
   hidden = false,
   onView,
 }: {
   /** Places drawn lit: the hovered one and the picks (Map-desktop). */
   lit?: readonly string[];
+  /** The open plan's stops: every other mark fades (R-489). */
+  route?: readonly string[] | null;
   filters: TileFilters;
   kinds: readonly FilterKind[];
   wantToGo: ReadonlySet<string>;
@@ -70,8 +73,9 @@ export function PlacesTileLayers({
         kindsOnServer: (filters.kinds?.length ?? 0) > 0,
         wantToGo,
         lit,
+        route,
       }),
-    [palette, kinds, filters.kinds, wantToGo, lit],
+    [palette, kinds, filters.kinds, wantToGo, lit, route],
   );
 
   // The sprites: drawn when MapLibre asks for a name it lacks, redrawn in
