@@ -33,7 +33,7 @@ export const watchLeftRun = (
   queue: CaptureQueue,
   { openToFinish, refresh }: { openToFinish: () => void; refresh: () => void },
 ): (() => void) => {
-  const id = `left-run-${queue.cellarId}`;
+  const id = `left-run-${queue.id}`;
   const left = new Set(
     queue
       .snapshot()

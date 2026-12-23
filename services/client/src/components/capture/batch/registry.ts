@@ -90,6 +90,24 @@ export function startCaptures(
 /** The run going now, if any. */
 export const currentCaptures = (): CaptureQueue | null => runs.at(-1) ?? null;
 
+/**
+ * A run that stopped with photos unsent, made the current one so that Add can
+ * show it (R-595); none while the current run is still going.
+ */
+export function showStopped(): CaptureQueue | null {
+  const now = currentCaptures()?.snapshot();
+  if (now?.rows.some(isGoing) && !hasStopped(now)) return null;
+  const run = runs.findLast((one) => {
+    const snapshot = one.snapshot();
+    return hasStopped(snapshot) && snapshot.rows.some(isUnsent);
+  });
+  if (run === undefined) return null;
+  if (run !== currentCaptures()) {
+    setRuns([...runs.filter((one) => one !== run), run]);
+  }
+  return run;
+}
+
 /** Every unended run, the current one last. */
 export const unendedCaptures = (): readonly CaptureQueue[] => runs;
 

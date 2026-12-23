@@ -147,6 +147,7 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { AddDialog, defaultAddCellar, importHref } = await import("./AddDialog");
+const { endCaptures, startCaptures } = await import("./batch/registry");
 
 ({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
 const { resetLayers } = await import("@/components/app/overlays/layers");
@@ -571,7 +572,6 @@ describe("AddDialog", () => {
   });
 
   test("R-512: closed with a photo still going, it says so; shown again, not", async () => {
-    const { startCaptures, endCaptures } = await import("./batch/registry");
     await render({});
     startCaptures([new File(["x"], "a.jpg", { type: "image/jpeg" })], "home", {
       capture: () => new Promise(() => {}),
@@ -740,6 +740,56 @@ describe("AddDialog", () => {
     await render({});
     assert.match(text(), /Add to Basement Racks/);
     assert.ok(seen.findLast((s) => s.name === "run"));
+  });
+
+  /** A run for Basement Racks, stopped with its photo unsent. */
+  const stopped = async () => {
+    const file = new File(["x"], "a.jpg", { type: "image/jpeg" });
+    const run = startCaptures([file], "basement", {
+      capture: async () => ({
+        kind: "stop",
+        title: "The label reader isn't answering",
+        detail: "The rest wait here.",
+      }),
+      undo: async () => {},
+    });
+    await run.idle();
+    running = run as unknown as typeof running;
+    return run;
+  };
+  test("R-595: Add shows a run stopped with photos unsent, whatever cellar was visited last", async () => {
+    const run = await stopped();
+    page = { cellarId: "home" };
+    await render({});
+    assert.match(text(), /Add to Basement Racks/);
+    assert.ok(seen.findLast((s) => s.name === "run"));
+    run.drop();
+    endCaptures(run);
+  });
+
+  test("R-595: a run just started is shown before one that stopped", async () => {
+    const run = await stopped();
+    const next = startCaptures(
+      [new File(["x"], "b.jpg", { type: "image/jpeg" })],
+      "home",
+      { capture: () => new Promise(() => {}), undo: async () => {} },
+    );
+    running = next as unknown as typeof running;
+    page = { cellarId: "home" };
+    await render({});
+    assert.match(text(), /Add to Home Cellar/);
+    for (const one of [run, next]) {
+      one.drop();
+      endCaptures(one);
+    }
+  });
+
+  test("R-595: opened for a named cellar, Add stands for that one", async () => {
+    const run = await stopped();
+    await render({ cellar: "home" });
+    assert.match(text(), /Add to Home Cellar/);
+    run.drop();
+    endCaptures(run);
   });
 
   /** The dialog as the shell holds it: closing really closes it. */

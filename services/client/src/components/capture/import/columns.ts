@@ -341,8 +341,10 @@ const couldBe = (
   const bare =
     partOf(headerKey(header))?.bare === true &&
     !headerNames(headerKey(header), field);
+  // "Cases" can only be a count, so it is never skipped in silence (LB52).
+  const isSure = doubtOf(header, field) < 2 || countsCases(header);
   return (
-    (doubtOf(header, field) < 2 && !bare) ||
+    (isSure && !bare) ||
     (!numbersRows(header, cells) &&
       most(cells, (cell) => /\d/.test(cell) && !isPartial(cell)))
   );

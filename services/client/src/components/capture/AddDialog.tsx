@@ -41,6 +41,7 @@ import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
 import { useLeftRun } from "./batch/left-run";
 import { photosOnly } from "./batch/photos-only";
+import { showStopped } from "./batch/registry";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
 import type { ImportStart } from "./import/ImportDialog";
@@ -258,13 +259,13 @@ export function AddDialog({
     setTab("label");
     setView("drop");
     setPhoto(null);
-    // Off a cellar's page, a run still going is what the dialog shows.
-    const resumed =
-      start === undefined &&
-      carried === undefined &&
-      where.cellarId === undefined
-        ? (queue?.cellarId ?? null)
-        : null;
+    // A run stopped with photos unsent is what the dialog shows, wherever it
+    // is opened (R-595); off a cellar's page, one still going.
+    const isPlain = start === undefined && carried === undefined;
+    const resumed = isPlain
+      ? (showStopped()?.cellarId ??
+        (where.cellarId === undefined ? (queue?.cellarId ?? null) : null))
+      : null;
     setPicked(resumed);
     setNone(false);
     if (start?.mode === "type" || start?.mode === "import") {
