@@ -142,6 +142,51 @@ describe("BatchProgress", () => {
     assert.equal(box.textContent, "3 didn’t moveTry again");
     await render(<BatchProgress batch={batchOf()} short onResume={noop} />);
     assert.equal(box.innerHTML, "");
+    await render(
+      <BatchProgress
+        batch={{ ...failed, stuck: true }}
+        short
+        onResume={noop}
+      />,
+    );
+    assert.equal(box.textContent, "3 didn’t move, no longer there");
+  });
+
+  test("R-329: on the bar, a move with nothing to do says so", async () => {
+    const batch = batchOf({
+      action: "MOVE",
+      bottlesTotal: 12,
+      bottlesDone: 0,
+      bottlesSkipped: 12,
+      cellars: [],
+    });
+    await render(<BatchLine batch={batch} look="bar" now={NOW} />);
+    assert.equal(box.textContent, "12 already there");
+  });
+
+  test("R-328: an undo that gave up has one way on, in each look", async () => {
+    const batch = batchOf({
+      status: "FAILED",
+      bottlesDone: 100,
+      bottlesUndone: 302,
+    });
+    const names = () =>
+      [...box.querySelectorAll("button")].map((el) => el.textContent);
+    await render(
+      <BatchPanel batch={batch} now={NOW} onUndo={noop} onResume={noop} />,
+    );
+    assert.match(box.textContent ?? "", /The undo stopped part way\./);
+    assert.deepEqual(names(), ["Undo the other 100"]);
+    await render(<BatchPanel batch={batch} now={NOW} onUndo={noop} />);
+    assert.deepEqual(names(), ["Undo"]);
+    await render(<BatchLine batch={batch} now={NOW} onUndo={noop} />);
+    assert.deepEqual(names(), ["Undo"]);
+    await render(
+      <BatchLine batch={batch} look="bar" now={NOW} onUndo={noop} />,
+    );
+    assert.deepEqual(names(), []);
+    await render(<BatchProgress batch={batch} short onResume={noop} />);
+    assert.deepEqual(names(), ["Undo the other 100"]);
   });
 });
 
