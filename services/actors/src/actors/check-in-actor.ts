@@ -113,6 +113,7 @@ import {
 } from "@cellar-assistant/policy";
 import { EntityActorBase } from "../lib/actor-base.ts";
 import { withoutDetails } from "../lib/check-in-rows.ts";
+import type { DbOrTx } from "../lib/db.ts";
 import { flavourTagSuggester } from "../lib/flavour-tags.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { itemNames } from "../lib/item-names.ts";
@@ -279,49 +280,14 @@ export class CheckInActor
       return this.#logged(existing, viewer);
     }
 
-    const companions = await this.#requireCompanions(ctx, viewer, input);
-    const includeSelf =
-      (input.includeSelf ?? true) || companions.includesViewer;
-    const drinkers = includeSelf
-      ? [viewer, ...companions.ids]
-      : [...companions.ids];
-    if (drinkers.length === 0) {
-      throw new ValidationError(
-        "a log needs a drinker: include yourself, or name a friend",
-      );
-    }
-    if (drinkers.length > MAX_CHECK_IN_DRINKERS) {
-      throw new ValidationError(
-        `a log takes at most ${MAX_CHECK_IN_DRINKERS} drinkers, got ${drinkers.length}`,
-      );
-    }
-
-    const opinion = {
-      score: requireScore(input.score),
-      note: requireNote(input.note),
-      tags: normaliseCheckInTags(input.tags ?? []),
-      photoFileId: await this.#requirePhoto(viewer, input.photoFileId),
-    };
-    if (
-      !includeSelf &&
-      (opinion.score !== null ||
-        opinion.note !== null ||
-        opinion.tags.length > 0 ||
-        opinion.photoFileId !== null)
-    ) {
-      throw new ValidationError(
-        "a score, note, tags or photo are the drinker's own; log a round for " +
-          "friends without them, or include yourself",
-      );
-    }
-
-    const placeId = await this.#requirePlace(ctx, input.placeId);
+    const { companionIds, includeSelf, drinkers, opinion, placeId } =
+      await requireLogInput(this.db, ctx, viewer, input);
     const { item, recipeId, cellarItemId } = await this.#requireSubject(
       ctx,
       input,
     );
 
-    await this.#requireCompanionsSeeRecipe(recipeId, companions.ids);
+    await this.#requireCompanionsSeeRecipe(recipeId, companionIds);
 
     const groupId = this.key;
     const now = new Date();
@@ -376,11 +342,15 @@ export class CheckInActor
       patch.tags = normaliseCheckInTags(input.tags ?? []);
     }
     if (input.placeId !== undefined) {
-      patch.placeId = await this.#requirePlace(ctx, input.placeId);
+      patch.placeId = await requirePlace(this.db, ctx, input.placeId);
     }
     if (input.photoFileId !== undefined) {
       if (viewer === null) throw new ForbiddenError("sign in to add a photo");
-      patch.photoFileId = await this.#requirePhoto(viewer, input.photoFileId);
+      patch.photoFileId = await requirePhoto(
+        this.db,
+        viewer,
+        input.photoFileId,
+      );
     }
     const now = new Date();
     const drankAt =
@@ -516,7 +486,7 @@ export class CheckInActor
     // the table stays when the set names them, friends or not: the client
     // sends the whole roster back, so an ex-friend on an old log must not
     // make every later change to it a ForbiddenError.
-    const newcomers = await this.#requireCompanions(ctx, viewer, {
+    const newcomers = await requireCompanions(this.db, ctx, viewer, {
       companionIds: wantedIds.filter((id) => !presentUsers.has(id)),
     });
     const wanted = { ids: wantedIds };
@@ -880,37 +850,6 @@ export class CheckInActor
   }
 
   /**
-   * The friends named as companions — canonical, deduplicated, the viewer
-   * filtered out (and remembered: naming yourself means you drank too). One
-   * that is not a friend rejects the whole call before anything is written.
-   */
-  async #requireCompanions(
-    ctx: Ctx,
-    viewer: string,
-    input: LogDrinkInput,
-  ): Promise<{ ids: string[]; includesViewer: boolean }> {
-    const raw = input.companionIds ?? [];
-    if (!Array.isArray(raw)) {
-      throw new ValidationError("companionIds must be a list of user ids");
-    }
-    const unique = [
-      ...new Set(raw.map((id) => requireUuid(id, "companionIds[]"))),
-    ];
-    const includesViewer = unique.includes(viewer);
-    const ids = unique.filter((id) => id !== viewer);
-    if (ids.length === 0) return { ids, includesViewer };
-    const friendships = await friendshipsOf(this.db, viewer);
-    for (const id of ids) {
-      if (!isFriend(ctx, id, friendships)) {
-        throw new ForbiddenError(
-          `cannot log a drink on behalf of ${id}: not a friend`,
-        );
-      }
-    }
-    return { ids, includesViewer };
-  }
-
-  /**
    * ux-c FR-8 (CB-1): a recipe log's companions get rows naming the recipe,
    * and a recipe log is visible only to someone who may see the recipe
    * (`canSeeRecipeLog`). A companion who may not see it would hold a row
@@ -1047,54 +986,145 @@ export class CheckInActor
     if (row === undefined) throw absent;
     return { item: ARCS.cellarItems.requireRefOf(row), cellarItemId: row.id };
   }
+}
 
-  /**
-   * A place the writer may see: shared, or their own still under review
-   * (X27 / D28). Somebody else's unshared place is answered exactly like a
-   * missing one, so `placeId` is no existence oracle.
-   */
-  async #requirePlace(
-    ctx: Ctx,
-    placeId: string | null | undefined,
-  ): Promise<string | null> {
-    if (placeId === null || placeId === undefined) return null;
-    const id = requireUuid(placeId, "placeId");
-    if (!(await placeIsVisible(this.db, ctx, id))) {
-      throw new NotFoundError(`place ${id} not found`);
-    }
-    return id;
+/* -------------------------------------------------------------------------- */
+/* What a log is asked to hold                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The friends named as companions — canonical, deduplicated, the viewer
+ * filtered out (and remembered: naming yourself means you drank too). One
+ * that is not a friend rejects the whole call before anything is written.
+ */
+const requireCompanions = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  viewer: string,
+  input: LogDrinkInput,
+): Promise<{ ids: string[]; includesViewer: boolean }> => {
+  const raw = input.companionIds ?? [];
+  if (!Array.isArray(raw)) {
+    throw new ValidationError("companionIds must be a list of user ids");
   }
-
-  /**
-   * A photo is a verified upload of the viewer's own. Somebody else's file id
-   * is answered exactly like a missing one — `files` rows are private to
-   * their uploader (`FileActor.canSee`).
-   */
-  async #requirePhoto(
-    viewer: string,
-    photoFileId: string | null | undefined,
-  ): Promise<string | null> {
-    if (photoFileId === null || photoFileId === undefined) return null;
-    const id = requireUuid(photoFileId, "photoFileId");
-    const [file] = await this.db
-      .select({
-        id: files.id,
-        uploadedBy: files.uploadedBy,
-        verifiedAt: files.verifiedAt,
-      })
-      .from(files)
-      .where(eq(files.id, id));
-    if (file === undefined || file.uploadedBy !== viewer) {
-      throw new NotFoundError(`file ${id} not found`);
-    }
-    if (file.verifiedAt === null) {
-      throw new ConflictError(
-        `file ${id} is not verified yet — finish the upload first`,
+  const unique = [
+    ...new Set(raw.map((id) => requireUuid(id, "companionIds[]"))),
+  ];
+  const includesViewer = unique.includes(viewer);
+  const ids = unique.filter((id) => id !== viewer);
+  if (ids.length === 0) return { ids, includesViewer };
+  const friendships = await friendshipsOf(db, viewer);
+  for (const id of ids) {
+    if (!isFriend(ctx, id, friendships)) {
+      throw new ForbiddenError(
+        `cannot log a drink on behalf of ${id}: not a friend`,
       );
     }
-    return file.id;
   }
-}
+  return { ids, includesViewer };
+};
+
+/**
+ * A place the writer may see: shared, or their own still under review
+ * (X27 / D28). Somebody else's unshared place is answered exactly like a
+ * missing one, so `placeId` is no existence oracle.
+ */
+const requirePlace = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  placeId: string | null | undefined,
+): Promise<string | null> => {
+  if (placeId === null || placeId === undefined) return null;
+  const id = requireUuid(placeId, "placeId");
+  if (!(await placeIsVisible(db, ctx, id))) {
+    throw new NotFoundError(`place ${id} not found`);
+  }
+  return id;
+};
+
+/**
+ * A photo is a verified upload of the viewer's own. Somebody else's file id
+ * is answered exactly like a missing one — `files` rows are private to
+ * their uploader (`FileActor.canSee`).
+ */
+const requirePhoto = async (
+  db: DbOrTx,
+  viewer: string,
+  photoFileId: string | null | undefined,
+): Promise<string | null> => {
+  if (photoFileId === null || photoFileId === undefined) return null;
+  const id = requireUuid(photoFileId, "photoFileId");
+  const [file] = await db
+    .select({
+      id: files.id,
+      uploadedBy: files.uploadedBy,
+      verifiedAt: files.verifiedAt,
+    })
+    .from(files)
+    .where(eq(files.id, id));
+  if (file === undefined || file.uploadedBy !== viewer) {
+    throw new NotFoundError(`file ${id} not found`);
+  }
+  if (file.verifiedAt === null) {
+    throw new ConflictError(
+      `file ${id} is not verified yet — finish the upload first`,
+    );
+  }
+  return file.id;
+};
+
+/**
+ * Everything of a log but its drink and its time, checked before a row is
+ * written. A batch asks it before it makes the drink the log is for (D16).
+ */
+export const requireLogInput = async (
+  db: DbOrTx,
+  ctx: Ctx,
+  viewer: string,
+  input: LogDrinkInput,
+) => {
+  const companions = await requireCompanions(db, ctx, viewer, input);
+  const includeSelf = (input.includeSelf ?? true) || companions.includesViewer;
+  const drinkers = includeSelf
+    ? [viewer, ...companions.ids]
+    : [...companions.ids];
+  if (drinkers.length === 0) {
+    throw new ValidationError(
+      "a log needs a drinker: include yourself, or name a friend",
+    );
+  }
+  if (drinkers.length > MAX_CHECK_IN_DRINKERS) {
+    throw new ValidationError(
+      `a log takes at most ${MAX_CHECK_IN_DRINKERS} drinkers, got ${drinkers.length}`,
+    );
+  }
+
+  const opinion = {
+    score: requireScore(input.score),
+    note: requireNote(input.note),
+    tags: normaliseCheckInTags(input.tags ?? []),
+    photoFileId: await requirePhoto(db, viewer, input.photoFileId),
+  };
+  if (
+    !includeSelf &&
+    (opinion.score !== null ||
+      opinion.note !== null ||
+      opinion.tags.length > 0 ||
+      opinion.photoFileId !== null)
+  ) {
+    throw new ValidationError(
+      "a score, note, tags or photo are the drinker's own; log a round for " +
+        "friends without them, or include yourself",
+    );
+  }
+  return {
+    companionIds: companions.ids,
+    includeSelf,
+    drinkers,
+    opinion,
+    placeId: await requirePlace(db, ctx, input.placeId),
+  };
+};
 
 /* -------------------------------------------------------------------------- */
 /* Pure helpers                                                                */

@@ -459,7 +459,8 @@ export type ClaimDraftResult =
 /**
  * `ItemOnboardingActor.openFromBatch`: an import row that is not a drink yet,
  * as a draft of `actorUserId`'s. A name and a kind may both be missing (D13).
- * The same id again answers with the draft as it stands.
+ * The same id again answers with the draft as it stands: `DONE`, and no
+ * `afterStamp` once the person has changed it, for then it is theirs.
  */
 export type OpenBatchDraftInput = BatchActor & {
   readonly cellarId: string;
@@ -471,6 +472,11 @@ export type ReopenDraftInput = BatchActor & {
   readonly afterStamp: WriteStamp;
   /** The batch made the draft (an import row): delete it instead. */
   readonly discard: boolean;
+  /**
+   * The batch made the draft, and its drink could not be made: it stays the
+   * batch's, so Undo still deletes it.
+   */
+  readonly keep?: boolean;
 };
 
 export type PatchDraftInput = BatchActor & {

@@ -24,6 +24,7 @@ import {
   ForbiddenError,
   type ItemRef,
   type NewBatchEntry,
+  NOT_YET_LEVEL,
   NotFoundError,
   pageArgs,
   type StoredBatchEntry,
@@ -626,7 +627,7 @@ describe("what each action does, and how its Undo leaves it", () => {
       expect(await stateOf(db, ids)).toEqual(before);
     }));
 
-  it("puts back at the level each had, else full, and Undo finishes them again", () =>
+  it("puts back at the level each had, else a drop, and Undo finishes them again", () =>
     withTestDb(async (db) => {
       const s = await scene(db);
       const done = { level: 0, emptyAt: "2026-01-03T00:00:00.123456Z" };
@@ -648,10 +649,10 @@ describe("what each action does, and how its Undo leaves it", () => {
       expect(Number(back?.percentageRemaining)).toBe(20);
       expect(back?.openAt).not.toBeNull();
       expect(back?.emptyAt).toBeNull();
-      const full = await bottle(db, unknown ?? "");
-      expect(Number(full?.percentageRemaining)).toBe(100);
+      const drop = await bottle(db, unknown ?? "");
+      expect(Number(drop?.percentageRemaining)).toBe(NOT_YET_LEVEL);
       // Finishing was what opened it.
-      expect(full?.openAt).toBeNull();
+      expect(drop?.openAt).toBeNull();
 
       await (await s.job(batchId)).undo(s.ctx);
       expect(await stateOf(db, ids)).toEqual(before);
