@@ -11,7 +11,14 @@ import { INTERACTIVE_LAYER_IDS, LAYER_IDS } from "./constants";
 import { planFeatures } from "./PlanRouteLayer";
 import { mapPalette } from "./palette";
 import { LIT_PREFIX, parsePinImage, pinImageName } from "./pin-art";
-import { LIT_SCALE, PLACES_LAYER_ORDER, placesLayers } from "./places-layers";
+import {
+  LIT_SCALE,
+  OFF_ROUTE_OPACITY,
+  PLACES_LAYER_ORDER,
+  placesLayers,
+} from "./places-layers";
+
+import { evaluateStyle } from "./style-eval";
 
 describe("lit marks", () => {
   test("a lit mark's name wraps the mark's own, and reads back", () => {
@@ -92,5 +99,44 @@ describe("planFeatures", () => {
     const fc = planFeatures([stop("a", 1, 2)]);
     assert.equal(fc.features.length, 1);
     assert.equal(fc.features[0]?.geometry.type, "Point");
+  });
+});
+
+describe("off the open route (R-489, Map-desktop plan)", () => {
+  const layersFor = (route: string[] | null) =>
+    placesLayers({
+      palette: mapPalette("dark"),
+      kinds: [],
+      wantToGo: new Set(),
+      route,
+    });
+  const opacity = (value: unknown, id: string) => evaluateStyle(value, { id });
+
+  test("a stop keeps its strength; every other place, dot and cluster fades", () => {
+    const on = layersFor(["p1", "p2"]);
+    for (const value of [
+      on.mine.paint?.["icon-opacity"],
+      on.places.paint?.["icon-opacity"],
+      on.placesFull.paint?.["text-opacity"],
+      on.placeLabels.paint?.["text-opacity"],
+      on.placeDots.paint?.["circle-opacity"],
+      on.wantBadges.paint?.["icon-opacity"],
+    ]) {
+      assert.equal(opacity(value, "p1"), 1);
+      assert.equal(opacity(value, "p9"), OFF_ROUTE_OPACITY);
+    }
+    for (const value of [
+      on.dots.paint?.["circle-opacity"],
+      on.clusters.paint?.["icon-opacity"],
+      on.clusterLabels.paint?.["text-opacity"],
+    ]) {
+      assert.equal(value, OFF_ROUTE_OPACITY);
+    }
+  });
+
+  test("with no plan open nothing fades", () => {
+    const off = layersFor(null);
+    assert.equal(opacity(off.mine.paint?.["icon-opacity"], "p9"), 1);
+    assert.equal(off.clusters.paint?.["icon-opacity"], 1);
   });
 });

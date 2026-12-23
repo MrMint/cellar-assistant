@@ -57,3 +57,13 @@ export function inViewRestWords(total: number, listed: number): string | null {
   const words = `${count} ${capped ? "other" : "more"} ${places} in view. Zoom in to list them.`;
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+/**
+ * R-476: offline the count stays what it was online, so when the list kept
+ * fewer rows than it says, the list's foot says how many it has. Null when
+ * they agree.
+ */
+export function offlineRestWords(total: number, listed: number): string | null {
+  if (total <= listed) return null;
+  return `Offline, ${grouped(listed)} of ${inViewCountText(total)} are listed.`;
+}

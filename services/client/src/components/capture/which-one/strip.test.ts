@@ -1,5 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { unreadableReason } from "@/components/common/OnboardingWizard/machines";
 import {
+  failedHint,
   isToFinish,
   leadLine,
   rowAction,
@@ -86,6 +88,31 @@ describe("strip model (ADD-38/39/44/49)", () => {
     expect(leadLine(e("k", "what")).action).toBe("finish");
     expect(leadLine(e("f", "failed")).action).toBeNull();
     expect(rowAction(e("f", "failed"))).toBe("retake");
+  });
+
+  test("R-473: while nothing can be read, the hint is what still works", () => {
+    const failed = (outcome: Parameters<typeof unreadableReason>[0]) =>
+      e("f", "failed", { reason: unreadableReason(outcome) });
+    const retryAt = "2026-12-23T12:00:00Z";
+    for (const noCamera of [false, true]) {
+      for (const kind of [
+        "user-cap",
+        "service-budget",
+        "unavailable",
+      ] as const) {
+        const outcome = { kind, retryAt } as unknown as Parameters<
+          typeof unreadableReason
+        >[0];
+        expect(failedHint(failed(outcome), noCamera)).toBe(
+          "Type it, or finish it later in To finish",
+        );
+      }
+    }
+    // A photo that was read and came out blurred: shoot it again.
+    expect(failedHint(e("f", "failed"), false)).toBe("Shoot it again");
+    expect(failedHint(e("f", "failed"), true)).toBe(
+      "Choose another photo or type it",
+    );
   });
 
   test("F-63: a failed photo says why: blurry by default, or the reader failed", () => {

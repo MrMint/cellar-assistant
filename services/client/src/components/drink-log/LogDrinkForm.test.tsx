@@ -396,6 +396,10 @@ describe("Check in sheet", () => {
     );
     const clear = inDoc("Clear");
     assert.ok(clear, "a kept draft offers Clear");
+    assert.ok(
+      clear.closest('[data-slot="rating-input"]'),
+      "R-493: on the stars' line, not in a row of its own",
+    );
     await act(async () => clear.click());
     assert.equal(document.querySelector("textarea")?.value, "");
     assert.equal(inDoc("Clear"), undefined);

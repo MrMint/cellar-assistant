@@ -1,11 +1,13 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useQuery } from "urql";
 import {
   type AppIcon,
   Barcode,
   CopyLink,
+  ICON_STROKE,
   Photo,
   ShareOut,
 } from "@/components/app/icons";
@@ -16,9 +18,11 @@ import {
   QR_CARD_CLASS,
   useCanShare,
 } from "@/components/app/overlays/ShareSheet";
+import { usePhoto } from "@/components/app/parts/Photo";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { itemTypeTokens } from "@/components/app/TypeChip";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { SharedItemQuery } from "@/components/share/queries";
 import { readFragment } from "@/lib/api/graphql";
 import { ItemCorrectionQuery } from "@/lib/api/item-correction";
 import {
@@ -30,6 +34,7 @@ import { unwrapResult } from "@/lib/api/result";
 import { feedback, HapticOverlay } from "@/lib/feedback";
 import { useShareLink } from "@/lib/share/use-share-link";
 import { cn } from "@/lib/utils";
+import { getNextPlaceholder } from "@/utilities";
 import {
   formatBeerStyle,
   formatCountry,
@@ -171,6 +176,17 @@ function ShareCard({
     query: ItemCorrectionQuery,
     variables: { itemId, type: itemType },
   });
+  // R-492: the photo is the share page's own (the newest public one), never
+  // one only you can see.
+  const [shared] = useQuery({
+    query: SharedItemQuery,
+    variables: { id: itemId, type: itemType },
+  });
+  const page = unwrapResult(shared.data?.sharedItem, "SharedItem");
+  const { url: photoUrl, onError } = usePhoto(
+    page.ok ? page.data.imageUrl : null,
+  );
+  const Glyph = itemTypeTokens[itemType].glyph;
   const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
   const core = read.ok ? readFragment(ItemCoreFragment, read.data.data) : null;
   const attributes = read.ok
@@ -192,23 +208,47 @@ function ShareCard({
     <figure
       data-slot="share-card"
       aria-label={`Preview: ${name}${maker === null ? "" : `, ${maker}`}`}
-      className="m-0 flex flex-col gap-1 rounded-lg bg-card p-4"
+      // On the sheet's own fill the card needs the page's (Cellars-Bottles).
+      className="m-0 flex min-h-46 overflow-hidden rounded-lg bg-background"
     >
-      <span className="t-micro text-ink-2">
-        {itemTypeTokens[itemType].label}
-      </span>
-      <span className="t-title wrap-break-word text-ink">{name}</span>
-      {maker !== null && <span className="t-body text-ink-2">{maker}</span>}
-      {facts !== "" && <span className="t-cap text-ink-2">{facts}</span>}
-      {average !== null && count > 0 && (
-        <span className="t-cap tabular text-ink-2">
-          Everyone {average.toFixed(1)} · {count}{" "}
-          {count === 1 ? "rating" : "ratings"}
+      <div className="flex min-w-0 flex-[3] flex-col gap-1 p-4">
+        <span className="t-micro text-ink-2">
+          {itemTypeTokens[itemType].label}
         </span>
-      )}
-      <figcaption className="t-micro mt-2 text-ink-3">
-        Cellar Assistant
-      </figcaption>
+        <span className="t-head wrap-break-word text-ink">{name}</span>
+        {maker !== null && <span className="t-body text-ink-2">{maker}</span>}
+        {facts !== "" && <span className="t-cap text-ink-2">{facts}</span>}
+        {average !== null && count > 0 && (
+          <span className="t-cap tabular text-ink-2">
+            Everyone {average.toFixed(1)} · {count}{" "}
+            {count === 1 ? "rating" : "ratings"}
+          </span>
+        )}
+        <figcaption className="t-micro mt-auto pt-2 text-ink-3">
+          Cellar Assistant
+        </figcaption>
+      </div>
+      <div
+        aria-hidden
+        data-slot="share-card-picture"
+        className="relative flex flex-[2] items-center justify-center bg-raised"
+      >
+        {photoUrl === null ? (
+          <Glyph strokeWidth={ICON_STROKE} className="size-12 text-glyph" />
+        ) : (
+          <Image
+            src={photoUrl}
+            alt=""
+            fill
+            sizes="180px"
+            placeholder={getNextPlaceholder(
+              page.ok ? page.data.imagePlaceholder : null,
+            )}
+            onError={onError}
+            className="object-cover"
+          />
+        )}
+      </div>
     </figure>
   );
 }

@@ -199,6 +199,8 @@ describe("the add sheet's vintage strip (F-202)", () => {
       ["2019", "Other vintage", "NV"],
     );
     assert.equal(radios()[0]?.getAttribute("aria-checked"), "true");
+    // R-491: as wide as their words, not thirds, so the middle one is whole.
+    assert.match(group?.className ?? "", /slot=segment\]\]:flex-auto/);
     // Above the count row, in the board's order.
     const text = dialog()?.textContent ?? "";
     assert.ok(text.indexOf("Vintage") < text.indexOf("Already open"));

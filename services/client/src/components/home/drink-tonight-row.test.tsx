@@ -526,6 +526,23 @@ describe("the sheet", () => {
     assert.equal(skips.size, 0);
   });
 
+  test("R-496: nothing left anywhere: the picked cellar is still named", async () => {
+    server = ALL.filter(({ cellar }) => cellar === "c-2");
+    picked = { kind: "cellar", id: "c-2", at: 0 };
+    await draw();
+    await tap(row());
+    await tap(button("Not tonight, Saison"));
+    await settle(200);
+    assert.match(sheet()?.textContent ?? "", /Nothing else tonight/);
+    assert.equal(status(), "Lake House Fridge · Skipped until tomorrow");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await draw();
+    await tap(row());
+    await settle(200);
+    assert.equal(status(), "Lake House Fridge");
+  });
+
   for (const [order, write, read] of [
     ["the skip answers first", 0, 100],
     ["the read would answer first", 100, 0],

@@ -1209,21 +1209,33 @@ export function LogDrinkSheet({
           </div>
         </div>
       )}
-      {open && older === null && written && (
-        // A kept draft can be thrown away (board log-draft's Clear).
-        // ITEM-32: no pull up, or the scroller cuts the button's top edge.
+      {open && older === null && written && !isNew && (
+        // A kept draft can be thrown away; a new check-in's Clear is on the
+        // stars' line (R-493). ITEM-32: no pull up, or the scroller cuts the button's top edge.
         <div className="flex items-center justify-end gap-3 pt-1 pb-2">
-          {!isNew && restored && (
+          {restored && (
             <p className="t-cap m-0 mr-auto text-ink-2">Your draft</p>
           )}
           <Button variant="outline" disabled={saving} onClick={clear}>
-            {isNew ? "Clear" : "Discard"}
+            Discard
           </Button>
         </div>
       )}
       {open && (
         <LogDrinkForm
           key={`${turn}:${clears}`}
+          clear={
+            written && (
+              <Button
+                variant="outline"
+                className="px-3 max-[374px]:px-2"
+                disabled={saving}
+                onClick={clear}
+              >
+                Clear
+              </Button>
+            )
+          }
           draft={whole}
           onChange={change}
           subject={subject}
@@ -1297,6 +1309,8 @@ function CheckInHead({
 }
 
 type FormProps = {
+  /** A new check-in's Clear, on the stars' line (board log-draft). */
+  clear?: ReactNode;
   draft: LogDraft;
   onChange: (next: LogDraft) => void;
   subject: LogSubject | LogDraftSubject;
@@ -1326,6 +1340,7 @@ type FormProps = {
  * test can mount without a portal.
  */
 export function LogDrinkForm({
+  clear = null,
   draft,
   onChange,
   subject,
@@ -1409,6 +1424,7 @@ export function LogDrinkForm({
     <div className="flex flex-col gap-5 pb-2">
       <RatingInput
         label="This glass"
+        {...(isNew ? { action: clear } : {})}
         value={draft.score}
         onChange={(score) => patch({ score })}
         // A new check-in clears the whole draft at once (Clear).
