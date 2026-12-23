@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { renews } from "./run.ts";
 
 const spawned: string[] = [];
 const connected: string[] = [];
@@ -178,6 +179,19 @@ describe("registry", () => {
       "recast-friend",
       "flavour-friend",
     ]);
+  });
+});
+
+describe("restoring a snapshot", () => {
+  it("renews the canning dates of every fixture Drink tonight is drawn on", () => {
+    for (const name of [
+      "cellars-at-places",
+      "tonight-skips",
+      "tonight-one",
+      "tonight-all-skipped",
+    ])
+      expect(renews(name), name).toBe(true);
+    expect(renews("full")).toBe(false);
   });
 });
 

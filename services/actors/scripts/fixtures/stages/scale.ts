@@ -258,15 +258,17 @@ async function stepRequests(c: ScaleCorpus): Promise<void> {
   }
 }
 
-/** Items the way the app makes a hand-typed one: `openItemDraft`, then `confirmItemOnboarding`. */
+/**
+ * Items the way the app makes a hand-typed one: `openItemDraft`, then `confirmItemOnboarding`.
+ * Waits for the outbox once, at the end: waiting for each took most of the stage's minute.
+ */
 async function stepItems(c: ScaleCorpus): Promise<void> {
+  const lookup = (i: ScaleCorpus["items"][number]) =>
+    one<{ id: string }>(
+      sql`select id from ${sql.raw(TABLE[i.type] ?? "")} where name = ${i.name} order by created_at limit 1`,
+    );
   await pool(c.items, WIDTH, async (i) => {
-    const table = sql.raw(TABLE[i.type] ?? "");
-    const lookup = () =>
-      one<{ id: string }>(
-        sql`select id from ${table} where name = ${i.name} order by created_at limit 1`,
-      );
-    const found = await lookup();
+    const found = await lookup(i);
     if (found === undefined) {
       const draft = await run(
         EMAILS.me,
@@ -292,16 +294,15 @@ async function stepItems(c: ScaleCorpus): Promise<void> {
         },
         "ConfirmedItemOnboarding",
       );
-      await eventually(
-        async () => (await lookup()) !== undefined,
-        `item ${i.name}`,
-      );
     }
-    const row = await lookup();
-    if (row === undefined) throw new Error(`item ${i.name} never appeared`);
-    ids.item.set(i.key, row.id);
     count("items", found === undefined);
   });
+  for (const i of c.items)
+    await eventually(async () => {
+      const row = await lookup(i);
+      if (row !== undefined) ids.item.set(i.key, row.id);
+      return row !== undefined;
+    }, `item ${i.name}`);
 }
 
 /** One at a time, so the 25-a-day count is exact; direct writes (1) and (2). */
