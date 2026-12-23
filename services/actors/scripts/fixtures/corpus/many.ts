@@ -22,7 +22,9 @@ export const manyCast = (): ReadonlyMap<string, DemoItem> =>
 /** Its year: a wine's vintage, a tea's harvest. */
 const vintageOf = (i: DemoItem): string | undefined => {
   const year = i.attrs.vintage ?? i.attrs.harvestYear;
-  return year === undefined ? undefined : String(year).slice(0, 4);
+  return typeof year === "string" || typeof year === "number"
+    ? String(year).slice(0, 4)
+    : undefined;
 };
 
 /** `n` bottle counts of 1 to 12 that add up to `total`, the same ones every run. */
