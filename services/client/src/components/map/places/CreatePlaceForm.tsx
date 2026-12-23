@@ -48,7 +48,14 @@ import {
 import PhoneInput from "react-phone-number-input/input";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
-import { Add, Check, Close, ICON_STROKE, Place } from "@/components/app/icons";
+import {
+  Add,
+  Check,
+  Close,
+  ICON_STROKE,
+  Place,
+  Visible,
+} from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
@@ -837,7 +844,9 @@ export function CreatePlaceForm({
           }}
           render={({ field }) => (
             <Field data-invalid={!!errors.name || undefined}>
-              <FieldLabel htmlFor={idOf("name")} className="sr-only">
+              {/* R-488: said from md (the dialog); the phone's sheet has the
+                  placeholder alone (Places-Place add). */}
+              <FieldLabel htmlFor={idOf("name")} className="max-md:sr-only">
                 Name
               </FieldLabel>
               <Input
@@ -892,7 +901,9 @@ export function CreatePlaceForm({
         <div className="flex flex-col gap-1">
           {/* F-184: one row of chips from md (the dialog), the phone's 3x2. */}
           <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0 md:flex md:flex-wrap">
-            <legend className="sr-only">Kind</legend>
+            <legend className="t-cap max-md:sr-only mb-2 p-0 font-medium text-ink">
+              Kind
+            </legend>
             {NEW_PLACE_KINDS.map((kind) => {
               const on = categoriesValue.some(
                 (option) => option.value === kind.category,
@@ -968,6 +979,21 @@ export function CreatePlaceForm({
             {detailsOpen ? "Fewer details" : "More details"}
           </Button>
         </div>
+        {/* R-488 (Map-desktop add): every new place is its adder's alone
+            until the review (X27 / D28). */}
+        {!editing && (
+          <p
+            data-slot="who-sees"
+            className="t-body m-0 flex items-center gap-3 text-ink-2 max-md:hidden"
+          >
+            <Visible
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-glyph"
+            />
+            {UNDER_REVIEW_LINE}
+          </p>
+        )}
 
         <div
           id={detailsId}

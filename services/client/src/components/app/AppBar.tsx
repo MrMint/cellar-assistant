@@ -36,6 +36,8 @@ export type AppBarAction = {
 export type AppBarOverflowItem = {
   label: string;
   onSelect: () => void;
+  /** Before the label (R-498); a menu gives every line one, or none. */
+  icon?: AppIcon;
   /** Danger text; keep Delete last (design §2, detail screens). */
   destructive?: boolean;
 };
@@ -309,6 +311,7 @@ export function AppBar({
                       pending.current = item.onSelect;
                     }}
                   >
+                    {item.icon && <item.icon aria-hidden />}
                     {item.label}
                   </DropdownMenuItem>
                 ))}
@@ -342,11 +345,14 @@ export function AppBar({
                           setSheetOpen(false);
                         }}
                         className={cn(
-                          "t-body flex min-h-12 w-full items-center rounded-md px-3 text-left hover:bg-raised",
+                          "t-body flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left hover:bg-raised",
                           PRESS_CLASS,
                           item.destructive ? "text-danger" : "text-ink",
                         )}
                       >
+                        {item.icon && (
+                          <item.icon aria-hidden className="size-5 shrink-0" />
+                        )}
                         {item.label}
                       </button>
                     </li>

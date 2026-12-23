@@ -79,6 +79,12 @@ describe("the list's count agrees with the pins (F-12, FR-6)", () => {
     expect(out).toContain("26 places in clusters on the map.");
     // F-68: the line sticks to the foot of the dock's scroll, whole.
     expect(out).toMatch(/data-slot="map-list-clustered"[^>]*sticky bottom-0/);
+    // R-490: the dock's full-width foot, over the scroller's px-4 pb-4 too,
+    // so no row shows beside or under it.
+    const line = /data-slot="map-list-clustered" class="([^"]*)"/.exec(out);
+    for (const name of ["-mx-4", "-mb-4", "px-4", "bg-surface-1"]) {
+      expect(line?.[1]?.split(" ")).toContain(name);
+    }
   });
 
   it("still says no places in view when the view is empty", () => {

@@ -2,6 +2,7 @@
 
 import { IconButton } from "@/components/app/IconButton";
 import { ChevronLeft, ICON_STROKE } from "@/components/app/icons";
+import { Kbd } from "@/components/app/overlays/Kbd";
 import { MeAvatar } from "@/components/app/TabBar";
 import { SearchField } from "@/components/shell/SearchField";
 import { feedback } from "@/lib/feedback";
@@ -94,16 +95,28 @@ export function MapSearchRow({
           <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
         </IconButton>
       )}
-      <SearchField
-        key={resetKey}
-        className="min-w-0 flex-1"
-        aria-label="Search places"
-        placeholder="Search places"
-        defaultValue={search}
-        debounceTimeout={MAP_SEARCH_DEBOUNCE_MS}
-        searching={searching}
-        onDebounced={onSearch}
-      />
+      <div className="group/search relative min-w-0 flex-1">
+        <SearchField
+          key={resetKey}
+          aria-label="Search places"
+          placeholder="Search places"
+          defaultValue={search}
+          debounceTimeout={MAP_SEARCH_DEBOUNCE_MS}
+          searching={searching}
+          onDebounced={onSearch}
+        />
+        {variant === "desktop" && (
+          // R-486: the "/" hint, as the header's search has it: gone while
+          // the field has the focus or holds words.
+          <span
+            aria-hidden
+            data-slot="search-key-hint"
+            className="pointer-events-none absolute inset-y-0 right-3 hidden items-center group-has-[input:placeholder-shown:not(:focus)]/search:flex"
+          >
+            <Kbd keys="/" />
+          </span>
+        )}
+      </div>
       {variant === "phone" &&
         theme !== undefined &&
         onThemeChange !== undefined &&

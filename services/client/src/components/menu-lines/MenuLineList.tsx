@@ -39,6 +39,8 @@ export type MenuLineListProps = {
    * one list with no group heads, each a one-line name, its note and price.
    */
   compact?: boolean;
+  /** R-474: the compact list's lines show the description read for them. */
+  descriptions?: boolean;
   /**
    * The compact list's name, when it is one section of a menu ("Draft"):
    * the list is announced by it (H5C-mapb-3).
@@ -60,6 +62,7 @@ export function MenuLineList({
   renderStatus,
   onChanged,
   compact = false,
+  descriptions,
   label,
   className,
 }: MenuLineListProps) {
@@ -120,6 +123,7 @@ export function MenuLineList({
       key={line.id}
       line={line}
       compact={compact}
+      descriptions={descriptions}
       status={renderStatus?.(line)}
       onOpen={
         place === null

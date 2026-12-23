@@ -15,6 +15,7 @@ import {
   Cellar,
   Delete,
   Edit,
+  ICON_STROKE,
   Lists,
   Photo,
   ShareOut,
@@ -490,6 +491,7 @@ export function ItemMenu({
           {[main, last].map((group, i) =>
             group.map((entry, j) => {
               const keys = MENU_KEYS[entry.action];
+              const Icon = ICON[entry.action];
               return (
                 <button
                   key={entry.action}
@@ -508,6 +510,11 @@ export function ItemMenu({
                     i === 1 && j === 0 && "mt-1.5 border-rule border-t pt-1.5",
                   )}
                 >
+                  <Icon
+                    aria-hidden
+                    strokeWidth={ICON_STROKE}
+                    className="size-5 shrink-0"
+                  />
                   <span className="min-w-0 flex-1 truncate">{entry.label}</span>
                   {keys !== undefined && <Kbd keys={keys} />}
                 </button>

@@ -539,6 +539,39 @@ describe("the place page's parts (J-36)", () => {
     assert.equal(html, "");
   });
 
+  test("R-474: the desktop menu by section says what the menu says of a line, where it was read", () => {
+    const line = (id: string, about: string | null) => ({
+      id,
+      menu_item_name: `Line ${id}`,
+      menu_item_description: about,
+      menu_item_price: 9,
+      menu_category: "Draft",
+      detected_item_type: "beer",
+      confidence_score: null,
+      is_available: true,
+      created_at: null,
+      extracted_attributes: null,
+      matched_item: null,
+      search_name: null,
+      can_correct_match: false,
+      for_you: null,
+    });
+    const html = render(
+      <PlaceMenuSection
+        placeId="p1"
+        placeName="Copper Lantern"
+        menuItems={[line("a", "Dry, with orange peel"), line("b", null)]}
+        menuItemCount={2}
+        scanOffered={false}
+        bySection
+      />,
+    );
+    const rows = html.split('data-slot="menu-line"').slice(1);
+    assert.equal(rows.length, 2);
+    assert.match(rows[0] ?? "", /line-clamp-2[^>]*>Dry, with orange peel</);
+    assert.doesNotMatch(rows[1] ?? "", /line-clamp-2/);
+  });
+
   test("F-120 (DSB-34): the desktop menu by section still says when more failed to load", () => {
     const line = (id: string) => ({
       id,

@@ -280,3 +280,30 @@ for (const from of ["phone", "desktop"] as const) {
     wide = false;
   });
 }
+
+test("R-498: every line of the desktop More menu leads with its icon", async () => {
+  wide = true;
+  await act(async () =>
+    root.render(
+      <ItemTop
+        parent="/cellars/c-1"
+        itemId="item-1"
+        itemType="WINE"
+        itemName="Krug"
+        editHref={null}
+        addableCellars={[{ id: "c-1", name: "Garage" }]}
+        held={1}
+        selected={null}
+        myReview={null}
+      />,
+    ),
+  );
+  await press(/^More/);
+  const lines = [...document.querySelectorAll('[role="menuitem"]')];
+  expect(lines.length).toBeGreaterThan(2);
+  for (const line of lines) {
+    expect(line.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(line.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  }
+  wide = false;
+});
