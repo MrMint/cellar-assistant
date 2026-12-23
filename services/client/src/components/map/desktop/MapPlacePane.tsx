@@ -139,7 +139,7 @@ export function MapPlacePane({
   return (
     <div
       data-slot="map-place-pane"
-      className="absolute inset-y-0 left-0 z-[14] flex"
+      className="absolute inset-y-0 left-0 z-[14] flex max-w-full"
     >
       <motion.section
         id="place-pane"
@@ -150,7 +150,7 @@ export function MapPlacePane({
         animate={{ opacity: 1, x: 0 }}
         transition={tween("short", "enter")}
         className={cn(
-          "flex h-full w-110 shrink-0 flex-col overflow-y-auto border-edge border-r bg-surface-1 text-ink shadow-md",
+          "flex h-full w-110 max-w-full shrink-0 flex-col overflow-y-auto border-edge border-r bg-surface-1 text-ink shadow-md",
           className,
         )}
       >

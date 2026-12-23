@@ -134,6 +134,12 @@ const buttonNamed = (name: string) =>
   );
 
 describe("Made it: Rate it in place (F-120)", () => {
+  test("the toast keeps above Make another and Done (R-527)", async () => {
+    await render();
+    const bar = buttonNamed("Done")?.closest("[data-bottom-bar]");
+    assert.ok(bar?.contains(buttonNamed("Make another") ?? null));
+  });
+
   test("five stars, and Write a review says who reads it", async () => {
     await render();
     for (const n of [1, 2, 3, 4, 5]) assert.ok(star(n));

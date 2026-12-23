@@ -99,7 +99,7 @@ import {
 import { PlacesTileLayers } from "./PlacesTileLayers";
 import { PlanRouteLayer } from "./PlanRouteLayer";
 import { type MapTheme, mapPalette } from "./palette";
-import { PANE_MARGIN, paneCameraFor } from "./pane-camera";
+import { PANE_MARGIN, paneCameraFor, paneViewOf } from "./pane-camera";
 import {
   DOT_MATCH_PX,
   nearestTapTarget,
@@ -643,7 +643,7 @@ export function MapLibreRenderer({
           center: [lng, lat],
           zoom: camera.zoom,
           duration: 600,
-          offset: getDrawerOffset(isDesktop, hasSidebar, insets),
+          offset: [paneViewOf(map, DETAIL_PANEL_WIDTH).paneWidth / 2, 0],
         });
         return;
       }

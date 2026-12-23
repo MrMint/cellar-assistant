@@ -128,7 +128,11 @@ export function MadeIt({
           </section>
         )}
       </div>
-      <footer className="sticky bottom-0 grid grid-cols-2 gap-3 border-rule border-t bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+      {/* R-527: the "logged" toast sits above these, never over them. */}
+      <footer
+        data-bottom-bar=""
+        className="sticky bottom-0 grid grid-cols-2 gap-3 border-rule border-t bg-background px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
+      >
         <Button variant="outline" onClick={onAnother}>
           Make another
         </Button>
