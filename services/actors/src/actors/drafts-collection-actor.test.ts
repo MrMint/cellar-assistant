@@ -812,6 +812,7 @@ describe.skipIf(skip)("what the drafts need (qa2 PR 2)", () => {
     createdById: string,
     name: string,
     vintage: string | null,
+    maker?: string,
   ): Promise<string> => {
     await db.execute(
       sql`insert into public.wine_style (value) values ('RED') on conflict do nothing`,
@@ -827,6 +828,16 @@ describe.skipIf(skip)("what the drafts need (qa2 PR 2)", () => {
       values (${id}::uuid, ${name}, ${createdById}::uuid, ${vintage}::date,
               'RED', ${from}::uuid)
     `);
+    if (maker !== undefined) {
+      const brand = randomUUID();
+      await db.execute(sql`
+        insert into public.brands (id, name) values (${brand}::uuid, ${maker})
+      `);
+      await db.execute(sql`
+        insert into public.item_brands (wine_id, brand_id, is_primary)
+        values (${id}::uuid, ${brand}::uuid, true)
+      `);
+    }
     return id;
   };
 
@@ -999,6 +1010,95 @@ describe.skipIf(skip)("what the drafts need (qa2 PR 2)", () => {
         readyBottles: 6,
         newDrinks: 3,
       });
+    });
+  });
+
+  /** A ready draft of "Reserve" 2019, its maker and its answer given. */
+  const reserve = (brandName: string | null, noneOfThese = false) => ({
+    name: "Reserve",
+    draftFields: {
+      name: "Reserve",
+      brandName,
+      attributes: { style: "RED", vintage: "2019-01-01" },
+    },
+    ...(noneOfThese ? { defaults: { catalogCandidates: [] } } : {}),
+    // The read that answer was given to named its kind.
+    ...(noneOfThese ? { rawDefaults: '{"labelItemType":"WINE"}' } : {}),
+  });
+
+  it.each([
+    ["two makers", ["Demo Estate", "Other Estate"], 2],
+    ["the same maker twice", ["Château Demo", "chateau  demo"], 1],
+    ["one maker missing", ["Demo Estate", null], 2],
+    ["both unnamed", [null, null], 1],
+  ] as const)("LB20: one name and year, %s", async (_case, makers, drinks) => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const home = await seedCellar(db, viewer);
+      for (const maker of makers) {
+        await seedDraft(db, viewer, home, reserve(maker));
+      }
+      const actor = await actorFor(db, viewer);
+      expect(await actor.toFinishSummary(userCtx(viewer, "r"))).toMatchObject({
+        readyDrinks: 2,
+        newDrinks: drinks,
+      });
+    });
+  });
+
+  it("LB20: a catalog drink counts only when its maker agrees", async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const home = await seedCellar(db, viewer);
+      const theirs = `Demo ${randomUUID()}`;
+      const held = await seedCatalogWine(
+        db,
+        viewer,
+        "Reserve",
+        "2019-01-01",
+        theirs,
+      );
+      const same = await seedDraft(
+        db,
+        viewer,
+        home,
+        reserve(theirs.toUpperCase()),
+      );
+      await seedDraft(db, viewer, home, reserve("Other Estate"));
+      await seedDraft(db, viewer, home, reserve(null));
+      expect([
+        ...(await catalogDrinksOf(db, await toFinishDrafts(db, viewer))),
+      ]).toEqual([[same, { type: "WINE", id: held }]]);
+      const actor = await actorFor(db, viewer);
+      expect(
+        (await actor.toFinishSummary(userCtx(viewer, "r"))).newDrinks,
+      ).toBe(2);
+    });
+  });
+
+  it('LB20: after "None of these" only a drink of the same batch counts', async () => {
+    await withTestDb(async (db) => {
+      const viewer = await seedUser(db);
+      const home = await seedCellar(db, viewer);
+      const held = await seedCatalogWine(db, viewer, "Reserve", "2019-01-01");
+      const first = await seedDraft(db, viewer, home, reserve(null, true));
+      const actor = await actorFor(db, viewer);
+      const newDrinks = async () =>
+        (await actor.toFinishSummary(userCtx(viewer, "r"))).newDrinks;
+      expect(await newDrinks()).toBe(1);
+      const second = await seedDraft(db, viewer, home, reserve(null, true));
+      expect(await newDrinks()).toBe(1);
+
+      const drafts = await toFinishDrafts(db, viewer);
+      expect((await catalogDrinksOf(db, drafts)).size).toBe(0);
+      // The first one's drink is in the catalog, beside the one refused.
+      const made = await seedCatalogWine(db, viewer, "Reserve", "2019-01-01");
+      expect(held).not.toBe(made);
+      expect((await catalogDrinksOf(db, drafts, [made])).get(second)).toEqual({
+        type: "WINE",
+        id: made,
+      });
+      expect((await catalogDrinksOf(db, drafts)).has(first)).toBe(false);
     });
   });
 });
