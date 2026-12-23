@@ -11,10 +11,9 @@ import {
   readyFacts,
   readyTitle,
   setWords,
-  sureKind,
   takesKind,
 } from "./finish-many";
-import type { Draft } from "./needs";
+import { type Draft, rowOf, sureKind } from "./needs";
 
 const draft = (over: Partial<Draft> = {}): Draft => ({
   id: "d1",
@@ -125,6 +124,22 @@ describe("the chooser", () => {
 });
 
 describe("a kind for many (F3)", () => {
+  test("R-570: a wine somebody picked is sure, and says No style", () => {
+    const picked = draft({ need: "NO_KIND", kindUnknown: false });
+    const none = draft({ id: "none", need: "NO_KIND", kindUnknown: true });
+    assert.equal(sureKind(picked), "WINE");
+    assert.equal(sureKind(none), null);
+    assert.deepEqual(takesKind([picked, none], "BEER"), [none]);
+    const row = rowOf(picked);
+    assert.equal(row.status, "No style");
+    assert.match(row.detail, /^Wine/);
+    assert.equal(rowOf(none).status, "No kind");
+    const word = (...held: Draft[]) =>
+      chipsOf([{ need: "NO_KIND", count: held.length }], held)[0]?.word;
+    assert.equal(word(picked), "No style");
+    assert.equal(word(picked, none), "No kind");
+  });
+
   test("a drink of another kind isn't sent; a wine may be no kind at all", () => {
     const gin = draft({ id: "gin", itemType: "SPIRIT" });
     const wine = draft({ id: "wine" });

@@ -804,6 +804,11 @@ export const OnboardingMachine = createMachine(
                     context.itemType,
                   savedIn: ({ event }) => event.output.draftCellarId ?? null,
                   savedNone: ({ event }) => event.output.noCellar === true,
+                  // LB51: turned down before, on To finish or in this form.
+                  declinedItemIds: ({ event, context }) => [
+                    ...context.declinedItemIds,
+                    ...(event.output.refusedItemIds ?? []),
+                  ],
                   topCandidate: ({ event }) => event.output.topCandidate,
                   duplicateChecked: ({ event }) =>
                     event.output.duplicateChecked === true,

@@ -4670,6 +4670,28 @@ describe.skipIf(skip)(
         });
       });
 
+      it("the drink turned down is remembered, until the page names it (R-566)", async () => {
+        await withOnboardingDb(async (db) => {
+          const { owner, name, drink, actor } = await surely(db);
+          const ctx = userCtx(owner, "w");
+          const refused = (dto: { defaults: string | null }) =>
+            JSON.parse(dto.defaults ?? "{}").refusedItemIds;
+          expect(refused(await actor.get(ctx))).toBeUndefined();
+          for (const noneOfThese of [true, false, true]) {
+            const saved = await actor.saveDraft(ctx, {
+              ...said,
+              fields: { name, noneOfThese },
+            } as never);
+            expect(refused(saved)).toEqual([drink]);
+          }
+          const named = await actor.saveDraft(ctx, {
+            ...said,
+            fields: { name, match: { type: "BEER", id: drink } },
+          } as never);
+          expect(refused(named)).toEqual([]);
+        });
+      });
+
       it("Not this clears it (R-468)", async () => {
         await withOnboardingDb(async (db) => {
           const { owner, name, actor } = await surely(db);

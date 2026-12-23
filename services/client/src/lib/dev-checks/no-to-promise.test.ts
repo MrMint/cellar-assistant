@@ -65,13 +65,15 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "effect's `live` flag drops a late answer.",
   },
   "capture/batch/capture-deps.ts": {
-    calls: 6,
+    calls: 7,
     reason:
       "MC-captures' per-photo writes run from the batch queue, not a hook: " +
       "the catalog match, addItemToCellar, the draft save, and Undo's " +
       "removeItemFromCellar, reopenDraft and count save. The queue is the gate: it runs at most 3 reads, " +
       "settles each answer only onto its own row id, and Undo runs once per " +
-      "filed row.",
+      "filed row. " +
+      "The seventh is sent as the page goes, to put the bottle in and close " +
+      "its draft: nothing reads its answer, so none can land late.",
   },
   "capture/sure-place.ts": {
     calls: 3,

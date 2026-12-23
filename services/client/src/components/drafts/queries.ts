@@ -30,6 +30,7 @@ export const NeedsDetailsDraftFragment = graphql(`
     updatedAt
     toFinishReason
     need
+    kindUnknown
     matchCount
     readFailure
     confidence

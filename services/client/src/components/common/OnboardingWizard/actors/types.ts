@@ -189,6 +189,8 @@ export interface DefaultValuesResult {
   noCellar?: boolean;
   /** R-95: when the resumed draft last changed, as it was read. */
   readAt?: string;
+  /** LB51: the drinks turned down for the resumed draft. */
+  refusedItemIds?: readonly string[];
   /** R-306: the session as a new read of it answered: `savedAs`, and when. */
   answered?: { saved: string; updatedAt: string };
   /** Where and when a resumed draft's photo was taken, as it was saved. */

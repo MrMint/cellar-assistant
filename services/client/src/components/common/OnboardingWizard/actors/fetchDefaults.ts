@@ -338,6 +338,7 @@ export const readDefaults = async (
       ? {
           quantity: result.data.quantity,
           readAt: onboarding.updatedAt,
+          refusedItemIds: result.data.refusedItemIds,
           ...shotOf(result.data),
         }
       : {}),

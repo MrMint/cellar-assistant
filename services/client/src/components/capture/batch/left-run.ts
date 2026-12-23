@@ -11,15 +11,11 @@ import {
   finishLaterToast,
   TO_FINISH_HREF,
 } from "@/components/common/OnboardingWizard/draft-save";
-import { holdPage } from "@/components/common/OnboardingWizard/left-photo";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
-import type { CaptureQueue, CaptureRow } from "./captures";
+import type { CaptureQueue } from "./captures";
 import { landing } from "./landing";
-import { currentCaptures } from "./registry";
+import { currentCaptures, isGoing } from "./registry";
 import { takeOut } from "./take-out";
-
-const isGoing = ({ status }: CaptureRow): boolean =>
-  status === "waiting" || status === "reading";
 
 /**
  * R-512 (LB36): Add was left while its run still had photos to send or read.
@@ -46,14 +42,6 @@ export const watchLeftRun = (
     said = words;
     void notify(words, { ...options, id });
   };
-  let release: (() => void) | undefined;
-  const hold = (sending: boolean) => {
-    if (sending) release ??= holdPage();
-    else {
-      release?.();
-      release = undefined;
-    }
-  };
   let unsubscribe = () => {};
   const look = () => {
     const { rows: all, stopped } = queue.snapshot();
@@ -62,7 +50,6 @@ export const watchLeftRun = (
     const isSending = rows.some(
       (row) => isGoing(row) && row.sent !== true && row.kept !== true,
     );
-    hold(isSending);
     if (stopped === null || isReading ? rows.some(isGoing) : false) {
       say(
         isSending
@@ -105,7 +92,6 @@ export const watchLeftRun = (
   look();
   return () => {
     unsubscribe();
-    hold(false);
     // One that ended has its say.
     const going = queue
       .snapshot()
@@ -114,19 +100,70 @@ export const watchLeftRun = (
   };
 };
 
+/** Photos the dialog holds until the cellar list answers (R-565). */
+export type HeldPhotos = {
+  readonly count: number;
+  /** Why they can't go: the list failed, or has no cellar. Null: not yet known. */
+  readonly problem: "failed" | "no-cellar" | null;
+  readonly retry: () => void;
+  readonly reopen: () => void;
+};
+
+const HELD_ID = "left-held";
+
+const sayHeld = (
+  { count, problem }: Pick<HeldPhotos, "count" | "problem">,
+  act: { retry: () => void; reopen: () => void },
+): (() => void) => {
+  const photos = count > 1 ? "photos" : "photo";
+  if (problem === null) {
+    void notify(`Saving the ${photos}`, { tone: "loading", id: HELD_ID });
+  } else {
+    const isFailed = problem === "failed";
+    void notify(`The ${photos} ${count > 1 ? "aren’t" : "isn’t"} saved yet`, {
+      tone: "error",
+      id: HELD_ID,
+      description: isFailed
+        ? "Couldn’t load your cellars."
+        : "You have no cellar to add to.",
+      actionLabel: isFailed ? "Try again" : "Open Add",
+      undo: isFailed ? act.retry : act.reopen,
+      durationMs: 60_000,
+    });
+  }
+  return () => dismissNotification(HELD_ID);
+};
+
 /** {@link watchLeftRun} from the dialog's close, X or not, to its next open. */
-export function useLeftRun(open: boolean): void {
+export function useLeftRun(open: boolean, held: HeldPhotos): void {
   const navigate = useNavigate();
   const refresh = useBackgroundRefresh();
-  const deps = useRef({ openToFinish: () => {}, refresh });
-  deps.current = { openToFinish: () => navigate.push(TO_FINISH_HREF), refresh };
+  const deps = useRef({ openToFinish: () => {}, refresh, held });
+  deps.current = {
+    openToFinish: () => navigate.push(TO_FINISH_HREF),
+    refresh,
+    held,
+  };
+  const { count } = held;
+  // Heard only while photos are held.
+  const problem = count > 0 ? held.problem : null;
   useEffect(() => {
+    if (open) return;
+    if (count > 0) {
+      return sayHeld(
+        { count, problem },
+        {
+          retry: () => deps.current.held.retry(),
+          reopen: () => deps.current.held.reopen(),
+        },
+      );
+    }
     // Done ended its run, and said what became of it.
-    const queue = open ? null : currentCaptures();
+    const queue = currentCaptures();
     if (queue === null) return;
     return watchLeftRun(queue, {
       openToFinish: () => deps.current.openToFinish(),
       refresh: () => deps.current.refresh(),
     });
-  }, [open]);
+  }, [open, count, problem]);
 }

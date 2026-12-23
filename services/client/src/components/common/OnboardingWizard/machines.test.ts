@@ -68,6 +68,7 @@ const run = ({
   duplicateChecked = undefined as boolean | undefined,
   typed = false,
   extractionError = undefined as AiOutcome | undefined,
+  refusedItemIds = undefined as readonly string[] | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -126,13 +127,17 @@ const run = ({
             ...(topCandidate === undefined ? {} : { topCandidate }),
             ...(duplicateChecked === undefined ? {} : { duplicateChecked }),
             ...(extractionError === undefined ? {} : { extractionError }),
+            ...(refusedItemIds === undefined ? {} : { refusedItemIds }),
           };
         },
       ),
       searchCatalog: fromPromise(
         async ({ input }: { input: SearchCatalogInput }) => {
           searched.push(input);
-          return match;
+          return match !== null &&
+            input.excludeItemIds?.includes(match.item.itemId)
+            ? null
+            : match;
         },
       ),
       insertCellarItem: fromPromise(
@@ -348,6 +353,20 @@ describe("a match the server is sure of, and the lookup here didn't file (R-510)
 
   test("a reopened draft's asks over the page: never the bare form", async () => {
     assert.equal(await outcome({ ...sure, resumeId: "draft-1" }), "asked");
+  });
+
+  test("R-566: a draft whose match was turned down opens the form, not the same ask", async () => {
+    const { actor } = run({
+      match: exact,
+      resumeId: "draft-1",
+      refusedItemIds: ["known"],
+    });
+    const { value, context } = await waitFor(
+      actor,
+      (s) => s.matches("form") || s.matches("quickReview"),
+    );
+    assert.notEqual(value, "quickReview");
+    assert.equal(context.catalogMatch, undefined);
   });
 
   test("one it isn't sure of still opens the form", async () => {
