@@ -684,7 +684,13 @@ export type LastBatchArgs = {
    * some left, or goes on with those.
    */
   readonly stopped?: boolean;
+  /**
+   * LB47: with `stopped`, not these, which the person put away on the device
+   * that asks. {@link LAST_BATCH_EXCEPT_MAX} at most.
+   */
+  readonly except?: readonly string[] | null;
 };
+export const LAST_BATCH_EXCEPT_MAX = 100;
 
 /**
  * Every method but the first `start` or `collect` answers only the person who

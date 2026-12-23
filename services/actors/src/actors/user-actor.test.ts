@@ -3237,6 +3237,30 @@ describe.skipIf(skip)("lastBatch", () => {
     });
   });
 
+  it("passes over the stopped ones put away, never over the last (LB47)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const behind = (...except: string[]) =>
+        actor.lastBatch(userCtx(me, "r"), { stopped: true, except });
+      const left = [done, { status: "PENDING" }];
+      const cancelled = { action: "IMPORT", status: "cancelled" };
+      const first = await seedBatch(db, me, 20, left, cancelled);
+      const second = await seedBatch(db, me, 10, left, cancelled);
+      expect(await behind()).toBe(first);
+      expect(await behind(second)).toBe(first);
+      const last = await seedBatch(db, me, 1, [done], { action: "IMPORT" });
+      expect(await behind()).toBe(second);
+      expect(await behind(second.toUpperCase())).toBe(first);
+      expect(await behind(last, second)).toBe(first);
+      expect(await behind(second, first)).toBeNull();
+      await expect(behind("home")).rejects.toThrow(ValidationError);
+      await expect(
+        behind(...Array.from({ length: 101 }, () => randomUUID())),
+      ).rejects.toThrow(ValidationError);
+    });
+  });
+
   it("is my newest of the last day that is running or can be undone", async () => {
     await withTestDb(async (db) => {
       const me = await seedUser(db);

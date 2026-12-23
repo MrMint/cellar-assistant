@@ -398,7 +398,6 @@ export function LogDrinkSheet({
   const [cleared, setCleared] = useState<{
     readonly draft: LogDraft;
     readonly startOff: boolean;
-    readonly logId: string;
     readonly send: KeptSend | null;
   } | null>(null);
   const [restored, setRestored] = useState(false);
@@ -489,8 +488,9 @@ export function LogDrinkSheet({
     feedback("press");
     stopLooking();
     setLandedAt(null);
+    setError(null);
     if (isNew) {
-      setCleared({ draft, startOff, logId, send: heldSend(owner) });
+      setCleared({ draft, startOff, send: heldSend(owner) });
       dropPhoto(asideKey(owner, CLEARED));
       movePhoto(photoKey, asideKey(owner, CLEARED));
       // An earlier try goes too: what is sent now is another check-in.
@@ -507,7 +507,9 @@ export function LogDrinkSheet({
     movePhoto(asideKey(owner, CLEARED), photoKey);
     setCleared(null);
     setStartOff(was.startOff);
-    setLogId(was.logId);
+    // An earlier try not known to be saved goes under its own id again
+    // (`sentBefore`); past one that is, this is another check-in (R-548).
+    setLogId(mintId());
     if (was.send !== null) {
       putSend(owner, was.send);
       void lookForSent(owner);
@@ -1124,9 +1126,7 @@ export function LogDrinkSheet({
   };
 
   /** Something here is not saved, so it can be thrown away. */
-  const written =
-    picked !== null ||
-    (isNew && !fromAdd ? !isEmptyDraft(draft) : draftChanged(initial, draft));
+  const written = picked !== null || draftChanged(initial, draft);
   const offline = fromAdd && !online;
 
   return (

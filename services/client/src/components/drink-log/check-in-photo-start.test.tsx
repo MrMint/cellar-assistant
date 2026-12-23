@@ -273,6 +273,32 @@ describe("LogDrinkSheet from a photo", () => {
   });
 });
 
+describe("a place given without a head, as a menu line does (R-547)", () => {
+  const at = { defaultPlace: { id: "p1", name: "Bar" } };
+  test("Clear all goes back to it, and is Undo then", async () => {
+    await sheet(at);
+    assert.equal(button("Clear all"), undefined);
+    await press(button("Earlier…"));
+    await press(button("Clear all"));
+    assert.equal(button("Clear all"), undefined);
+    assert.ok(button("Where: Bar"));
+    await press(button("Undo"));
+    assert.ok(button("Clear all"));
+    assert.equal(button("Undo"), undefined);
+  });
+
+  test("taken off, Clear all brings it back", async () => {
+    await sheet(at);
+    await press(button("Where: Bar"));
+    await press(button("Remove Bar"));
+    await press(button("Clear all"));
+    assert.ok(button("Where: Bar"));
+    await press(button("Undo"));
+    await press(button("Check in"));
+    assert.doesNotMatch(logged()[0] ?? "", /placeId/);
+  });
+});
+
 describe("a drink the catalog lacks (C10)", () => {
   const news = () =>
     sent
@@ -577,6 +603,37 @@ describe("R-386: opened again after a lost answer", () => {
     await press(button("Earlier…"));
     await press(button("Clear all"));
     await press(button("Undo"));
+    await press(button("Check in"));
+    assert.equal(ids()[0], ids()[1]);
+    assert.equal(rows.size, 1);
+  });
+
+  test("R-548: Undo after Clear all of one that was saved: a press is another", async () => {
+    for (const props of [{}, { head: {}, keepAs: "photo-1" }]) {
+      rows.clear();
+      sent.length = 0;
+      lostLogs = ["answer"];
+      await sheet(props);
+      await press(button("Earlier…"));
+      await press(button("Check in"));
+      await press(button("Clear all"));
+      await press(button("Undo"));
+      assert.ok(said());
+      await press(button("Check in"));
+      assert.equal(rows.size, 2);
+      assert.notEqual(ids()[0], ids()[1]);
+      await render(null);
+    }
+  });
+
+  test("R-548: one that didn't land is sent again as itself", async () => {
+    lostLogs = ["before"];
+    await sheet();
+    await press(button("Earlier…"));
+    await press(button("Check in"));
+    await press(button("Clear all"));
+    await press(button("Undo"));
+    assert.equal(said(), undefined);
     await press(button("Check in"));
     assert.equal(ids()[0], ids()[1]);
     assert.equal(rows.size, 1);

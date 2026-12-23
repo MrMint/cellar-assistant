@@ -597,7 +597,9 @@ export function useFinishMany({
     setMine(started.id);
     setWatched(started.id);
     live.follow(started);
+    // None is left out yet, so an earlier one's rest is again (R-546).
     setCleared(new Map());
+    setLeftOut("");
     setNote(null);
   };
   const lastBatch = async (): Promise<BottleBatch | null> => {
