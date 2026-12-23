@@ -636,6 +636,8 @@ export function NeedsDetailsScreen({
         openId,
         whichId,
         kindId,
+        // On its way into the pane.
+        follow,
         placing?.row.draft.id ?? null,
         desktop && !cardOn ? sel.selectedId : null,
       ].filter((id) => id !== null),

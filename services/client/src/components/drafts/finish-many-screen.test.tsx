@@ -1,0 +1,911 @@
+/**
+ * Finish many (P6), over a scripted server: each state of the board, and what
+ * each press sends. The drinks are made up.
+ */
+import { mock } from "bun:test";
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { GlobalRegistrator } from "@happy-dom/global-registrator";
+
+GlobalRegistrator.register({ url: "http://localhost/to-finish" });
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+// biome-ignore lint/suspicious/noDocumentCookie: happy-dom; lib/clock reads document.cookie.
+document.cookie = "ca-fixture-now=2026-12-07T15:00:00Z";
+
+mock.module("next/navigation", () => ({
+  useRouter: () => ({
+    push: () => {},
+    replace: () => {},
+    back: () => {},
+    refresh: () => {},
+    prefetch: () => {},
+  }),
+  usePathname: () => "/to-finish",
+  useSearchParams: () => new URLSearchParams(),
+}));
+let refreshed = 0;
+mock.module("@/lib/cache/invalidate-pages", () => ({
+  invalidatePages: async () => {
+    refreshed += 1;
+  },
+}));
+
+type Toast = { message: string; undo?: () => void; actionLabel?: string };
+const toasts: Toast[] = [];
+mock.module("@/components/app/notify", () => ({
+  UNDO_TOAST_MS: 5000,
+  notify: (message: string, options: Omit<Toast, "message"> = {}) => {
+    toasts.push({ message, ...options });
+    return toasts.length;
+  },
+}));
+
+let width = 390;
+window.matchMedia = ((query: string) => {
+  const min = /min-width:\s*(\d+)px/.exec(query);
+  return {
+    matches: min !== null && width >= Number(min[1]),
+    media: query,
+    onchange: null,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+    addListener: () => {},
+    removeListener: () => {},
+    dispatchEvent: () => false,
+  } as unknown as MediaQueryList;
+}) as typeof window.matchMedia;
+globalThis.IntersectionObserver = class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+  takeRecords() {
+    return [];
+  }
+} as unknown as typeof IntersectionObserver;
+delete (Element.prototype as { animate?: unknown }).animate;
+
+const HOME = { __typename: "Cellar", id: "c-home", name: "Home Cellar" };
+const LAKE = { __typename: "Cellar", id: "c-lake", name: "Lake House" };
+
+type Batch = Record<string, unknown> & { id: string; status: string };
+const batchOf = (over: Partial<Batch> = {}): Batch => ({
+  __typename: "BottleBatch",
+  id: "batch-1",
+  action: "CONFIRM_DRAFTS",
+  status: "RUNNING",
+  createdAt: new Date(Date.now() - 60_000).toISOString(),
+  finishedAt: null,
+  undoableUntil: new Date(Date.now() + 86_400_000).toISOString(),
+  bottlesTotal: 8,
+  bottlesDone: 2,
+  bottlesFailed: 0,
+  bottlesSkipped: 0,
+  bottlesUndone: 0,
+  bottlesStayed: 0,
+  drinksTotal: 3,
+  drinksDone: 1,
+  draftsMade: 0,
+  locationsCleared: 0,
+  checkInId: null,
+  cellars: { edges: [{ node: { bottles: 8, cellar: HOME } }] },
+  ...over,
+});
+
+type Sent = { operationName: string; variables: Record<string, unknown> };
+const sent: Sent[] = [];
+type Answer = Record<string, unknown> | "lost" | Promise<unknown>;
+/** Each operation's answers, in turn; the last one stands. */
+let answers: Record<string, Answer[]> = {};
+
+const node = (draft: (typeof READY)[number]) => ({
+  cursor: draft.id,
+  node: {
+    ...draft,
+    __typename: "ItemOnboarding",
+    status: "NEEDS_DETAILS",
+    toFinishReason: "UNFINISHED",
+    frontLabelImageId: null,
+    readFailure: null,
+    photoTakenAt: null,
+    place: null,
+  },
+});
+const page = (drafts: typeof READY) => ({
+  toFinishCount: drafts.length,
+  toFinish: {
+    __typename: "ToFinishConnection",
+    totalCount: drafts.length,
+    pageInfo: { hasNextPage: false, endCursor: null },
+    edges: drafts.map(node),
+  },
+});
+const conflict = (reason: string) => ({
+  answer: {
+    __typename: "ConflictError",
+    code: "CONFLICT",
+    message: "no",
+    reason,
+    retryAt: null,
+  },
+});
+
+/** The cache needs every object's type; the answers here leave the lists' out. */
+const LISTS: Record<string, string> = {
+  cellars: "BatchCellar",
+  needs: "DraftNeedCount",
+  entries: "BatchEntry",
+  toFinish: "ToFinish",
+};
+const typed = (value: unknown, key = ""): unknown => {
+  if (Array.isArray(value)) return value.map((each) => typed(each, key));
+  if (typeof value !== "object" || value === null) return value;
+  const list = LISTS[key];
+  const inner = "edges" in value ? "Connection" : "node" in value ? "Edge" : "";
+  return {
+    ...(list === undefined ? {} : { __typename: `${list}${inner}` }),
+    ...(key === "pageInfo" ? { __typename: "PageInfo" } : {}),
+    ...Object.fromEntries(
+      Object.entries(value).map(([name, each]) => [
+        name,
+        typed(
+          each,
+          name === "edges" || (name === "node" && key !== "toFinish")
+            ? key
+            : name in LISTS || name === "pageInfo"
+              ? name
+              : "",
+        ),
+      ]),
+    ),
+  };
+};
+
+globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
+  const body = JSON.parse(String(init?.body ?? "{}")) as {
+    query?: string;
+    variables?: Record<string, unknown>;
+  };
+  const operationName =
+    /(?:mutation|query)\s+(\w+)/.exec(body.query ?? "")?.[1] ?? "";
+  const variables = body.variables ?? {};
+  sent.push({ operationName, variables });
+  const queue = answers[operationName] ?? [];
+  // A promise is an answer still on its way.
+  const given = await (queue.length > 1 ? queue.shift() : queue[0]);
+  if (given === "lost") throw new TypeError("Failed to fetch");
+  const needs = variables.needs as string[] | undefined;
+  const data =
+    given ??
+    (operationName === "ToFinishDrafts"
+      ? page(
+          variables.ready === true
+            ? READY
+            : ASKING.filter(({ need }) => needs?.includes(need ?? "")),
+        )
+      : {});
+  return new Response(JSON.stringify({ data: typed(data) }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
+}) as typeof fetch;
+
+const base = {
+  itemType: "WINE" as const,
+  displayMaker: null,
+  vintageAnswer: "UNANSWERED" as const,
+  confirmedFields: ["name"],
+  imageId: null,
+  imageUrl: null,
+  noCellar: false,
+  updatedAt: "2026-12-07T09:00:00Z",
+  reason: "UNFINISHED" as const,
+};
+const drink = (
+  id: string,
+  name: string,
+  cellarId: string | null,
+  quantity: number,
+  need: DraftNeed | null,
+) => ({
+  ...base,
+  id,
+  cellarId,
+  quantity,
+  need,
+  displayName: name,
+  draftFields: { name },
+});
+const READY = [
+  drink("r1", "Alder Red", "c-home", 5, null),
+  drink("r2", "Birch White", "c-home", 1, null),
+  drink("r3", "Cedar Rose", "c-lake", 2, null),
+];
+const ASKING = [
+  drink("a1", "Dune Red", "c-home", 1, "NO_YEAR"),
+  drink("a2", "Elm White", "c-home", 1, "NO_YEAR"),
+  drink("a3", "Fern", "c-home", 1, "NO_KIND"),
+];
+const SUMMARY: ToFinishSummary = {
+  total: 6,
+  readyDrinks: 3,
+  readyBottles: 8,
+  newDrinks: 3,
+  cellars: [
+    { bottles: 6, cellar: HOME },
+    { bottles: 2, cellar: LAKE },
+  ],
+  needs: [
+    { need: "NO_KIND", count: 1 },
+    { need: "NO_YEAR", count: 2 },
+  ],
+};
+const summaryAnswer = (over: Partial<ToFinishSummary>) => {
+  const { cellars, needs, ...rest } = { ...SUMMARY, ...over };
+  return {
+    toFinishSummary: {
+      __typename: "ToFinishSummary",
+      ...rest,
+      cellars: { edges: cellars.map((each) => ({ node: each })) },
+      needs: { edges: needs.map((each) => ({ node: each })) },
+    },
+  };
+};
+
+import type { BottleBatch } from "@/lib/api/batch";
+import type { ToFinishSummary } from "@/lib/api/to-finish";
+import type { FinishManyLoad } from "./load";
+import type { DraftNeed } from "./needs";
+
+const React = await import("react");
+const { act } = React;
+const { createRoot } = await import("react-dom/client");
+const { MotionGlobalConfig } = await import("motion/react");
+MotionGlobalConfig.skipAnimations = true;
+const { Provider } = await import("urql");
+const { makeApiClient } = await import("@/lib/api/urql-client");
+const { resetLayers } = await import("@/components/app/overlays/layers");
+const { toBatch } = await import("@/lib/api/batch");
+const { StayedDialog } = await import("./StayedDialog");
+const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
+
+/** The app's own client: a write's answer reaches what is on screen. */
+let client = makeApiClient({ fetch: globalThis.fetch }).client;
+
+const asBatch = (batch: Batch): BottleBatch =>
+  toBatch(batch as unknown as Parameters<typeof toBatch>[0]);
+
+let container: HTMLElement;
+let root: ReturnType<typeof createRoot>;
+const flush = async (ms = 0) => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, ms));
+  });
+};
+const show = async ({
+  drafts = ASKING,
+  many = {},
+  endCursor = null,
+}: {
+  drafts?: typeof ASKING;
+  endCursor?: string | null;
+  many?: Partial<FinishManyLoad>;
+} = {}) => {
+  const load: FinishManyLoad = {
+    summary: SUMMARY,
+    ready: READY,
+    batch: null,
+    ...many,
+  };
+  await act(async () =>
+    root.render(
+      <Provider value={client}>
+        <NeedsDetailsScreen
+          cellar={null}
+          cellars={[
+            { id: "c-home", name: "Home Cellar" },
+            { id: "c-lake", name: "Lake House" },
+          ]}
+          count={load.summary.total}
+          drafts={drafts}
+          endCursor={endCursor}
+          failed={false}
+          many={load}
+        />
+      </Provider>,
+    ),
+  );
+  await flush(5);
+};
+const click = async (el: Element | null | undefined) => {
+  assert.ok(el, "element to click exists");
+  await act(async () => {
+    el.dispatchEvent(
+      new MouseEvent("click", { bubbles: true, cancelable: true, detail: 1 }),
+    );
+  });
+  await flush(20);
+};
+const named = (name: string) =>
+  [
+    ...document.querySelectorAll<HTMLButtonElement>("button, [role=checkbox]"),
+  ].find(
+    (b) =>
+      b.textContent?.trim() === name || b.getAttribute("aria-label") === name,
+  );
+const slot = (name: string) => document.querySelector(`[data-slot="${name}"]`);
+const rows = () =>
+  [...document.querySelectorAll('[data-slot="draft-row"] .t-body')].map(
+    (each) => each.textContent,
+  );
+const chips = () =>
+  [...document.querySelectorAll('[data-slot="filter-chip"]')].map(
+    (each) => each.textContent,
+  );
+const chip = (word: string) =>
+  [...document.querySelectorAll('[data-slot="filter-chip"]')].find((each) =>
+    each.textContent?.startsWith(word),
+  );
+const inputs = (operationName: string) =>
+  sent
+    .filter((each) => each.operationName === operationName)
+    .map(({ variables }) => variables.input as Record<string, unknown>);
+const text = () => document.body.textContent ?? "";
+
+beforeEach(() => {
+  client = makeApiClient({ fetch: globalThis.fetch }).client;
+  width = 390;
+  sent.length = 0;
+  toasts.length = 0;
+  answers = {};
+  refreshed = 0;
+  resetLayers();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+describe("to-finish", () => {
+  test("the panel holds what is ready, the list the rest, and the count both", async () => {
+    await show();
+    const panel = slot("ready-panel")?.textContent ?? "";
+    assert.match(panel, /3 new drinks/);
+    assert.match(panel, /Added to the catalog everyone shares/);
+    assert.match(panel, /Home Cellar6 bottles/);
+    assert.match(text(), /6 drinks/);
+    assert.deepEqual(rows(), ["Dune Red", "Elm White", "Fern"]);
+    assert.deepEqual(chips(), ["No year2", "No kind1"]);
+    assert.ok(named("Add new") === undefined);
+  });
+
+  test("Add sends the button's own numbers, once, and shows it going", async () => {
+    answers = {
+      ConfirmDrafts: [{ answer: batchOf() }],
+      BottleBatch: [{ bottleBatch: batchOf() }],
+    };
+    await show();
+    await click(named("Add 8 bottles"));
+    const [input, ...more] = inputs("ConfirmDrafts");
+    assert.equal(more.length, 0);
+    assert.equal(input?.expectedDrinks, 3);
+    assert.equal(input?.expectedBottles, 8);
+    assert.equal(input?.except, undefined);
+    assert.ok(slot("ready-panel") === null);
+    const panel = slot("batch-panel");
+    assert.match(panel?.textContent ?? "", /Adding 2 of 8/);
+    assert.match(panel?.textContent ?? "", /You can leave/);
+    // One of its drinks is in since the page was read.
+    assert.match(text(), /5 drinks/);
+    assert.ok(named("Stop"));
+  });
+
+  test("no answer: the same tap is sent again with the same id", async () => {
+    answers = {
+      ConfirmDrafts: ["lost", { answer: batchOf() }],
+      LastBatch: [{ me: { __typename: "Viewer", id: "u", lastBatch: null } }],
+      BottleBatch: [{ bottleBatch: batchOf() }],
+    };
+    await show();
+    await click(named("Add 8 bottles"));
+    assert.match(text(), /Couldn’t add them. Try again./);
+    await click(named("Add 8 bottles"));
+    const [first, second] = inputs("ConfirmDrafts");
+    assert.ok(first?.batchId);
+    assert.equal(second?.batchId, first?.batchId);
+    assert.ok(slot("batch-panel"));
+  });
+
+  test("ready changed: nothing goes in, the new number shows, a new id asks", async () => {
+    answers = {
+      ConfirmDrafts: [conflict("READY_CHANGED"), { answer: batchOf() }],
+      ToFinishSummary: [
+        summaryAnswer({ readyDrinks: 4, readyBottles: 9, newDrinks: 4 }),
+      ],
+      BottleBatch: [{ bottleBatch: batchOf() }],
+    };
+    await show();
+    await click(named("Add 8 bottles"));
+    assert.match(text(), /Nothing was added/);
+    assert.match(text(), /4 new drinks/);
+    assert.ok(slot("batch-panel") === null);
+    await click(named("Add 9 bottles"));
+    const [first, second] = inputs("ConfirmDrafts");
+    assert.equal(second?.expectedBottles, 9);
+    assert.notEqual(second?.batchId, first?.batchId);
+  });
+
+  test("none ready: chips and list, no panel", async () => {
+    await show({
+      many: {
+        summary: { ...SUMMARY, total: 3, readyDrinks: 0, readyBottles: 0 },
+        ready: [],
+      },
+    });
+    assert.ok(slot("ready-panel") === null);
+    assert.equal(rows().length, 3);
+  });
+
+  test("offline: it can be looked at, and nothing written", async () => {
+    Object.defineProperty(navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+    try {
+      await show();
+      assert.equal(named("Add 8 bottles")?.disabled, true);
+      await click(chip("No year"));
+      assert.equal(named("Year for all")?.disabled, true);
+    } finally {
+      Object.defineProperty(navigator, "onLine", {
+        configurable: true,
+        value: true,
+      });
+    }
+  });
+});
+
+describe("a batch the page opens on", () => {
+  const open = async (
+    over: Partial<Batch>,
+    many: Partial<FinishManyLoad> = {},
+  ) => {
+    const batch = batchOf(over);
+    answers = { BottleBatch: [{ bottleBatch: batch }] };
+    await show({ many: { batch: asBatch(batch), ...many } });
+    await flush(20);
+  };
+  const rest = { ...SUMMARY, total: 5, readyDrinks: 2, readyBottles: 6 };
+
+  test("back: running, started elsewhere", async () => {
+    await open({});
+    assert.match(slot("batch-panel")?.textContent ?? "", /Started/);
+    assert.ok(slot("ready-panel") === null);
+  });
+
+  test("stopped: the rest is the panel's own, not a second one's", async () => {
+    await open({ status: "STOPPED" }, { summary: rest });
+    assert.match(slot("batch-panel")?.textContent ?? "", /2 of 8 added/);
+    assert.ok(named("Add the other 6"));
+    assert.ok(slot("ready-panel") === null);
+  });
+
+  test("part failed: Try again tries those", async () => {
+    await open(
+      { status: "COMPLETED", bottlesDone: 6, bottlesFailed: 2, drinksDone: 2 },
+      { summary: { ...SUMMARY, readyDrinks: 1, readyBottles: 2 } },
+    );
+    assert.match(slot("batch-panel")?.textContent ?? "", /2 didn’t go in/);
+    answers.ResumeBatch = [{ answer: batchOf() }];
+    await click(named("Try again") ?? named("Try the other 2 again"));
+    assert.equal(
+      sent.find((each) => each.operationName === "ResumeBatch")?.variables
+        .retryFailed,
+      true,
+    );
+  });
+
+  test("later: one line with its Undo, over what is ready now", async () => {
+    await open({ status: "COMPLETED", bottlesDone: 8, drinksDone: 3 });
+    assert.match(slot("batch-line")?.textContent ?? "", /8 bottles added/);
+    assert.ok(slot("ready-panel"));
+    assert.ok(slot("batch-panel") === null);
+  });
+
+  test("undone: what stayed can be seen", async () => {
+    await open({ status: "COMPLETED", bottlesDone: 8, drinksDone: 3 });
+    const undone = batchOf({
+      status: "UNDONE",
+      bottlesDone: 0,
+      bottlesUndone: 6,
+      bottlesStayed: 2,
+    });
+    answers = {
+      UndoBatch: [{ answer: undone }],
+      BottleBatch: [{ bottleBatch: undone }],
+      BatchEntries: [
+        {
+          bottleBatch: {
+            __typename: "BottleBatch",
+            id: "batch-1",
+            entries: {
+              totalCount: 1,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              edges: [
+                {
+                  node: {
+                    __typename: "BatchEntry",
+                    id: "e1",
+                    status: "STAYED",
+                    code: "OPENED",
+                    cellarItemId: "ci",
+                    draftId: "r3",
+                    rowIndex: null,
+                    bottles: 2,
+                  },
+                },
+              ],
+            },
+          },
+        },
+      ],
+      StayedDraft: [
+        {
+          itemOnboarding: {
+            __typename: "ItemOnboarding",
+            id: "r3",
+            itemType: "WINE",
+            itemId: "w3",
+            displayName: "Cedar Rose",
+            cellarId: "c-lake",
+            imageUrl: null,
+          },
+        },
+      ],
+    };
+    await click(named("Undo, take the 8 back out"));
+    assert.match(text(), /6 bottles taken out/);
+    await click(named("See them"));
+    const link = [...document.querySelectorAll("a")].find((a) =>
+      a.textContent?.includes("Cedar Rose"),
+    );
+    assert.match(link?.getAttribute("href") ?? "", /w3/);
+  });
+});
+
+describe("choosing", () => {
+  test("every ready drink by cellar; what is cleared is left out", async () => {
+    answers = {
+      ConfirmDrafts: [{ answer: batchOf() }],
+      BottleBatch: [{ bottleBatch: batchOf() }],
+    };
+    await show();
+    await click(named("Choose"));
+    assert.equal(
+      document.querySelectorAll('[data-slot="ready-row"]').length,
+      3,
+    );
+    await click(named("Alder Red"));
+    assert.match(text(), /2 of 3 drinks/);
+    assert.equal(
+      named("All 2 for Home Cellar")?.getAttribute("aria-checked"),
+      "mixed",
+    );
+    const add = [...document.querySelectorAll("button")].filter(
+      (b) => b.textContent === "Add 3 bottles",
+    );
+    await click(add.at(-1));
+    const [input] = inputs("ConfirmDrafts");
+    assert.deepEqual(input?.except, ["r1"]);
+    assert.equal(input?.expectedDrinks, 2);
+    assert.equal(input?.expectedBottles, 3);
+  });
+
+  test("Clear all leaves nothing to add, and turns back", async () => {
+    await show();
+    await click(named("Choose"));
+    await click(named("Clear all"));
+    const off = [...document.querySelectorAll("button")].filter(
+      (b) => b.textContent === "Add 0 bottles",
+    );
+    assert.equal(off.at(-1)?.disabled, true);
+    await click(named("Choose all"));
+    assert.ok(named("Add 8 bottles"));
+  });
+
+  test("a row opens its draft, which stays the panel's", async () => {
+    await show();
+    await click(named("Choose"));
+    await click(document.querySelector('[data-slot="ready-row"]'));
+    await flush(50);
+    assert.ok(named("Finish later"), "the draft sheet is open");
+    assert.ok(!rows().includes("Alder Red"));
+  });
+});
+
+describe("one answer for many", () => {
+  test("a chip shows only its drinks, and the panel steps aside", async () => {
+    await show();
+    await click(chip("No year"));
+    assert.deepEqual(rows(), ["Dune Red", "Elm White"]);
+    assert.ok(slot("ready-panel") === null);
+    assert.equal(chip("No year")?.getAttribute("aria-pressed"), "true");
+    await click(chip("No year"));
+    assert.equal(rows().length, 3);
+    assert.ok(slot("ready-panel"));
+  });
+
+  test("Year for all: No vintage goes on every one, with one Undo", async () => {
+    const set = batchOf({
+      id: "set-1",
+      action: "SET_DRAFTS",
+      status: "COMPLETED",
+      drinksDone: 2,
+      drinksTotal: 2,
+    });
+    answers = {
+      SetDrafts: [{ answer: set }],
+      UndoBatch: [{ answer: { ...set, status: "UNDONE" } }],
+    };
+    await show();
+    await click(chip("No year"));
+    await click(named("Year for all"));
+    assert.match(text(), /Year for 2 drinks/);
+    await click(named("No vintage"));
+    await flush(20);
+    const [input] = inputs("SetDrafts");
+    assert.deepEqual(input?.draftIds, ["a1", "a2"]);
+    assert.deepEqual(input?.year, { nonVintage: true });
+    const toast = toasts.at(-1);
+    assert.equal(toast?.message, "2 set to No vintage");
+    await act(async () => toast?.undo?.());
+    await flush(20);
+    assert.deepEqual(
+      sent.find((each) => each.operationName === "UndoBatch")?.variables,
+      { id: input?.batchId },
+    );
+    assert.ok(refreshed > 0);
+  });
+
+  test("one row's Year is its own", async () => {
+    answers = {
+      SetDrafts: [
+        {
+          answer: batchOf({
+            action: "SET_DRAFTS",
+            status: "COMPLETED",
+            drinksDone: 1,
+          }),
+        },
+      ],
+    };
+    await show();
+    await click(chip("No year"));
+    await click(named("Year for Elm White"));
+    await click(named("2019"));
+    const [input] = inputs("SetDrafts");
+    assert.deepEqual(input?.draftIds, ["a2"]);
+    assert.deepEqual(input?.year, { vintage: 2019 });
+  });
+
+  test("the toast's numbers are the batch's", async () => {
+    answers = {
+      SetDrafts: [
+        {
+          answer: batchOf({
+            action: "SET_DRAFTS",
+            status: "COMPLETED",
+            drinksDone: 0,
+          }),
+        },
+      ],
+    };
+    await show();
+    await click(chip("No kind"));
+    await click(named("Kind for all"));
+    await click(named("Beer"));
+    assert.deepEqual(inputs("SetDrafts")[0]?.kind, { itemType: "BEER" });
+    assert.equal(toasts.at(-1)?.message, "It wasn’t changed");
+    assert.equal(toasts.at(-1)?.undo, undefined);
+  });
+});
+
+describe("an open draft that leaves the list", () => {
+  const now = (over: Record<string, unknown>) => ({
+    NeedsDetailsDraftNow: [
+      {
+        itemOnboarding: {
+          ...node(drink("a1", "Dune Red", "c-home", 1, null)).node,
+          need: null,
+          ...over,
+        },
+      },
+    ],
+  });
+  const reread = async () => {
+    await show();
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.ok(named("Finish later"));
+    await show({ drafts: ASKING.slice(1) });
+    await flush(20);
+  };
+
+  test("ready now: it stays in its sheet, and goes to the panel once closed", async () => {
+    answers = now({});
+    await reread();
+    assert.ok(named("Finish later"), "still open");
+    assert.deepEqual(toasts, []);
+    await click(named("Finish later"));
+    await flush(20);
+    assert.deepEqual(rows(), ["Elm White", "Fern"]);
+  });
+
+  test("finished somewhere else: it says so and goes", async () => {
+    answers = now({ toFinishReason: null, status: "CONFIRMED" });
+    await reread();
+    assert.equal(
+      toasts.at(-1)?.message,
+      "Dune Red was already finished or deleted",
+    );
+    assert.ok(!rows().includes("Dune Red"));
+  });
+});
+
+describe("the desktop", () => {
+  beforeEach(() => {
+    width = 1440;
+  });
+
+  test("the card is current first, its chooser in the pane", async () => {
+    await show();
+    assert.equal(slot("ready-card")?.getAttribute("aria-current"), "true");
+    assert.ok(slot("ready-pane"));
+    assert.ok(slot("desktop-pane") === null);
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    assert.ok(slot("ready-pane") === null);
+    assert.ok(slot("desktop-pane"));
+    assert.equal(slot("ready-card")?.getAttribute("aria-current"), null);
+    await click(slot("ready-card"));
+    assert.ok(slot("ready-pane"));
+  });
+
+  test("a chooser row opens in the pane", async () => {
+    await show();
+    await click(document.querySelector('[data-slot="ready-row"]'));
+    await flush(20);
+    assert.equal(
+      slot("desktop-pane")?.getAttribute("aria-label")?.includes("Alder Red"),
+      true,
+    );
+  });
+});
+
+/** An answer that comes when it is let go. */
+const late = () => {
+  let send: (answer: unknown) => void = () => {};
+  const answer = new Promise<unknown>((resolve) => {
+    send = resolve;
+  });
+  return { answer, send };
+};
+
+describe("an old answer that comes after a newer one changes nothing", () => {
+  test("the chooser's drinks", async () => {
+    const old = late();
+    const first = page(READY.slice(0, 1));
+    answers = {
+      ToFinishDrafts: [
+        {
+          ...first,
+          toFinish: {
+            ...first.toFinish,
+            pageInfo: { hasNextPage: true, endCursor: "r1" },
+          },
+        },
+        old.answer,
+        page(READY),
+      ],
+    };
+    await show();
+    await click(named("Choose"));
+    // The counts are read again while the first list's next page is coming.
+    await show({ many: { summary: { ...SUMMARY } } });
+    await flush(20);
+    const listed = () =>
+      document.querySelectorAll('[data-slot="ready-row"]').length;
+    assert.equal(listed(), 3);
+    old.send(page([]));
+    await flush(20);
+    assert.equal(listed(), 3);
+  });
+
+  test("a chip's page: another chip pressed since keeps its own place", async () => {
+    const old = late();
+    const more = (drafts: typeof READY, endCursor: string) => {
+      const { toFinish, ...rest } = page(drafts);
+      return {
+        ...rest,
+        toFinish: { ...toFinish, pageInfo: { hasNextPage: true, endCursor } },
+      };
+    };
+    answers = {
+      NeedsDetails: [old.answer, more(ASKING.slice(2), "kind-2"), page([])],
+    };
+    await show({ endCursor: "all-2" });
+    await click(chip("No year"));
+    await click(chip("No kind"));
+    // The same drink again, as it was: the row it has stays.
+    old.send(
+      more([drink("a3", "Fern, before", "c-home", 1, "NO_YEAR")], "year-2"),
+    );
+    await flush(20);
+    assert.deepEqual(rows(), ["Fern"]);
+    await click(named("Show more"));
+    const last = sent.filter((each) => each.operationName === "NeedsDetails");
+    assert.equal(last.at(-1)?.variables.after, "kind-2");
+    assert.deepEqual(last.at(-1)?.variables.needs, ["NO_KIND"]);
+  });
+
+  test("See them: the batch opened last", async () => {
+    const old = late();
+    const entries = (draftId: string) => ({
+      bottleBatch: {
+        __typename: "BottleBatch",
+        id: "b",
+        entries: {
+          totalCount: 1,
+          pageInfo: { hasNextPage: false, endCursor: null },
+          edges: [
+            {
+              node: {
+                id: draftId,
+                status: "STAYED",
+                code: null,
+                cellarItemId: null,
+                draftId,
+                rowIndex: null,
+                bottles: 1,
+              },
+            },
+          ],
+        },
+      },
+    });
+    const stayed = (id: string, displayName: string) => ({
+      itemOnboarding: {
+        __typename: "ItemOnboarding",
+        id,
+        itemType: "WINE",
+        itemId: "w",
+        displayName,
+        cellarId: null,
+        imageUrl: null,
+      },
+    });
+    answers = {
+      BatchEntries: [old.answer, entries("new")],
+      StayedDraft: [stayed("new", "The newer"), stayed("old", "The older")],
+    };
+    const open = async (batchId: string) => {
+      await act(async () =>
+        root.render(
+          <Provider value={client}>
+            <StayedDialog batchId={batchId} onClose={() => {}} />
+          </Provider>,
+        ),
+      );
+      await flush(20);
+    };
+    await open("one");
+    await open("two");
+    assert.match(text(), /The newer/);
+    old.send(entries("old"));
+    await flush(20);
+    assert.match(text(), /The newer/);
+    assert.doesNotMatch(text(), /The older/);
+  });
+});
