@@ -2,6 +2,7 @@
 
 import {
   createContext,
+  Fragment,
   type ReactNode,
   useCallback,
   useContext,
@@ -41,6 +42,14 @@ type SayPoured = (
 
 const RatePourContext = createContext<SayPoured | null>(null);
 
+/** Keep `node` up under `key`; the same key again draws it anew. */
+type KeepUp = (key: string, node: ReactNode) => void;
+
+const KeepUpContext = createContext<KeepUp | null>(null);
+
+/** Null outside a `RatePourProvider`. */
+export const useKeepUp = (): KeepUp | null => useContext(KeepUpContext);
+
 /** Only inside a `RatePourProvider`. */
 export const useSayPoured = (): SayPoured => {
   const say = useContext(RatePourContext);
@@ -53,9 +62,13 @@ export const useSayPoured = (): SayPoured => {
  *
  * The toast outlives the sheet that raised it: Next in the shelf's pane, or a
  * pour from another bottle, takes that `PourSheet` away (H-174). So the
- * outermost provider holds the rating: the pane, the item page, and the
- * `PourSheet` itself when it stands alone. When that one goes too (the pane
- * closed, the page left), its toasts lose "Rate it" and keep Undo.
+ * outermost provider holds the rating: the list the pane stands in, the item
+ * page, and the `PourSheet` itself when it stands alone. When that one goes
+ * too (the page left), its toasts lose "Rate it" and keep Undo.
+ *
+ * It keeps up other things whose block may go before they are over, too
+ * (`useKeepUp`): a bottle finished in the pane leaves the list, and the pane
+ * goes with it (R-446).
  */
 export function RatePourProvider({ children }: { children: ReactNode }) {
   const outer = useContext(RatePourContext);
@@ -65,6 +78,11 @@ export function RatePourProvider({ children }: { children: ReactNode }) {
 function RatePourHost({ children }: { children: ReactNode }) {
   const [drink, setDrink] = useState<PouredDrink | null>(null);
   const [open, setOpen] = useState(false);
+  const [kept, setKept] = useState<ReadonlyMap<string, ReactNode>>(new Map());
+  const keepUp = useCallback<KeepUp>(
+    (key, node) => setKept((now) => new Map(now).set(key, node)),
+    [],
+  );
   const here = useRef(false);
   const toasts = useRef(
     new Map<string | number, { message: string; options: PouredToast }>(),
@@ -114,7 +132,12 @@ function RatePourHost({ children }: { children: ReactNode }) {
 
   return (
     <RatePourContext.Provider value={say}>
-      {children}
+      <KeepUpContext.Provider value={keepUp}>
+        {children}
+        {Array.from(kept, ([key, node]) => (
+          <Fragment key={key}>{node}</Fragment>
+        ))}
+      </KeepUpContext.Provider>
       {drink !== null && (
         <RatePour
           key={drink.entryId}
