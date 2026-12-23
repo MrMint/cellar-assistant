@@ -381,6 +381,51 @@ describe("ProfileEditor's kept draft (R-92)", () => {
       (b) => b.textContent?.trim() === "Discard",
     );
 
+  const heldAs = async (displayName: string) => {
+    await act(async () => {
+      root.render(
+        <Provider value={client()}>
+          <ProfileEditor key="held" profile={{ ...profile, displayName }} />
+        </Provider>,
+      );
+      await settle();
+    });
+  };
+  const drafts = () =>
+    Object.keys({ ...window.sessionStorage }).filter((key) =>
+      key.startsWith("ca.draft:"),
+    );
+
+  test("R-317: a name changed elsewhere is not typed: no draft, and a photo's save does not send the old one", async () => {
+    await heldAs("Old");
+    await heldAs("Newer");
+    assert.equal(name(), "Newer", "an untouched field follows it");
+    assert.deepEqual(drafts(), []);
+    await pickPhoto();
+    await save();
+    assert.equal(uploads, 1);
+    assert.equal(nameWrites, 0);
+  });
+
+  test("R-317: a name typed before it changed elsewhere stays typed, and Discard shows the newer", async () => {
+    await heldAs("Old");
+    await typeName("Mine");
+    await heldAs("Newer");
+    assert.equal(name(), "Mine");
+    assert.equal(drafts().length, 1);
+    await show("again");
+    assert.ok(discard());
+    await typeName("Old");
+    assert.deepEqual(drafts(), [], "back to what it opened on");
+    await heldAs("Old");
+    await typeName("Mine");
+    await heldAs("Newer");
+    await heldAs("Newest");
+    await save();
+    assert.equal(nameWrites, 1);
+    assert.deepEqual(drafts(), [], "saved, it is no draft");
+  });
+
   test("Discard brings the saved profile back, for good", async () => {
     await show("one");
     await typeName("");

@@ -537,9 +537,12 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     undone.current.set(bottle, progress);
     return progress;
   }, []);
+  // R-316: an Undo that worked is over; its button can outlive it.
+  const takenOut = useRef(new WeakSet<FiledBottle>());
   const undoAdded = useCallback(
     async (filed: Filed) => {
       if (filed.bottle === undefined || undoing.current) return;
+      if (takenOut.current.has(filed.bottle)) return;
       undoing.current = true;
       const progress = progressOf(filed.bottle);
       try {
@@ -555,6 +558,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           filed.bottle,
           progress,
         );
+        takenOut.current.add(filed.bottle);
         feedback("success");
         notify(
           filed.bottle.draftId === undefined
@@ -618,6 +622,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           bottle,
           progressOf(bottle),
         );
+        takenOut.current.add(bottle);
         feedback("success");
         replaceEntry(entry.id, () => null);
         if (bottle.draftId !== undefined) {

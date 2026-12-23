@@ -3892,6 +3892,35 @@ describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
     </Activity>
   );
 
+  test("R-316: a second tap on an Undo that worked asks for nothing and says nothing", async () => {
+    const id = newDraft();
+    read = lager({ quantity: 2 });
+    await render(page(true, id));
+    await click(button(/Add 2 /), "Add");
+    assert.equal(shelf.size, 2);
+    let asked = 0;
+    const server = answers.TakeBackCellarItems;
+    answers.TakeBackCellarItems = (v) => {
+      asked += 1;
+      return server?.(v);
+    };
+    // The first tap's answer is lost: its Undo is not over, so a tap goes on.
+    lost = "reopen";
+    await click(button(/Undo/), "Undo");
+    assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    await click(button(/Undo/), "Undo again");
+    assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
+    assert.equal(asked, 1);
+    const said = toasts.length;
+    // To finish is still loading: the sheet and its Undo are up.
+    const undo = button(/Undo/);
+    if (undo !== undefined) await click(undo, "Undo, once more");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 3000)));
+    assert.equal(asked, 1);
+    assert.equal(toasts.length, said, toasts.at(-1)?.title);
+    assert.equal(read.status, "NEEDS_DETAILS");
+  });
+
   for (const loses of ["nothing", "close", "take-back", "reopen"]) {
     for (const [what, resumed, alike] of [
       ["a draft's look-alike", true, true],
