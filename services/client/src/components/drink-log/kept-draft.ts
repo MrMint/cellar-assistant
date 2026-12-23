@@ -142,15 +142,16 @@ export const forgetDraft = (userId: string | null, itemId: string): void => {
 };
 
 /**
- * C10: the ids a new drink's check-in is sent under, and what was sent with
- * them. Kept beside what is typed, so however often it is sent, after a
+ * The ids a check-in is sent under, and what was sent with them. Kept beside what is typed, so however often it is sent, after a
  * reload or a second opening too, it is the one check-in. `sent` is what each
- * try said: any of them may have been saved, its answer lost.
+ * try said: any of them may have been saved, its answer lost. `at`: the last
+ * try. `batchId` is only a new drink's (C10).
  */
 export type KeptSend = {
   readonly batchId: string;
   readonly checkInId: string;
   readonly sent: readonly LogDraft[];
+  readonly at?: number;
 };
 
 const sendKey = (userId: string, draftId: string): string =>
@@ -169,7 +170,12 @@ export const readKeptSend = (
     return typeof kept?.batchId === "string" &&
       typeof kept.checkInId === "string" &&
       sent.length > 0
-      ? { batchId: kept.batchId, checkInId: kept.checkInId, sent }
+      ? {
+          batchId: kept.batchId,
+          checkInId: kept.checkInId,
+          sent,
+          ...(typeof kept.at === "number" ? { at: kept.at } : {}),
+        }
       : null;
   } catch {
     return null;

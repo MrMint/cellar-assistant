@@ -23,7 +23,7 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
   }),
 }));
 
-const { act, createElement } = await import("react");
+const { act, Activity, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { PLACE_CATEGORY_TIERS } =
@@ -31,7 +31,7 @@ const { PLACE_CATEGORY_TIERS } =
 const { NEW_PLACE_KINDS } = await import("./new-place");
 const { cellarHere, FRESH_MS, sureFix, useSurePlace, waitsAt } =
   await import("./sure-place");
-const { forgetWhere, rememberWherePick } = await import("./where");
+const { forgetWhere, PICK_TTL_MS, rememberWherePick } = await import("./where");
 
 const HERE = { lat: 43.0731, lng: -89.391 };
 /** So many metres north of HERE. */
@@ -42,12 +42,20 @@ const north = (metres: number) => ({
 type P = { id: string; at: number; mine?: boolean; kind?: string | null };
 let places: P[] = [];
 let cellarAt: number | null = null;
+/** No answer comes back. */
+let failing = false;
+/** How long an answer takes, and how many places near were asked for. */
+let slow = 0;
+let reads = 0;
 
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   const { query, variables } = JSON.parse(String(init?.body)) as {
     query: string;
     variables: { placeId?: string };
   };
+  if (/WherePlacesHere/.test(query)) reads += 1;
+  if (failing) throw new TypeError("Failed to fetch");
+  if (slow > 0) await new Promise((r) => setTimeout(r, slow));
   const found = places.find(({ id }) => id === variables.placeId);
   const data = /WhereCellars/.test(query)
     ? {
@@ -149,7 +157,46 @@ const sure = async (page?: { id: string; name: string }) => {
   return seen;
 };
 
+/** ＋ kept on the page: moved, hidden and shown again. */
+const kept = async () => {
+  let seen: ReturnType<typeof useSurePlace>;
+  const Probe = () => {
+    seen = useSurePlace({});
+    return null;
+  };
+  const client = new Client({
+    url: "http://localhost/api/graphql",
+    exchanges: [fetchExchange],
+    preferGetMethod: false,
+  });
+  const root = createRoot(document.createElement("div"));
+  const draw = (visible: boolean, wait = 40) =>
+    act(async () => {
+      root.render(
+        createElement(
+          Provider,
+          { value: client },
+          createElement(
+            Activity,
+            { mode: visible ? "visible" : "hidden" },
+            createElement(Probe),
+          ),
+        ),
+      );
+      await new Promise((r) => setTimeout(r, wait));
+    });
+  await draw(true);
+  return {
+    seen: () => seen,
+    draw,
+    end: () => act(async () => root.unmount()),
+  };
+};
+
 afterEach(() => {
+  failing = false;
+  slow = 0;
+  reads = 0;
   location = null;
   places = [];
   cellarAt = null;
@@ -256,5 +303,85 @@ describe("useSurePlace", () => {
       waits: false,
     });
     assert.equal(asked, 0);
+  });
+
+  test("R-377: a cellar picked by hand outweighs the guess", async () => {
+    location = at();
+    places = [{ id: "bar", at: 5, kind: "bar" }];
+    rememberWherePick({ kind: "cellar", id: "c1", at: Date.now() });
+    assert.equal(await sure(), undefined);
+  });
+
+  test("R-378: the pick's three hours are checked when ＋ is shown again", async () => {
+    places = [{ id: "pub", at: 900, kind: "pub" }];
+    const realNow = Date.now;
+    rememberWherePick({ kind: "place", id: "pub", name: "Pub", at: realNow() });
+    const plus = await kept();
+    try {
+      assert.equal(plus.seen()?.id, "pub");
+      await plus.draw(false);
+      Date.now = () => realNow() + PICK_TTL_MS + 1000;
+      await plus.draw(true);
+      assert.equal(plus.seen(), undefined);
+    } finally {
+      Date.now = realNow;
+      await plus.end();
+    }
+  });
+
+  test("R-379: a failed read is asked again back online, picked or guessed", async () => {
+    failing = true;
+    places = [{ id: "pub", at: 5, kind: "pub" }];
+    rememberWherePick({
+      kind: "place",
+      id: "pub",
+      name: "Pub",
+      at: Date.now(),
+    });
+    const back = () =>
+      act(async () => {
+        failing = false;
+        window.dispatchEvent(new Event("online"));
+        await new Promise((r) => setTimeout(r, 60));
+      });
+    const picked = await kept();
+    assert.deepEqual(picked.seen(), { id: "pub", name: "Pub", waits: false });
+    await back();
+    assert.deepEqual(picked.seen(), { id: "pub", name: "Pub", waits: true });
+    await picked.end();
+
+    forgetWhere();
+    failing = true;
+    location = at();
+    const guessed = await kept();
+    assert.equal(guessed.seen(), undefined);
+    await back();
+    assert.deepEqual(guessed.seen(), { id: "pub", name: "pub", waits: true });
+    // Back online with a cellar as near after all: home.
+    await guessed.end();
+    failing = true;
+    cellarAt = 3;
+    const home = await kept();
+    await back();
+    assert.equal(home.seen(), undefined);
+    await home.end();
+  });
+
+  test("R-380: fixes faster than the answer, on one spot, are one read", async () => {
+    slow = 50;
+    location = at();
+    places = [{ id: "bar", at: 5, kind: "bar" }];
+    const plus = await kept();
+    for (let i = 0; i < 12; i += 1) {
+      location = at({ latitude: north((i % 3) * 0.3).lat, accuracy: 10 + i });
+      await plus.draw(true, 20);
+    }
+    assert.equal(plus.seen()?.id, "bar");
+    assert.equal(reads, 1);
+    // Walked away, it is dropped at once.
+    location = at({ latitude: north(200).lat });
+    await plus.draw(true, 5);
+    assert.equal(plus.seen(), undefined);
+    await plus.end();
   });
 });
