@@ -2,8 +2,10 @@
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import {
+  type AnyVariables,
   createRequest,
   type OperationResult,
+  type TypedDocumentNode,
   useClient,
   useMutation,
   useQuery,
@@ -43,7 +45,7 @@ import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { aiOutcome } from "@/lib/ai/outcome";
 import { checkInNewDrink } from "@/lib/api/batch";
 import { uploadFile } from "@/lib/api/files";
-import { type ResultOf, readFragment } from "@/lib/api/graphql";
+import { readFragment } from "@/lib/api/graphql";
 import {
   type ApiFailure,
   failureFromTransport,
@@ -577,32 +579,31 @@ export function LogDrinkSheet({
     setRestored(edit?.stale === false);
     return edit?.stale === false ? edit.draft : now;
   };
-  /** One page of your check-ins of the item, in a request of its own. */
+  /** A read in a request of its own, let go of when `letGo` says. */
+  const ask = <Data, Variables extends AnyVariables>(
+    document: TypedDocumentNode<Data, Variables>,
+    variables: Variables,
+    letGo: AbortSignal,
+  ) =>
+    new Promise<OperationResult<Data, Variables>>((resolve) => {
+      readKey -= 1;
+      const asked = client
+        .executeQuery<Data, Variables>(
+          { ...createRequest(document, variables), key: readKey },
+          { requestPolicy: "network-only" },
+        )
+        .subscribe((result) => {
+          if (!result.stale) resolve(result);
+        });
+      letGo.addEventListener("abort", () => asked.unsubscribe());
+    });
+  /** One page of your check-ins of the item. */
   const askPage = (
-    of: NonNullable<KeptSend["drink"]>,
+    { type, id: itemId }: NonNullable<KeptSend["drink"]>,
     after: string | null,
     letGo: AbortSignal,
   ) =>
-    new Promise<OperationResult<ResultOf<typeof ItemDrinkLogQuery>>>(
-      (resolve) => {
-        const request = createRequest(ItemDrinkLogQuery, {
-          type: of.type,
-          itemId: of.id,
-          first: ENTRIES_READ,
-          after,
-        });
-        readKey -= 1;
-        const asked = client
-          .executeQuery(
-            { ...request, key: readKey },
-            { requestPolicy: "network-only" },
-          )
-          .subscribe((result) => {
-            if (!result.stale) resolve(result);
-          });
-        letGo.addEventListener("abort", () => asked.unsubscribe());
-      },
-    );
+    ask(ItemDrinkLogQuery, { type, itemId, first: ENTRIES_READ, after }, letGo);
   /** The check-in as the server has it now, or why that isn't known. */
   const askEntry = async (
     entryId: string,
@@ -640,14 +641,13 @@ export function LogDrinkSheet({
   /** The drink a draft became; null: none yet. Undefined: not known. */
   const askDrink = async (
     draftId: string,
+    letGo: AbortSignal,
   ): Promise<KeptSend["drink"] | null | undefined> => {
-    const { data } = await client
-      .query(
-        DraftItemQuery,
-        { onboardingId: draftId },
-        { requestPolicy: "network-only" },
-      )
-      .toPromise();
+    const { data } = await ask(
+      DraftItemQuery,
+      { onboardingId: draftId },
+      letGo,
+    );
     const read = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
     if (!read.ok) return undefined;
     if (read.data.itemId === null) return null;
@@ -666,7 +666,7 @@ export function LogDrinkSheet({
     looking.current = look;
     const drink =
       item === null
-        ? await askDrink(subjectId)
+        ? await askDrink(subjectId, look.signal)
         : { type: item.itemType, id: item.itemId };
     if (look.signal.aborted || drink === undefined) return;
     const read: EntryRead =
