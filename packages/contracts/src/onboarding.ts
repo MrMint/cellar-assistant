@@ -107,7 +107,10 @@ export const draftBottleId = (
 /**
  * The batches a client adds this draft's bottles as (`addBottles`), the first
  * to try first: one that was undone keeps its id, so the next add takes the
- * next. Indexes 127 down to 107, which no bottle of the draft has.
+ * next. Indexes 127 down to 107, which no bottle of the draft has. Index 106
+ * is taken too: the client's "Add new" finishes the draft as that batch
+ * (CONFIRM_DRAFTS, `finishBatchId`). It is left out here because the check
+ * below would refuse the batch that is doing the finishing. Don't reuse it.
  *
  * Client and server both rely on this list: the client names its batch from
  * it, and finishing the draft another way is refused while one of these has

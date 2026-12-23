@@ -51,6 +51,7 @@ import {
 } from "@/components/capture/which-one/add-batch";
 import {
   type AddedNew,
+  type AddedNewBottles,
   addNew,
   addNewBottles,
 } from "@/components/capture/which-one/add-new";
@@ -135,7 +136,6 @@ import {
 import { CatalogMatchPrompt } from "./CatalogMatchPrompt";
 import { ClosedDraftState } from "./ClosedDraftState";
 import { type CatalogMatch, catalogMatchSummary } from "./catalog-match";
-import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
   closedDraft,
@@ -364,6 +364,8 @@ export type VisitEntry = StripEntry & {
   replaces?: string;
   /** C11: where and when it was shot. */
   shot?: ShotFacts;
+  /** A saved draft, finished later: here and now are another moment. */
+  later?: boolean;
   /** The catalog item it is: a match, or what its add made. */
   item?: KnownItem;
   /** C2: it waited for an answer, so Undo asks again and doesn't drop it. */
@@ -390,13 +392,13 @@ const knownAs = (row: WhichOneRow) => ({
 });
 
 const shotFacts = (
-  placeId: string | undefined,
+  place: ShotFacts["place"],
   photoTakenAt: string | undefined,
 ): ShotFacts | undefined =>
-  placeId === undefined && photoTakenAt === undefined
+  place === undefined && photoTakenAt === undefined
     ? undefined
     : {
-        ...(placeId === undefined ? {} : { placeId }),
+        ...(place === undefined ? {} : { place }),
         ...(photoTakenAt === undefined ? {} : { photoTakenAt }),
       };
 
@@ -408,6 +410,40 @@ const draftOf = (entry: VisitEntry) => ({
   resumed: true,
   itemOnboardingId: entry.id,
 });
+
+/** What an Undo of a drink made from the label takes back. */
+const filedNewOf = (
+  entry: VisitEntry,
+  added: AddedNew | AddedNewBottles,
+  cellarId: string | null | undefined,
+): FiledBottle | undefined =>
+  filedBottleOf(
+    { ...added, cellarId, ...draftOf(entry) },
+    "chosen" in added ? added.chosen : undefined,
+  );
+
+/** That drink on the strip, and its page: the draft's own when it wasn't read. */
+const madeOf = (
+  draftId: string,
+  added: AddedNew | AddedNewBottles,
+  cellarId: string | null | undefined,
+): Pick<VisitEntry, "item" | "href" | "batchId" | "count"> => {
+  const { itemId, itemType, cellarItemId } = added;
+  return {
+    ...("count" in added ? countOf(added) : {}),
+    ...(itemId === undefined
+      ? { href: `/add?draft=${draftId}` }
+      : {
+          item: { id: itemId, type: itemType },
+          href: finishedHref({
+            type: itemType,
+            itemId,
+            cellarId: cellarId ?? undefined,
+            cellarItemId,
+          }),
+        }),
+  };
+};
 
 /** The same Undo again, where the first one stopped halfway. */
 const tryAgain = (error: unknown, undo: () => void) =>
@@ -556,7 +592,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     handed.current = true;
     const { photo, itemType } = props.readNow;
     const replaces = takeReplaced(true);
-    const shot = shotFacts(props.contextPlace?.id, undefined);
+    const shot = shotFacts(props.contextPlace, undefined);
     setEntries((before) => [
       ...before,
       {
@@ -569,7 +605,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         ...(shot === undefined ? {} : { shot }),
       },
     ]);
-  }, [props.readNow, props.contextPlace?.id, takeReplaced]);
+  }, [props.readNow, props.contextPlace, takeReplaced]);
   const routedNext = entries.find((entry) => entry.toRead === true);
   const takeRouted = useCallback(
     (id: string) => {
@@ -768,12 +804,16 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
   const saysAdded = useAlreadyAdded();
   const alreadyAdded = useRef(saysAdded);
   alreadyAdded.current = saysAdded;
+  // Two taps before the strip redraws: the first is the one that adds.
+  const addingNew = useRef(new Set<string>());
   const addNewEntry = useCallback(
     async (entry: VisitEntry) => {
       const { defaults, itemType } = entry;
       if (entry.busy || defaults === undefined || itemType === undefined) {
         return;
       }
+      if (addingNew.current.has(entry.id)) return;
+      addingNew.current.add(entry.id);
       replaceEntry(entry.id, (now) => ({ ...now, busy: true }));
       try {
         // Its draft first, so the confirm finds the session saved.
@@ -785,39 +825,31 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           itemType,
           defaults,
         };
-        const added: AddedNew & Partial<AddedToCellar> =
+        const added: AddedNew | AddedNewBottles =
           entry.cellarId === undefined
             ? await addNew({ ...add, cellarId: null })
             : await addNewBottles({
                 ...add,
                 client: urqlClient,
+                save: (variables) => saveCount(variables),
                 cellarId: entry.cellarId,
                 quantity: 1,
               });
         refresh();
         feedback("success");
-        wantFiled(entry, { ...added, name: defaults.values.name.trim() });
+        if (added.itemId !== undefined) {
+          const { itemId, itemType } = added;
+          const name = defaults.values.name.trim();
+          wantFiled(entry, { itemId, itemType, name });
+        }
         replaceEntry(entry.id, (now) => ({
           ...now,
           status: "added",
           busy: false,
           itemType: added.itemType,
-          item: { id: added.itemId, type: added.itemType },
-          ...countOf(added),
-          href: finishedHref({
-            type: added.itemType,
-            itemId: added.itemId,
-            cellarId: now.cellarId,
-            cellarItemId: added.cellarItemId,
-          }),
+          ...madeOf(entry.id, added, now.cellarId),
           ...(() => {
-            const bottle = filedBottleOf({
-              cellarId: now.cellarId,
-              cellarItemId: added.cellarItemId,
-              cellarItemIds: added.cellarItemIds,
-              batchId: added.batchId,
-              ...draftOf(entry),
-            });
+            const bottle = filedNewOf(entry, added, now.cellarId);
             return bottle === undefined ? {} : { bottle };
           })(),
         }));
@@ -832,9 +864,18 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         notify(error instanceof Error ? error.message : "It wasn't added.", {
           tone: "error",
         });
+      } finally {
+        addingNew.current.delete(entry.id);
       }
     },
-    [confirmOnboarding, replaceEntry, wantFiled, urqlClient, refresh],
+    [
+      confirmOnboarding,
+      saveCount,
+      replaceEntry,
+      wantFiled,
+      urqlClient,
+      refresh,
+    ],
   );
   // C2: `Add` on a drink the photo was sure of, or on one checked in.
   // Two taps before the strip redraws: only the newer one files.
@@ -901,11 +942,25 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       entry.status === "new" ? addNewEntry(entry) : addKnownEntry(entry),
     [addNewEntry, addKnownEntry],
   );
-  // C2: after one Add the rest of the visit lands as at home.
+  // C2: after one Add the rest of the visit lands as at home. What an earlier
+  // visit added (＋ was put away since) says nothing of this one.
+  const [addedBefore, setAddedBefore] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  useOnHide(() =>
+    setAddedBefore(
+      new Set(
+        entries
+          .filter(({ status, busy }) => status === "added" || busy === true)
+          .map(({ id }) => id),
+      ),
+    ),
+  );
   const waitsHere =
     props.waits === true &&
     !entries.some(
-      ({ status, cellarId }) => status === "added" && cellarId !== undefined,
+      ({ id, status, cellarId }) =>
+        status === "added" && cellarId !== undefined && !addedBefore.has(id),
     );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
@@ -1028,14 +1083,21 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     nextRun();
   }, [run, nextRun]);
   // Check in, from the strip, a Photos row or whatever asked: one sheet.
+  const latestEntries = useRef(entries);
+  latestEntries.current = entries;
+  const entryNow = useCallback(
+    (id: string) => latestEntries.current.find((entry) => entry.id === id),
+    [],
+  );
   const checks = useStripCheckIn({
     replaceEntry,
+    entryNow,
     ...(props.contextPlace === undefined
       ? {}
       : { contextPlace: props.contextPlace }),
     onCheckedIn: (entry) => {
       setAsking(null);
-      if (entries.some(({ id }) => id === entry.id)) {
+      if (entryNow(entry.id) !== undefined) {
         replaceEntry(entry.id, () => entry);
         return;
       }
@@ -1161,7 +1223,13 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     const made = await makeItCount(urqlClient, entry.batchId, count);
     if (!made.ok) return makeItProblem(made.error.reason);
     const { bottlesDone } = made.data;
-    replaceEntry(entry.id, (now) => ({ ...now, count: bottlesDone }));
+    replaceEntry(entry.id, (now) => ({
+      ...now,
+      count: bottlesDone,
+      ...(now.bottle === undefined || now.bottle.cellarId === null
+        ? {}
+        : { bottle: { ...now.bottle, madeIt: bottlesDone } }),
+    }));
     refresh();
     return null;
   };
@@ -1197,7 +1265,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onAddNew={(entry) => void addEntry(entry)}
         onUndo={(entry) => void undoLast(entry)}
         onHowMany={(entry) => setHowManyId(entry.id)}
-        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onCheckIn={checks.checkIn}
         onOpenIt={checks.openIt}
         onRate={checks.rate}
       />
@@ -1223,7 +1291,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         takeReplaced={takeReplaced}
         onRestart={restart}
         waitsHere={waitsHere}
-        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onCheckIn={checks.checkIn}
         onVisitOver={() => {
           // R-302: the next bottle's run took this one's place, so the visit
           // goes on, and so does what was picked for it.
@@ -1267,7 +1335,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
         onAddNew={(entry) => void addEntry(entry)}
         onUndo={(entry) => void undoLast(entry)}
-        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onCheckIn={checks.checkIn}
         onOpenAdded={(entry) => {
           setPhotosOpen(false);
           setHowManyId(entry.id);
@@ -1350,9 +1418,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             replaceEntry(asking.id, () => null);
             resumeDraft(asking.id);
           }}
-          onCheckIn={(row) =>
-            void checks.checkIn({ ...asking, ...knownAs(row) })
-          }
+          onCheckIn={(row) => checks.checkIn({ ...asking, ...knownAs(row) })}
           {...(picksOnly ? { onPick: pickRow } : {})}
         />
       )}
@@ -1370,28 +1436,19 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
           itemType={asking.itemType ?? props.type}
           defaults={asking.defaults}
           onAddedRead={(added, into) => {
-            wantFiled(asking, added);
+            if (added.itemId !== undefined) {
+              const { itemId, itemType, name } = added;
+              wantFiled(asking, { itemId, itemType, name });
+            }
             replaceEntry(asking.id, (entry) => ({
               ...entry,
               status: "added",
               name: added.name,
               itemType: added.itemType,
-              item: { id: added.itemId, type: added.itemType },
-              ...countOf(added),
               ...wentTo(into),
-              href: finishedHref({
-                type: added.itemType,
-                itemId: added.itemId,
-                cellarId: into ?? undefined,
-                cellarItemId: added.cellarItemId,
-              }),
+              ...madeOf(entry.id, added, into),
               ...(() => {
-                const bottle = filedBottleOf({
-                  cellarId: into,
-                  cellarItemId: added.cellarItemId,
-                  batchId: added.batchId,
-                  ...draftOf(entry),
-                });
+                const bottle = filedNewOf(entry, added, into);
                 return bottle === undefined ? {} : { bottle };
               })(),
             }));
@@ -2052,7 +2109,6 @@ const ItemOnboardingRun = ({
 
   // ADD-45: this run's bottle came off the viewfinder's barcode card.
   const cardShot = useRef(false);
-  const placeId = contextPlace?.id;
   const handleOnComplete = useCallback(
     ({
       existingItemId,
@@ -2072,7 +2128,9 @@ const ItemOnboardingRun = ({
           ? takeReplaced?.(frontLabelDataUrl !== undefined)
           : waited.replaces;
       const shot =
-        waited === undefined ? shotFacts(placeId, photoTakenAt) : waited.shot;
+        waited === undefined
+          ? shotFacts(contextPlace, photoTakenAt)
+          : waited.shot;
       const { itemType, cellarId, noCellar } = waited ?? {
         itemType: context.itemType,
         cellarId: context.cellarId,
@@ -2159,7 +2217,7 @@ const ItemOnboardingRun = ({
       takeReplaced,
       routing,
       onRoute,
-      placeId,
+      contextPlace,
     ],
   );
 
@@ -2508,6 +2566,8 @@ const ItemOnboardingRun = ({
       ...(reason === undefined ? {} : { reason }),
       ...(name === undefined ? {} : { name }),
       ...(maker === undefined ? {} : { maker }),
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
+      ...(context.resumed ? { later: true } : {}),
       ...(context.frontLabelFileId === undefined
         ? {}
         : { fileId: context.frontLabelFileId }),
@@ -2630,6 +2690,8 @@ const ItemOnboardingRun = ({
           : { opensForm: true }),
       saved,
       ...(maker === undefined ? {} : { maker }),
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
+      ...(context.resumed ? { later: true } : {}),
       ...(context.frontLabelFileId === undefined
         ? {}
         : { fileId: context.frontLabelFileId }),
@@ -2877,6 +2939,8 @@ const ItemOnboardingRun = ({
   /** What this run shows, for its Check in. Its photo may be a stored one. */
   const shown = {
     id: context.itemOnboardingId,
+    ...(context.shot === undefined ? {} : { shot: context.shot }),
+    ...(context.resumed ? { later: true } : {}),
     ...(displayPhoto === undefined ? {} : { photo: displayPhoto }),
     ...(context.frontLabelFileId === undefined
       ? {}
@@ -3487,7 +3551,11 @@ const ItemOnboardingRun = ({
           onUndoFiled !== undefined && filedBottleOf(context) !== undefined
             ? () => {
                 // One add, one bottle: a second tap goes on from the first.
-                filedHere.current ??= filedBottleOf(context, chosen.current);
+                const filed = filedBottleOf(context, chosen.current);
+                filedHere.current ??=
+                  madeIt === null || filed == null || filed.cellarId === null
+                    ? filed
+                    : { ...filed, madeIt };
                 const bottle = filedHere.current;
                 // F-212: only a fresh capture goes back to the camera; a
                 // resumed draft stays on this sheet until Undo lands it on

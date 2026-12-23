@@ -12,8 +12,38 @@ import {
   formDefaultsFromOnboarding,
 } from "../adapter";
 import { closedDraft, readDraftNow, savedAs } from "../draft-bottles";
+import { shotInput } from "../draft-save";
 import { OnboardingStartMutation } from "../queries";
-import type { DefaultValuesResult, FetchDefaultsInput } from "./types";
+import type {
+  DefaultValuesResult,
+  FetchDefaultsInput,
+  ShotFacts,
+} from "./types";
+
+/** Where and when a saved draft's photo was taken, for its check-in. */
+const shotOf = ({
+  photoTakenAt,
+  place,
+}: {
+  readonly photoTakenAt?: string | null;
+  readonly place?: {
+    readonly id: string;
+    readonly name: string;
+    readonly displayName?: string | null;
+  } | null;
+}): { shot?: ShotFacts } =>
+  photoTakenAt == null && place == null
+    ? {}
+    : {
+        shot: {
+          ...(photoTakenAt == null ? {} : { photoTakenAt }),
+          ...(place == null
+            ? {}
+            : {
+                place: { id: place.id, name: place.displayName ?? place.name },
+              }),
+        },
+      };
 
 /**
  * Whether the read left anything in `defaults` (a non-empty object, or its
@@ -102,7 +132,7 @@ export const readDefaults = async (
         ...(cellarId === undefined && noCellar ? { noCellar } : {}),
         // F-6: absent (no router ran) and null (router unsure) differ.
         ...(routedItemType === undefined ? {} : { routedItemType }),
-        ...shot,
+        ...shotInput(shot),
       },
     })
     .toPromise();
@@ -185,6 +215,7 @@ export const readDefaults = async (
             ...(own.noCellar ? { noCellar: true } : {}),
             quantity: own.quantity,
             readAt: own.updatedAt,
+            ...shotOf(own),
           }),
       // N07/D25: no provider is not news to the person adding a bottle.
       ...(result.error.reason === "AI_UNCONFIGURED"
@@ -288,7 +319,11 @@ export const readDefaults = async (
       ? { noCellar: true }
       : {}),
     ...(resumed === true
-      ? { quantity: result.data.quantity, readAt: onboarding.updatedAt }
+      ? {
+          quantity: result.data.quantity,
+          readAt: onboarding.updatedAt,
+          ...shotOf(result.data),
+        }
       : {}),
     itemOnboardingId: onboarding.id,
     ...(resumed === true ? { itemType: kind } : {}),

@@ -6,6 +6,7 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import { batchServer } from "./batch-server.testing";
 
@@ -113,6 +114,27 @@ const wine = (id: string, name: string) => ({
 const batches = batchServer({
   put: (id) => shelf.add(id),
   take: (ids) => ids.filter((id) => shelf.delete(id)),
+  drafts: {
+    claim: (id) => {
+      const { status, quantity, reopenCount } = session(id) as Variables;
+      if (status !== "NEEDS_DETAILS") return null;
+      draft = { ...draft, status: "CONFIRMED" };
+      return {
+        cellarId: "home",
+        item: { id: "made-1", type: "WINE" },
+        bottleIds: Array.from({ length: Number(quantity) }, (_, n) =>
+          draftBottleId(id, Number(reopenCount), n),
+        ),
+      };
+    },
+    reopen: () => {
+      draft = {
+        ...draft,
+        status: "NEEDS_DETAILS",
+        reopenCount: Number(draft.reopenCount ?? 0) + 1,
+      };
+    },
+  },
 });
 const newBatch = (id: string, done: boolean) => ({
   ...batches.answers.AddBottles({
@@ -154,6 +176,26 @@ const base: Record<string, (v: Variables) => unknown> = {
   DraftItem: (v) => ({
     itemOnboarding: { ...session(v.onboardingId), itemId: "made-1" },
   }),
+  MovedBottle: (v) => ({
+    myCellars: {
+      __typename: "CellarConnection",
+      edges: [
+        {
+          node: {
+            __typename: "Cellar",
+            id: "home",
+            item: shelf.has(String(v.bottleId))
+              ? {
+                  __typename: "CellarItem",
+                  id: v.bottleId,
+                  item: { __typename: "Wine", id: "made-1", type: "WINE" },
+                }
+              : null,
+          },
+        },
+      ],
+    },
+  }),
   DraftBottles: () => ({
     myCellars: { __typename: "CellarConnection", edges: [] },
   }),
@@ -164,8 +206,9 @@ const base: Record<string, (v: Variables) => unknown> = {
     if (draft.status === "MATCHED" || draft.status === "CONFIRMED") {
       return { saveDraft: refused };
     }
-    draft = { ...draft, status: "NEEDS_DETAILS" };
-    return { saveDraft: session((v.input as Variables).onboardingId) };
+    const { onboardingId, quantity = 1 } = v.input as Variables;
+    draft = { ...draft, status: "NEEDS_DETAILS", quantity };
+    return { saveDraft: session(onboardingId) };
   },
   CloseItemOnboarding: (v) => {
     draft = { ...draft, status: "MATCHED" };
@@ -251,6 +294,8 @@ const base: Record<string, (v: Variables) => unknown> = {
   }),
 };
 let answers = base;
+/** An operation's answer waits for this. */
+let holds: Record<string, Promise<void>> = {};
 globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
   if (String(url).includes("/upload/")) return new Response(null);
   if (!String(url).includes("/api/graphql")) {
@@ -264,13 +309,14 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
     /(?:mutation|query)\s+(\w+)/.exec(body.query ?? "")?.[1] ?? "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  await holds[operationName];
   return new Response(
     JSON.stringify({ data: answers[operationName]?.(variables) ?? {} }),
     { status: 200, headers: { "content-type": "application/json" } },
   );
 }) as typeof fetch;
 
-const { act } = await import("react");
+const { act, Activity } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { ItemOnboarding } = await import("./ItemOnboarding");
@@ -317,7 +363,7 @@ const home = {
   cellarName: "Home Cellar",
   cellars: [{ id: "home", name: "Home Cellar" }],
 };
-const shoot = async (props: Partial<Props> = {}) => {
+const drawn = async (props: Partial<Props> = {}, visible = true) => {
   const client = new Client({
     url: "http://localhost/api/graphql",
     exchanges: [fetchExchange],
@@ -327,19 +373,32 @@ const shoot = async (props: Partial<Props> = {}) => {
   await act(async () =>
     root.render(
       <Provider value={client}>
-        <ItemOnboarding
-          type="WINE"
-          chooseType
-          {...home}
-          readNow={{
-            photo: "data:image/jpeg;base64,/9j/AA==",
-            itemType: "WINE",
-          }}
-          {...props}
-        />
+        <Activity mode={visible ? "visible" : "hidden"}>
+          <ItemOnboarding type="WINE" chooseType {...home} {...props} />
+        </Activity>
       </Provider>,
     ),
   );
+  await flush();
+  await flush();
+};
+const readNow = {
+  photo: "data:image/jpeg;base64,/9j/AA==",
+  itemType: "WINE" as const,
+};
+const shoot = (props: Partial<Props> = {}) => drawn({ readNow, ...props });
+/** Another photo, from the camera's picker. */
+const pickPhoto = async () => {
+  const library =
+    document.querySelector<HTMLInputElement>('input[type="file"]');
+  assert.ok(library, "the camera's picker");
+  Object.defineProperty(library, "files", {
+    configurable: true,
+    value: [new File(["x"], "again.jpg", { type: "image/jpeg" })],
+  });
+  await act(async () => {
+    library.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await flush();
   await flush();
 };
@@ -389,6 +448,7 @@ beforeEach(() => {
   newStays = false;
   deleteFails = false;
   reviewed = false;
+  holds = {};
   window.localStorage.clear();
   window.sessionStorage.clear();
 });
@@ -599,14 +659,46 @@ describe("a drink the catalog lacks", () => {
     assert.equal(of("AddBottles").length, 1);
   });
 
+  test("two taps on Add new put in one bottle, asked for once", async () => {
+    await shoot(atBar);
+    const before = of("SaveOnboardingDraft").length;
+    await act(async () => {
+      const add = button(/^Add new Sotol$/);
+      add?.click();
+      add?.click();
+    });
+    await flush();
+    assert.equal(of("SaveOnboardingDraft").length, before + 1);
+    assert.equal(of("ConfirmDrafts").length, 1);
+    assert.equal(shelf.size, 1);
+  });
+
   test("Add new at a place, then Undo: it asks again", async () => {
     await shoot(atBar);
     await click(/^Add new Sotol$/);
     assert.equal(shelf.size, 1);
+    assert.equal(of("ConfirmDrafts").length, 1);
     await click(/^Undo, take/);
     assert.equal(shelf.size, 0);
     assert.ok(button(/^Check in Sotol$/), page());
     assert.ok(button(/^Add new Sotol$/));
+  });
+});
+
+describe("Add new, then how many", () => {
+  test("R-345: made six, then Undo: the draft is back with six", async () => {
+    unknown();
+    await shoot();
+    await click(/^Add new Sotol$/);
+    await click(/Change how many$/);
+    await click(/^6 bottles$/);
+    await click(/^Make it 6 bottles$/);
+    assert.equal(shelf.size, 6);
+    await click(/^Undo, take/);
+    assert.equal(shelf.size, 0);
+    const saved = of("SaveOnboardingDraft").at(-1) as { input: Variables };
+    assert.equal(saved.input.quantity, 6);
+    assert.equal(draft.quantity, 6);
   });
 });
 
@@ -648,18 +740,7 @@ describe("the rest of the visit", () => {
     draft = {
       defaults: { name: "Ridge", wine: { style: "RED", vintage: 2019 } },
     };
-    const library =
-      document.querySelector<HTMLInputElement>('input[type="file"]');
-    assert.ok(library, "the camera's picker");
-    Object.defineProperty(library, "files", {
-      configurable: true,
-      value: [new File(["x"], "again.jpg", { type: "image/jpeg" })],
-    });
-    await act(async () => {
-      library.dispatchEvent(new Event("change", { bubbles: true }));
-    });
-    await flush();
-    await flush();
+    await pickPhoto();
     assert.equal(shelf.size, 2);
   });
 
@@ -733,5 +814,113 @@ describe("the rest of the visit", () => {
     assert.ok(button(/^Check in Boon Oude$/), page());
     await click(/^Add Boon Oude$/);
     assert.equal(shelf.size, 1);
+  });
+});
+
+describe("where and when it was (R-374)", () => {
+  const PUB = { id: "bar-2", name: "The Other Bar" };
+  const TAKEN = "2026-12-12T20:00:00.000Z";
+  const DRAFT = "11111111-1111-4111-8111-111111111111";
+  const logs = () => of("LogDrink") as { input: Variables }[];
+  const saved = (facts: Variables) => {
+    draft = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      status: "NEEDS_DETAILS",
+      cellarId: "home",
+      draftFields: { name: "Sotol", attributes: { style: "LAGER" } },
+      confirmedFields: ["name", "style"],
+      ...facts,
+    };
+  };
+  beforeEach(known);
+
+  test("a photo waiting since another bar is checked in there", async () => {
+    await shoot(atBar);
+    await shoot({ waits: true, contextPlace: PUB });
+    await click(/^Check in Ridge$/);
+    assert.match(page(), /Lakeside Tap House/);
+    await send();
+    assert.equal(logs()[0]?.input.placeId, BAR.id);
+  });
+
+  test("and away from both", async () => {
+    await shoot(atBar);
+    await shoot();
+    await click(/^Check in Ridge$/);
+    await send();
+    assert.equal(logs()[0]?.input.placeId, BAR.id);
+  });
+
+  test("a draft finished later: its own place and time", async () => {
+    saved({
+      photoTakenAt: TAKEN,
+      place: { __typename: "Place", ...BAR, displayName: null },
+    });
+    await drawn({ type: "BEER", resumeId: DRAFT, contextPlace: PUB });
+    await click(/^Check in$/);
+    const sheet = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].filter((b) => b.textContent === "Check in");
+    await act(async () => sheet.at(-1)?.click());
+    await flush();
+    const [made] = of("CheckInNewDrink") as { input: Variables }[];
+    const input = made?.input.log as Variables;
+    assert.equal(input.placeId, BAR.id, page());
+    assert.equal(input.drankAt, TAKEN);
+  });
+
+  test("one with no place takes none", async () => {
+    saved({ photoTakenAt: TAKEN, place: null });
+    await drawn({ type: "BEER", resumeId: DRAFT, contextPlace: PUB });
+    await click(/^Check in$/);
+    const sheet = [
+      ...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ].filter((b) => b.textContent === "Check in");
+    await act(async () => sheet.at(-1)?.click());
+    await flush();
+    const [made] = of("CheckInNewDrink") as { input: Variables }[];
+    const input = made?.input.log as Variables;
+    assert.equal(input.drankAt, TAKEN);
+    assert.equal(input.placeId, undefined);
+  });
+});
+
+describe("an earlier visit (R-375)", () => {
+  test("what it added doesn't stop the waiting on this one", async () => {
+    known();
+    await shoot();
+    assert.equal(shelf.size, 1, "at home it lands");
+    await drawn({ readNow }, false);
+    known();
+    await drawn({ readNow, ...atBar });
+    await pickPhoto();
+    assert.equal(shelf.size, 1);
+    assert.ok(button(/^Add Ridge$/), page());
+    // The first Add of this visit still ends it.
+    await click(/^Add Ridge$/);
+    known();
+    await pickPhoto();
+    assert.equal(shelf.size, 3);
+  });
+});
+
+describe("its draft is still being saved (R-376)", () => {
+  test("the sheet opens at once, and waits to send", async () => {
+    known();
+    let done = () => {};
+    holds.SaveOnboardingDraft = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    await shoot(atBar);
+    await click(/^Check in Ridge$/);
+    await send();
+    assert.ok(button(/^Checking in$/), page());
+    assert.equal(of("LogDrink").length, 0);
+    await act(async () => done());
+    await flush();
+    assert.equal(of("LogDrink").length, 1);
+    assert.match(strip(), /Checked in/);
+    assert.equal(draft.status, "MATCHED");
   });
 });

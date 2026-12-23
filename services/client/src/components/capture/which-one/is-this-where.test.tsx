@@ -173,7 +173,11 @@ test("asks first, files there, and the answer stands for a retry", async () => {
   assert.deepEqual(filedInto, ["c-lake"]);
   assert.deepEqual(into, []);
   refused = false;
-  await act(async () => primary().click());
+  // Two quick taps are one.
+  await act(async () => {
+    primary().click();
+    primary().click();
+  });
   await settle();
   assert.deepEqual(filedInto, ["c-lake", "c-lake"]);
   assert.deepEqual(shelf, ["c-lake"], "one bottle");

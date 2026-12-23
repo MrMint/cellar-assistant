@@ -46,6 +46,9 @@ export type DraftNow = {
   vintageAnswer?: string;
   frontLabelImageId: string | null;
   updatedAt: string;
+  /** Where and when its photo was taken. */
+  photoTakenAt?: string | null;
+  place?: { id: string; name: string; displayName: string | null } | null;
 };
 
 /** What a save of a draft writes, as text: the same twice is no save between. */
@@ -223,6 +226,39 @@ export const readDraftBatch = async (
       },
     };
   }
+};
+
+/**
+ * Between the bottles' and the batches' own: the server refuses to finish a
+ * draft that one of its `draftBatchIds` is adding, itself included.
+ */
+const FINISH_INDEX = 106;
+
+/**
+ * The batch one tap finishes this draft as (`addNewBottles`): the same on a
+ * retry and on another device, and the next one after an Undo.
+ */
+export const finishBatchId = (
+  onboardingId: string,
+  reopenCount: number,
+): string => draftBottleId(onboardingId, reopenCount, FINISH_INDEX);
+
+/** That batch when its bottles are in, or owed. Throws, in words, unread. */
+export const readFinishBatch = async (
+  client: Client,
+  onboardingId: string,
+  reopenCount: number,
+): Promise<DraftBatch | null> => {
+  const id = finishBatchId(onboardingId, reopenCount);
+  const { data, error } = await readOnce(client, DraftBatchQuery, { id });
+  if (data === undefined || data === null || error !== undefined) {
+    throw new Error(UNREACHED);
+  }
+  const batch = data.bottleBatch;
+  if (batch == null) return null;
+  return batch.bottlesDone > 0 || batch.status === "RUNNING"
+    ? { id, count: batch.bottlesDone, bottleIds: batch.bottleIds }
+    : null;
 };
 
 /** The bottles a draft has in a cellar already, all of one drink. */

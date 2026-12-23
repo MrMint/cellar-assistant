@@ -118,6 +118,15 @@ export type SaveDraftArgs = {
   onConflict?: () => Promise<void>;
 };
 
+/** {@link ShotFacts} as the server takes them. */
+export const shotInput = ({ place, photoTakenAt }: ShotFacts = {}): {
+  placeId?: string;
+  photoTakenAt?: string;
+} => ({
+  ...(place === undefined ? {} : { placeId: place.id }),
+  ...(photoTakenAt === undefined ? {} : { photoTakenAt }),
+});
+
 /** What the form holds, as `saveDraft` takes it. */
 export const draftInputFrom = ({
   type,
@@ -145,7 +154,7 @@ export const draftInputFrom = ({
   fields: draftFieldsFrom(type, values, brandName),
   confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
   vintageAnswer: vintageAnswerFor(type, values),
-  ...shot,
+  ...shotInput(shot),
 });
 
 /**
@@ -158,7 +167,7 @@ export const saveOnboardingDraft = async ({
   save,
   onConflict,
   ...draft
-}: SaveDraftArgs): Promise<{ status: string }> => {
+}: SaveDraftArgs): Promise<{ status: string; reopenCount: number }> => {
   const result = unwrapResult(
     (await save({ input: draftInputFrom(draft) })).data?.saveDraft,
     "ItemOnboarding",
@@ -187,7 +196,8 @@ export const saveOnboardingDraft = async ({
             : "The draft wasn't saved. Try again in a moment.",
     );
   }
-  return { status: result.data.status };
+  const { status, reopenCount } = result.data;
+  return { status, reopenCount };
 };
 
 /** The floor (DECISIONS 34 (1)): the name and every starred field. */

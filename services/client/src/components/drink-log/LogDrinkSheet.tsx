@@ -130,6 +130,12 @@ const PLACE_SEARCH_AFTER_MS = 400;
  */
 const ENTRIES_READ = 100;
 const PAGES_READ = 20;
+/**
+ * On an item's page, a check-in whose answer was lost longer ago than this
+ * isn't the one being sent now: that is another glass. From ＋ it is the
+ * photo's, however long ago.
+ */
+const SAME_GLASS_MS = 60 * 60 * 1000;
 /** Each read's own urql key: two with one key share a request. */
 let readKey = 0;
 
@@ -195,6 +201,12 @@ export type LogDrinkSheetProps = {
    * Ignored in edit mode, which starts from the entry itself.
    */
   defaultPlace?: DraftPlace | null;
+  /** When a new log starts at (a photo's time); null is "Now". */
+  defaultWhen?: string | null;
+  /** What a new log is kept and sent under, when not simply its item. */
+  keepAs?: string;
+  /** Sending waits for this (the draft's own save); the sheet doesn't. */
+  ready?: Promise<unknown>;
   /**
    * After a write: the new entry's id and how many drinkers it wrote, so the
    * caller can toast and refresh. The sheet has already closed.
@@ -284,6 +296,10 @@ const restaffedFrom = (befores: readonly LogDraft[], after: LogDraft) =>
  * opening the sheet again picks it up, with **Clear** to start over. It goes
  * once it is sent or cleared. Its photo goes on uploading (`check-in-photo.ts`).
  *
+ * A check-in whose answer was lost keeps its id too (`keepSend`), through
+ * Cancel, another opening and a reload, until it is known to be saved or
+ * refused: sent again, it is the same one.
+ *
  * An edit is kept the same way (R-89), per check-in, with **Discard**. It
  * starts from the check-in as the server has it now, and a save looks once
  * more (VJ-4). If the check-in was changed meanwhile, the sheet shows that and
@@ -315,19 +331,24 @@ export function LogDrinkSheet({
   mode = { kind: "new" },
   friends,
   defaultPlace = null,
+  defaultWhen = null,
+  keepAs,
+  ready,
   onSaved,
 }: LogDrinkSheetProps) {
   const isNew = mode.kind === "new";
   const item = isDraftSubject(subject) ? null : subject;
-  /** What its draft is kept under. */
   const subjectId = isDraftSubject(subject) ? subject.draftId : subject.itemId;
+  /** What its draft is kept under. */
+  const keepId = keepAs ?? subjectId;
   const name = isDraftSubject(subject) ? subject.name : subject.itemName;
   const fromAdd = head !== undefined;
   const online = useOnlineStatus();
-  const fresh: LogDraft =
-    defaultPlace === null
-      ? EMPTY_DRAFT
-      : { ...EMPTY_DRAFT, place: defaultPlace };
+  const fresh: LogDraft = {
+    ...EMPTY_DRAFT,
+    place: defaultPlace,
+    drankAt: defaultWhen,
+  };
   /** The check-in as last read, once that is newer than what the page had. */
   const [base, setBase] = useState<SavedEntry | null>(null);
   const newer =
@@ -349,7 +370,7 @@ export function LogDrinkSheet({
   const photoKeyOf = (person: string | null): string =>
     mode.kind === "edit"
       ? keptEditKey(person ?? "", mode.entryId)
-      : keptDraftKey(person ?? "", subjectId);
+      : keptDraftKey(person ?? "", keepId);
   const photoKey = photoKeyOf(owner);
   const picked = useCheckInPhoto(photoKey);
   /** The starting photo was taken off, this opening. */
@@ -380,12 +401,29 @@ export function LogDrinkSheet({
   /** What an answer that comes later must read as it is by then. */
   const live = useRef({ draft, initial, olders });
   live.current = { draft, initial, olders };
-  /** C10: the ids it was sent under, when the tab's store refuses them. */
+  /** Two bottles checked in from their own pages are two check-ins. */
+  const sendId =
+    keepAs === undefined && item?.bottle != null
+      ? `${keepId}:${item.bottle.cellarItemId}`
+      : keepId;
+  /** The ids it was sent under, when the tab's store refuses them. */
   const sends = useRef(new Map<string, KeptSend>());
   const putSend = (person: string | null, send: KeptSend | null) => {
-    if (send === null) sends.current.delete(photoKeyOf(person));
-    else sends.current.set(photoKeyOf(person), send);
-    keepSend(person, subjectId, send);
+    const key = keptDraftKey(person ?? "", sendId);
+    if (send === null) sends.current.delete(key);
+    else sends.current.set(key, send);
+    keepSend(person, sendId, send);
+  };
+  /** An earlier try whose fate isn't known. */
+  const sentBefore = (person: string | null): KeptSend | null => {
+    const send =
+      sends.current.get(keptDraftKey(person ?? "", sendId)) ??
+      readKeptSend(person, sendId);
+    return send !== null &&
+      !fromAdd &&
+      clockNow() - (send.at ?? 0) > SAME_GLASS_MS
+      ? null
+      : send;
   };
   const forget = () => {
     // A check-in sent before the session answered ends after it.
@@ -397,8 +435,8 @@ export function LogDrinkSheet({
       forgetEdit(person, mode.entryId);
       return;
     }
-    drafts.delete(subjectId);
-    forgetDraft(person, subjectId);
+    drafts.delete(keepId);
+    forgetDraft(person, keepId);
     putSend(person, null);
   };
   const change = (said: LogDraft) => {
@@ -412,9 +450,9 @@ export function LogDrinkSheet({
       keepEdit(owner, mode.entryId, initial, next);
       return;
     }
-    if (isEmptyDraft(next)) drafts.delete(subjectId);
-    else drafts.set(subjectId, next);
-    keepDraft(owner, subjectId, next);
+    if (isEmptyDraft(next)) drafts.delete(keepId);
+    else drafts.set(keepId, next);
+    keepDraft(owner, keepId, next);
   };
   const removePhoto = () => {
     dropPhoto(photoKey);
@@ -426,7 +464,7 @@ export function LogDrinkSheet({
   const clear = () => {
     feedback("press");
     // What was sent already keeps its ids: it may be saved.
-    const send = sends.current.get(photoKey) ?? readKeptSend(owner, subjectId);
+    const send = sentBefore(owner);
     forget();
     if (send !== null) putSend(owner, send);
     setDraft(initial);
@@ -613,8 +651,8 @@ export function LogDrinkSheet({
   };
   /** Counts up to let go of a read of the check-in that is on its way. */
   const reading = useRef(0);
-  // The id `logDrink` is addressed by: minted once per opening, so a retry
-  // after a dropped response is the same log, and Undo knows what to delete.
+  // The id a check-in not sent before goes under (`sentBefore` has the rest);
+  // Undo knows by it what to delete.
   const [logId, setLogId] = useState<string>(() =>
     mode.kind === "edit" ? mode.entryId : mintId(),
   );
@@ -627,14 +665,16 @@ export function LogDrinkSheet({
   // biome-ignore lint/correctness/useExhaustiveDependencies: read once per opening; the kept draft is not a reason to reset.
   useEffect(() => {
     if (open && (!wasOpen.current || openedFor.current !== turn)) {
+      const written = mode.kind === "edit" ? null : keptFor(keepId);
       setDraft(
         mode.kind === "edit"
           ? openEdit(mode.entryId, mode.initial)
-          : (keptFor(subjectId) ??
-              (defaultPlace === null
-                ? EMPTY_DRAFT
-                : { ...EMPTY_DRAFT, place: defaultPlace })),
+          : written === null
+            ? fresh
+            : // "Now" when it was written is the photo's time by now.
+              { ...written, drankAt: written.drankAt ?? defaultWhen },
       );
+      setWaiting(false);
       setLogId(mode.kind === "edit" ? mode.entryId : mintId());
       setError(null);
       setStartOff(false);
@@ -662,7 +702,7 @@ export function LogDrinkSheet({
     }
     wasOpen.current = open;
     openedFor.current = turn;
-  }, [open, mode, defaultPlace, turn]);
+  }, [open, mode, defaultPlace, defaultWhen, turn]);
 
   // The session answered after the sheet was in use: the kept draft comes
   // back, what was written since is laid over it (R-43), and both are kept.
@@ -683,7 +723,9 @@ export function LogDrinkSheet({
       else change(layOver(opened, written, initial));
       return;
     }
-    const before = readKeptDraft(owner, subjectId);
+    const early = sends.current.get(keptDraftKey("", sendId));
+    if (early !== undefined) putSend(owner, early);
+    const before = readKeptDraft(owner, keepId);
     for (const [itemId, written] of drafts) {
       const older = readKeptDraft(owner, itemId);
       const whole = older === null ? written : layOver(older, written, fresh);
@@ -691,7 +733,7 @@ export function LogDrinkSheet({
       keepDraft(owner, itemId, whole);
     }
     if (open && isNew && before !== null) {
-      setDraft(drafts.get(subjectId) ?? before);
+      setDraft(drafts.get(keepId) ?? before);
     }
   }, [owner]);
 
@@ -716,8 +758,10 @@ export function LogDrinkSheet({
   );
   /** Before an edit is sent: has the check-in changed since? */
   const [checking, setChecking] = useState(false);
-  /** A drink the catalog lacks is on its way. */
+  /** A new check-in is on its way. */
   const [sending, setSending] = useState(false);
+  /** Sent as soon as `ready` is over; until then it can still be left. */
+  const [waiting, setWaiting] = useState(false);
   const saving =
     checking ||
     sending ||
@@ -756,13 +800,62 @@ export function LogDrinkSheet({
   };
   const canEditCompanions = mode.kind === "edit" && mode.canEditCompanions;
 
+  /** Whether it was saved or not isn't known. */
+  const unanswered = ({ code }: ApiFailure): boolean =>
+    code === "TRANSPORT" || code === "UNKNOWN";
   /** ＋'s words for a check-in that got no answer. */
   const refuse = (failure: ApiFailure) =>
     setError(
-      fromAdd && (failure.code === "TRANSPORT" || failure.code === "UNKNOWN")
+      fromAdd && unanswered(failure)
         ? { ...failure, message: "Couldn’t check in. Try again." }
         : failure,
     );
+
+  /**
+   * Saves over the check-in what `whole` says that any of `befores` doesn't;
+   * false when it couldn't. `sent`: what each try before this one said.
+   */
+  const saveOver = async (
+    checkInId: string,
+    befores: readonly LogDraft[],
+    sent: readonly LogDraft[],
+  ): Promise<boolean> => {
+    // "Now" is no time to `updateInput`, but over one that may have landed it is.
+    const patch =
+      whole.drankAt === null && sent.some(({ drankAt }) => drankAt !== null)
+        ? {
+            ...changedFrom(befores, whole),
+            drankAt: new Date(clockNow()).toISOString(),
+          }
+        : changedFrom(befores, whole);
+    if (Object.keys(patch).length > 0) {
+      const updated = unwrapResult(
+        (await updateDrinkLog({ id: checkInId, input: patch })).data
+          ?.updateDrinkLog,
+        "ItemCheckIn",
+      );
+      if (!updated.ok) {
+        refuse(updated.error);
+        return false;
+      }
+    }
+    if (restaffedFrom(befores, whole)) {
+      const staffed = unwrapResult(
+        (
+          await setCompanions({
+            id: checkInId,
+            companionIds: [...whole.companionIds],
+          })
+        ).data?.setDrinkLogCompanions,
+        "ItemCheckIn",
+      );
+      if (!staffed.ok) {
+        refuse(staffed.error);
+        return false;
+      }
+    }
+    return true;
+  };
 
   /**
    * C10: the drink and its check-in, or neither. Sent again, it is the same
@@ -770,12 +863,11 @@ export function LogDrinkSheet({
    */
   const checkInNew = async (draftSubject: LogDraftSubject) => {
     const person = owner ?? ownerNow.current;
-    const send = sends.current.get(photoKeyOf(person)) ??
-      readKeptSend(person, subjectId) ?? {
-        batchId: mintId(),
-        checkInId: logId,
-        sent: [whole],
-      };
+    const send = sentBefore(person) ?? {
+      batchId: mintId(),
+      checkInId: logId,
+      sent: [whole],
+    };
     const { batchId, checkInId, sent } = send;
     putSend(person, { batchId, checkInId, sent: [...sent, whole] });
     const result = await checkInNewDrink(client, {
@@ -806,40 +898,7 @@ export function LogDrinkSheet({
       });
       return;
     }
-    // "Now" is no time to `updateInput`, but over one that may have landed it is.
-    const patch =
-      whole.drankAt === null && sent.some(({ drankAt }) => drankAt !== null)
-        ? {
-            ...changedFrom(sent, whole),
-            drankAt: new Date(clockNow()).toISOString(),
-          }
-        : changedFrom(sent, whole);
-    if (Object.keys(patch).length > 0) {
-      const updated = unwrapResult(
-        (await updateDrinkLog({ id: checkInId, input: patch })).data
-          ?.updateDrinkLog,
-        "ItemCheckIn",
-      );
-      if (!updated.ok) {
-        refuse(updated.error);
-        return;
-      }
-    }
-    if (restaffedFrom(sent, whole)) {
-      const staffed = unwrapResult(
-        (
-          await setCompanions({
-            id: checkInId,
-            companionIds: [...whole.companionIds],
-          })
-        ).data?.setDrinkLogCompanions,
-        "ItemCheckIn",
-      );
-      if (!staffed.ok) {
-        refuse(staffed.error);
-        return;
-      }
-    }
+    if (!(await saveOver(checkInId, sent, sent))) return;
     forget();
     onOpenChange(false);
     announceDrinkLogChanged(null);
@@ -850,6 +909,54 @@ export function LogDrinkSheet({
       score: whole.score,
       batchId,
       placeId: whole.place?.id ?? null,
+    });
+  };
+
+  /**
+   * A drink the catalog has. Sent again after a lost answer it goes under the
+   * same id, and the server answers one it knows with the row as it was
+   * saved: what was changed since is then saved over that.
+   */
+  const checkInKnown = async (known: LogSubject) => {
+    const person = owner ?? ownerNow.current;
+    const before = sentBefore(person);
+    const checkInId = before?.checkInId ?? logId;
+    const sent = before?.sent ?? [];
+    putSend(person, {
+      batchId: before?.batchId ?? checkInId,
+      checkInId,
+      sent: [...sent, whole],
+      at: clockNow(),
+    });
+    const result = unwrapResult(
+      (await logDrink({ id: checkInId, input: logInput(known, whole) })).data
+        ?.logDrink,
+      "LoggedDrinkPayload",
+    );
+    if (!result.ok) {
+      // Refused, this try saved nothing; one before it still may have.
+      if (!unanswered(result.error)) putSend(person, before);
+      refuse(result.error);
+      return;
+    }
+    const { entry, drinkerCount } = result.data;
+    if (sent.length > 0) {
+      const stored = draftFromEntry(readFragment(DrinkLogEntryFragment, entry));
+      if (!(await saveOver(checkInId, [stored], sent))) return;
+    }
+    // Sent: the draft goes (RSH-18).
+    forget();
+    onOpenChange(false);
+    announceDrinkLogChanged(known.itemId);
+    onSaved?.({
+      entryId: entry.id,
+      drinkerCount:
+        sent.length > 0 ? 1 + whole.companionIds.length : drinkerCount,
+      kind: "new",
+      offers: offersFor(whole.score),
+      ...(fromAdd
+        ? { score: whole.score, placeId: whole.place?.id ?? null }
+        : {}),
     });
   };
 
@@ -924,28 +1031,22 @@ export function LogDrinkSheet({
       });
       return;
     }
-    const result = unwrapResult(
-      (await logDrink({ id: logId, input: logInput(item, whole) })).data
-        ?.logDrink,
-      "LoggedDrinkPayload",
-    );
-    if (!result.ok) {
-      refuse(result.error);
-      return;
+    setSending(true);
+    await checkInKnown(item).finally(() => setSending(false));
+  };
+  /** Null while what was changed meanwhile can't be sent. */
+  const saveNow = useRef<(() => Promise<void>) | null>(null);
+  saveNow.current = uploading || whenProblem !== null ? null : save;
+  /** Sends it, once its draft is saved, as it is written by then. */
+  const send = async () => {
+    if (ready !== undefined) {
+      const opening = reading.current;
+      setWaiting(true);
+      await ready.catch(() => undefined);
+      if (opening !== reading.current) return;
+      setWaiting(false);
     }
-    // Sent: the draft goes (RSH-18).
-    forget();
-    onOpenChange(false);
-    announceDrinkLogChanged(item.itemId);
-    onSaved?.({
-      entryId: result.data.entry.id,
-      drinkerCount: result.data.drinkerCount,
-      kind: "new",
-      offers: offersFor(draft.score),
-      ...(fromAdd
-        ? { score: draft.score, placeId: whole.place?.id ?? null }
-        : {}),
-    });
+    await saveNow.current?.();
   };
 
   /** Something here is not saved, so it can be thrown away. */
@@ -980,16 +1081,18 @@ export function LogDrinkSheet({
           </Button>
           <Button
             className="min-w-0 flex-1 md:flex-none"
-            disabled={saving || uploading || offline || whenProblem !== null}
-            aria-busy={saving || uploading || undefined}
-            onClick={() => void save()}
+            disabled={
+              saving || waiting || uploading || offline || whenProblem !== null
+            }
+            aria-busy={saving || waiting || uploading || undefined}
+            onClick={() => void send()}
           >
-            {(saving || uploading) && <Spinner aria-hidden />}
+            {(saving || waiting || uploading) && <Spinner aria-hidden />}
             {/* D20: a busy primary keeps its fill and reads the -ing verb. */}
             {uploading && !saving
               ? "Adding photo"
               : isNew
-                ? saving
+                ? saving || waiting
                   ? "Checking in"
                   : fromAdd && error !== null
                     ? "Try again"
