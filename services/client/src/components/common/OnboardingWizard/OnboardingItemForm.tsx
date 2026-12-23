@@ -608,15 +608,20 @@ export const OnboardingItemForm = ({
     onClosed(cause.closed);
     return true;
   };
-  /** The draft's status once kept, or null when it wasn't (and it says so). */
-  const keepDraft = async (): Promise<string | null | "closed"> => {
+  /**
+   * The draft's status once kept, or null when it wasn't (and it says so).
+   * `leaving`: the page goes as soon as it is.
+   */
+  const keepDraft = async (
+    leaving = false,
+  ): Promise<string | null | "closed"> => {
     if (!holds()) return null;
     setSavingLater(true);
     signedOut.current = false;
-    if (!resumed) sayTyping(true);
+    if (!resumed) sayTyping(true, { leaving });
     try {
       const { status } = await saveDraft();
-      sayTyping(false);
+      sayTyping(false, { leaving });
       forget();
       return status;
     } catch (cause) {
@@ -625,7 +630,7 @@ export const OnboardingItemForm = ({
       const message =
         cause instanceof Error ? cause.message : "The draft wasn't saved.";
       signedOut.current = message === SIGNED_OUT_MESSAGE;
-      if (!signedOut.current) sayTyping(false);
+      if (!signedOut.current) sayTyping(false, { leaving });
       notify(message, { tone: "error", ...signInAgain(message) });
       return null;
     } finally {
@@ -897,7 +902,7 @@ export const OnboardingItemForm = ({
     typed: halfTyped,
     keep: async () => {
       if ((await look()) === "closed") return "closed";
-      const status = await latestKeep.current();
+      const status = await latestKeep.current(true);
       return status === "closed" ? status : status !== null;
     },
     signedOut: () => signedOut.current,
@@ -1027,7 +1032,7 @@ export const OnboardingItemForm = ({
     const stopped: AddOutcome = {
       how: "stopped",
       keep: async () => {
-        const status = await latestKeep.current();
+        const status = await latestKeep.current(true);
         return status === "closed" ? status : status !== null;
       },
     };

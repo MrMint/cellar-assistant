@@ -662,6 +662,37 @@ describe("Close over a typed bottle (START-1)", () => {
     assert.equal(count("DiscardNeedsDetailsDraft"), 1);
   });
 
+  test("X never has the router write /add again: it would undo the leaving (R-509)", async () => {
+    // Next's own entries carry `__NA`, and it draws any write that doesn't.
+    window.history.replaceState({ __NA: true }, "", "/add?mode=bottle");
+    const real = window.history.replaceState;
+    const drawn: unknown[] = [];
+    const addresses: string[] = [];
+    window.history.replaceState = (state, unused, url) => {
+      if (state?.__NA !== true) drawn.push(url);
+      addresses.push(String(url));
+      real.call(window.history, state, unused, url);
+    };
+    try {
+      await openForm();
+      await typeName("Half a name");
+      await click(button(/Close/), "Close");
+      assert.equal(closed, 1);
+      assert.deepEqual(drawn, []);
+      assert.deepEqual(addresses, [
+        "/add?mode=bottle&typing=1",
+        "/add?mode=bottle",
+      ]);
+      assert.deepEqual(
+        toasts.map((t) => t.title),
+        ["Kept in To finish"],
+      );
+    } finally {
+      window.history.replaceState = real;
+      real.call(window.history, null, "", "/add");
+    }
+  });
+
   test("it can't be kept: the form stays with what was typed; the next X leaves", async () => {
     await openForm();
     await typeName("Half a name");
