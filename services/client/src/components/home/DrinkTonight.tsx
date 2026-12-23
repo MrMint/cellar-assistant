@@ -43,11 +43,8 @@ export function DrinkTonight({ first }: { first: TonightAnswer }) {
         <button
           type="button"
           aria-haspopup="dialog"
-          aria-label={
-            lead === undefined
-              ? "Drink tonight, all skipped until tomorrow"
-              : `${line}: ${lead.name}`
-          }
+          // WCAG 2.5.3: the two lines as they are drawn (R-564).
+          aria-label={`${lead?.name ?? "Drink tonight"}, ${line}`}
           data-slot="drink-tonight-row"
           onClick={() => {
             feedback("press");

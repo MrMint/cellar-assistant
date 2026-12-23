@@ -114,10 +114,14 @@ test("a new place is saved at once, and only its creator can see it", async ({
   ).toBe("CreatePlacePayload");
   expect(body?.data?.createPlace?.place?.reviewStatus).toBe("PENDING");
 
-  // The form says what happened, in words: saved, and whose it is.
+  // The app says what happened, in words: saved, and whose it is. Said once
+  // (R-563): on a phone that is the toast, and the form's own line, which is
+  // for `md` up, is in the page but not drawn.
   await expect(
-    page.getByText("Only you see it until it’s checked."),
-  ).toBeVisible({ timeout: 15_000 });
+    page
+      .getByText("Only you see it until it’s checked.")
+      .filter({ visible: true }),
+  ).toHaveCount(1, { timeout: 15_000 });
   await expect(page).toHaveURL(new RegExp(`/map\\?placeId=${placeId}`));
 
   await hold("pending");

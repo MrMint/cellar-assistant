@@ -7,6 +7,7 @@ import {
   useLayoutEffect,
   useRef,
 } from "react";
+import { DOUBLE_TAP_MS } from "@/components/app/double-tap";
 import { gesture } from "@/lib/motion";
 
 /** Two taps this close are one place. */
@@ -39,11 +40,16 @@ const isSamePlace = (
  * tap, and after the list last moved. A tap anywhere else, or on the same
  * control, is left alone, and so are keys.
  *
+ * With a `layout`, the wait is for what moved: while it stays as it was, only
+ * the second half of a double tap does nothing. A button that takes another's
+ * place there (the camera is off, "Use a photo") was put there to be pressed
+ * (R-561).
+ *
  * Goes around the list and any sheet its rows open (React's tree, so one in a
  * portal counts).
  */
 export function SteadyTaps({
-  layout = "",
+  layout,
   children,
 }: {
   /** Changes whenever what stands where does. */
@@ -80,6 +86,9 @@ export function SteadyTaps({
     // So does a screen reader's press that gives no place at all.
     if (event.clientX === 0 && event.clientY === 0) return;
     const at = performance.now();
+    // Nothing moved since the last tap: what is here now is meant.
+    const still = (tap: Tap) =>
+      layout !== undefined && moved.current.at < tap.at;
     const control = controlOf(event.target);
     const before = last.current;
     if (
@@ -87,7 +96,8 @@ export function SteadyTaps({
       control !== null &&
       control !== before.control &&
       isSamePlace(event, before) &&
-      (at - before.at < SAME_TAP_MS || at - moved.current.at < gesture.holdMs)
+      (at - before.at < (still(before) ? DOUBLE_TAP_MS : SAME_TAP_MS) ||
+        at - moved.current.at < gesture.holdMs)
     ) {
       event.preventDefault();
       event.stopPropagation();
