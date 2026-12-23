@@ -7,6 +7,7 @@ import {
   MOST_BOTTLES,
   type SelectAct,
   type SelectAction,
+  type Untaken,
 } from "./useSelectActs";
 
 const VERBS: Record<
@@ -101,6 +102,13 @@ export const againWords = (act: SelectAct, again: Again): string =>
   again.same
     ? "Try again"
     : `${VERBS[act.action].go} ${formatCount(again.picks.length)}`;
+
+/** A press that was not taken, and why: "1 not finished: …" (R-381). */
+export const untakenWords = ({ action, count, to }: Untaken): string => {
+  const where =
+    to === null ? "" : ` to ${to.name === null ? "your new cellar" : to.name}`;
+  return `${formatCount(count)} not ${VERBS[action].done}${where}: the answer for the ones before hadn’t come`;
+};
 
 /** Some of an act's bottles were deleted, or left your cellars, meanwhile. */
 export const goneWords = (gone: number): string =>

@@ -97,7 +97,8 @@ export function FinishedDiary({
     () => ({
       tiles: rows.map((entry) => diaryTile(entry.cell, cellarId)),
       total,
-      page: initial,
+      // With the rows and the total: a newer one counts once they are its own.
+      page: list.firstPage,
       readAll: async (): Promise<PickTile[]> => {
         const args = JSON.parse(filterKey) as DiaryArgs;
         const all: PickTile[] = [];
@@ -121,7 +122,7 @@ export function FinishedDiary({
         }
       },
     }),
-    [rows, total, initial, client, cellarId, filterKey],
+    [rows, total, list.firstPage, client, cellarId, filterKey],
   );
   const picks = useDiaryPicks(diary);
   const entries =

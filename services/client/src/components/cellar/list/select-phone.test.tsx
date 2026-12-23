@@ -50,6 +50,8 @@ let fails: Record<string, string> = {};
 let lose: "after" | "before" | null = null;
 /** Nothing gets through. */
 let down = false;
+/** Holds back the answer to which bottles of a batch went. */
+let split: Promise<void> | null = null;
 let batch: Record<string, unknown> | null = null;
 let went: string[] = [];
 const start = Date.now();
@@ -183,6 +185,7 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
       input: (variables.input ?? variables) as Record<string, unknown>,
     });
   if (down) throw new TypeError("Failed to fetch");
+  if (op === "SelectBatchBottles" && split !== null) await split;
   const write = /^(Move|Finish|PutBack)Bottles$/.test(op);
   const lost = write ? lose : null;
   if (write) lose = null;
@@ -281,6 +284,7 @@ beforeEach(async () => {
   fails = {};
   lose = null;
   down = false;
+  split = null;
   batch = null;
   client = new Client({
     url: "http://localhost/api/graphql",
@@ -662,6 +666,83 @@ describe("a lost answer is not a refusal (R-356)", () => {
   });
 });
 
+describe("a press on others while an answer is lost (R-381)", () => {
+  /** b1 is finished, its answer is lost, and b2 is ticked in its place. */
+  const loseTheFirst = async () => {
+    lose = "after";
+    const reach = globalThis.fetch;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      try {
+        return await reach(...args);
+      } finally {
+        down = true;
+      }
+    }) as typeof fetch;
+    try {
+      await tap(slot("cellar-select"));
+      await tap(box("b1"));
+      await tap(slot("cellar-select-finish"));
+    } finally {
+      globalThis.fetch = reach;
+    }
+    assert.match(dock(), /Couldn’t reach the server/);
+    await tap(named(/^Stop selecting$/));
+    await tap(slot("cellar-select"));
+    await tap(box("b2"));
+  };
+  const untaken = /1 not finished: the answer for the ones before hadn’t come/;
+
+  test("still offline: it says it wasn't done and why, and goes on saying it beside the first one's result", async () => {
+    await loseTheFirst();
+    await tap(slot("cellar-select-finish"));
+    assert.match(dock(), untaken);
+    down = false;
+    await settle(2_100);
+    assert.match(dock(), /Finished 1/);
+    assert.ok(named(/^Undo/), "the first can be undone");
+    assert.match(dock(), untaken);
+    assert.equal(batches().length, 1);
+    // Still ticked, so one more press does it.
+    await tap(slot("cellar-select-finish"));
+    assert.deepEqual(ids(1), ["b2"]);
+    assert.doesNotMatch(dock(), /not finished/);
+  });
+
+  test("just back online: the first one's result, and what wasn't done", async () => {
+    await loseTheFirst();
+    down = false;
+    await tap(slot("cellar-select-finish"));
+    await settle();
+    assert.match(dock(), /Finished 1/);
+    assert.ok(named(/^Undo/));
+    assert.match(dock(), untaken);
+  });
+
+  test("bottles the first act had already taken are not said to be left", async () => {
+    await loseTheFirst();
+    await tap(box("b1"));
+    await tap(slot("cellar-select-finish"));
+    assert.match(dock(), untaken);
+    down = false;
+    await settle(2_100);
+    assert.match(dock(), /Finished 1/);
+    assert.match(dock(), untaken);
+  });
+
+  test("a move not made says where to; it goes when the result is closed", async () => {
+    await loseTheFirst();
+    down = false;
+    await tap(slot("cellar-select-move"));
+    await settle(100);
+    await tap(slot("cellar-select-target"));
+    await settle();
+    assert.match(dock(), /Finished 1/);
+    assert.match(dock(), /1 not moved to Lake House: /);
+    await tap(named(/^(Close|Dismiss)/));
+    assert.doesNotMatch(dock(), /not moved/);
+  });
+});
+
 describe("Finished is counted once (R-355, R-358, R-361)", () => {
   const finished = (
     entries: readonly ReturnType<typeof diaryEntry>[],
@@ -759,6 +840,95 @@ describe("Finished is counted once (R-355, R-358, R-361)", () => {
     assert.equal(head(), "1 selected", "the one out of sight stays");
     assert.equal(all(), "Select all 2");
   });
+
+  /** A diary of these, of which only the first `drawn` rows are loaded. */
+  const paged = (of: readonly Entry[], drawn: number) => {
+    const tiles = of.map((e) => diaryTile(e.cell, "c2"));
+    const diary = {
+      tiles: tiles.slice(0, drawn),
+      total: of.length,
+      page: {},
+      readAll: async () => tiles,
+    };
+    const Paged = () => {
+      useDiaryPicks(diary);
+      return null;
+    };
+    return <Paged />;
+  };
+
+  test("Clear drops the finished ones not loaded too, and leaves those from In cellar (R-382)", async () => {
+    await tap(slot("cellar-select"));
+    await tap(box("b1"));
+    await tap(box("b2"));
+    const home = {
+      source: { kind: "cellar", id: "c1", name: "Home" },
+    } as const;
+    await finished(f, { ...home, body: paged(f, 1) });
+    await tap(slot("cellar-select-all"));
+    assert.equal(head(), "5 selected");
+    await tap(slot("cellar-select-clear"));
+    assert.equal(head(), "2 selected");
+    assert.equal(all(), "Select all 3");
+  });
+
+  describe("whatever comes first, the page or which ones went (R-384)", () => {
+    const six = ["f1", "f2", "f3", "f4", "f5", "f6"].map(diaryEntry);
+    const left = six.slice(2);
+    const late = () => {
+      let come = () => {};
+      split = new Promise((resolve) => {
+        come = resolve;
+      });
+      return async () => {
+        await act(async () => come());
+        await settle();
+      };
+    };
+
+    test("all of it loaded", async () => {
+      fails = { f3: "INTERNAL" };
+      const come = late();
+      await finished(six);
+      await tap(slot("cellar-select"));
+      for (const id of ["f1", "f2", "f3"]) await tap(row(id));
+      await tap(slot("cellar-select-put-back"));
+      await finished(left);
+      await come();
+      await tap(named(/^Stop selecting$/));
+      await tap(slot("cellar-select"));
+      assert.equal(all(), "Select all 4");
+    });
+
+    test("some of it not loaded", async () => {
+      fails = { f3: "INTERNAL" };
+      const come = late();
+      await finished(six, { body: paged(six, 2) });
+      await tap(slot("cellar-select"));
+      await tap(slot("cellar-select-all"));
+      await tap(slot("cellar-select-put-back"));
+      const more = ["f3", "f7", "f8"].map(diaryEntry);
+      await finished(more, { body: paged(more, 1) });
+      await come();
+      await tap(named(/^Stop selecting$/));
+      await tap(slot("cellar-select"));
+      assert.equal(all(), "Select all 3");
+    });
+
+    test("the rest put back on Try again, after the page came", async () => {
+      fails = { f3: "INTERNAL" };
+      await finished(six, { body: paged(six, 2) });
+      await tap(slot("cellar-select"));
+      await tap(slot("cellar-select-all"));
+      await tap(slot("cellar-select-put-back"));
+      const more = ["f7", "f8", "f3"].map(diaryEntry);
+      await finished(more, { body: paged(more, 1) });
+      await tap(named(/^Try again$/));
+      await tap(slot("cellar-select"));
+      // f3 isn't loaded, and only it is still in the total.
+      assert.equal(all(), "Select all 2");
+    });
+  });
 });
 
 describe("selecting leaves the list where it was (R-362, R-365)", () => {
@@ -775,6 +945,10 @@ describe("selecting leaves the list where it was (R-362, R-365)", () => {
       const over = slot("cellar-select-head") === null ? 200 : 0;
       const top =
         at === undefined ? 0 : over + Number(at) * 300 - scroller.scrollTop;
+      if (this === scroller) return new DOMRect(0, 0, 390, 844);
+      // The Added today rail's tiles have no id, and stand over the list.
+      if (this.closest('[data-slot="cellar-added-today-tile"]') !== null)
+        return new DOMRect(0, 265 - scroller.scrollTop, 100, 300);
       return new DOMRect(0, top, 100, at === undefined ? 0 : 300);
     };
   });
@@ -810,9 +984,7 @@ describe("selecting leaves the list where it was (R-362, R-365)", () => {
     assert.equal(scroller.scrollTop, 700);
   });
 
-  test("Select from a peek keeps that bottle where it was", async () => {
-    scroller.scrollTop = 700;
-    const link = document.querySelector<HTMLElement>('[data-key="b2"] a');
+  const peekAt = async (link: HTMLElement | null) => {
     assert.ok(link);
     await act(async () => {
       link.dispatchEvent(
@@ -827,7 +999,29 @@ describe("selecting leaves the list where it was (R-362, R-365)", () => {
     });
     await tap(slot("cellar-peek-select"));
     assert.equal(head(), "1 selected");
+  };
+
+  test("Select from a peek keeps that bottle where it was", async () => {
+    scroller.scrollTop = 700;
+    await peekAt(document.querySelector('[data-key="b2"] a'));
     assert.equal(scroller.scrollTop, 500);
+  });
+
+  test("Select from a peek in Added today brings the ticked bottle to where it was held (R-383)", async () => {
+    await draw({
+      bottles: [1, 2, 3, 4, 5, 6, 7, 8].map((i) =>
+        bottle(i, i === 8 ? { addedAt: new Date().toISOString() } : {}),
+      ),
+    });
+    await peekAt(
+      document.querySelector(
+        '[data-slot="cellar-added-today-tile"] [data-key="b8"] a',
+      ),
+    );
+    assert.equal(slot("cellar-added-today"), null);
+    assert.equal(box("b8")?.checked, true);
+    // The tile is 2400 down the list; the one held stood at 265.
+    assert.equal(scroller.scrollTop, 2_400 - 265);
   });
 
   test("at the top it stays at the top", async () => {
