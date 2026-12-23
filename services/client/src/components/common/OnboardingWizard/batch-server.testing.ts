@@ -25,14 +25,51 @@ const refusal = (code: string, reason: string | null = null) => ({
   message: "batch 7f2 of cellar_items refused",
 });
 
+/** `DraftBottles`: which of the ids asked for are in a cellar. */
+export const bottlesIn = (
+  shelf: ReadonlyMap<string, { cellarId: string; item: Item }>,
+  asked: Variables,
+) => ({
+  myCellars: {
+    __typename: "CellarConnection",
+    edges: [
+      ...new Set([...shelf.values()].map(({ cellarId }) => cellarId)),
+    ].map((cellarId) => ({
+      node: {
+        __typename: "Cellar",
+        id: cellarId,
+        ...Object.fromEntries(
+          [0, 1, 2, 3, 4, 5].map((n) => {
+            const id = String(asked[`id${n}`]);
+            const bottle = shelf.get(id);
+            return [
+              `bottle${n}`,
+              bottle?.cellarId === cellarId
+                ? {
+                    __typename: "CellarItem",
+                    id,
+                    createdAt: "2030-01-01T00:00:00Z",
+                    item: { __typename: "Wine", name: "", ...bottle.item },
+                  }
+                : null,
+            ];
+          }),
+        ),
+      },
+    })),
+  },
+});
+
 export const batchServer = ({
   put,
   take,
   refuses = () => false,
+  nameOf = (cellarId) => cellarId,
 }: {
   put: (bottleId: string, item: Item, cellarId: string) => void;
   take: (bottleIds: readonly string[], cellarId: string) => readonly string[];
   refuses?: (cellarId: string) => boolean;
+  nameOf?: (cellarId: string) => string;
 }) => {
   const batches = new Map<string, Batch>();
   /** So many of an add's bottles fail, and again on each resume. */
@@ -74,7 +111,7 @@ export const batchServer = ({
                     cellar: {
                       __typename: "Cellar",
                       id: batch.cellarId,
-                      name: batch.cellarId,
+                      name: nameOf(batch.cellarId),
                     },
                   },
                 },

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
 import type { ReactNode } from "react";
+import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/add" });
 (
@@ -24,6 +25,12 @@ mock.module("@/components/app/BottomSheet", () => ({
 
 let refused = false;
 const filedInto: unknown[] = [];
+let shelf: string[] = [];
+const batches = batchServer({
+  put: (_id, _item, cellarId) => shelf.push(cellarId),
+  take: (ids) => ids,
+  refuses: () => refused,
+});
 globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
   const search = new URL(String(url)).searchParams;
   const { query, variables } = (
@@ -35,7 +42,9 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
       : JSON.parse(init.body)
   ) as { query: string; variables: Record<string, unknown> };
   const op = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1];
-  if (op === "AddItemToCellarFromItem") filedInto.push(variables.cellarId);
+  if (op === "AddBottles") {
+    filedInto.push((variables.input as { cellarId: string }).cellarId);
+  }
   const data = {
     itemOnboarding: {
       __typename: "ItemOnboarding",
@@ -66,17 +75,13 @@ globalThis.fetch = (async (url: unknown, init?: { body?: string }) => {
         ],
       },
     },
-    addItemToCellar: refused
-      ? { __typename: "ForbiddenError", code: "FORBIDDEN", message: "no" }
-      : {
-          __typename: "CellarItem",
-          id: (variables.input as { cellarItemId?: string } | undefined)
-            ?.cellarItemId,
-        },
     myCellars: { __typename: "CellarConnection", edges: [] },
     resolveItemOnboardingCandidate: {
       __typename: "ItemOnboardingCandidateResolution",
     },
+    ...((op !== undefined && op in batches.answers
+      ? batches.answers[op as keyof typeof batches.answers](variables)
+      : {}) as object),
   };
   return new Response(JSON.stringify({ data }), {
     status: 200,
@@ -98,6 +103,8 @@ beforeEach(() => {
   document.body.append(container);
   root = createRoot(container);
   filedInto.length = 0;
+  shelf = [];
+  batches.reset();
   refused = false;
 });
 afterEach(async () => {
@@ -169,6 +176,7 @@ test("asks first, files there, and the answer stands for a retry", async () => {
   await act(async () => primary().click());
   await settle();
   assert.deepEqual(filedInto, ["c-lake", "c-lake"]);
+  assert.deepEqual(shelf, ["c-lake"], "one bottle");
   assert.deepEqual(into, ["c-lake"]);
 });
 

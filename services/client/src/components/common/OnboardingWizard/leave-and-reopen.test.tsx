@@ -1285,8 +1285,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
   };
   const ids = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => draftBottleId(id, 0, i));
-  const filedInto = () =>
-    addsSent().map(({ cellarId }) => cellarId);
+  const filedInto = () => addsSent().map(({ cellarId }) => cellarId);
 
   test("item saved, bottle lost: reopened, it says so and adds it with the draft's id", async () => {
     const id = newDraft();
@@ -1327,7 +1326,10 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
       assert.equal(shelf.size, 0);
       assert.equal(toasts.at(-1)?.title, "Took back 2.");
       await click(button(/\|(Add 2 |Add to catalog)/), "Add");
-      assert.match(said(), where === "no cellar" ? /Added to the catalog/ : /2 beers added/);
+      assert.match(
+        said(),
+        where === "no cellar" ? /Added to the catalog/ : /2 beers added/,
+      );
       assert.equal(shelf.size, where === "no cellar" ? 0 : 2);
     });
   }
@@ -1632,7 +1634,10 @@ describe("Add from Want to try (H-47)", () => {
     );
     assert.equal(count("SetWantToTry"), 0, "nothing before the save");
     await click(button(/^\|(Looks right|Confirm)/) ?? nameInput(), "confirm");
-    await click(button(want ? /Add to Want to try/ : /Add a (beer|bottle)/), "Add");
+    await click(
+      button(want ? /Add to Want to try/ : /Add a (beer|bottle)/),
+      "Add",
+    );
   };
   const wants = () => sent.filter((s) => s.operationName === "SetWantToTry");
 
@@ -1741,7 +1746,9 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.ok(nameInput(), `the form: ${document.body.textContent}`);
   };
   const countInput = () =>
-    document.querySelector<HTMLInputElement>('input[aria-label="Type a number"]');
+    document.querySelector<HTMLInputElement>(
+      'input[aria-label="Type a number"]',
+    );
   const setCount = async (value: string) => {
     const input = countInput();
     assert.ok(input);
@@ -1904,8 +1911,9 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     document.querySelector<HTMLInputElement>(`[name="attributes.${name}"]`)
       ?.value;
   const countShown = () =>
-    document.querySelector<HTMLInputElement>('input[aria-label="Type a number"]')
-      ?.value;
+    document.querySelector<HTMLInputElement>(
+      'input[aria-label="Type a number"]',
+    )?.value;
 
   test("R-97: No vintage and the region it was kept with are there", async () => {
     read = saved();
@@ -2804,11 +2812,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     await click(button(/Add 5 /), "Add again");
     assert.equal(shelf.size, 5);
     assert.deepEqual(
-      [
-        ...new Set(
-          addsSent().map(({ cellarId }) => cellarId),
-        ),
-      ],
+      [...new Set(addsSent().map(({ cellarId }) => cellarId))],
       ["attic"],
     );
   });
@@ -3235,11 +3239,7 @@ describe("a back label read into a stored draft (R-280)", () => {
       n,
     );
     assert.deepEqual(
-      [
-        ...new Set(
-          addsSent().map(({ cellarId }) => cellarId),
-        ),
-      ],
+      [...new Set(addsSent().map(({ cellarId }) => cellarId))],
       [cellar],
     );
   };
@@ -3634,8 +3634,7 @@ describe("the visit's cellar (R-302)", () => {
       {...over}
     />
   );
-  const into = () =>
-    addsSent().map(({ cellarId }) => cellarId);
+  const into = () => addsSent().map(({ cellarId }) => cellarId);
   const typeOne = async (name: string, add = /\|Add a (beer|bottle|can)/) => {
     await click(button(/Type it/), "Type it");
     await typeName(name);

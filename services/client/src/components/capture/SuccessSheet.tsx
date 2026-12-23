@@ -112,7 +112,9 @@ export function SuccessSheet({
       : "Added to the catalog"
     : added > 0 && alreadyIn >= added
       ? "Already added"
-      : `${unitCount(itemType, added)} added`;
+      : // YA-3: those in from before are not said to be added. With the row up
+        // it is the row's number.
+        `${unitCount(itemType, counts ? added : added - alreadyIn)} added`;
   // YA-3: some were in from before; and there may be more of it there.
   const before =
     alreadyIn > 0

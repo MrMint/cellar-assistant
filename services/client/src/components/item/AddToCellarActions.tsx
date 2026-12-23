@@ -18,6 +18,7 @@ import {
 } from "@/components/capture/which-one/add-batch";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { addRefusedWords } from "@/components/common/OnboardingWizard/draft-bottles";
 import { addItemHref } from "@/components/item-api/itemTypes";
 import { announceSave } from "@/components/pwa/install-prompt";
 import { Button } from "@/components/ui/button";
@@ -322,7 +323,7 @@ export const AddToCellarSheet = ({
     if (!result.ok) {
       setError(
         landed === null
-          ? result.error.message
+          ? addRefusedWords(result.error.code)
           : makeItProblem(result.error.reason),
       );
       return;

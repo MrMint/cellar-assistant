@@ -77,8 +77,11 @@ export const addDraftBottles = async (
   ) {
     throw addRefused("CONFLICT");
   }
-  // They are in: that they can't be named is no reason to say otherwise.
-  const ids = await batchBottleIds(client, batchId).catch(() => []);
+  // They are in: that they can't be named is no reason to say otherwise. But
+  // an Undo names them, so asked twice.
+  const ask = () => batchBottleIds(client, batchId).catch(() => []);
+  const first = await ask();
+  const ids = first.length > 0 ? first : await ask();
   return {
     ...(oneByOne.length === 0 ? { batchId } : {}),
     count: oneByOne.length + bottlesDone,

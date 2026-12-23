@@ -163,7 +163,7 @@ describe("the add sheet's vintage strip (F-202)", () => {
   const named = (name: string) =>
     buttons().find((b) => b.textContent?.trim() === name);
 
-  test("a dated item: 2019 / Other vintage / NV above Bottles, 2019 picked", async () => {
+  test("a dated item: 2019 / Other vintage / NV above the count, 2019 picked", async () => {
     summaryVintage = "2019-01-01";
     await sheet();
     const group = dialog()?.querySelector('[role="radiogroup"]');
@@ -173,9 +173,16 @@ describe("the add sheet's vintage strip (F-202)", () => {
       ["2019", "Other vintage", "NV"],
     );
     assert.equal(radios()[0]?.getAttribute("aria-checked"), "true");
-    // Above the stepper, in the board's order.
+    // Above the count row, in the board's order.
     const text = dialog()?.textContent ?? "";
-    assert.ok(text.indexOf("Vintage") < text.indexOf("Bottles"));
+    assert.ok(text.indexOf("Vintage") < text.indexOf("Already open"));
+    const count = dialog()?.querySelector(
+      'fieldset[aria-label="How many bottles"]',
+    );
+    assert.ok(count && group);
+    assert.ok(
+      group.compareDocumentPosition(count) & Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     // The commit stands alone: no Other vintage button in the footer.
     const plain = buttons().filter(
       (b) =>

@@ -431,10 +431,10 @@ describe("camera chrome per the board (FI1-3, W1-16, FI1-20)", () => {
 describe("the strip's foot and marks (FI1-4)", () => {
   const entry = (id: string, status: StripEntry["status"]): StripEntry =>
     ({ id, status, photo: "data:image/jpeg;base64,AA==" }) as StripEntry;
-  const strip = (entries: StripEntry[]) => (
+  const strip = (entries: StripEntry[], onOpenPhotos = () => {}) => (
     <CaptureStrip
       entries={entries}
-      onOpenPhotos={() => {}}
+      onOpenPhotos={onOpenPhotos}
       onFinish={() => {}}
       onAddNew={() => {}}
       onUndo={() => {}}
@@ -442,11 +442,14 @@ describe("the strip's foot and marks (FI1-4)", () => {
   );
   const rail = () => container.querySelector('[data-slot="strip-rail"]');
 
-  test("one photo: the chevron, no sum", async () => {
-    await mount(strip([entry("a", "added")]));
+  test("one photo: no rail and no sum; its line opens the photos", async () => {
+    let opened = 0;
+    await mount(strip([entry("a", "added")], () => (opened += 1)));
     assert.equal(container.querySelector('[data-slot="strip-sum"]'), null);
-    assert.doesNotMatch(rail()?.textContent ?? "", /added/);
-    assert.ok(rail()?.querySelector("svg.lucide-chevron-up"));
+    assert.equal(rail(), null);
+    const line = container.querySelector<HTMLElement>('[role="status"] button');
+    await act(async () => line?.click());
+    assert.equal(opened, 1);
   });
 
   test("more photos: the sum and the chevron", async () => {

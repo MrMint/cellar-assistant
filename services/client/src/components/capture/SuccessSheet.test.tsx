@@ -42,20 +42,29 @@ afterEach(async () => {
 describe("SuccessSheet", () => {
   test("bottles just added are counted", async () => {
     const words = await said({ added: 3, alreadyIn: 0 });
-    assert.match(words, /\+3 bottles/);
-    assert.match(words, /You now have 3/);
+    assert.match(words, /3 bottles added/);
+    assert.doesNotMatch(words, /there now/);
+  });
+
+  test("more of it there than this add put in: how many there are now", async () => {
+    assert.match(
+      await said({ added: 2, alreadyIn: 0 }),
+      /2 bottles added.*In Home Cellar · 3 there now/,
+    );
   });
 
   test("YA-3: bottles in already are not claimed as added", async () => {
     const words = await said({ added: 3, alreadyIn: 3 });
-    assert.doesNotMatch(words, /\+3|now have/);
+    assert.doesNotMatch(words, /bottles? added/);
     assert.match(
       words,
-      /Tempier is in Home Cellar already\. Nothing more was added\. You have 3\./,
+      /3 bottles were in Home Cellar already\. Nothing more was added\./,
     );
   });
 
   test("YA-3: some were in: only the new ones are counted", async () => {
-    assert.match(await said({ added: 3, alreadyIn: 2 }), /\+1 bottle(?!s)/);
+    const words = await said({ added: 3, alreadyIn: 2 });
+    assert.match(words, /1 bottle added/);
+    assert.match(words, /2 of them were in already/);
   });
 });

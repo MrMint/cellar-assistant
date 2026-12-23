@@ -120,10 +120,12 @@ const render = async (node: ReactNode) => {
   );
   await flush();
 };
-const ops = () => sent.map((s) => s.operationName);
+/** What was asked of the server, past the looks at whether a bottle is in. */
+const ops = () =>
+  sent.map((s) => s.operationName).filter((name) => name !== "DraftNow");
 const submit = async () => {
   const add = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => /Add a bottle/.test(b.textContent ?? ""),
+    (b) => /Add a beer/.test(b.textContent ?? ""),
   );
   assert.ok(add, "the primary");
   await act(async () => add.click());
@@ -186,6 +188,8 @@ describe("adding a typed bottle", () => {
         defaultValues={beer()}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     await submit();
@@ -207,6 +211,8 @@ describe("adding a typed bottle", () => {
         defaultValues={beer()}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     await submit();
@@ -224,6 +230,8 @@ describe("adding a typed bottle", () => {
         )}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     await submit();
@@ -271,6 +279,8 @@ describe("a half-typed bottle (START-1)", () => {
         defaultValues={emptyDefaults()}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     assert.equal(form.current?.typed, false);

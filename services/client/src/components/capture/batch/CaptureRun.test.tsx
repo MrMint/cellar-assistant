@@ -8,6 +8,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/cellars/c1/items/add" });
 (
@@ -39,8 +40,27 @@ mock.module("@/components/app/notify", () => ({
   },
 }));
 
+/** The bottle picked in Which one? goes in as a batch of one. */
+const batches = batchServer({ put: () => {}, take: (ids) => ids });
+const batchAnswer = (url: string, body?: string): object => {
+  const search = new URL(url, "http://localhost").searchParams;
+  const { query, variables } =
+    body === undefined
+      ? {
+          query: search.get("query") ?? "",
+          variables: JSON.parse(search.get("variables") ?? "{}"),
+        }
+      : JSON.parse(body);
+  const name = /(?:query|mutation)\s+(\w+)/.exec(query)?.[1] ?? "";
+  return name in batches.answers
+    ? (batches.answers[name as keyof typeof batches.answers](
+        variables,
+      ) as object)
+    : {};
+};
+
 // `toFinishCount` answers 5: three waited before this run's two.
-globalThis.fetch = (async () =>
+globalThis.fetch = (async (url: unknown, init?: { body?: string }) =>
   new Response(
     JSON.stringify({
       data: {
@@ -82,10 +102,10 @@ globalThis.fetch = (async () =>
             ],
           },
         },
-        addItemToCellar: { __typename: "CellarItem", id: "ci-picked" },
         resolveItemOnboardingCandidate: {
           __typename: "ItemOnboardingCandidateResolution",
         },
+        ...batchAnswer(String(url), init?.body),
       },
     }),
     { status: 200, headers: { "content-type": "application/json" } },

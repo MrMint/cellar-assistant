@@ -47,7 +47,7 @@ globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {
   const body = JSON.parse(String(init?.body ?? "{}")) as Sent;
   sent.push(body);
   const data = body.query.includes("mutation")
-    ? { addItemToCellar: { __typename: "NotFoundError", code: "NOT_FOUND" } }
+    ? { answer: { __typename: "NotFoundError", code: "NOT_FOUND" } }
     : body.query.includes("myCellars")
       ? { myCellars: { __typename: "CellarConnection", edges: [] } }
       : { itemOnboarding: draft };
@@ -133,8 +133,14 @@ describe("a finished draft whose bottles aren't in a cellar", () => {
     await tap(/^Lake House/);
     await tap(/^Add 2 bottles$/);
     assert.deepEqual(
-      writes().map(({ variables }) => variables.cellarId),
-      ["lake", "lake"],
+      writes().map(({ variables }) => {
+        const { cellarId, quantity } = variables.input as Record<
+          string,
+          unknown
+        >;
+        return { cellarId, quantity };
+      }),
+      [{ cellarId: "lake", quantity: 2 }],
     );
     assert.ok(document.querySelector('[role="alert"]')?.textContent);
     assert.ok(named(/^Add to Lake House$/), "still there to change");

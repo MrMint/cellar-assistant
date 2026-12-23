@@ -77,6 +77,8 @@ const render = async (
           defaultValues={defaults}
           onCreated={() => {}}
           cellarId="c1"
+          quantity={1}
+          onQuantity={() => {}}
           {...(sessionBarcode === undefined ? {} : { sessionBarcode })}
           {...more}
         />
@@ -104,7 +106,7 @@ const typeCode = async (value: string) => {
 };
 const add = async () => {
   const button = [...document.querySelectorAll("button")].find((b) =>
-    /Add a bottle/.test(b.textContent ?? ""),
+    /Add a beer/.test(b.textContent ?? ""),
   );
   assert.ok(button);
   await act(async () => button.click());
