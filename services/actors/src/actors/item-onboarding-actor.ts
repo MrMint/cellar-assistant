@@ -2977,6 +2977,8 @@ export class ItemOnboardingActor
                   name,
                   itemType: row.itemType,
                   vintage: row.vintage,
+                  // Of look-alikes as near, that maker's first.
+                  ...(row.maker === null ? {} : { maker: row.maker }),
                 },
               ])
             : [];

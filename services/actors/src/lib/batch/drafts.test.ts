@@ -25,6 +25,7 @@ import {
   systemCtx,
   userCtx,
 } from "@cellar-assistant/contracts";
+import { draftNeedOf } from "@cellar-assistant/contracts/draft-needs";
 import {
   batchEntries,
   beers,
@@ -44,7 +45,10 @@ import { CellarActor } from "../../actors/cellar-actor.ts";
 import { CheckInActor } from "../../actors/check-in-actor.ts";
 import { FlavourProfileActor } from "../../actors/flavour-profile-actor.ts";
 import { ItemActor } from "../../actors/item-actor.ts";
-import { ItemOnboardingActor } from "../../actors/item-onboarding-actor.ts";
+import {
+  ItemOnboardingActor,
+  onboardingRowToDto,
+} from "../../actors/item-onboarding-actor.ts";
 import { UserActor } from "../../actors/user-actor.ts";
 import { importDraftId } from "../cellar-import.ts";
 import type { DbOrTx } from "../db.ts";
@@ -2000,6 +2004,127 @@ describe("IMPORT", () => {
       expect(await bottlesIn(db, cellarId)).toHaveLength(6);
       expect(await winesOf(db, me)).toHaveLength(2);
       expect(await draftsOf(db, me)).toHaveLength(3);
+    });
+  });
+
+  it("begins at the bottles that go in, and none of a sure draft's (R-334)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      const rows = [
+        ...mixed(randomUUID()).slice(0, 6),
+        { ...READY, rowIndex: 6, vintage: 2091 },
+        { ...READY, rowIndex: 7, name: "x".repeat(201) },
+        { ...READY, rowIndex: 8, askWhichOne: true },
+        { ...READY, rowIndex: 9, style: null },
+      ];
+      const { deps } = depsOf(db);
+      const entries = await open(deps, runOf(me, importInto(cellarId)), {
+        page: 0,
+        rows,
+      });
+      // The drafts made of them say the same.
+      expect(entries.map(({ bottles }) => bottles)).toEqual([
+        2, 3, 0, 0, 0, 1, 0, 0, 0, 0,
+      ]);
+      const run = runOf(me, importInto(cellarId));
+      const results = await runDraftPage(
+        deps,
+        run,
+        entries.filter(({ seq }) => seq !== 1),
+      );
+      expect(results.map(({ bottles }) => bottles)).toEqual([
+        2, 0, 0, 0, 1, 0, 0, 0, 0,
+      ]);
+      expect(results.every(({ status }) => status === "DONE")).toBe(true);
+    });
+  });
+
+  it("counts the drafts an Undo left, changed since (R-338)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const ctx = userCtx(me, "r");
+      const cellarId = await seedCellar(db, me);
+      const w = jobWorld(db);
+      const batchId = randomUUID();
+      const made = await through(w, ctx, batchId, {
+        payload: importInto(cellarId),
+        call: {
+          page: 0,
+          rows: [
+            { ...READY, vintage: null },
+            { ...READY, rowIndex: 1, name: null },
+            { ...READY, rowIndex: 2, itemType: null, style: null },
+          ],
+        },
+      });
+      expect(made).toMatchObject({
+        bottlesTotal: 0,
+        drinksTotal: 3,
+        drinksDone: 3,
+        draftsMade: 3,
+        draftsStayed: 0,
+      });
+      expect(made.undoableUntil).not.toBeNull();
+      const draft = await activate(
+        createActor(
+          ItemOnboardingActor,
+          importDraftId(me, cellarId, batchId, 1),
+          db,
+        ),
+      );
+      await draft.saveDraft(ctx, { quantity: 4 });
+      expect(await through(w, ctx, batchId)).toMatchObject({
+        status: "UNDONE",
+        draftsMade: 0,
+        draftsStayed: 1,
+      });
+    });
+  });
+
+  it("keeps a drink by another maker as a draft that asks (R-336)", async () => {
+    await withDb(async (db) => {
+      const me = await seedUser(db);
+      const cellarId = await seedCellar(db, me);
+      const name = `Reserva ${randomUUID()}`;
+      const beer = await seedBeer(db, me, name);
+      const plain = await seedBeer(db, me, `Plain ${name}`);
+      await db.execute(sql`
+        with b as (insert into public.brands (name) values (${`Norton ${me}`}) returning id)
+        insert into public.item_brands (brand_id, beer_id, is_primary)
+        select id, ${beer}::uuid, true from b`);
+      const { deps } = depsOf(db);
+      const run = runOf(me, importInto(cellarId));
+      const row = {
+        itemType: "BEER",
+        itemId: beer,
+        name,
+        quantity: 3,
+      } as const;
+      const entries = await open(deps, run, {
+        page: 0,
+        rows: [
+          { ...row, rowIndex: 0, maker: "Somebody Else" },
+          { ...row, rowIndex: 1, maker: `  NORTON  ${me}` },
+          // One that says no maker says nothing against it.
+          { ...row, rowIndex: 2 },
+          { ...row, rowIndex: 3, itemId: plain, maker: "Somebody Else" },
+        ],
+      });
+      expect(entries.map(({ bottles }) => bottles)).toEqual([0, 3, 3, 0]);
+      const results = await runDraftPage(deps, run, entries);
+      const bySeq = [...results].sort((a, b) => a.seq - b.seq);
+      expect(bySeq.map(({ bottles }) => bottles)).toEqual([0, 3, 3, 0]);
+      const [draft] = await db
+        .select()
+        .from(itemOnboardings)
+        .where(
+          eq(itemOnboardings.id, importDraftId(me, cellarId, run.batchId, 0)),
+        );
+      const dto = onboardingRowToDto(draft as NonNullable<typeof draft>);
+      expect(draftNeedOf(dto)).toBe("SEVERAL_MATCHES");
+      expect(dto.displayMaker).toBe("Somebody Else");
+      expect(JSON.stringify(dto.defaults)).toContain(beer);
     });
   });
 

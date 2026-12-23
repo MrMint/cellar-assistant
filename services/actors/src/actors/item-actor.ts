@@ -110,6 +110,12 @@ import {
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  EARLIEST_YEAR,
+  ITEM_NAME_MAX,
+  isItemYear,
+  isNameTooLong,
+} from "@cellar-assistant/contracts/draft-needs";
+import {
   batchEntries,
   beers,
   brands as brandsTable,
@@ -387,18 +393,6 @@ const brandRowToDto = (type: ItemType, row: ItemBrandRow): ItemBrandDto => ({
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
 
-/** The longest name an item may have. The client's `ITEM_NAME_MAX` matches. */
-export const ITEM_NAME_MAX = 200;
-
-/** The oldest vintage an item may have. The client's `EARLIEST_YEAR` matches. */
-const EARLIEST_YEAR = 1700;
-
-/** This year, or the next one where the day has already turned. */
-const isPastYear = (year: number): boolean =>
-  Number.isInteger(year) &&
-  year >= EARLIEST_YEAR &&
-  year <= new Date(Date.now() + 86_400_000).getUTCFullYear();
-
 const isRealDate = (value: unknown): value is string => {
   const date = typeof value === "string" ? value.slice(0, 10) : "";
   return (
@@ -419,7 +413,7 @@ export const requireItemLimits = (
   type: ItemType,
   input: { readonly name?: string; readonly attributes?: unknown },
 ): void => {
-  if (input.name !== undefined && input.name.trim().length > ITEM_NAME_MAX) {
+  if (input.name !== undefined && isNameTooLong(input.name)) {
     throw new ValidationError(
       `item name must be ${ITEM_NAME_MAX} characters or fewer`,
     );
@@ -433,13 +427,13 @@ export const requireItemLimits = (
       if (!isRealDate(value)) {
         throw new ValidationError(`${key} must be a date`);
       }
-      if (!isPastYear(new Date(value).getUTCFullYear())) {
+      if (!isItemYear(new Date(value).getUTCFullYear())) {
         throw new ValidationError(
           `${key} must be from ${EARLIEST_YEAR} to this year`,
         );
       }
     } else if (kind === "year") {
-      if (!isPastYear(number)) {
+      if (!isItemYear(number)) {
         throw new ValidationError(
           `${key} must be a year from ${EARLIEST_YEAR} to this one`,
         );

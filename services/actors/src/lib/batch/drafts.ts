@@ -45,7 +45,10 @@ import {
   type StoredBatchEntry,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { DRAFT_KINDS } from "@cellar-assistant/contracts/draft-needs";
+import {
+  DRAFT_KINDS,
+  importNeedOf,
+} from "@cellar-assistant/contracts/draft-needs";
 import {
   batchEntries,
   cellarItems,
@@ -68,6 +71,7 @@ import {
   missingImportItems,
   type ParsedBatchRow,
   parseBatchRows,
+  rowsOfOtherMakers,
 } from "../cellar-import.ts";
 import { requireUuid } from "../uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../visibility.ts";
@@ -260,17 +264,26 @@ const openImport = async (
       `an import takes at most ${IMPORT_ROWS_MAX} rows`,
     );
   }
-  return fresh.map((row) => ({
+  const missing = new Set(
+    (await missingImportItems(db, fresh)).map(({ id }) => id),
+  );
+  const others = await rowsOfOtherMakers(db, fresh);
+  // R-336: nobody chose another maker's drink, so its draft asks Which one?
+  const kept = fresh.map((row) =>
+    row.itemId !== null &&
+    row.name !== null &&
+    others.has(row.rowIndex) &&
+    !missing.has(row.itemId)
+      ? { ...row, itemId: null, askWhichOne: true }
+      : row,
+  );
+  return kept.map((row) => ({
     kind: "ROW",
     subjectId: null,
     fromCellarId: null,
     toCellarId: cellarId,
-    // What may go in; a row that turns out to be a draft answers 0.
-    bottles:
-      row.itemId !== null ||
-      (row.name !== null && row.itemType !== null && !row.askWhichOne)
-        ? row.quantity
-        : 0,
+    // What goes in: a row sure to stay a draft holds none (R-334).
+    bottles: importNeedOf(row) === null ? row.quantity : 0,
     bottleIds: [],
     input: jsonOf(row),
   }));

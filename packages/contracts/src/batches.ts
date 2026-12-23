@@ -539,6 +539,8 @@ export type BottleBatchDto = JobDto & {
   readonly drinksDone: number;
   /** Drafts an import made. */
   readonly draftsMade: number;
+  /** Drafts an import made that its undo left, changed since (R-338). */
+  readonly draftsStayed: number;
   /** Moved bottles that had a spot and lost it (B14). */
   readonly locationsCleared: number;
   /**
