@@ -513,6 +513,15 @@ describe("importing a file", () => {
     assert.equal(server.calls[0]?.rows[0]?.style, "RED");
   });
 
+  test("a year the file calls NV is asked for as one, a blank isn't (H-179)", async () => {
+    await open();
+    await load("Name,Kind,Year\nAlpha,Red,NV\nBeta,Red,\nGamma,Red,2016\n");
+    assert.deepEqual(
+      ((server.matches.at(-1)?.rows ?? []) as Row[]).map((r) => r.nonVintage),
+      [true, undefined, undefined],
+    );
+  });
+
   test("a file of drafts alone says so, and can be undone", async () => {
     await open();
     await load("Name\nAlpha\n\n");
@@ -521,6 +530,17 @@ describe("importing a file", () => {
     await click(/^Undo$/);
     assert.equal([...server.batches.values()][0]?.status, "UNDONE");
     button(/^Send 1 to To finish$/);
+  });
+
+  test("a stopped file of drafts alone goes on (H-181)", async () => {
+    server.speed = 1;
+    await open();
+    await load("Name\nAlpha\nBeta\nGamma\n");
+    await click(/^Send 3 to To finish$/);
+    server.speed = 0;
+    await click(/^Stop$/);
+    await click(/^Send the rest$/);
+    assert.match(page(), /3 in To finish/);
   });
 
   const BIG = `Name,Kind,Year,Qty\n${Array.from({ length: 250 }, (_, i) => `Wine ${i},Red,2016,1`).join("\n")}\n`;
