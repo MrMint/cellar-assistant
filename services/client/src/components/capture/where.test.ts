@@ -15,8 +15,13 @@ mock.module("next/navigation", () => ({ usePathname: () => path }));
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { placeIdFromPath, rememberWherePick, useWhere } =
-  await import("./where");
+const {
+  captureHrefFor,
+  forgetWhere,
+  placeIdFromPath,
+  rememberWherePick,
+  useWhere,
+} = await import("./where");
 const { setGeolocationCookie } = await import("@/lib/geo-cookie/client");
 
 let gone = false;
@@ -67,6 +72,15 @@ describe("the place of a place's page (V1-9)", () => {
       id: PLACE,
       name: "Cork & Barrel",
     });
+  });
+
+  test("LB13: ＋ says it was pressed on that place's page", async () => {
+    const where = await whereNow();
+    assert.equal(captureHrefFor(where ?? {}), `/add?place=${PLACE}&at=page`);
+    rememberWherePick({ kind: "place", id: "p1", name: "P", at: Date.now() });
+    path = "/";
+    assert.equal(captureHrefFor((await whereNow()) ?? {}), "/add?place=p1");
+    forgetWhere();
   });
 
   test("a place that isn't there, and other routes, are no place", async () => {

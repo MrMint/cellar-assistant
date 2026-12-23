@@ -13,18 +13,45 @@ mock.module("next/navigation", () => ({
   usePathname: () => "/",
   useSearchParams: () => new URLSearchParams(),
 }));
+const realAuth = { ...(await import("@/lib/api/auth-client")) };
+mock.module("@/lib/api/auth-client", () => ({
+  ...realAuth,
+  useSession: () => ({ session: { user: { id: "me" } }, status: "ready" }),
+}));
 
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 
 globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
   sent.push(String(init?.body ?? ""));
-  return new Response(JSON.stringify({ data: {} }), {
+  if (/CheckInNewDrink/.test(sent.at(-1) ?? "") && lost > 0) {
+    lost -= 1;
+    throw new TypeError("Failed to fetch");
+  }
+  const data = /CheckInNewDrink/.test(sent.at(-1) ?? "")
+    ? { answer: batch() }
+    : /UpdateDrinkLog/.test(sent.at(-1) ?? "")
+      ? { updateDrinkLog: { __typename: "ItemCheckIn", id: "entry" } }
+      : {};
+  return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
 }) as typeof fetch;
 const sent: string[] = [];
+/** How many answers to a new drink's check-in get lost. */
+let lost = 0;
+let made = 1;
+const batch = () => ({
+  __typename: "BottleBatch",
+  id: "batch",
+  action: "CHECK_IN_NEW",
+  status: made > 0 ? "DONE" : "FAILED",
+  finishedAt: "2026-12-22T00:00:00.000Z",
+  drinksDone: made,
+  checkInId: made > 0 ? "entry" : null,
+  cellars: { edges: [] },
+});
 
 const { Client, Provider, fetchExchange } = await import("urql");
 const { LogDrinkSheet } = await import("./LogDrinkSheet");
@@ -62,6 +89,8 @@ beforeEach(() => {
   n += 1;
   item = `w${n}`;
   sent.length = 0;
+  lost = 0;
+  made = 1;
 });
 const sheet = async (extra: Partial<Props> = {}) => {
   await render(
@@ -117,24 +146,111 @@ describe("LogDrinkSheet from a photo", () => {
     assert.doesNotMatch(logged()[0] ?? "", /file-1/);
   });
 
-  test("with the photo at the head, the form doesn't draw it again", async () => {
+  test("with the photo at the head, only its chip draws it again", async () => {
     await sheet({ startPhoto: START, head: { photoUrl: START.url } });
-    assert.equal(
-      document.querySelectorAll(`img[src="${START.url}"]`).length,
-      1,
-    );
+    assert.equal(document.querySelector('img[alt="What you drank"]'), null);
+    const chip = button("Photo: 1 photo");
+    assert.ok(chip?.querySelector(`img[src="${START.url}"]`));
   });
 
-  test("C10: a drink the catalog lacks is typed, not built", async () => {
-    const error = console.error;
-    console.error = () => {};
-    try {
-      await assert.rejects(
-        sheet({ subject: { draftId: "d1", name: "New", itemType: "BEER" } }),
-        /Not built/,
-      );
-    } finally {
-      console.error = error;
+  test("from ＋, a starting place is nothing to clear, and Where says none", async () => {
+    await sheet({
+      head: {},
+      defaultPlace: { id: "p1", name: "Lakeside Tap House" },
+    });
+    assert.equal(button("Clear"), undefined);
+    await press(button("Where: Lakeside Tap House"));
+    await press(button("Remove Lakeside Tap House"));
+    await press(button("Not at a place"));
+    assert.equal(button("Not at a place"), undefined);
+    await press(button("Check in"));
+    assert.doesNotMatch(logged()[0] ?? "", /placeId/);
+  });
+});
+
+describe("a drink the catalog lacks (C10)", () => {
+  const news = () =>
+    sent
+      .filter((body) => body.includes("CheckInNewDrink"))
+      .map((body) => JSON.parse(body).variables.input);
+  const NEW = () => ({ draftId: item, name: "New", itemType: "BEER" as const });
+
+  test("one tap makes it: no item, the photo and the place with it", async () => {
+    const saved: unknown[] = [];
+    await sheet({
+      subject: {
+        ...NEW(),
+        details: { fields: { name: "New" }, confirmedFields: ["name"] },
+      },
+      head: { line: "New to the catalog" },
+      startPhoto: START,
+      defaultPlace: { id: "p1", name: "Bar" },
+      onSaved: (entry) => saved.push(entry),
+    });
+    await press(button("Check in"));
+    const [input] = news();
+    assert.equal(input.draftId, item);
+    assert.equal(input.itemType, "BEER");
+    assert.deepEqual(input.fields, { name: "New" });
+    assert.deepEqual(input.log, { placeId: "p1", photoFileId: "file-1" });
+    assert.notEqual(input.batchId, input.checkInId);
+    assert.deepEqual(saved, [
+      {
+        entryId: input.checkInId,
+        drinkerCount: 1,
+        kind: "new",
+        score: null,
+        batchId: input.batchId,
+      },
+    ]);
+  });
+
+  test("sent again, in a second opening too, it is the one check-in", async () => {
+    lost = 2;
+    await sheet({ subject: NEW(), head: {} });
+    await press(button("Check in"));
+    assert.match(
+      document.body.textContent ?? "",
+      /Couldn’t check in. Try again./,
+    );
+    await press(button("Try again"));
+    await render(null);
+    await sheet({ subject: NEW(), head: {} });
+    await press(button("Check in"));
+    const tries = news();
+    assert.equal(tries.length, 3);
+    for (const input of tries) {
+      assert.equal(input.batchId, tries[0].batchId);
+      assert.equal(input.checkInId, tries[0].checkInId);
     }
+    // Checked in: the next of the same draft (after Undo) is another.
+    await render(null);
+    await sheet({ subject: NEW(), head: {} });
+    await press(button("Check in"));
+    assert.notEqual(news()[3].batchId, tries[0].batchId);
+    assert.notEqual(news()[3].checkInId, tries[0].checkInId);
+  });
+
+  test("what was typed after a lost answer is saved over it", async () => {
+    lost = 1;
+    await sheet({ subject: NEW(), head: {}, startPhoto: START });
+    await press(button("Check in"));
+    await press(button("Photo: 1 photo"));
+    await press(button("Remove photo"));
+    await press(button("Try again"));
+    const update = sent.find((body) => body.includes("UpdateDrinkLog"));
+    assert.deepEqual(JSON.parse(update ?? "{}").variables, {
+      id: news()[0].checkInId,
+      input: { photoFileId: null },
+    });
+  });
+
+  test("one that needs details says so, and the next try is a new one", async () => {
+    made = 0;
+    await sheet({ subject: NEW(), head: {} });
+    await press(button("Check in"));
+    assert.match(document.body.textContent ?? "", /needs more details/);
+    await press(button("Try again"));
+    assert.notEqual(news()[0].batchId, news()[1].batchId);
   });
 });

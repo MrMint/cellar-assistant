@@ -34,7 +34,8 @@ export const metadata: Metadata = { title: "Add a bottle" };
  * are an entry's explicit asks; `?draft=` reopens a bottle's read left
  * running in the background; `?photo=` carries in a photo taken elsewhere
  * (photo search's fallback, a label read that said "menu"); `?place=` is
- * where ＋ was pressed (the "At <place>" chip); `?back=1` beside `?draft=`
+ * where ＋ was pressed (`&at=page`: on that place's own page, so Label names
+ * it too); `?back=1` beside `?draft=`
  * opens that draft's back-label camera (H5-5, To finish's `Back label`);
  * `?cellar=none&want=1` adds a drink to Want to try, in no cellar (H-47);
  * `?barcode=` is a code Search didn't know, saved with the drink (H-78).
@@ -110,6 +111,7 @@ export default async function AddPage({
         resumeCellarId={one(params.cellar)}
         photoToken={photoTokenFrom(params.photo)}
         contextPlace={place}
+        fromPlacePage={one(params.at) === "page"}
         want={want}
         barcode={barcodeInHand((name) => one(params[name]))}
         {...(want ? { closeHref: "/want-to-try" } : {})}
