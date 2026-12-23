@@ -4,12 +4,15 @@ import { notify } from "@/components/app/notify";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
 import { readDraftNow } from "@/components/common/OnboardingWizard/draft-bottles";
+import { DraftItemQuery } from "@/components/common/OnboardingWizard/queries";
 import { attributesFrom } from "@/components/item-api/itemFormRules";
 import { readFragment } from "@/lib/api/graphql";
 import {
+  EnsureBarcodeMutation,
   ItemAttributesFragment,
   ItemCoreFragment,
   ItemSummaryQuery,
+  LinkBarcodeItemMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
 import { readsSoon } from "./read-soon";
@@ -25,6 +28,108 @@ const isSame = (typed: string, held: string | undefined): boolean => {
 /** By form path. The name, maker and year are what the two were matched by. */
 const isMatchedBy = (path: string): boolean =>
   path === "name" || path === "brandName" || /vintage/i.test(path);
+
+const readItem = async (
+  reads: Client,
+  item: { id: string; type: ApiItemType },
+) => {
+  const response = await reads
+    .query(
+      ItemSummaryQuery,
+      { itemId: item.id, type: item.type },
+      { requestPolicy: "network-only" },
+    )
+    .toPromise();
+  return unwrapResult(response.data?.item, "QueryItemSuccess");
+};
+
+/** Whether the code is on the drink now. Only its creator can put one there. */
+export const linkCode = async (
+  client: Client,
+  code: string,
+  item: { id: string; type: ApiItemType },
+): Promise<boolean> => {
+  const ensured = await client
+    .mutation(EnsureBarcodeMutation, { code, type: null })
+    .toPromise();
+  if (!unwrapResult(ensured.data?.ensureBarcode, "Barcode").ok) return false;
+  const linked = await client
+    .mutation(LinkBarcodeItemMutation, {
+      code,
+      itemId: item.id,
+      itemType: item.type,
+    })
+    .toPromise();
+  return unwrapResult(linked.data?.linkBarcodeItem, "LinkedBarcodeItem").ok;
+};
+
+/**
+ * R-469: a drink the catalog had was added or checked in with a code in hand.
+ * The drink takes it if it is the person's own and has none; if not, that is
+ * said, once (LB28). Never throws: what it was for is done.
+ */
+export const keepCode = async (
+  client: Client,
+  {
+    onboardingId,
+    item: known,
+    code: inHand,
+  }: {
+    /** The draft it was, if one was started. */
+    onboardingId?: string;
+    /** Left out, what the draft was filed as. */
+    item?: { id: string; type: ApiItemType };
+    /** Off the form or the scanner, "" for none; left out, the draft's. */
+    code?: { readonly text: string; readonly type?: string | null };
+  },
+): Promise<void> => {
+  const reads = readsSoon(client);
+  let item = known;
+  let isNew = false;
+  try {
+    let barcode = inHand;
+    if (barcode === undefined && onboardingId !== undefined) {
+      const draft = await readDraftNow(reads, onboardingId);
+      barcode = {
+        text: draft?.barcode ?? "",
+        type: draft?.barcodeType ?? null,
+      };
+    }
+    if (barcode === undefined || barcode.text.trim() === "") return;
+    if (item === undefined && onboardingId !== undefined) {
+      const { data } = await reads
+        .query(
+          DraftItemQuery,
+          { onboardingId },
+          { requestPolicy: "network-only" },
+        )
+        .toPromise();
+      const draft = unwrapResult(data?.itemOnboarding, "ItemOnboarding");
+      if (
+        draft.ok &&
+        draft.data.itemId != null &&
+        draft.data.itemType != null
+      ) {
+        item = { id: draft.data.itemId, type: draft.data.itemType };
+        isNew = draft.data.status !== "MATCHED";
+      }
+    }
+    if (item === undefined) return;
+    const code = barcodeActorId(barcode.text.trim(), barcode.type ?? null);
+    const found = await readItem(reads, item);
+    if (found.ok) {
+      const held = readFragment(ItemCoreFragment, found.data.data).barcode;
+      if (held === code) return;
+      // Linking would take the place of the one it has.
+      if (held == null && (await linkCode(client, code, item))) return;
+    }
+  } catch {
+    // Said below.
+  }
+  if (item === undefined) return;
+  if (isNew) notify("Your barcode wasn’t saved.");
+  else sayUnsaved(item.type, { code: true, details: false });
+};
 
 /**
  * LB28: a new drink was filed onto one the catalog had. The server gave that
@@ -53,14 +158,7 @@ export const readUnsaved = async (
   const reads = readsSoon(client);
   const draft = await readDraftNow(reads, onboardingId).catch(() => null);
   if (draft?.status !== "MATCHED" || item.id === undefined) return null;
-  const response = await reads
-    .query(
-      ItemSummaryQuery,
-      { itemId: item.id, type: item.type },
-      { requestPolicy: "network-only" },
-    )
-    .toPromise();
-  const found = unwrapResult(response.data?.item, "QueryItemSuccess");
+  const found = await readItem(reads, { id: item.id, type: item.type });
   const core = found.ok
     ? readFragment(ItemCoreFragment, found.data.data)
     : null;

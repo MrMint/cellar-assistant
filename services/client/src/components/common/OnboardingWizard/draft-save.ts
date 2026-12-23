@@ -110,6 +110,8 @@ export type SaveDraftArgs = {
   quantity?: number;
   /** VH-11: with no cellar, the person chose that; else nobody did. */
   noCellar?: boolean;
+  /** R-468: "Not this" to the catalog's drink of this name. */
+  noneOfThese?: boolean;
   /** C11: what is known of its shot. Left out, the draft keeps its own. */
   shot?: ShotFacts;
   /**
@@ -140,6 +142,7 @@ export const draftInputFrom = ({
   keepKind = false,
   quantity,
   noCellar = false,
+  noneOfThese = false,
   shot,
 }: Omit<SaveDraftArgs, "save" | "onConflict">): VariablesOf<
   typeof SaveDraftMutation
@@ -152,7 +155,11 @@ export const draftInputFrom = ({
   // draft it is the kind it already has.
   ...(keepKind ? {} : { itemType: type }),
   ...(quantity === undefined ? {} : { quantity }),
-  fields: draftFieldsFrom(type, values, brandName),
+  fields: {
+    ...draftFieldsFrom(type, values, brandName),
+    // The server keeps it, and files the draft as no drink the catalog has.
+    ...(noneOfThese ? { noneOfThese } : {}),
+  },
   confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
   vintageAnswer: vintageAnswerFor(type, values),
   ...shotInput(shot),

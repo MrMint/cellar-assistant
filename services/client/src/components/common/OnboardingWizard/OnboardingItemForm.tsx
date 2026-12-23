@@ -114,6 +114,8 @@ export type HeldDrink = Pick<OnboardingDefaults, "values" | "brandName"> & {
   >;
 };
 
+const nameKey = (name: string): string => name.trim().toLowerCase();
+
 export type HalfTyped = {
   /** The session it fills in. */
   id: string;
@@ -128,6 +130,8 @@ export type HalfTyped = {
   signedOut: () => boolean;
   /** Left without it: what this tab kept of it goes. */
   forget: () => void;
+  /** The Barcode field, once it isn't what the form opened with. */
+  code: () => string | undefined;
   /** VH-1: what it holds now, for the Undo of an add made from it. */
   chosen: () => ChosenDraft;
   /**
@@ -533,6 +537,10 @@ export const OnboardingItemForm = ({
   useEffect(() => {
     sessionType.current = sessionItemType;
   }, [sessionItemType]);
+  // LB29: what "Is this it?" was answered "Not this" to, by id and name.
+  const [turnedDown, setTurnedDown] = useState<
+    readonly { readonly id: string; readonly name: string }[]
+  >([]);
   const held = () => ({
     type,
     onboardingId: itemOnboardingId,
@@ -543,6 +551,10 @@ export const OnboardingItemForm = ({
     guessed,
     touched,
     quantity,
+    // R-468: said of a drink of this name; another name is another drink's.
+    noneOfThese:
+      declinedItemIds.length > 0 ||
+      turnedDown.some(({ name }) => name === nameKey(getValues().name)),
   });
   /** R-423: what was last sent to be saved, its answer seen or not. */
   const holding = holdingOf(type, flat, quantity);
@@ -890,6 +902,10 @@ export const OnboardingItemForm = ({
     },
     signedOut: () => signedOut.current,
     forget,
+    code: () =>
+      barcode.trim() === (sessionBarcode ?? "").trim()
+        ? undefined
+        : barcode.trim(),
     chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
     follow,
     asSent: () => asSent,
@@ -953,9 +969,8 @@ export const OnboardingItemForm = ({
     read: IsThisRead;
     another: boolean;
   } | null>(null);
-  const [turnedDown, setTurnedDown] = useState<readonly string[]>([]);
   const notIt = useMemo(
-    () => [...declinedItemIds, ...turnedDown],
+    () => [...declinedItemIds, ...turnedDown.map(({ id }) => id)],
     [declinedItemIds, turnedDown],
   );
   /** Said to be another year of it: as typed, this once. */
@@ -1495,7 +1510,10 @@ export const OnboardingItemForm = ({
           want={want}
           onClose={() => setAsked(null)}
           onNotThis={() => {
-            setTurnedDown((ids) => [...ids, asked.match.item.itemId]);
+            setTurnedDown((all) => [
+              ...all,
+              { id: asked.match.item.itemId, name: nameKey(asked.read.name) },
+            ]);
             setAsked(null);
           }}
           onAsTyped={() =>

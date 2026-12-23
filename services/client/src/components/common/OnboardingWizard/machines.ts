@@ -7,6 +7,7 @@ import {
   type PromiseActorLogic,
 } from "xstate";
 import { readYear } from "@/components/capture/which-one/is-this";
+import { keepCode } from "@/components/capture/which-one/unsaved";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -323,6 +324,8 @@ export const OnboardingMachine = createMachine(
          * `MATCHED` once it is filed rather than left open forever.
          */
         filedMatch?: boolean;
+        /** R-469: the code in hand as it was picked, for `keepCode`. */
+        matchCode?: Barcode;
         /** YA-3: bottles that were in the cellar before this add. */
         alreadyIn?: number;
         /** This run has tried to file its bottles once. */
@@ -452,10 +455,10 @@ export const OnboardingMachine = createMachine(
               "cellarItemIds" | "batchId" | "count"
             >;
           }
-        | { type: "USE_MATCH" }
+        | { type: "USE_MATCH"; code?: Barcode }
         | { type: "DISMISS_MATCH" }
-        | { type: "USE_DECLINED_MATCH" }
-        | { type: "USE_IMAGE_MATCH"; item: ExistingItem }
+        | { type: "USE_DECLINED_MATCH"; code?: Barcode }
+        | { type: "USE_IMAGE_MATCH"; item: ExistingItem; code?: Barcode }
         | { type: "DISMISS_IMAGE_MATCHES" }
         | { type: "BACK_LABEL"; image: string }
         | { type: "SNAP_ANOTHER" }
@@ -1410,10 +1413,11 @@ export const OnboardingMachine = createMachine(
       restoreDeclinedMatch: assign(({ context }) => ({
         catalogMatch: context.declinedMatch,
       })),
-      useCatalogMatch: assign(({ context }) => ({
+      useCatalogMatch: assign(({ context, event }) => ({
         existingItemId: context.catalogMatch?.item.itemId,
         itemName: context.catalogMatch?.item.name,
         filedMatch: true,
+        matchCode: "code" in event ? event.code : undefined,
       })),
       useImageMatch: assign(({ event }) =>
         event.type === "USE_IMAGE_MATCH"
@@ -1422,6 +1426,7 @@ export const OnboardingMachine = createMachine(
               itemName: event.item.item.name,
               itemType: event.item.type,
               filedMatch: true,
+              matchCode: event.code,
             }
           : {},
       ),
@@ -1459,6 +1464,15 @@ export const OnboardingMachine = createMachine(
       // barcode-chooser pick never opened one.
       closeMatchedOnboarding: enqueueActions(({ context, enqueue }) => {
         if (context.filedMatch !== true) return;
+        if (context.existingItemId !== undefined) {
+          void keepCode(context.urqlClient, {
+            onboardingId: context.itemOnboardingId,
+            item: { id: context.existingItemId, type: context.itemType },
+            ...(context.matchCode === undefined
+              ? {}
+              : { code: context.matchCode }),
+          });
+        }
         enqueue.spawnChild("closeOnboarding", {
           input: {
             urqlClient: context.urqlClient,

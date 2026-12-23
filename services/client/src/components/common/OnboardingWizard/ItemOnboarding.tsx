@@ -97,6 +97,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { ADD_WANTED_HREF } from "@/components/want-to-try/adapter";
 import { useWantAdded } from "@/components/want-to-try/useWantAdded";
+import type { Barcode } from "@/constants";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
 import { useOnHide } from "@/hooks/useOnHide";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -391,6 +392,8 @@ export type VisitEntry = StripEntry & {
   noDraft?: boolean;
   /** New, from its form: what the check-in makes the drink from. */
   details?: HeldDrink["details"];
+  /** The code in hand as it was checked in, "" for none. */
+  code?: Barcode;
   /** `bottle` before the check-in on it, for the Undo of that. */
   bottleWas?: FiledBottle;
   /** After its check-in, from the strip: Undo leaves these as they are. */
@@ -1963,6 +1966,12 @@ const ItemOnboardingRun = ({
   // ended somewhere else says so in its own screen, whichever button it was
   // (VN-2): with no cellar, nothing after this would ask.
   const [checking, setChecking] = useState(false);
+  /** The code in hand: typed on the form, or scanned. None: the draft's own. */
+  const codeInHand = (): { code?: Barcode } => {
+    const typed = halfTyped.current?.code();
+    const code = typed === undefined ? context.barcode : { text: typed };
+    return code === undefined ? {} : { code };
+  };
   const addLookAlike = async (
     event:
       | { type: "USE_MATCH" }
@@ -1973,6 +1982,8 @@ const ItemOnboardingRun = ({
   ) => {
     // The form's own Add is on its way: one tap, one add.
     if (checking || halfTyped.current?.busy) return;
+    // Before the form lets go of what was typed.
+    const code = codeInHand();
     setChecking(true);
     let found: Looked;
     try {
@@ -2015,7 +2026,7 @@ const ItemOnboardingRun = ({
       return;
     }
     noteChosen();
-    send(event);
+    send({ ...event, ...code });
   };
   const alreadyAdded = useAlreadyAdded();
   const inForm = state.matches("form");
@@ -3703,6 +3714,7 @@ const ItemOnboardingRun = ({
                         brandName,
                       },
                       details,
+                      ...codeInHand(),
                       ...(brandName.trim() === ""
                         ? {}
                         : { maker: brandName.trim() }),
@@ -3739,6 +3751,7 @@ const ItemOnboardingRun = ({
                       itemType: match.type,
                       item: { id: match.item.itemId, type: match.type },
                       meta: matchMeta({ ...match, exact: true }),
+                      ...codeInHand(),
                       ...(waitsHere ? { waited: true } : {}),
                     }),
                 })}
