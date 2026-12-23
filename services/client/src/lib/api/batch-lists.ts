@@ -10,15 +10,24 @@
  * | SET_DRAFTS                | drafts                   |
  * | CHECK_IN_NEW              | drafts, catalog, log     |
  *
+ * Dropping `cellar` or `item` drops only the link to it: the next read of that
+ * cellar brings back every count its entity still holds. So those fields go
+ * from the `Cellar` and item entities too: from the cellars the batch names,
+ * or from all where it can't name them (a move says only where to). It names
+ * no drinks, so from every drink held.
+ *
  * All of them also drop `me.lastBatch`. Undo and "Make it 6" drop what the
  * batch itself did.
  */
-import type { Cache, UpdateResolver } from "@urql/exchange-graphcache";
+import type { Cache, Entity, UpdateResolver } from "@urql/exchange-graphcache";
 import type { BottleBatch } from "./batch.ts";
 
 type Lists = {
   readonly query: readonly string[];
   readonly viewer: readonly string[];
+  /** Fields held on `Cellar`, and on each item type. */
+  readonly cellar?: readonly string[];
+  readonly item?: readonly string[];
 };
 
 /**
@@ -45,6 +54,21 @@ export const BOTTLE_LISTS: Lists = {
     "recentActivity",
     "unconfirmedBottleCount",
   ],
+  cellar: [
+    "itemCount",
+    "itemCounts",
+    "openCount",
+    "openCounts",
+    "finishedCount",
+    "items",
+    "itemGroups",
+    "item",
+    "bottleFor",
+    "firstLiveBottleFor",
+    "drinkSoon",
+    "dashboard",
+  ],
+  item: ["cellars", "myBottles"],
 };
 
 export const DRAFT_LISTS: Lists = {
@@ -68,6 +92,7 @@ export const CATALOG_LISTS: Lists = {
 export const LOG_LISTS: Lists = {
   query: ["item", "tasteProfile", "breadthStamps"],
   viewer: ["recentActivity", "friendsFeed", "counts"],
+  item: ["checkIns", "myReview", "reviews", "score"],
 };
 
 export const LISTS_OF: Record<BottleBatch["action"], readonly Lists[]> = {
@@ -81,27 +106,38 @@ export const LISTS_OF: Record<BottleBatch["action"], readonly Lists[]> = {
   CHECK_IN_NEW: [DRAFT_LISTS, CATALOG_LISTS, LOG_LISTS],
 };
 
-/** Drops these fields, whatever their arguments. */
-export const dropLists = (cache: Cache, { query, viewer }: Lists): void => {
-  const drop = (entity: string, names: readonly string[]) => {
-    for (const { fieldName, fieldKey } of cache.inspectFields(entity)) {
-      if (names.includes(fieldName)) cache.invalidate(entity, fieldKey);
-    }
-  };
-  if (query.length > 0) drop("Query", query);
+const drop = (cache: Cache, entity: string, names: readonly string[]): void => {
+  for (const { fieldName, fieldKey } of cache.inspectFields(entity)) {
+    if (names.includes(fieldName)) cache.invalidate(entity, fieldKey);
+  }
+};
+
+/** Drops these fields of `Query` and `me`, whatever their arguments. */
+export const dropLists = (
+  cache: Cache,
+  { query, viewer }: Pick<Lists, "query" | "viewer">,
+): void => {
+  if (query.length > 0) drop(cache, "Query", query);
   if (viewer.length === 0) return;
   const me = cache.resolve("Query", "me");
-  if (typeof me === "string") drop(me, viewer);
+  if (typeof me === "string") drop(cache, me, viewer);
 };
 
 const isMoving = (status: unknown): boolean =>
   status === "COLLECTING" || status === "RUNNING" || status === "UNDOING";
 
-/** A newer server may name an action this build lacks: then everything. */
-const dropAfter = (cache: Cache, action: BottleBatch["action"]): void => {
-  const lists = LISTS_OF[action] ?? Object.values(LISTS_OF).flat();
-  for (const each of lists) dropLists(cache, each);
-};
+const ITEM_TYPES = ["Beer", "Coffee", "Sake", "Spirit", "Tea", "Wine"];
+
+const CELLAR_FIELDS = new Set(
+  Object.values(LISTS_OF).flatMap((lists) =>
+    lists.flatMap(({ cellar = [] }) => cellar),
+  ),
+);
+const ITEM_FIELDS = new Set(
+  Object.values(LISTS_OF).flatMap((lists) =>
+    lists.flatMap(({ item = [] }) => item),
+  ),
+);
 
 const BATCH_WRITES = [
   "addBottles",
@@ -118,40 +154,103 @@ const BATCH_WRITES = [
   "undoBatch",
 ] as const;
 
-type SeenBatch = Pick<BottleBatch, "id" | "action" | "status">;
+type SeenBatch = Pick<
+  BottleBatch,
+  "id" | "action" | "status" | "finishedAt"
+> & {
+  __typename: string;
+  cellars: {
+    edges: { node: { cellar: { id: string } | null } | null }[];
+  };
+};
+
+/** What `BottleBatchFragment` asks for: a full page may leave some out. */
+const CELLARS_NAMED = 50;
+
+/** The cellars it changed; null when it can't say which. */
+const cellarsOf = (batch: Partial<SeenBatch>): readonly string[] | null => {
+  const edges = batch.cellars?.edges ?? [];
+  if (
+    batch.action === "MOVE" ||
+    edges.length === 0 ||
+    edges.length >= CELLARS_NAMED
+  ) {
+    return null;
+  }
+  // A deleted cellar has nothing held to drop.
+  return edges.flatMap(({ node }) => node?.cellar?.id ?? []);
+};
 
 /**
- * Graphcache's updates for batches, made once per client: they remember which
- * batches this client has seen moving, so a poll that finds one ended drops
- * its lists once, and opening one that ended long ago drops nothing.
+ * Graphcache's updates for batches, made once per client. They remember how
+ * this client last saw each batch, so one that is found to have ended drops
+ * its lists once, and opening one that ended long ago drops nothing. They also
+ * note which cellars and drinks hold a count or a list, for graphcache can't
+ * be asked. `held` goes under `updates` as it is.
  */
 export const batchUpdates = (): {
   Mutation: Record<string, UpdateResolver>;
   BottleBatch: Record<string, UpdateResolver>;
+  held: Record<string, Record<string, UpdateResolver>>;
 } => {
-  const moving = new Set<string>();
+  const seen = new Map<string, string>();
+  const cellars = new Set<string>();
+  const items = new Set<string>();
+
+  const holds =
+    (into: Set<string>): UpdateResolver =>
+    (parent, _args, cache: Cache) => {
+      const key = cache.keyOfEntity(parent as Entity);
+      if (key !== null) into.add(key);
+    };
+  const holding = (fields: ReadonlySet<string>, into: Set<string>) =>
+    Object.fromEntries([...fields].map((field) => [field, holds(into)]));
+
+  const dropAfter = (cache: Cache, batch: Partial<SeenBatch>): void => {
+    if (batch.action === undefined) return;
+    // A newer server may name an action this build lacks: then everything.
+    const lists = LISTS_OF[batch.action] ?? Object.values(LISTS_OF).flat();
+    const named = cellarsOf(batch)?.map((id) => `Cellar:${id}`);
+    for (const each of lists) {
+      dropLists(cache, each);
+      if (each.cellar) {
+        for (const key of named ?? cellars) drop(cache, key, each.cellar);
+      }
+      if (each.item) {
+        for (const key of items) drop(cache, key, each.item);
+      }
+    }
+  };
+
   const status: UpdateResolver = (parent, _args, cache: Cache) => {
     const batch = parent as Partial<SeenBatch>;
-    if (batch.id === undefined || batch.action === undefined) return;
-    if (isMoving(batch.status)) moving.add(batch.id);
-    else if (moving.delete(batch.id)) dropAfter(cache, batch.action);
+    if (batch.id === undefined) return;
+    const now = `${batch.status} ${batch.finishedAt ?? ""}`;
+    const before = seen.get(batch.id);
+    seen.set(batch.id, now);
+    // An undo whose answer was lost goes from one end to another.
+    if (before !== undefined && before !== now && !isMoving(batch.status)) {
+      dropAfter(cache, batch);
+    }
   };
   const written =
     (field: string): UpdateResolver =>
     (result, _args, cache: Cache) => {
-      const batch = result[field] as
-        (Partial<SeenBatch> & { __typename?: string }) | null | undefined;
+      const batch = result[field] as Partial<SeenBatch> | null | undefined;
       if (batch?.__typename !== "BottleBatch") return;
       dropLists(cache, { query: [], viewer: ["lastBatch"] });
       // Small enough to be over in the same answer: no poll will tell.
-      if (batch.action !== undefined && !isMoving(batch.status)) {
-        dropAfter(cache, batch.action);
-      }
+      if (!isMoving(batch.status)) dropAfter(cache, batch);
     };
+  const drinks = holding(ITEM_FIELDS, items);
   return {
     Mutation: Object.fromEntries(
       BATCH_WRITES.map((field) => [field, written(field)]),
     ),
     BottleBatch: { status },
+    held: {
+      Cellar: holding(CELLAR_FIELDS, cellars),
+      ...Object.fromEntries(ITEM_TYPES.map((type) => [type, drinks])),
+    },
   };
 };

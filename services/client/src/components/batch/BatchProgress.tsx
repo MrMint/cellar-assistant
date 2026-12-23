@@ -9,9 +9,11 @@ import {
   type BatchView,
   batchProgress,
   batchState,
+  canResumeBatch,
   failedWords,
   hasBatchWords,
   progressWords,
+  resumeWords,
 } from "./batch-words";
 
 /** What was pressed and has no answer yet: its button spins, all wait. */
@@ -99,14 +101,14 @@ export function BatchProgress({
     >
       <Warning aria-hidden className="size-6 shrink-0 text-danger" />
       <span className="t-head tabular min-w-0 flex-1 text-ink">{failed}</span>
-      {onResume && (
+      {onResume && canResumeBatch(batch) && (
         <Button
           disabled={busy !== null}
           aria-busy={busy === "resume" || undefined}
           onClick={onResume}
         >
           {busy === "resume" && <Spinner aria-hidden />}
-          Try again
+          {resumeWords(batch)}
         </Button>
       )}
     </div>

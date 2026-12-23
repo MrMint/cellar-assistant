@@ -10,14 +10,15 @@ import { cn } from "@/lib/utils";
 import { BatchBar, type BatchBusy } from "./BatchProgress";
 import {
   type BatchView,
-  batchLeft,
   batchState,
+  canResumeBatch,
   canUndoBatch,
   failedWords,
   hasBatchWords,
   keepsGoingWords,
   panelTitle,
   resumeWords,
+  undoGaveUp,
   undoName,
 } from "./batch-words";
 import { useViewerNow } from "./useViewerNow";
@@ -95,11 +96,10 @@ export function BatchPanel({
   const moving = state === "running" || state === "undoing";
   const failed = failedWords(batch);
   const wrong = problem ?? (failed === null ? null : `${failed}.`);
-  const undo = onUndo && canUndoBatch(batch, at);
-  const resume =
-    onResume &&
-    (state === "stopped" || state === "failed") &&
-    batchLeft(batch) + batch.bottlesFailed > 0;
+  const resume = onResume && canResumeBatch(batch);
+  // Going on with an undo that gave up is that same Undo.
+  const undo =
+    onUndo && canUndoBatch(batch, at) && !(resume && undoGaveUp(batch));
   const where =
     state === "done" ? batch.cellars.filter((each) => each.bottles > 0) : [];
 

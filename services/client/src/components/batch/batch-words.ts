@@ -45,6 +45,13 @@ export type BatchView = {
     readonly cellar: { readonly id: string; readonly name: string } | null;
     readonly bottles: number;
   }[];
+  /**
+   * The undo gave up before it took anything back. The status is FAILED for a
+   * run that gave up too, so only one who watched knows: `useBatch` says it.
+   */
+  readonly undoFailed?: boolean;
+  /** A retry changed nothing: what failed is gone. `useBatch` says it. */
+  readonly stuck?: boolean;
 };
 
 /**
@@ -74,6 +81,14 @@ export const batchState = (
   }
 };
 
+/**
+ * An undo that gave up part way (R-328). Its status is FAILED, as a run's is,
+ * and `resumeBatch` goes on with the undo.
+ */
+export const undoGaveUp = (batch: BatchView): boolean =>
+  batch.status === "FAILED" &&
+  (batch.undoFailed === true || batch.bottlesUndone + batch.bottlesStayed > 0);
+
 /** Still changing on the server: the progress is asked for again. */
 export const isBatchMoving = (status: BatchStatus): boolean =>
   status === "COLLECTING" || status === "RUNNING" || status === "UNDOING";
@@ -84,6 +99,8 @@ type Verb = {
   readonly rest: string;
   readonly didnt: string;
   readonly undoing: string;
+  /** All of them were so already: there was nothing to do. */
+  readonly already: string;
 };
 const PUT_IN: Verb = {
   doing: "Adding",
@@ -91,6 +108,7 @@ const PUT_IN: Verb = {
   rest: "Add",
   didnt: "didn’t go in",
   undoing: "Taking out",
+  already: "already in",
 };
 /** Null: these have words of their own, on the screens that make them. */
 const VERBS: Record<BatchAction, Verb | null> = {
@@ -103,6 +121,7 @@ const VERBS: Record<BatchAction, Verb | null> = {
     rest: "Move",
     didnt: "didn’t move",
     undoing: "Putting back",
+    already: "already there",
   },
   FINISH: {
     doing: "Finishing",
@@ -110,6 +129,7 @@ const VERBS: Record<BatchAction, Verb | null> = {
     rest: "Finish",
     didnt: "didn’t finish",
     undoing: "Putting back",
+    already: "already finished",
   },
   PUT_BACK: {
     doing: "Putting back",
@@ -117,6 +137,7 @@ const VERBS: Record<BatchAction, Verb | null> = {
     rest: "Put back",
     didnt: "didn’t go back",
     undoing: "Undoing",
+    already: "already back",
   },
   SET_DRAFTS: null,
   CHECK_IN_NEW: null,
@@ -138,7 +159,7 @@ const ofTotal = (n: number, total: number): string =>
 export const batchProgress = (
   batch: BatchView,
 ): { done: number; total: number; percent: number } => {
-  const undoing = batchState(batch) === "undoing";
+  const undoing = batchState(batch) === "undoing" || undoGaveUp(batch);
   const back = batch.bottlesUndone + batch.bottlesStayed;
   const done = undoing ? back : batch.bottlesDone;
   const total = undoing
@@ -168,8 +189,14 @@ export const batchLeft = (batch: BatchView): number => {
     : total - done;
 };
 
-/** LB3: "Add the other 154" after a Stop, "Try again" after a failure. */
+/**
+ * LB3: "Add the other 154" after a Stop, "Try again" after a failure, "Undo
+ * the other 100" after an undo that gave up.
+ */
 export const resumeWords = (batch: BatchView): string => {
+  if (undoGaveUp(batch) && batchLeft(batch) > 0) {
+    return `Undo the other ${formatCount(batchLeft(batch))}`;
+  }
   // Stopped with only failures left: there is no rest to add.
   if (batchState(batch) === "stopped" && batchLeft(batch) > 0) {
     return `${verbOf(batch).rest} the other ${formatCount(batchLeft(batch))}`;
@@ -181,8 +208,22 @@ export const resumeWords = (batch: BatchView): string => {
 export const resumeRetries = (batch: BatchView): boolean =>
   resumeWords(batch) === "Try again";
 
-/** "55 didn’t go in"; null when none failed. */
+/** Whether that press can change anything: when not, it isn't offered. */
+export const canResumeBatch = (batch: BatchView): boolean => {
+  const state = batchState(batch);
+  return (
+    (state === "stopped" || state === "failed") &&
+    batch.stuck !== true &&
+    (undoGaveUp(batch) || batchLeft(batch) + batch.bottlesFailed > 0)
+  );
+};
+
+/**
+ * "55 didn’t go in", and why once a retry has changed nothing; null when none
+ * failed.
+ */
 export const failedWords = (batch: BatchView): string | null => {
+  if (undoGaveUp(batch)) return "The undo stopped part way";
   const state = batchState(batch);
   const failed =
     state === "failed"
@@ -190,7 +231,9 @@ export const failedWords = (batch: BatchView): string | null => {
       : state === "stopped"
         ? batch.bottlesFailed
         : 0;
-  return failed > 0 ? `${formatCount(failed)} ${verbOf(batch).didnt}` : null;
+  if (failed <= 0) return null;
+  const words = `${formatCount(failed)} ${verbOf(batch).didnt}`;
+  return batch.stuck === true ? `${words}, no longer there` : words;
 };
 
 /** Where a move went, when it went to one cellar that is still there. */
@@ -199,9 +242,18 @@ const movedTo = (batch: BatchView): string | null =>
     ? (batch.cellars[0]?.cellar?.name ?? null)
     : null;
 
+/** It ended and there was nothing to do: every one was there already. */
+export const wasAllThere = (batch: BatchView): boolean =>
+  batchState(batch) === "done" &&
+  batch.bottlesDone === 0 &&
+  batch.bottlesSkipped > 0;
+
 /** The result: "402 bottles added", "Moved 57 to Lake House Fridge". */
 const resultWords = (batch: BatchView): string => {
   const n = batch.bottlesDone;
+  if (wasAllThere(batch)) {
+    return `${formatCount(batch.bottlesSkipped)} ${verbOf(batch).already}`;
+  }
   switch (batch.action) {
     case "MOVE": {
       const to = movedTo(batch);
@@ -222,14 +274,21 @@ export const panelTitle = (batch: BatchView): string => {
   if (state === "running" || state === "undoing") return progressWords(batch);
   if (state === "undone") return undoneWords(batch);
   if (state === "done") return resultWords(batch);
+  if (undoGaveUp(batch)) {
+    const { total } = batchProgress(batch);
+    return `${ofTotal(batch.bottlesUndone, total)} ${backWords(batch)}`;
+  }
   const { done, total } = batchProgress(batch);
   return `${ofTotal(done, total)} ${verbOf(batch).done}`;
 };
 
+const backWords = (batch: BatchView): string =>
+  verbOf(batch) === PUT_IN ? "taken out" : "back where they were";
+
 const undoneWords = (batch: BatchView): string =>
   verbOf(batch) === PUT_IN
-    ? `${bottles(batch.bottlesUndone)} taken out`
-    : `${formatCount(batch.bottlesUndone)} back where they were`;
+    ? `${bottles(batch.bottlesUndone)} ${backWords(batch)}`
+    : `${formatCount(batch.bottlesUndone)} ${backWords(batch)}`;
 
 const clock = (iso: string): string =>
   new Intl.DateTimeFormat(undefined, {
@@ -313,7 +372,9 @@ export const lineWords = (
   const added = verbOf(batch) === PUT_IN;
   const cleared = batch.locationsCleared;
   const facts = [
-    ...(batch.action === "MOVE" && batch.bottlesSkipped > 0
+    ...(batch.action === "MOVE" &&
+    batch.bottlesSkipped > 0 &&
+    !wasAllThere(batch)
       ? [`${formatCount(batch.bottlesSkipped)} already there`]
       : []),
     ...(cleared > 0
@@ -325,7 +386,10 @@ export const lineWords = (
     ...(quiet ? [] : [failedWords(batch) ?? []].flat()),
   ];
   return {
-    title: added && state !== "done" ? panelTitle(batch) : resultWords(batch),
+    title:
+      (added && state !== "done") || undoGaveUp(batch)
+        ? panelTitle(batch)
+        : resultWords(batch),
     sub:
       facts.length > 0
         ? facts.join(" · ")
