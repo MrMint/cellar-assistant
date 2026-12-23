@@ -921,6 +921,95 @@ describe("CONFIRM_DRAFTS, run", () => {
     });
   });
 
+  describe("the code of a draft whose drink the catalog has (R-426, LB28)", () => {
+    const code = "00036000291452";
+    /** The drink, made by `maker`, then a draft of it with a scanned code. */
+    const scannedAgain = async (
+      db: DbOrTx,
+      { mine, had = null }: { mine: boolean; had?: string | null },
+    ) => {
+      const me = await seedUser(db);
+      const maker = mine ? me : await seedUser(db);
+      const fields = {
+        noCellar: true,
+        draftFields: {
+          name: `Scanned ${me}`,
+          attributes: { vintage: "2019-01-01", style: "RED" },
+        },
+      };
+      await db.execute(sql`
+        insert into public.barcodes (code) values (${code}), ('OTHER')
+        on conflict do nothing`);
+      await seedDraft(db, maker, fields);
+      await batchOf(db, maker, 1, 0);
+      await db
+        .update(wines)
+        .set({ barcodeCode: had })
+        .where(eq(wines.createdById, maker));
+      const draftId = await seedDraft(db, me, {
+        ...fields,
+        barcode: "036000291452",
+        barcodeType: "UPC_A",
+      });
+      const codeNow = async () =>
+        (await winesOf(db, maker)).map(({ barcodeCode }) => barcodeCode);
+      return { me, draftId, codeNow };
+    };
+
+    it("goes on the person's own drink, and off it with Undo", async () => {
+      await withDb(async (db) => {
+        const { me, draftId, codeNow } = await scannedAgain(db, { mine: true });
+        const was = await asItWas(db, draftId);
+        const { deps, run, entries, results } = await batchOf(db, me, 1, 0);
+        expect(results[0]).toMatchObject({ status: "DONE", created: null });
+        expect(await codeNow()).toEqual([code]);
+        expect(await undoDraftPage(deps, run, entries)).toMatchObject([
+          { status: "UNDONE" },
+        ]);
+        expect(await codeNow()).toEqual([null]);
+        expect(await asItWas(db, draftId)).toEqual(was);
+        expect((await draftRow(db, draftId)).defaults ?? {}).toEqual({});
+      });
+    });
+
+    it.each([
+      { at: "after", method: "claimForBatch" },
+      { at: "after", method: "setBarcode" },
+    ] satisfies Death[])(
+      "is there once a page that died $at $method ran again",
+      async (death) => {
+        await withDb(async (db) => {
+          const { me, codeNow } = await scannedAgain(db, { mine: true });
+          const { deps } = depsOf(db, death);
+          const run = runOf(me, confirmAll(1, 0));
+          const entries = await open(deps, run);
+          await expect(runDraftPage(deps, run, entries)).rejects.toThrow(
+            "died",
+          );
+          const results = await runDraftPage(deps, run, entries);
+          expect(await codeNow()).toEqual([code]);
+          await undoDraftPage(deps, run, stored(entries, results));
+          expect(await codeNow()).toEqual([null]);
+        });
+      },
+    );
+
+    it.each([
+      { mine: false, had: null },
+      { mine: true, had: "OTHER" },
+      { mine: true, had: code },
+    ])("leaves a drink as it is: $mine, $had", async (drink) => {
+      await withDb(async (db) => {
+        const { me, codeNow } = await scannedAgain(db, drink);
+        const { deps, run, entries, results } = await batchOf(db, me, 1, 0);
+        expect(results[0]).toMatchObject({ status: "DONE", created: null });
+        expect(await codeNow()).toEqual([drink.had]);
+        await undoDraftPage(deps, run, entries);
+        expect(await codeNow()).toEqual([drink.had]);
+      });
+    });
+  });
+
   it.each([
     { at: "after", method: "claimForBatch" },
     { at: "before", method: "create" },

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { type DocumentNode, getOperationAST } from "graphql";
 import type { Client } from "urql";
+import { addTypedBottles } from "@/components/common/OnboardingWizard/actors/createItem";
 import { emptyDefaults } from "@/components/common/OnboardingWizard/adapter";
 import {
   batchServer,
@@ -14,6 +15,7 @@ import {
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
 import { addNewBottles, finishDraft } from "./add-new";
+import type { Unsaved } from "./unsaved";
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
 type Row = Record<string, unknown>;
@@ -33,6 +35,10 @@ let sent: { name: string; variables: Row }[] = [];
 let running = 0;
 /** The first page broke off: the server owes the bottles. */
 let owed = false;
+/** The catalog's own drink the draft is filed onto (LB20). */
+let known: Row | null = null;
+/** Its creator is somebody else, so no code can be added to it. */
+let othersDrink = false;
 
 const batches = batchServer({
   put: (id, item, cellarId) => shelf.set(id, { cellarId, item }),
@@ -45,7 +51,7 @@ const batches = batchServer({
         (confirmedFields as string[]).includes("name") &&
         (itemType !== "WINE" || vintageAnswer !== "UNANSWERED");
       if (!ready) return null;
-      draft = { ...draft, status: "CONFIRMED" };
+      draft = { ...draft, status: known === null ? "CONFIRMED" : "MATCHED" };
       return {
         cellarId: String(draft.cellarId),
         item: { id: "made-1", type: String(itemType) },
@@ -101,6 +107,20 @@ const carriedOut = (name: string, variables: Row): unknown => {
     };
   }
   if (name === "DraftNow") return { itemOnboarding: draft };
+  if (name === "ItemSummary") {
+    return { item: { __typename: "QueryItemSuccess", data: known } };
+  }
+  if (name === "EnsureBarcode") {
+    return { ensureBarcode: { __typename: "Barcode", code: variables.code } };
+  }
+  if (name === "LinkBarcodeItem") {
+    if (known !== null && !othersDrink) known.barcode = variables.code;
+    return {
+      linkBarcodeItem: othersDrink
+        ? { ...conflict(null), __typename: "ForbiddenError", code: "FORBIDDEN" }
+        : { __typename: "LinkedBarcodeItem", code: variables.code },
+    };
+  }
   return name in batches.answers
     ? batches.answers[name as keyof typeof batches.answers](variables)
     : bottlesIn(shelf, variables);
@@ -168,6 +188,8 @@ const names = () => sent.map(({ name }) => name);
 beforeEach(() => {
   shelf.clear();
   batches.reset();
+  known = null;
+  othersDrink = false;
   lost = null;
   closesAfter = null;
   closed = false;
@@ -351,5 +373,116 @@ describe("Add new into a cellar", () => {
     expect(confirms).toBe(1);
     expect(added).toMatchObject({ itemId: "made-2", count: 2 });
     expect(added.batchId).toBeUndefined();
+  });
+});
+
+describe("typed, and the catalog has it already (R-426 to R-428, LB28)", () => {
+  const CODE = "00036000291452";
+  const addTyped = async ({
+    barcode = "",
+    scanned,
+    typed = {},
+  }: {
+    barcode?: string;
+    scanned?: string;
+    typed?: Record<string, string>;
+  }): Promise<Unsaved | null> => {
+    const { unsaved } = await addTypedBottles({
+      urqlClient: client,
+      save: (variables) =>
+        client.mutation(SaveDraftMutation, variables).toPromise(),
+      confirm: async () => ({}),
+      draft: {
+        type: "BEER",
+        onboardingId: DRAFT,
+        cellarId: "home",
+        values: { ...emptyDefaults().values, name: "Geuze" },
+        brandName: "Boon",
+        guessed: [],
+        touched: new Set(),
+        quantity: 2,
+      },
+      barcode,
+      ...(scanned === undefined ? {} : { sessionBarcode: scanned }),
+      typedDetails: { name: "Geuze", ...typed },
+    });
+    expect(shelf.size).toBe(2);
+    return unsaved;
+  };
+  const had = (more: Row = {}) => {
+    known = {
+      __typename: "Beer",
+      id: "made-1",
+      type: "BEER",
+      name: "Geuze",
+      description: null,
+      country: null,
+      barcode: null,
+      alcoholContentPercentage: 6.5,
+      ...more,
+    };
+  };
+
+  test("a drink of its own says nothing", async () => {
+    expect(
+      await addTyped({ barcode: CODE, typed: { description: "Dry" } }),
+    ).toBeNull();
+    expect(names()).toContain("LinkBarcodeItem");
+  });
+
+  test("a typed code goes on the person's own drink", async () => {
+    had();
+    expect(await addTyped({ barcode: CODE })).toEqual({
+      code: false,
+      details: false,
+    });
+    expect(known?.barcode).toBe(CODE);
+  });
+
+  test("on somebody else's it isn't saved, and Add is no failure", async () => {
+    had();
+    othersDrink = true;
+    expect(await addTyped({ barcode: CODE })).toEqual({
+      code: true,
+      details: false,
+    });
+  });
+
+  test("a code the drink has already is not written over", async () => {
+    had({ barcode: "OTHER" });
+    expect((await addTyped({ barcode: CODE }))?.code).toBe(true);
+    expect(names()).not.toContain("LinkBarcodeItem");
+  });
+
+  test("a scanned code is the server's to give: said only where it isn't there", async () => {
+    for (const [barcode, lost] of [
+      [CODE, false],
+      [null, true],
+    ] as const) {
+      shelf.clear();
+      batches.reset();
+      draft = {
+        ...draft,
+        status: "NEEDS_DETAILS",
+        barcode: "036000291452",
+        barcodeType: "UPC_A",
+      };
+      had({ barcode });
+      const scanned = "036000291452";
+      expect((await addTyped({ barcode: scanned, scanned }))?.code).toBe(lost);
+    }
+    expect(names()).not.toContain("LinkBarcodeItem");
+  });
+
+  test("details it doesn't have are said, those it has are not", async () => {
+    had();
+    const abv = { "attributes.alcoholContentPercentage": "6.50" };
+    expect((await addTyped({ typed: abv }))?.details).toBe(false);
+    shelf.clear();
+    batches.reset();
+    draft = { ...draft, status: "NEEDS_DETAILS" };
+    expect(
+      (await addTyped({ typed: { ...abv, description: "Dry" } }))?.details,
+    ).toBe(true);
   });
 });

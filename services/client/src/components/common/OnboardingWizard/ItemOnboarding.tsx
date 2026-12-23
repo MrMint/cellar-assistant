@@ -72,6 +72,10 @@ import {
   LOOKS_LIKE_MENU,
   type StripEntry,
 } from "@/components/capture/which-one/strip";
+import {
+  readUnsaved,
+  sayUnsaved,
+} from "@/components/capture/which-one/unsaved";
 import { useMakeIt } from "@/components/capture/which-one/use-make-it";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
@@ -839,6 +843,13 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
               });
         refresh();
         feedback("success");
+        void readUnsaved(urqlClient, {
+          onboardingId: entry.id,
+          item: { id: added.itemId, type: added.itemType },
+        }).then(
+          (unsaved) => sayUnsaved(added.itemType, unsaved),
+          () => {},
+        );
         if (added.itemId !== undefined) {
           const { itemId, itemType } = added;
           const name = defaults.values.name.trim();
@@ -2027,7 +2038,7 @@ const ItemOnboardingRun = ({
     void look.current(true).then((found) => {
       if (typeof found === "object") send({ type: "CLOSED", closed: found });
     });
-  }, [inForm, resumeId, send]);
+  }, [inForm, send]);
   // VN-1: another tab or window may have changed it while this one waited.
   useEffect(() => {
     if (!inForm || resumeId === undefined) return;

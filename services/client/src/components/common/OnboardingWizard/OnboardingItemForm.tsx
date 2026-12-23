@@ -28,6 +28,7 @@ import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
+import { sayUnsaved } from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
@@ -939,6 +940,13 @@ export const OnboardingItemForm = ({
           draft: { ...held(), cellarId, values },
           barcode,
           sessionBarcode,
+          typedDetails: Object.fromEntries(
+            Object.entries(flat).filter(
+              ([path, value]) =>
+                touched.has(path) ||
+                value.trim() !== (baseline[path] ?? "").trim(),
+            ),
+          ),
           ...(declinedItemIds.length === 0
             ? {}
             : { decline: (variables) => resolveCandidate(variables) }),
@@ -952,6 +960,7 @@ export const OnboardingItemForm = ({
         });
         sayTyping(false);
         forget();
+        sayUnsaved(added.itemType, added.unsaved);
         onCreated(added.itemId, values.name.trim(), added);
         return;
       }

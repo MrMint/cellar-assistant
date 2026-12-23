@@ -46,6 +46,9 @@ export type DraftNow = {
   confirmedFields?: readonly string[];
   vintageAnswer?: string;
   frontLabelImageId: string | null;
+  /** As scanned, and what it was scanned as. */
+  barcode?: string | null;
+  barcodeType?: string | null;
   updatedAt: string;
   /** Where and when its photo was taken. */
   photoTakenAt?: string | null;
