@@ -123,7 +123,13 @@ export function DrinkTonightHere({
     if (zone !== null && (here === null || here === zone)) return;
     let gone = false;
     void firstTonight(askTonight(client, null)).then((answer) => {
-      if (!gone) setOwn({ over: first, answer });
+      if (gone) return;
+      // No answer, or a late one, leaves the row as it was (R-372).
+      setOwn((held) =>
+        answer === null && held?.over === first
+          ? held
+          : { over: first, answer },
+      );
     });
     return () => {
       gone = true;

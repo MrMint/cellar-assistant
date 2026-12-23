@@ -260,6 +260,29 @@ describe("what one press sends", () => {
     expect(sending).toMatchObject({ bottles: 4, newDrinks: 1 });
   });
 
+  test("a maker spelled two ways is one; a word for one is nobody's (LB22)", () => {
+    const newOf = (...makers: string[]) =>
+      sendingOf(
+        sorted(
+          `Name,Type,Year,Maker\n${makers.map((m) => `Cuvée,Red,2016,${m}\n`).join("")}`,
+        ),
+        false,
+      ).newDrinks;
+    expect(newOf("Bodega Norton", "Bodegas Norton")).toBe(1);
+    expect(newOf("Bodega Norton", "Bodega Catena")).toBe(2);
+    expect(newOf("Bodega Norton", "")).toBe(2);
+    expect(newOf("", "")).toBe(1);
+    expect(newOf("Bodega", "Bodega")).toBe(2);
+  });
+
+  test("one you may have by an unnamed maker is left out, and asks when added", () => {
+    const file = sorted("Name,Type,Year,Maker\nC,Red,2016,Norton\n", (_, i) =>
+      matchOf(i, "CHECK", { inCellar: 1 }),
+    );
+    expect(sendingOf(file, false).rows).toEqual([]);
+    expect(sendingOf(file, true).rows).toMatchObject([{ askWhichOne: true }]);
+  });
+
   test("an unsure row asks Which one?; a name too long never goes", () => {
     const sending = sendingOf(
       sorted(`Name\nA\n${"x".repeat(501)}\n`, (_, i) => matchOf(i, "CHECK")),

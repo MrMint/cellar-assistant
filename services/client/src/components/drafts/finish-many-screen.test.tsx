@@ -1147,6 +1147,132 @@ describe("R-347: a name being typed in the pane", () => {
   });
 });
 
+describe("R-370: a name typed on while its save is on its way", () => {
+  const NAMELESS = {
+    ...drink("n1", "", "c-home", 1, "NO_NAME"),
+    displayName: null,
+    draftFields: {},
+    confirmedFields: [] as string[],
+    imageId: "f-1",
+  } as unknown as ReturnType<typeof drink>;
+  const summary: ToFinishSummary = {
+    ...SUMMARY,
+    total: 7,
+    needs: [{ need: "NO_NAME", count: 1 }, ...SUMMARY.needs],
+  };
+  const list = (first?: Partial<ReturnType<typeof drink>>) =>
+    show({
+      drafts: [
+        ...(first === undefined ? [] : [{ ...NAMELESS, ...first }]),
+        ...ASKING,
+      ],
+      many: { summary },
+    });
+  const box = () =>
+    document.querySelector<HTMLInputElement>("#to-finish-name-n1");
+  const names = () =>
+    inputs("SaveNeedsDetailsDraft").map(({ fields, confirmedFields }) => [
+      (fields as { name?: string } | undefined)?.name,
+      (confirmedFields as string[]).includes("name"),
+    ]);
+  const DUNE = {
+    displayName: "Dune",
+    draftFields: { name: "Dune" },
+    need: "CHECK_NAME" as const,
+    updatedAt: "2026-12-07T09:01:00Z",
+  };
+  const DUNE_RED = {
+    ...DUNE,
+    displayName: "Dune Red",
+    draftFields: { name: "Dune Red" },
+    updatedAt: "2026-12-07T09:02:00Z",
+  };
+  /** Two saves on their way, each answered when it is told to be. */
+  const typeTwice = async () => {
+    width = 1440;
+    const answer: ((value: unknown) => void)[] = [];
+    const held = () =>
+      new Promise<unknown>((resolve) => {
+        answer.push(resolve);
+      });
+    answers = {
+      SaveNeedsDetailsDraft: [
+        held(),
+        held(),
+        savedAs(NAMELESS, {
+          ...DUNE_RED,
+          confirmedFields: ["name"],
+          need: null,
+        }),
+      ],
+      NeedsDetailsDraftNow: [
+        { itemOnboarding: { ...node(NAMELESS).node, ...DUNE } },
+      ],
+    };
+    await list({});
+    await click(chip("No name"));
+    await click(document.querySelector('[data-slot="draft-row"]'));
+    await act(async () => box()?.focus());
+    await typeInto(box(), "Dune");
+    await flush(700);
+    await typeInto(box(), "Dune Red");
+    await flush(700);
+    return {
+      first: async () => {
+        answer[0]?.(savedAs(NAMELESS, DUNE));
+        await flush(20);
+      },
+      second: async () => {
+        answer[1]?.(savedAs(NAMELESS, DUNE_RED));
+        await flush(20);
+      },
+    };
+  };
+
+  // Leaving the page saves the name once more: not in the next test's time.
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    await flush(40);
+  });
+
+  test("the first answer leaves the newer words, and leaving confirms them", async () => {
+    const answer = await typeTwice();
+    await answer.first();
+    assert.equal(box()?.value, "Dune Red");
+    await act(async () => box()?.blur());
+    await answer.second();
+    await flush(20);
+    assert.deepEqual(names(), [
+      ["Dune", false],
+      ["Dune Red", false],
+      ["Dune Red", true],
+    ]);
+  });
+
+  test("so does the list, read between the two", async () => {
+    const answer = await typeTwice();
+    await answer.first();
+    await list({ ...DUNE, updatedAt: "2026-12-07T09:01:30Z" });
+    assert.equal(box()?.value, "Dune Red");
+    await answer.second();
+    assert.equal(box()?.value, "Dune Red");
+  });
+
+  test("and the draft asked for, once off the list", async () => {
+    const answer = await typeTwice();
+    await answer.first();
+    await list();
+    await flush(20);
+    assert.ok(
+      sent.some((each) => each.operationName === "NeedsDetailsDraftNow"),
+    );
+    assert.equal(box()?.value, "Dune Red");
+    await answer.second();
+    assert.equal(box()?.value, "Dune Red");
+  });
+});
+
 describe("R-348, R-349: the counts are read again after a save", () => {
   beforeEach(() => {
     width = 1440;

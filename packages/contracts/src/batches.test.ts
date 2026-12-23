@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { BATCH_STATUSES, batchStatusOf } from "./batches.ts";
+import {
+  BATCH_STATUSES,
+  batchStatusOf,
+  type MakerMatch,
+  makerMatch,
+} from "./batches.ts";
 import {
   ActorError,
   ConflictError,
@@ -13,6 +18,56 @@ import {
   draftBottleId,
   ONBOARDING_QUANTITY_MAX,
 } from "./onboarding.ts";
+
+describe("makerMatch (LB22)", () => {
+  const CASES: readonly (readonly [
+    string | null | undefined,
+    string | null | undefined,
+    MakerMatch,
+  ])[] = [
+    // One maker, written two ways.
+    ["Same Maker", "same  maker ", "SAME"],
+    ["Bodega Norton", "Bodegas Norton", "SAME"],
+    ["Bodega Norton", "Norton", "SAME"],
+    ["Domaine Tempier", "Dom. Tempier", "SAME"],
+    ["Château d’Yquem", "Chateau d'Yquem", "SAME"],
+    ["Ch. Margaux", "CHÂTEAU MARGAUX", "SAME"],
+    ["Smith & Hook", "Smith and Hook", "SAME"],
+    ["Smith&Hook Winery", "Smith and Hook", "SAME"],
+    ["J.J. Prüm", "JJ Prum", "SAME"],
+    ["Jean-Luc Colombo", "Jean Luc Colombo", "SAME"],
+    ["Sierra Nevada Brewing Co.", "Sierra Nevada Brewery", "SAME"],
+    ["Ardbeg Distillery", "Ardbeg", "SAME"],
+    ["Mikkeller", "MIKKELLER", "SAME"],
+    ["Ægir Brewery", "Aegir", "SAME"],
+    ["獺祭", "獺祭", "SAME"],
+    // Neither names one.
+    [null, null, "SAME"],
+    ["", undefined, "SAME"],
+    ["  ", null, "SAME"],
+    // One side says nothing of whose it is.
+    ["Some Maker", null, "UNKNOWN"],
+    ["", "Has Maker", "UNKNOWN"],
+    ["Winery", "Norton", "UNKNOWN"],
+    ["Bodega", "Bodegas", "UNKNOWN"],
+    ["Domaine", "Domaine", "UNKNOWN"],
+    ["The Winery", "The Brewery", "UNKNOWN"],
+    ["Winery & Vineyards", null, "UNKNOWN"],
+    ["?", "Norton", "UNKNOWN"],
+    // Two makers.
+    ["Château Margaux", "Château Palmer", "OTHER"],
+    ["Bodega Norton", "Bodega Catena", "OTHER"],
+    ["Bodega Norton", "Bodega Norton Hijos", "OTHER"],
+    ["Stag's Leap Wine Cellars", "Stags' Leap Winery", "OTHER"],
+    ["Smith", "Smith & Hook", "OTHER"],
+    ["獺祭", "久保田", "OTHER"],
+  ];
+
+  it.each(CASES)("%s, %s: %s", (ours, theirs, match) => {
+    expect(makerMatch(ours, theirs)).toBe(match);
+    expect(makerMatch(theirs, ours)).toBe(match);
+  });
+});
 
 describe("batchStatusOf", () => {
   it("tells a run from an undo, and a stop from an end", () => {

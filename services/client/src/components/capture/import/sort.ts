@@ -6,6 +6,7 @@
  * this says beforehand what it will do, by its own function and its own limits
  * (`importNeedOf`), so both count the same bottles (R-334, R-337).
  */
+import { foldAccents, makerKey } from "@cellar-assistant/contracts/batches";
 import {
   type DraftNeed,
   ITEM_NAME_MAX,
@@ -182,16 +183,22 @@ export const toSend = (sorted: SortedRow): ImportBottleRow => {
   };
 };
 
-/** One drink of a file's: LB20's rule, so "59 new" counts what gets made. */
-const drinkKey = ({ row, itemType, vintage }: SortedRow): string =>
-  [itemType, row.name, vintage, row.maker]
+/**
+ * One drink of a file's, by the makers' one rule (LB20, LB22), so "59 new"
+ * counts what gets made.
+ */
+const drinkKey = ({ row, itemType, vintage }: SortedRow): string => {
+  const maker = makerKey(row.maker);
+  // Only a word for a producer: no other row is surely the same drink.
+  const own = maker === "" && row.maker.trim() !== "" ? row.rowIndex : "";
+  return [itemType, row.name, vintage, maker, own]
     .map((part) =>
-      String(part ?? "")
+      foldAccents(String(part ?? ""))
         .trim()
-        .replace(/\s+/g, " ")
-        .toLowerCase(),
+        .replace(/\s+/g, " "),
     )
     .join("\u0000");
+};
 
 const bottlesIn = (rows: readonly SortedRow[]): number =>
   rows.reduce((sum, { row }) => sum + row.quantity, 0);
