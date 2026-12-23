@@ -8,7 +8,12 @@ import {
   useContext,
   useState,
 } from "react";
-import { Check, ChevronRight } from "@/components/app/icons";
+import {
+  Cellar,
+  Check,
+  ChevronRight,
+  ICON_STROKE,
+} from "@/components/app/icons";
 import { LabelPlate } from "@/components/app/LabelPlate";
 import { Link } from "@/components/app/Link";
 import { useHoldToPeek } from "@/components/app/overlays/useHoldToPeek";
@@ -28,6 +33,7 @@ import { getNextPlaceholder } from "@/utilities";
 import {
   type ListBottle,
   locationLabel,
+  nameSaysMaker,
   noteDateLabel,
   openBadge,
   tileBadge,
@@ -152,6 +158,13 @@ export const ShelfVisitorContext = createContext<{
 const ownerRatingLabel = (ownerName: string | null, score: number): string =>
   `${ownerName ?? "Owner"}'s rating ${formatKitScore(score)} stars`;
 
+/** All bottles: a tile's or a row's link is named with its cellar too. */
+function WhereName({ where }: { where: string | undefined }) {
+  return where === undefined ? null : (
+    <span className="sr-only">, {where}</span>
+  );
+}
+
 /**
  * A tile of the cellar list (Cellars-Shelves `shelf`; CEL-23): the kit's
  * `CellarTile` with the name as the page link over the whole tile
@@ -230,11 +243,19 @@ export function ListTile({
             className={linkRing(picked === true ? null : selected)}
           >
             {bottle.name}
+            <WhereName where={bottle.where} />
           </Link>
         }
         maker={bottle.maker}
+        where={bottle.where}
         year={bottle.year}
-        style={bottle.style}
+        // On All bottles the cellar has the maker's line, so a maker the
+        // name leaves out follows the style.
+        style={
+          bottle.where === undefined || nameSaysMaker(bottle.name, bottle.maker)
+            ? bottle.style
+            : [bottle.style, bottle.maker].filter(Boolean).join(" · ")
+        }
         glyph={glyph}
         photoUrl={bottle.photoUrl}
         photoPlaceholder={bottle.photoPlaceholder}
@@ -461,7 +482,12 @@ export function ListRow({
   const photo = usePhoto(bottle.photoUrl);
   const badge = visitor === null ? tileBadge(bottle) : openBadge(bottle);
   const line = [badge, bottle.year, bottle.style].filter(Boolean).join(" · ");
-  const whose = [bottle.maker, locationLabel(bottle)]
+  // All bottles leads with the cellar, and leaves the place in it out.
+  const whose = (
+    bottle.where === undefined
+      ? [bottle.maker, locationLabel(bottle)]
+      : [bottle.where, bottle.maker]
+  )
     .filter(Boolean)
     .join(" · ");
   return (
@@ -505,6 +531,7 @@ export function ListRow({
           className={cn("t-head line-clamp-2 text-ink", linkRing(selected))}
         >
           {bottle.name}
+          <WhereName where={bottle.where} />
         </Link>
         <span className="t-cap flex min-w-0 items-center gap-1 text-ink-2">
           {shown !== null && (
@@ -542,7 +569,16 @@ export function ListRow({
           </span>
         </span>
         {whose !== "" && (
-          <span className="t-cap truncate text-ink-2">{whose}</span>
+          <span className="t-cap flex min-w-0 items-center gap-1.5 text-ink-2">
+            {bottle.where !== undefined && (
+              <Cellar
+                aria-hidden
+                strokeWidth={ICON_STROKE}
+                className="size-3.5 shrink-0"
+              />
+            )}
+            <span className="truncate">{whose}</span>
+          </span>
         )}
       </div>
       <ChevronRight aria-hidden className="size-5 shrink-0 text-ink-3" />
