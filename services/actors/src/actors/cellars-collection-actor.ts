@@ -63,6 +63,10 @@ import type {
   BottleSearchInput,
   CappedList,
   CellarItemDto,
+  CellarItemSort,
+  CellarItemStatus,
+  CellarSearchMatch,
+  CellarSearchMeaning,
   CellarsCollectionActorInterface,
   CollectionSection,
   CollectionStatsDto,
@@ -74,6 +78,7 @@ import type {
   ItemTypeCountsDto,
   Page,
   PageArgs,
+  TonightBottle,
   ViewerItemGroupPage,
   ViewerItemGroupsArgs,
 } from "@cellar-assistant/contracts";
@@ -83,18 +88,36 @@ import {
   COLLECTION_SECTIONS,
   ConflictError,
   cellarsSectionActorId,
+  DRINK_TONIGHT_MAX,
+  emptyPage,
   ForbiddenError,
   ITEM_TYPES,
   isItemType,
   mapPage,
-  notBuilt,
+  offsetPage,
+  pickTonight,
   REVERSE_EDGE_CAP,
   requireReverseEdgeBatch,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { cellarItems } from "@cellar-assistant/db";
-import { inArray, type SQL, sql } from "@cellar-assistant/db/orm";
+import {
+  aliasedTable,
+  desc,
+  inArray,
+  type SQL,
+  sql,
+} from "@cellar-assistant/db/orm";
+import type { ActorId, DaprClient } from "@dapr/dapr";
+import { absentRow } from "../lib/actor-base.ts";
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
+import {
+  CELLAR_CLOSE_NAME_THRESHOLD,
+  CELLAR_NAME_THRESHOLD,
+  groupInOrder,
+  nameScores,
+  narrowCandidates,
+} from "../lib/cellar-search.ts";
 import type { KeysetCursor, PageScope } from "../lib/collection-actor-base.ts";
 import { ViewerCollectionActorBase } from "../lib/collection-actor-base.ts";
 import {
@@ -102,11 +125,28 @@ import {
   sectionedVisibleWhere,
 } from "../lib/collection-sections.ts";
 import { keysetOrder, keysetWhere, uuidArray } from "../lib/collection-sql.ts";
+import { actorDb, type DbOrTx } from "../lib/db.ts";
+import { daprEmbedQuery, type EmbedQuery } from "../lib/embedding-client.ts";
 import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
+import { requireUuid } from "../lib/uuid.ts";
+import { vectorDistances } from "../lib/vectors.ts";
 import { type VisibleRow, visibleWhere } from "../lib/visibility-sql.ts";
 import { escapeLike } from "./brand-search-actor.ts";
-import { cellarItemDtoFrom } from "./cellar-actor.ts";
+import {
+  byKey,
+  byName,
+  candidatesOf,
+  cellarItemDtoFrom,
+  finishedDesc,
+  instantDesc,
+  KEYED_SORTS,
+  type KeyedSort,
+  STYLE_COLUMN,
+  sorted,
+  toGroups,
+  toItemDto,
+} from "./cellar-actor.ts";
 
 type CellarIdRow = { readonly id: string; readonly sort_key: string };
 
@@ -200,12 +240,114 @@ const sortKeyOf = (viewer: string): SQL => sql`(
 const SORT_KEY = sql`s.sort_key collate "C"`;
 const ID = sql`s.id`;
 
+/** `itemGroups`' bottles, under the alias its clauses name. */
+const BOTTLE = aliasedTable(cellarItems, "ci");
+
+/** `CellarItemStatus`, as `CellarActor`'s own filter reads it (`ci`). */
+const STATUS_WHERE: Record<CellarItemStatus, SQL> = {
+  ACTIVE: sql`ci.empty_at is null`,
+  EMPTY: sql`ci.empty_at is not null`,
+  ALL: sql`true`,
+  OPEN: sql`ci.empty_at is null
+    and (ci.open_at is not null or ci.percentage_remaining < 100)`,
+};
+
+/** Of type `types` (all six when none is given), for a `cellar_items` alias. */
+const typesWhere = (types: readonly ItemType[] | null | undefined): SQL => {
+  if (types == null || types.length === 0) return sql`true`;
+  return sql`(${sql.join(
+    types.map((type) => {
+      if (!isItemType(type)) {
+        throw new ValidationError(`not an item type: ${String(type)}`);
+      }
+      return sql`${ARCS.cellarItems.column(type, "ci")} is not null`;
+    }),
+    sql` or `,
+  )})`;
+};
+
+/** A bottle in the list, and how it answered a search (null without one). */
+type Listed = {
+  readonly dto: CellarItemDto;
+  readonly match: CellarSearchMatch | null;
+};
+type Arranged = {
+  readonly ordered: readonly Listed[];
+  readonly meaning: CellarSearchMeaning;
+};
+
+/**
+ * The viewer's score of each item they rated: `Item.myReview`'s, the latest. `item_reviews` holds one person's reviews,
+ * read once by `idx_item_reviews_user_id`, not one probe an item.
+ */
+const myRatings = (viewer: string): SQL => sql`(
+  select distinct on (item_type, item_id)
+         ${ARCS.itemReviews.typeExpr("r")} as item_type,
+         ${ARCS.itemReviews.idExpr("r")} as item_id,
+         r.score::float8 as score
+  from public.item_reviews r
+  where r.user_id = ${viewer}::uuid
+  order by item_type, item_id, r.updated_at desc
+)`;
+
+/** The columns of `shelf-life.ts`' `StyleFields`, per type it is asked for. */
+const SHELF_STYLE = {
+  WINE: "style",
+  BEER: "style",
+  SPIRIT: "type",
+  SAKE: "category",
+} as const satisfies Partial<Record<ItemType, string>>;
+/** Coffee and tea never are a drink for tonight. */
+const TONIGHT_TYPES = ["WINE", "BEER", "SPIRIT", "SAKE"] as const;
+
+type TonightRow = {
+  readonly skipped: number;
+  readonly asked: boolean;
+  readonly is_skipped: boolean;
+  readonly item_type: string;
+  readonly item_id: string;
+} & (
+  | { readonly id: null }
+  | {
+      readonly id: string;
+      readonly cellar_id: string;
+      readonly item_name: string;
+      readonly style: string | null;
+      readonly vintage_year: number | null;
+      readonly is_open: boolean;
+      readonly open_at: string | null;
+      readonly packaged_on: string | null;
+      readonly acquired_on: string | null;
+      readonly drink_from: string | null;
+      readonly drink_until: string | null;
+      readonly created_at: string;
+      readonly score: number | null;
+    }
+);
+
+/** A `timestamptz` as ISO-8601, whatever the session's zone and date style. */
+const isoText = (at: SQL): SQL =>
+  sql`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')`;
+
 export class CellarsCollectionActor
   extends ViewerCollectionActorBase<null>
   implements CellarsCollectionActorInterface
 {
   static readonly category: ActorCategory =
     CellarsCollectionActorDescriptor.category;
+
+  /** `itemGroups`' search phrase; injected, as `CellarActor`'s is. */
+  readonly #embed: EmbedQuery;
+
+  constructor(
+    daprClient: DaprClient,
+    id: ActorId,
+    db: DbOrTx = actorDb(),
+    embed: EmbedQuery = daprEmbedQuery,
+  ) {
+    super(daprClient, id, db);
+    this.#embed = embed;
+  }
 
   /**
    * `/cellars` asks for its three sections at once, and Dapr runs one turn at
@@ -693,17 +835,393 @@ export class CellarsCollectionActor
     return visibleWhere(this.db, ctx, CELLAR_ROW);
   }
 
+  /**
+   * qa2 PR 2, "All bottles": `CellarActor.itemGroups` over every cellar the
+   * viewer created or co-owns (`stats`' set), with that method's own order,
+   * grouping and search, so a list reads the same in one cellar and in all.
+   * The same drink in two cellars is two groups.
+   *
+   * The whole list is arranged here and cut to the page: two statements, the
+   * bottles and what the sort needs. A search reads its names and vectors per
+   * item type instead, and embeds the phrase.
+   */
   async itemGroups(
-    _ctx: Ctx,
-    _args: ViewerItemGroupsArgs,
+    ctx: Ctx,
+    args: ViewerItemGroupsArgs,
   ): Promise<ViewerItemGroupPage> {
-    return notBuilt("CellarsCollectionActor.itemGroups");
+    const status = args.status ?? "ACTIVE";
+    if (!Object.hasOwn(STATUS_WHERE, status)) {
+      throw new ValidationError(`not a cellar item status: ${String(status)}`);
+    }
+    const narrowed = sql`${STATUS_WHERE[status]} and ${typesWhere(args.types)}`;
+    const none: ViewerItemGroupPage = {
+      ...emptyPage(),
+      bottleCount: 0,
+      meaning: "NOT_ASKED",
+    };
+    return await this.batch(ctx, null, none, async () => {
+      const viewer = ctx.viewerId;
+      if (viewer === null) return none;
+      const where = sql`ci.cellar_id in (
+          select c.id from public.cellars c where ${ownedBy(viewer)}
+        ) and ${narrowed}`;
+      const query = args.search?.trim() ?? "";
+      const { ordered, meaning }: Arranged =
+        query === ""
+          ? {
+              ordered: await this.#arranged(viewer, where, args.sort),
+              meaning: "NOT_ASKED",
+            }
+          : await this.#searched(ctx, where, query, args.sort);
+
+      const groups = groupInOrder(
+        ordered,
+        ({ dto }) =>
+          `${dto.cellarId}:${dto.item.type}:${dto.item.id}:${dto.emptyAt === null}`,
+      ).flatMap(({ lead, members }) =>
+        toGroups(members, true).map((group) => ({
+          cellarId: lead.dto.cellarId,
+          group,
+        })),
+      );
+      return {
+        ...offsetPage(groups, args.page),
+        bottleCount: ordered.length,
+        meaning,
+      };
+    });
   }
 
+  /** The bottles (`ci`) that `where` keeps, newest added first, as `CellarActor` loads. */
+  async #bottlesWhere(where: SQL) {
+    // Drizzle's own select, so the rows come typed and parsed.
+    return await this.db
+      .select()
+      .from(BOTTLE)
+      .where(where)
+      .orderBy(desc(BOTTLE.createdAt), desc(BOTTLE.id));
+  }
+
+  async #arranged(
+    viewer: string,
+    where: SQL,
+    sort: CellarItemSort | null | undefined,
+  ) {
+    const rows = await this.#bottlesWhere(where);
+    const dtos = rows.map((row) => toItemDto(row, null));
+    const keys = await this.#sortKeys(viewer, where, dtos, sort);
+    const inOrder = (): CellarItemDto[] => {
+      if (keys === null) return sorted(dtos, sort);
+      if (sort === "ACTIVITY_DESC") {
+        const at = (dto: CellarItemDto) => keys.latest.get(dto.id) ?? null;
+        return dtos.sort((a, b) => instantDesc(at(a), at(b)));
+      }
+      const names = byName(keys.names);
+      return sort === "NAME_ASC"
+        ? dtos.sort(names)
+        : dtos.sort(
+            byKey(keys.keys, KEYED_SORTS[sort as KeyedSort].descending, names),
+          );
+    };
+    return inOrder().map((dto) => ({ dto, match: null }));
+  }
+
+  /** What `sort` needs beyond the bottles themselves; `null` for nothing. */
+  async #sortKeys(
+    viewer: string,
+    where: SQL,
+    dtos: readonly CellarItemDto[],
+    sort: CellarItemSort | null | undefined,
+  ) {
+    const names = new Map<string, string>();
+    const keys = new Map<string, string | number>();
+    const latest = new Map<string, string>();
+    if (sort === "ACTIVITY_DESC") {
+      const { rows } = await this.db.execute<{ id: string; at: string }>(sql`
+        select ci.id, ${isoText(sql`max(k.created_at)`)} as at
+        from public.cellar_items ci
+        join public.check_ins k on k.cellar_item_id = ci.id
+        where ${where}
+        group by ci.id
+      `);
+      for (const row of rows) latest.set(row.id, row.at);
+      return { names, keys, latest };
+    }
+    const keyed =
+      sort != null && Object.hasOwn(KEYED_SORTS, sort)
+        ? KEYED_SORTS[sort as KeyedSort].key
+        : null;
+    if (keyed === null && sort !== "NAME_ASC") return null;
+
+    const held = new Map<ItemType, Set<string>>();
+    for (const { item } of dtos) {
+      held.set(item.type, (held.get(item.type) ?? new Set()).add(item.id));
+    }
+    if (held.size === 0) return { names, keys, latest };
+    // Each kind by its own ids, so every table is read by its index.
+    const items = sql.join(
+      [...held].map(([type, idSet]) => {
+        const ids = uuidArray([...idSet], "item id");
+        const brandOf = ARCS.itemBrands.column(type, "ib");
+        const key =
+          keyed === "maker"
+            ? sql`m.name`
+            : keyed === "style"
+              ? sql`t.${sql.identifier(STYLE_COLUMN[type])}::text`
+              : sql`null::text`;
+        const maker =
+          keyed === "maker"
+            ? sql`left join (
+                select distinct on (${brandOf}) ${brandOf} as item_id, b.name
+                from public.item_brands ib
+                join public.brands b on b.id = ib.brand_id
+                where ${brandOf} = any(${ids})
+                order by ${brandOf}, ib.is_primary desc nulls last,
+                         ib.created_at, b.name
+              ) m on m.item_id = t.id`
+            : sql``;
+        return sql`select ${sql.param(type)}::text as type, t.id, t.name, ${key} as key
+          from ${ITEM_TABLES[type]} t ${maker} where t.id = any(${ids})`;
+      }),
+      sql` union all `,
+    );
+    const { rows } = await this.db.execute<{
+      id: string;
+      name: string | null;
+      key: string | number | null;
+    }>(
+      keyed === "rating"
+        ? sql`select i.id, i.name, my.score as key from (${items}) i
+              left join ${myRatings(viewer)} my
+                on my.item_id = i.id and my.item_type = i.type`
+        : items,
+    );
+    for (const row of rows) {
+      if (row.name !== null) names.set(row.id, row.name);
+      if (row.key !== null) keys.set(row.id, row.key);
+    }
+    return { names, keys, latest };
+  }
+
+  /** `CellarActor.itemGroups`' search: it narrows, and orders by likeness. */
+  async #searched(
+    ctx: Ctx,
+    where: SQL,
+    query: string,
+    sort: CellarItemSort | null | undefined,
+  ): Promise<Arranged> {
+    const rows = await this.#bottlesWhere(where);
+    if (rows.length === 0) return { ordered: [], meaning: "USED" };
+    const candidates = candidatesOf(rows, query);
+    const refs = [
+      ...new Map(
+        rows.map((row) => {
+          const ref = ARCS.cellarItems.requireRefOf(row);
+          return [ref.id, ref] as const;
+        }),
+      ).values(),
+    ];
+    const [scores, distances] = await Promise.all([
+      nameScores(this.db, refs, query),
+      this.#embed(ctx, query).then(
+        (vector) => vectorDistances(this.db, refs, vector),
+        // No model costs the meaning arm, not the search.
+        () => null,
+      ),
+    ]);
+    const ordered = narrowCandidates(candidates, scores, distances, {
+      nameThreshold: CELLAR_NAME_THRESHOLD,
+      closeNameThreshold: CELLAR_CLOSE_NAME_THRESHOLD,
+    }).map((hit) => ({
+      dto: toItemDto(hit.value, hit.distance),
+      match: hit.match,
+    }));
+    if (sort === "FINISHED_DESC") {
+      ordered.sort((a, b) => finishedDesc(a.dto, b.dto));
+    }
+    const meaning: CellarSearchMeaning =
+      distances === null ? "UNAVAILABLE" : "USED";
+    return { ordered, meaning };
+  }
+
+  /**
+   * qa2 PR 2, Drink tonight: the rule is `pickTonight`
+   * (`packages/contracts/src/drink-tonight.ts`); this finds its bottles, the
+   * viewer's own cellars' unfinished ones, and leaves out what they put away
+   * for the day. `cellarId` narrows to their cellars at that cellar's place,
+   * or to it alone when it has none (R7).
+   *
+   * Two statements: what the rule reads of every bottle, then the picked rows
+   * whole. A cellar they may see but not pour from picks nothing; one they may
+   * not see answers as absent.
+   */
   async drinkTonight(
-    _ctx: Ctx,
-    _args: DrinkTonightArgs,
+    ctx: Ctx,
+    args: DrinkTonightArgs,
   ): Promise<DrinkTonightDto> {
-    return notBuilt("CellarsCollectionActor.drinkTonight");
+    const first = args.first ?? DRINK_TONIGHT_MAX;
+    if (!Number.isInteger(first) || first < 1 || first > DRINK_TONIGHT_MAX) {
+      throw new ValidationError(
+        `first must be an integer in [1, ${DRINK_TONIGHT_MAX}], got ${first}`,
+      );
+    }
+    const cellarId =
+      args.cellarId == null ? null : requireUuid(args.cellarId, "cellarId");
+    const none: DrinkTonightDto = { picks: [], skipped: 0 };
+    return await this.batch(ctx, null, none, async () => {
+      const viewer = ctx.viewerId;
+      if (viewer === null) return none;
+      const now = new Date();
+      const rows = await this.#tonightRows(viewer, cellarId, now);
+      const skipped = Number(rows[0]?.skipped ?? 0);
+      if (cellarId !== null && rows[0]?.asked !== true) {
+        await this.#requireCellarVisible(ctx, cellarId);
+        return { picks: [], skipped };
+      }
+
+      const refOf = (row: TonightRow): ItemRef => {
+        if (!isItemType(row.item_type)) {
+          throw new ConflictError(`bottle ${String(row.id)} names no item`);
+        }
+        return { type: row.item_type, id: row.item_id };
+      };
+      const bottles = rows.flatMap((row): TonightBottle[] =>
+        row.id === null
+          ? []
+          : [
+              {
+                id: row.id,
+                cellarId: row.cellar_id,
+                item: refOf(row),
+                itemName: row.item_name,
+                style: { style: row.style },
+                vintageYear: row.vintage_year,
+                isOpen: row.is_open,
+                openAt: row.open_at,
+                packagedOn: row.packaged_on,
+                acquiredOn: row.acquired_on,
+                drinkFrom: row.drink_from,
+                drinkUntil: row.drink_until,
+                createdAt: row.created_at,
+                rating: row.score,
+              },
+            ],
+      );
+      const choices = pickTonight({
+        bottles,
+        skipped: rows.filter((row) => row.is_skipped).map(refOf),
+        now,
+        timeZone: args.timeZone,
+        first,
+      });
+      if (choices.length === 0) return { picks: [], skipped };
+      const whole = await this.db
+        .select()
+        .from(cellarItems)
+        .where(
+          inArray(
+            cellarItems.id,
+            choices.map((choice) => choice.bottleId),
+          ),
+        );
+      const byId = new Map(
+        whole.map((row) => [row.id, cellarItemDtoFrom(row)]),
+      );
+      return {
+        skipped,
+        picks: choices.flatMap(({ bottleId, ...choice }) => {
+          const bottle = byId.get(bottleId);
+          // Gone, moved or finished between the two reads.
+          return bottle === undefined ||
+            bottle.cellarId !== choice.cellarId ||
+            bottle.emptyAt !== null
+            ? []
+            : [{ ...choice, bottle }];
+        }),
+      };
+    });
+  }
+
+  /**
+   * One row a bottle, each with the two answers that hold for the whole read:
+   * how many drinks are put away, and whether `cellarId` is one of theirs.
+   * With no bottle there is one row, its `id` null.
+   */
+  async #tonightRows(
+    viewer: string,
+    cellarId: string | null,
+    now: Date,
+  ): Promise<readonly TonightRow[]> {
+    const arc = ARCS.cellarItems;
+    const table = (type: ItemType) =>
+      sql.identifier(`it_${type.toLowerCase()}`);
+    const ofTable = (of: (type: (typeof TONIGHT_TYPES)[number]) => SQL) =>
+      sql`coalesce(${sql.join(TONIGHT_TYPES.map(of), sql`, `)})`;
+    const { rows } = await this.db.execute<TonightRow>(sql`
+      with mine as (
+        select c.id, c.place_id from public.cellars c where ${ownedBy(viewer)}
+      ),
+      asked as (
+        select id, place_id from mine where id = ${cellarId}::uuid
+      ),
+      put_away as (
+        select item_type::text as item_type, item_id
+        from public.drink_tonight_skips
+        where user_id = ${viewer}::uuid
+          and until > ${now.toISOString()}::timestamptz
+      ),
+      bottle as (
+        select ci.id, ci.cellar_id,
+               ${arc.typeExpr("ci")}::text as item_type,
+               ${arc.idExpr("ci")} as item_id,
+               ${ofTable((type) => sql`${table(type)}.name`)} as item_name,
+               ${ofTable(
+                 (type) =>
+                   sql`${table(type)}.${sql.identifier(SHELF_STYLE[type])}::text`,
+               )} as style,
+               coalesce(extract(year from ${table("WINE")}.vintage)::int,
+                        ${table("SAKE")}.vintage::int) as vintage_year,
+               (ci.open_at is not null or ci.percentage_remaining < 100)
+                 as is_open,
+               ${isoText(sql`ci.open_at`)} as open_at,
+               ci.packaged_on::text, ci.acquired_on::text,
+               ci.drink_from::text, ci.drink_until::text,
+               ${isoText(sql`ci.created_at`)} as created_at
+        from public.cellar_items ci
+        join mine on mine.id = ci.cellar_id
+        ${sql.join(
+          TONIGHT_TYPES.map(
+            (type) => sql`left join ${ITEM_TABLES[type]} ${table(type)}
+              on ${table(type)}.id = ${arc.column(type, "ci")}`,
+          ),
+          sql` `,
+        )}
+        where ci.empty_at is null
+          and ${typesWhere(TONIGHT_TYPES)}
+          and (${cellarId}::uuid is null
+               or mine.id = (select id from asked)
+               or mine.place_id = (select place_id from asked))
+      )
+      select (select count(*) from put_away)::int as skipped,
+             exists (select 1 from asked) as asked,
+             (away.item_id is not null) as is_skipped,
+             my.score, bottle.*
+      from (select 1) one
+      left join bottle on true
+      left join ${myRatings(viewer)} my
+        on my.item_id = bottle.item_id and my.item_type = bottle.item_type
+      left join put_away away
+        on away.item_id = bottle.item_id and away.item_type = bottle.item_type
+    `);
+    return rows;
+  }
+
+  /** Not theirs: seen (a friend's) or not, as `CellarActor` itself answers. */
+  async #requireCellarVisible(ctx: Ctx, cellarId: string): Promise<void> {
+    const { rows } = await this.db.execute<{ one: number }>(sql`
+      select 1 as one from public.cellars c
+      where c.id = ${cellarId}::uuid and ${await this.#visibilityClause(ctx)}
+    `);
+    if (rows.length === 0) throw absentRow("CellarActor", cellarId);
   }
 }

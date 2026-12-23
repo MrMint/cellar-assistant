@@ -12,6 +12,14 @@
  *
  * Pure — `needs.test.ts`.
  */
+import {
+  DRAFT_KINDS,
+  type DraftFields,
+  type DraftKindSpec,
+  fieldsOf,
+  type Need,
+  needsOf,
+} from "@cellar-assistant/contracts/draft-needs";
 import { itemAttributeSpec } from "@cellar-assistant/contracts/item-types";
 import {
   type ApiItemType as ItemType,
@@ -30,11 +38,8 @@ import {
   formatWineStyle,
 } from "@/utilities/formatters";
 
-/**
- * What blocks a draft from landing (the server's floor: a wine's or spirit's
- * style is NOT NULL, and a wine's vintage must be answered, X19).
- */
-export type Need = "name" | "style" | "vintage";
+// What blocks a draft is the server's to say too, so both read one function.
+export { type DraftFields, fieldsOf, type Need, needsOf };
 
 /** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
 export type ToFinishReason =
@@ -68,15 +73,6 @@ export const waitsToRead = (draft: {
   draft.imageId !== null;
 
 export type VintageAnswer = "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
-
-/** `SaveDraftInput.fields`: `ConfirmItemOnboardingInput`'s item fields. */
-export type DraftFields = {
-  name?: string;
-  description?: string;
-  country?: string;
-  brandName?: string;
-  attributes?: Record<string, unknown>;
-};
 
 /** A saved draft, as the list reads it (`NeedsDetailsDraft`). */
 export type Draft = {
@@ -145,7 +141,8 @@ export const draftOf = (
   quantity: node.quantity,
 });
 
-type KindSpec = {
+/** What a kind must have, with the form's words for it. */
+type KindSpec = Omit<DraftKindSpec, "styleKey"> & {
   /** "Brewery": the maker field's label for this kind. */
   readonly maker: string;
   /** The style attribute's key, its label as the form says it, its words. */
@@ -154,10 +151,6 @@ type KindSpec = {
     readonly label: string;
     readonly words: (value: string) => string;
   };
-  /** The server refuses this kind without its style (wine, spirit). */
-  readonly styleRequired: boolean;
-  /** A wine: the vintage answer is part of the floor. */
-  readonly vintage: boolean;
 };
 
 const words =
@@ -165,100 +158,58 @@ const words =
   (value: string): string =>
     format(value) ?? value;
 
-const KINDS: Readonly<Record<ItemType, KindSpec>> = {
+type KindWords = {
+  readonly maker: string;
+  readonly label: string;
+  readonly words: (value: string) => string;
+};
+
+const KIND_WORDS: Readonly<Record<ItemType, KindWords>> = {
   BEER: {
     maker: "Brewery",
-    style: { key: "style", label: "Style", words: words(formatBeerStyle) },
-    styleRequired: false,
-    vintage: false,
+    label: "Style",
+    words: words(formatBeerStyle),
   },
   WINE: {
     maker: "Winery",
-    style: { key: "style", label: "Style", words: words(formatWineStyle) },
-    styleRequired: true,
-    vintage: true,
+    label: "Style",
+    words: words(formatWineStyle),
   },
   SPIRIT: {
     maker: "Distillery",
-    style: { key: "spiritType", label: "Type", words: words(formatSpiritType) },
-    styleRequired: true,
-    vintage: false,
+    label: "Type",
+    words: words(formatSpiritType),
   },
   COFFEE: {
     maker: "Roaster",
-    style: {
-      key: "roastLevel",
-      label: "Roast level",
-      words: words(formatEnum),
-    },
-    styleRequired: false,
-    vintage: false,
+    label: "Roast level",
+    words: words(formatEnum),
   },
   SAKE: {
     maker: "Brewery",
-    style: { key: "sakeType", label: "Type", words: words(formatSakeType) },
-    styleRequired: false,
-    vintage: false,
+    label: "Type",
+    words: words(formatSakeType),
   },
   TEA: {
     maker: "Maker",
-    style: {
-      key: "category",
-      label: "Category",
-      words: words(formatTeaCategory),
-    },
-    styleRequired: false,
-    vintage: false,
+    label: "Category",
+    words: words(formatTeaCategory),
   },
 };
 
-export const kindSpec = (type: ItemType): KindSpec => KINDS[type];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export const kindSpec = (type: ItemType): KindSpec => {
+  const { styleKey, styleRequired, vintage } = DRAFT_KINDS[type];
+  const { maker, label, words } = KIND_WORDS[type];
+  return {
+    maker,
+    style: { key: styleKey, label, words },
+    styleRequired,
+    vintage,
+  };
+};
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
-
-/** `draftFields` (JSON) as fields, keeping only what the shape allows. */
-export const fieldsOf = (value: unknown): DraftFields => {
-  if (!isRecord(value)) return {};
-  const out: DraftFields = {};
-  const name = text(value.name);
-  if (name !== undefined) out.name = name;
-  const description = text(value.description);
-  if (description !== undefined) out.description = description;
-  const country = text(value.country);
-  if (country !== undefined) out.country = country;
-  const brandName = text(value.brandName);
-  if (brandName !== undefined) out.brandName = brandName;
-  if (isRecord(value.attributes)) out.attributes = { ...value.attributes };
-  return out;
-};
-
-const present = (value: unknown): boolean =>
-  value !== undefined && value !== null && value !== "";
-
-/** What blocks this draft from landing, in the order the sheet asks it. */
-export const needsOf = (
-  type: ItemType,
-  fields: DraftFields,
-  vintageAnswer: VintageAnswer,
-): Need[] => {
-  const spec = KINDS[type];
-  const bag = fields.attributes ?? {};
-  const out: Need[] = [];
-  if (!present(fields.name)) out.push("name");
-  if (spec.styleRequired && !present(bag[spec.style.key])) out.push("style");
-  if (
-    spec.vintage &&
-    (vintageAnswer === "UNANSWERED" ||
-      (vintageAnswer === "VINTAGE" && !present(bag.vintage)))
-  ) {
-    out.push("vintage");
-  }
-  return out;
-};
 
 /**
  * A row's kind, from its reason and what it still needs. `which` (a read
@@ -512,7 +463,7 @@ export const newTitle = (type: ItemType): string => `New ${type.toLowerCase()}`;
 
 export const rowOf = (draft: Draft): DraftRow => {
   const fields = fieldsOf(draft.draftFields);
-  const spec = KINDS[draft.itemType];
+  const spec = kindSpec(draft.itemType);
   const needs = needsOf(draft.itemType, fields, draft.vintageAnswer);
   const kind = kindOf(draft.reason, needs);
   const waits = waitsToRead(draft);
@@ -640,7 +591,7 @@ export const draftAs = <D extends Draft>(draft: D, type: ItemType): D => {
  */
 export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   const type = draft.itemType;
-  const spec = KINDS[type];
+  const spec = kindSpec(type);
   const fields = fieldsOf(draft.draftFields);
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   const confirmed = new Set(draft.confirmedFields);

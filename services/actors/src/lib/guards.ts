@@ -25,8 +25,10 @@
  * | `requirePrivileged` |    no     |  no  |  yes  |  yes   |
  * | `requireSystem`     |    no     |  no  |  no   |  yes   |
  * | `requireAdmin`      |    no     |  no  |  yes  |  no    |
+ * | `requireBatchRunner`|    no     | own² |  no   |  yes   |
  *
  * ¹ `system` carries no viewer, so there is nobody to attribute a write to.
+ * ² Only the user the call names as `actorUserId`.
  *
  * `src/lib/guards.test.ts` holds that table as data and checks every cell, and
  * scans `src/actors` so a private copy under any of the old names — or a new
@@ -97,6 +99,25 @@ export const requirePrivileged = (ctx: Ctx, refusal: string): void => {
 export const requireSystem = (ctx: Ctx, refusal: string): void => {
   if (isSystem(ctx)) return;
   throw new ForbiddenError(refusal);
+};
+
+/**
+ * A batch method's gate (LB19): `system`, or the very user the batch runs for.
+ * A batch's first page runs in that person's own turn; the rest come from the
+ * outbox.
+ *
+ * It says only who may *ask*. The method still checks every right against
+ * `actorUserId`, whichever context came, so a direct call gives nobody more
+ * than they have. `what` is the method's name.
+ */
+export const requireBatchRunner = (
+  ctx: Ctx,
+  actorUserId: string,
+  what: string,
+): void => {
+  if (isSystem(ctx)) return;
+  if (ctx.kind === "user" && ctx.viewerId === actorUserId) return;
+  throw new ForbiddenError(`${what} runs only for the batch's own person`);
 };
 
 /**

@@ -131,7 +131,9 @@ builder.objectField(Viewer, "drinkTonight", (t) =>
       }),
       cellarId: t.arg.id({
         required: false,
-        description: "Only this cellar. One you created or co-own.",
+        description:
+          "One you created or co-own: only your cellars at its place, or it " +
+          "alone when it has none.",
       }),
       first: t.arg.int({
         required: false,

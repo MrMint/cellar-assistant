@@ -931,7 +931,7 @@ export type StarterCellarInput = {
 };
 
 /**
- * Only the outbox calls these — never a resolver. `context.actor(…)` in
+ * Only the outbox and a job actor call these — never a resolver. `context.actor(…)` in
  * `services/api` is typed over {@link CellarActorInterface} alone, so a
  * resolver cannot name them, and the actor host's allowlist admits them only
  * because they are declared below.
@@ -948,7 +948,8 @@ export type InternalCellarActorInterface = {
 
   /*
    * qa2 PR 2, for `BottleBatchJobActor`: at most `BATCH_PAGE_BOTTLES` bottles,
-   * one transaction and one reload each. `actorUserId` must own this cellar
+   * one transaction and one reload each. For `system` or `actorUserId`
+   * themselves (LB19), and either way `actorUserId` must own this cellar
    * (and, for a move, the other one); not yours and not there are both
    * `NOT_FOUND`. A bottle is written only if its `updated_at` is still the
    * stamp given; one that already carries this `batchId` was written by an
