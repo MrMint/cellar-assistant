@@ -65,6 +65,10 @@ export async function cellarNamed(name: string): Promise<string> {
   return String(made?.id);
 }
 
+/** The id of a `many-drafts` draft. */
+export const manyDraftId = (key: string): string =>
+  fixtureId(`many-draft:${key}`);
+
 /** The id `inCatalog` gives a cast drink. */
 export const manyItemId = (key: string): string =>
   fixtureId(`many-item:${key}`);

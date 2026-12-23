@@ -1,12 +1,13 @@
 "use client";
 
 import { LayoutGrid } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Close, ListView } from "@/components/app/icons";
 import { CountFilters } from "@/components/app/parts/CountStrip";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
 import { SearchField } from "@/components/shell/SearchField";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { KindStrip, OpenSwitch } from "./KindStrip";
 import type { ListView as View } from "./ListBody";
 import {
@@ -73,6 +74,9 @@ export function ListToolbar({
   onStatusClear: () => void;
   filters?: ReactNode;
 }) {
+  // Kept until focus leaves the whole row, or a tap on Arrange would move it
+  // from under the finger.
+  const [typing, setTyping] = useState(false);
   return (
     <div
       data-slot="cellar-list-toolbar"
@@ -80,13 +84,34 @@ export function ListToolbar({
       // a line each, never run under it.
       className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-center md:gap-2"
     >
-      <div className="flex items-center gap-2 md:order-2 md:ml-auto">
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears where the focus is */}
+      <div
+        // R-415: where the field has no room to read what is typed (320 wide,
+        // or large text), it takes the row and the rest goes under it.
+        className={cn(
+          "flex items-center gap-2 md:order-2 md:ml-auto",
+          "max-md:has-[input:not(:placeholder-shown)]:flex-wrap",
+          typing && "max-md:flex-wrap",
+        )}
+        onFocus={(event) => {
+          if (event.target instanceof HTMLInputElement) setTyping(true);
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget))
+            setTyping(false);
+        }}
+      >
         {/* F-211: phone only; on desktop the header's
                             field searches the shelf. */}
         {!desktop && (
           // F-261: the server renders with `desktop`
           // false, so CSS hides it from md until then.
-          <div className="@container min-w-0 flex-1 md:hidden">
+          <div
+            className={cn(
+              "@container flex-1 has-[input:not(:placeholder-shown)]:min-w-36 md:hidden",
+              typing ? "min-w-36" : "min-w-0",
+            )}
+          >
             <SearchField
               aria-label={searchLabel}
               placeholder="Search"

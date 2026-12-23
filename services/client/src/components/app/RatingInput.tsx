@@ -93,7 +93,7 @@ export function RatingInput({
       data-slot="rating-input"
       data-disabled={disabled ? "" : undefined}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1",
+        "flex max-w-full flex-wrap items-center gap-x-3 gap-y-1",
         disabled && "opacity-40",
         className,
       )}
@@ -109,7 +109,10 @@ export function RatingInput({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        className="touch-none-select inline-flex touch-pan-y"
+        // The stars grow with the text, and give that back where five of them
+        // would run off the row (H-190). They never wrap: a sweep reads the
+        // rating off the row's width.
+        className="touch-none-select inline-flex min-w-0 max-w-full touch-pan-y"
       >
         {RATING_STARS.map((star, i) => (
           // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard path is the two radios inside, handled on the group.
@@ -119,13 +122,13 @@ export function RatingInput({
             data-star={star}
             onClick={onStarClick(star)}
             className={cn(
-              "touch-none-select relative inline-flex size-11 items-center justify-center rounded-md has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/50",
+              "touch-none-select relative inline-flex size-11 min-w-[44px] items-center justify-center rounded-md has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/50",
               disabled ? "cursor-default" : "cursor-pointer",
             )}
           >
             <motion.span
               key={(fractions[i] ?? 0) > 0 ? pops : 0}
-              className="inline-flex"
+              className="inline-flex max-w-full"
               initial={
                 pops > 0 && (fractions[i] ?? 0) > 0 ? { scale: 0.6 } : false
               }
@@ -134,7 +137,7 @@ export function RatingInput({
             >
               <StarGlyph
                 fraction={fractions[i] ?? 0}
-                className="size-10"
+                className="size-10 max-w-full"
                 fillClass="text-gold"
               />
             </motion.span>
