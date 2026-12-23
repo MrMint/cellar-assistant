@@ -45,6 +45,7 @@ import {
   NotFoundError,
   parseDrankAt,
   type StoredBatchEntry,
+  systemCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
@@ -456,13 +457,29 @@ const givenBy = async (
   };
 };
 
-const setCode = (
+/**
+ * No person may call `setBarcode`, and a batch's first page runs as one (LB19).
+ * The claim has checked that the drink is theirs and had no code, so this one
+ * write is the system's. Refused, the code stays off and the bottles go in all
+ * the same (LB28).
+ */
+const setCode = async (
   deps: BatchDeps,
-  { ctx }: BatchRun,
+  { batchId }: BatchRun,
   item: ItemRef,
   code: string | null,
-) =>
-  deps.actors(ctx)(ItemActorDescriptor, itemActorId(item)).setBarcode({ code });
+): Promise<void> => {
+  try {
+    await deps
+      .actors(systemCtx(`batch:${batchId}`))(
+        ItemActorDescriptor,
+        itemActorId(item),
+      )
+      .setBarcode({ code });
+  } catch (error) {
+    if (!isRefusal(error)) throw error;
+  }
+};
 
 /** The code the claim promised its drink, put on it. A repeat changes nothing. */
 const giveCode = async (

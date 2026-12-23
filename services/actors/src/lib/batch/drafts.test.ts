@@ -13,6 +13,7 @@ import {
   type BatchRun,
   type BottleBatchInput,
   CheckInActorDescriptor,
+  ConflictError,
   type Ctx,
   type DraftsPayload,
   draftBatchIds,
@@ -178,7 +179,8 @@ const runOf = <P extends DraftsPayload>(
   payload: P,
   saved: Map<number, BatchJson> = new Map(),
 ): BatchRun<P> => ({
-  ctx: systemCtx("batch"),
+  // As the job runs a first page: with the person's own.
+  ctx: userCtx(actorUserId, "batch"),
   batchId: randomUUID(),
   actorUserId,
   payload,
@@ -961,6 +963,61 @@ describe("CONFIRM_DRAFTS, run", () => {
     });
   });
 
+  describe("a drink the person said it is not (R-468)", () => {
+    const fieldsFor = (me: string) => ({
+      name: `Turned down ${me}`,
+      attributes: { vintage: "2019-01-01", style: "RED" },
+    });
+    /** Someone's drink with no maker, and `me`'s draft typed under its name. */
+    const typedOver = async (db: DbOrTx) => {
+      const me = await seedUser(db);
+      const other = await seedUser(db);
+      const draftFields = fieldsFor(me);
+      await seedDraft(db, other, { noCellar: true, draftFields });
+      await batchOf(db, other, 1, 0);
+      const id = await seedDraft(db, me, { noCellar: true, draftFields });
+      const { deps } = depsOf(db);
+      const actor = deps.actors(userCtx(me, "r"))(
+        ItemOnboardingActorDescriptor,
+        id,
+      );
+      return { me, id, actor, fields: draftFields };
+    };
+    const answers = { confirmedFields: ["name"], vintageAnswer: "VINTAGE" };
+
+    it("is not what a save's Add goes on, nor a later save's", async () => {
+      await withDb(async (db) => {
+        const { me, id, actor, fields } = await typedOver(db);
+        const said = { ...fields, noneOfThese: true };
+        await actor.saveDraft({ ...answers, fields: said } as never);
+        // To finish saves it again and knows nothing of that.
+        await actor.saveDraft({ ...answers, fields } as never);
+        expect((await draftRow(db, id)).draftFields).not.toHaveProperty(
+          "noneOfThese",
+        );
+        const { results } = await batchOf(db, me, 1, 0);
+        expect(results[0]?.created).toMatchObject({ type: "WINE" });
+        expect(await winesOf(db, me)).toHaveLength(1);
+      });
+    });
+
+    it("is not what a check-in goes on", async () => {
+      await withDb(async (db) => {
+        const { me, actor, fields } = await typedOver(db);
+        const claim = await actor.claimForBatch({
+          batchId: randomUUID(),
+          actorUserId: me,
+          checkIn: {
+            itemType: null,
+            ...answers,
+            fields: { ...fields, noneOfThese: true },
+          } as never,
+        });
+        expect(claim).toMatchObject({ claimed: { exists: false } });
+      });
+    });
+  });
+
   it("makes one drink of two drafts whose makers are spelled differently (LB22)", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
@@ -1076,6 +1133,37 @@ describe("CONFIRM_DRAFTS, run", () => {
         });
       },
     );
+
+    it("whose code can't be written goes in all the same", async () => {
+      await withDb(async (db) => {
+        const { me, codeNow } = await scannedAgain(db, { mine: true });
+        const { deps } = depsOf(db);
+        const refusing = {
+          ...deps,
+          actors: ((ctx: Ctx) =>
+            (...of: [{ actorType: string }, string]) => {
+              const actor = (
+                deps.actors(ctx) as never as (...a: unknown[]) => object
+              )(...of);
+              return of[0].actorType === "ItemActor"
+                ? new Proxy(actor, {
+                    get: (target, key) =>
+                      key === "setBarcode"
+                        ? () => Promise.reject(new ConflictError("no such row"))
+                        : Reflect.get(target, key),
+                  })
+                : actor;
+            }) as never,
+        };
+        const run = runOf(me, confirmAll(1, 0));
+        const entries = await open(deps, run);
+        const results = await runDraftPage(refusing, run, entries);
+        expect(results[0]).toMatchObject({ status: "DONE", created: null });
+        expect(await codeNow()).toEqual([null]);
+        const undone = await undoDraftPage(deps, run, stored(entries, results));
+        expect(undone).toMatchObject([{ status: "UNDONE" }]);
+      });
+    });
 
     it.each([
       { mine: false, had: null },

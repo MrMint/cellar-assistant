@@ -1208,19 +1208,28 @@ type DraftAnswers = {
   readonly fields: SaveDraftFields;
   readonly confirmedFields: readonly string[];
   readonly vintageAnswer: VintageAnswer;
+  readonly noneOfThese: boolean;
 };
+
+/**
+ * R-468: "Not this", said on the form to the catalog's drink of its name. It
+ * comes among a save's or a check-in's fields, which are JSON.
+ */
+const saysNoneOfThese = (fields: unknown): boolean =>
+  isPlainObject(fields) && fields.noneOfThese === true;
 
 /**
  * What the draft's form says, as the row's columns hold it. Another kind than
  * the row's takes only the attributes it has. Answering is describing the
  * bottle yourself, so a stored lookup becomes `[]`, "None of these"
  * (MC-whichone), and the row stops asking "Which one?"; one that never had a
- * lookup keeps none. A chosen kind is kept beside the read (C-1, FR-18).
+ * lookup keeps none, unless the form says `noneOfThese` itself. A chosen kind
+ * is kept beside the read (C-1, FR-18).
  */
 const answeredColumns = async (
   db: DbOrTx,
   row: OnboardingRow,
-  { itemType, ...said }: DraftAnswers,
+  { itemType, noneOfThese, ...said }: DraftAnswers,
 ) => {
   let { fields, vintageAnswer } = said;
   let confirmedFields = [...said.confirmedFields];
@@ -1235,7 +1244,7 @@ const answeredColumns = async (
       vintageAnswer = "vintage" in attributes ? "VINTAGE" : "UNANSWERED";
     }
   }
-  const answeredNone = storedCandidatesOf(row.defaults) !== null;
+  const answeredNone = noneOfThese || storedCandidatesOf(row.defaults) !== null;
   return {
     ...(!answeredNone && itemType === null
       ? {}
@@ -1301,6 +1310,7 @@ export const draftForCheckIn = async (
     ]),
     vintageAnswer:
       vintageAnswer ?? (dated ? "VINTAGE" : vintageAnswerOf(row.vintageAnswer)),
+    noneOfThese: saysNoneOfThese(checkIn.fields),
   });
   return {
     row: {
@@ -2317,6 +2327,7 @@ export class ItemOnboardingActor
       fields: draftFieldsOf(input.fields),
       confirmedFields: confirmedFieldsOf(input.confirmedFields),
       vintageAnswer,
+      noneOfThese: saysNoneOfThese(input.fields),
     });
     // FR-1: every draft set aside is listed until it is finished or deleted,
     // whatever the floor says. Beer, coffee, sake and tea need only a name to
@@ -2896,12 +2907,18 @@ export class ItemOnboardingActor
     const brandName = known === null ? words("brandName") : null;
     // LB28: a drink of the person's own that has no code takes this one. The
     // draft says so, which is what lets an Undo take it off again.
-    const giveCode =
+    let giveCode =
       known !== null &&
       barcode !== null &&
       (await takesCode(this.db, known, row.userId));
     if (barcode !== null && (known === null || giveCode)) {
-      await this.#ensureBarcode(ctx, barcode, row.barcodeType);
+      try {
+        await this.#ensureBarcode(ctx, barcode, row.barcodeType);
+      } catch (error) {
+        // A known drink does without the code: its bottles go in.
+        if (known === null || !isActorError(error)) throw error;
+        giveCode = false;
+      }
     }
     const given =
       known !== null && giveCode
