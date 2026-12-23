@@ -73,7 +73,8 @@ export function AddReady({
 }) {
   return (
     <Button
-      className={cn("min-w-0 flex-1", className)}
+      // Its own width first, so at 200% text it takes a line of its own.
+      className={cn("min-w-0 grow", className)}
       disabled={busy || offline || count.drinks === 0}
       aria-busy={busy || undefined}
       onClick={() => {
@@ -212,16 +213,17 @@ export function ReadyCard({
   chosen: ReadyCount;
   photos: readonly LoadedDraft[];
   selected: boolean;
-  onOpen: () => void;
+  /** `byKeyboard`: focus goes into the pane too, past every row. */
+  onOpen: (byKeyboard: boolean) => void;
 }) {
   return (
     <button
       type="button"
       data-slot="ready-card"
       aria-current={selected ? "true" : undefined}
-      onClick={() => {
+      onClick={(event) => {
         feedback("press");
-        onOpen();
+        onOpen(event.detail === 0);
       }}
       className={cn(
         "flex w-full items-center gap-4 rounded-lg border p-3 text-left outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink focus-visible:outline-offset-2",

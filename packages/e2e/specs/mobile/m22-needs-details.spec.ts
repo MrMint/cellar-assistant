@@ -120,7 +120,7 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
   // The name was confirmed when the draft was saved, so it is not asked
   // about again (CAPTURE-27); then the style and No vintage, and Add a bottle
   // counts nothing left to check.
-  await expect(page.getByLabel("Name")).toHaveValue(name);
+  await expect(page.getByRole("textbox", { name: "Name" })).toHaveValue(name);
   await expect(page.getByRole("button", { name: "Looks right" })).toHaveCount(
     0,
   );
@@ -163,10 +163,15 @@ test("To finish lists the draft, Add a bottle lands it, and Undo brings it back"
     page.getByText("Taken back out · back on To finish"),
   ).toBeVisible();
   // F-212: Undo itself lands on To finish, where the draft now is (no
-  // navigation here), and the row is back.
+  // navigation here). It kept its style and No vintage, so nothing is missing
+  // now: Finish many counts it in the panel, and Choose lists it.
   await expect(page).toHaveURL(/\/to-finish(\?|$)/);
   await expect(page.getByRole("heading", { name: "To finish" })).toBeVisible();
-  await expect(row).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Choose", exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByRole("checkbox", { name }),
+  ).toBeChecked();
 
   const overflow = await page.evaluate(
     () => document.documentElement.scrollWidth - window.innerWidth,

@@ -1470,7 +1470,31 @@ export function NeedsDetailsScreen({
   const words = many === null ? countLine : drinksLine;
   const meta =
     !failed && !empty && total > 0 ? words(total, reading.length) : undefined;
+  // The button pressed goes as the batch moves on: focus goes to what took
+  // its place, unless the person has moved it since.
+  const batchBox = useRef<HTMLDivElement>(null);
+  const acted = useRef(false);
+  useEffect(() => {
+    if (!acted.current || state === null) return;
+    const at = document.activeElement;
+    if (at !== null && at !== document.body) return;
+    batchBox.current?.focus({ preventScroll: true });
+  }, [state]);
+  const pressBatch = (act: () => Promise<void>) => {
+    acted.current = true;
+    void act();
+  };
+  const openCard = (byKeyboard: boolean) => {
+    setCardOn(true);
+    if (!byKeyboard) return;
+    requestAnimationFrame(() =>
+      document
+        .querySelector<HTMLElement>('[data-slot="ready-pane"] button')
+        ?.focus(),
+    );
+  };
   const addReady = async () => {
+    acted.current = true;
     if (await finish.add()) setSheetOpen(false);
   };
   const none = finish.chosen.drinks === 0;
@@ -1532,7 +1556,7 @@ export function NeedsDetailsScreen({
 
   return (
     <div data-slot="to-finish" className="md:flex md:items-start">
-      <Page data-slot="needs-details" className="md:mx-0 md:ml-4">
+      <Page data-slot="needs-details" className="md:mx-0 md:ml-4 md:min-w-0">
         {desktop && (
           <DesktopHeaderContent
             back={
@@ -1593,40 +1617,44 @@ export function NeedsDetailsScreen({
           />
         ) : (
           <>
-            {batch !== null && batchLine && (
-              <BatchLine
-                batch={batch}
-                busy={live.busy}
-                onUndo={() => void live.undo()}
-                {...(batch.action === "CONFIRM_DRAFTS"
-                  ? { onSee: () => setSeeing(batch.id) }
-                  : {})}
-              />
+            {batch !== null && (
+              <div ref={batchBox} tabIndex={-1} className="outline-none">
+                {batchLine && (
+                  <BatchLine
+                    batch={batch}
+                    busy={live.busy}
+                    onUndo={() => pressBatch(live.undo)}
+                    {...(batch.action === "CONFIRM_DRAFTS"
+                      ? { onSee: () => setSeeing(batch.id) }
+                      : {})}
+                  />
+                )}
+                {!batchLine && (
+                  <BatchPanel
+                    batch={batch}
+                    photos={
+                      finish.photos.length === 0 ? undefined : (
+                        <ReadyPhotos
+                          drafts={finish.photos}
+                          total={batch.drinksTotal}
+                        />
+                      )
+                    }
+                    returned={finish.returned}
+                    busy={live.busy}
+                    problem={live.problem}
+                    onStop={() => pressBatch(live.stop)}
+                    onUndo={() => pressBatch(live.undo)}
+                    onResume={() => pressBatch(live.resume)}
+                    cellarHref={(id) => `/cellars/${id}/items`}
+                  />
+                )}
+              </div>
             )}
             {batchLine && live.problem !== null && (
               <p role="alert" className="t-cap m-0 text-danger">
                 {live.problem}
               </p>
-            )}
-            {batch !== null && !batchLine && (
-              <BatchPanel
-                batch={batch}
-                photos={
-                  finish.photos.length === 0 ? undefined : (
-                    <ReadyPhotos
-                      drafts={finish.photos}
-                      total={batch.drinksTotal}
-                    />
-                  )
-                }
-                returned={finish.returned}
-                busy={live.busy}
-                problem={live.problem}
-                onStop={() => void live.stop()}
-                onUndo={() => void live.undo()}
-                onResume={() => void live.resume()}
-                cellarHref={(id) => `/cellars/${id}/items`}
-              />
             )}
             {showReady &&
               summary !== null &&
@@ -1636,7 +1664,7 @@ export function NeedsDetailsScreen({
                   chosen={finish.chosen}
                   photos={finish.photos}
                   selected={cardCurrent}
-                  onOpen={() => setCardOn(true)}
+                  onOpen={openCard}
                 />
               ) : (
                 chip === null && (
@@ -2201,7 +2229,7 @@ function RowBody({
       )}
     </>
   );
-  const className = cn(ROW_BODY, (verbInBody || picked) && "pr-3");
+  const className = cn(ROW_BODY, "pr-3");
   // W1-9 (FR-11): one name per row, in the board's words. Every row opens a
   // sheet (the kind ask, the draft, Which one?) except Retake, which goes to
   // the camera. On desktop the row is the list's selection (aria-current).
