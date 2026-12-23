@@ -68,7 +68,29 @@ mock.module("@/hooks/useMediaQuery", () => ({
   breakpointUp: () => "(min-width: 900px)",
 }));
 /** The page behind the dialog: a friend's cellar unless a test says so. */
-let page: { cellarId?: string; place?: { id: string; name: string } } = {};
+let page: {
+  cellarId?: string;
+  place?: { id: string; name: string };
+  onPlacePage?: true;
+} = {};
+/** The place Label is sure of, when it isn't the page's own. */
+let sureOf: { id: string; name: string; waits: boolean } | undefined;
+mock.module("./sure-place", () => ({
+  SurePlaceProbe: ({
+    page: own,
+    onPlace,
+  }: {
+    page?: { id: string; name: string };
+    onPlace: (place: typeof sureOf) => void;
+  }) => {
+    const id = own?.id ?? sureOf?.id;
+    React.useEffect(() => {
+      onPlace(own === undefined ? sureOf : { ...own, waits: true });
+      return () => onPlace(undefined);
+    }, [id]);
+    return null;
+  },
+}));
 mock.module("./where", () => ({
   useWhere: () => page,
   useWhereCellars: () => {
@@ -82,6 +104,7 @@ mock.module("@/lib/camera/library-image", () => ({
 mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
   ItemOnboarding: stub("label"),
 }));
+mock.module("./WebcamCapture", () => ({ WebcamCapture: stub("webcam") }));
 mock.module("./MenuCapture", () => ({ MenuCapture: stub("menu") }));
 // addb's batch run (MC-captures): record each start and each add.
 type Started = { files: string[]; cellarId: string };
@@ -157,6 +180,7 @@ describe("AddDialog", () => {
     readCalls = 0;
     toasts.length = 0;
     page = { cellarId: "friends-cellar" };
+    sureOf = undefined;
     started.length = 0;
     added.length = 0;
     running = null;
@@ -447,8 +471,36 @@ describe("AddDialog", () => {
     assert.match(text(), /Add to Home Cellar/);
   });
 
-  test("V1-9: opened over a place, it says the place", async () => {
+  test("Check in: a guessed place names nothing on Label, and Menu still gets it", async () => {
     page = { place: { id: "p1", name: "Cork & Barrel" } };
+    await render({});
+    assert.doesNotMatch(text(), /At /);
+    await act(async () => button("Menu")?.click());
+    await choose([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
+    const menu = seen.findLast((s) => s.name === "menu");
+    assert.deepEqual(menu?.props.place, page.place);
+  });
+
+  test("Check in: a sure place is the form's, for the check-in, and nothing waits", async () => {
+    sureOf = { id: "p2", name: "Lakeside Tap House", waits: true };
+    await render({});
+    assert.match(text(), /At Lakeside Tap House/);
+    await act(async () => button("Use the webcam")?.click());
+    const cam = seen.findLast((s) => s.name === "webcam");
+    await act(async () =>
+      (cam?.props.onShot as (shot: string) => void)("data:image/jpeg;cam"),
+    );
+    const form = seen.findLast((s) => s.name === "label");
+    assert.equal(form?.props.initialPhoto, "data:image/jpeg;cam");
+    assert.deepEqual(form?.props.contextPlace, {
+      id: "p2",
+      name: "Lakeside Tap House",
+    });
+    assert.equal(form?.props.waits, undefined);
+  });
+
+  test("V1-9: opened over a place's own page, it says the place", async () => {
+    page = { place: { id: "p1", name: "Cork & Barrel" }, onPlacePage: true };
     await render({});
     assert.match(text(), /Add to Home Cellar/);
     assert.match(text(), /At Cork & Barrel/);
