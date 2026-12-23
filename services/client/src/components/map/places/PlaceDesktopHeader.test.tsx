@@ -64,13 +64,12 @@ const words = (html: string) => stripTags(html).trim();
 const control = HEADER_CONTROL.split(/\s+/);
 
 describe("the place page's desktop Back and More (F-168)", () => {
-  test("Back is the worded, outlined header pill and says where it goes", () => {
+  test("Back is the one round, outlined desktop Back and says where it goes (R-499)", () => {
     const back = part("back");
-    assert.equal(words(back), "Map");
+    assert.equal(words(back), "");
     assert.match(back, /aria-label="Back to Map"/);
     assert.match(back, /href="\/map"/);
-    const cls = classesOf(back);
-    for (const c of control) assert.ok(cls.includes(c), `Back lacks ${c}`);
+    assert.match(back, /data-slot="desktop-back"/);
   });
 
   test("More is the item page's worded More, named for the place", () => {

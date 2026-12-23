@@ -20,7 +20,6 @@ mock.module("@/hooks/useMediaQuery", () => ({
 }));
 mock.module("../ItemAppBar", () => ({
   ItemAppBar: () => null,
-  ItemDesktopBack: () => null,
   ItemMoreButton: () => null,
 }));
 mock.module("./ItemMenu", () => ({

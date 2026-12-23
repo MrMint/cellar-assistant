@@ -620,7 +620,7 @@ export function WhereSheet({
         <p
           aria-hidden
           // Clear of the sheet's handle, which a hidden title leaves bare.
-          className="m-0 pt-3 font-light text-[22px] text-ink leading-[26px]"
+          className="t-section m-0 pt-3 text-ink"
         >
           Where are you?
         </p>

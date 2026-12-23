@@ -67,7 +67,7 @@ export const selectedWords = ({
   count: number;
   /** How many of them are on show. */
   here: number;
-  /** The list's name: said while nothing is ticked. */
+  /** The list's name: said while the number hides nothing (R-497). */
   where: string;
   /** What a stopped or part-failed act was, when only its rest is shown. */
   left: SelectAction | null;
@@ -84,8 +84,8 @@ export const selectedWords = ({
   ];
   return {
     title: `${formatCount(count)} selected`,
-    sub: facts.join(" · ") || null,
-    facts: true,
+    sub: facts.join(" · ") || where,
+    facts: facts.length > 0,
   };
 };
 

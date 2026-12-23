@@ -248,7 +248,7 @@ function CountHead({
 }) {
   return (
     <div className="flex min-h-11 items-center gap-2">
-      <h2 className="t-title m-0 font-light text-ink">{title}</h2>
+      <h2 className="t-title m-0 text-ink">{title}</h2>
       <span className="t-cap tabular text-ink-2">{count}</span>
       {onShowList && (
         <Button

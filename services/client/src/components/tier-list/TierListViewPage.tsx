@@ -44,7 +44,6 @@ import {
   Arrange,
   Check,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   Close,
   Edit,
@@ -88,6 +87,7 @@ import { distanceWords } from "@/components/map/core/map-places";
 import { useGeolocation } from "@/components/map/hooks/useGeolocation";
 import type { PlaceResult } from "@/components/map/types";
 import { ListShareSheet } from "@/components/share/ListShareSheet";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -2113,13 +2113,7 @@ export function TierListViewPage({
     return (
       <div className="flex min-h-full w-full flex-col gap-4">
         <DesktopHeaderContent
-          back={
-            <IconButton asChild aria-label="Back to Lists">
-              <Link href="/tier-lists" underline="none">
-                <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
-              </Link>
-            </IconButton>
-          }
+          back={<DesktopBack href="/tier-lists" label="Back to Lists" />}
           title={data.name}
           meta={[
             privacyWord,
@@ -2486,7 +2480,7 @@ export function TierListViewPage({
         hideTitle
       >
         <div className="flex flex-col pb-2">
-          <h2 className="t-title m-0 mb-2 line-clamp-2 font-light break-words text-ink">
+          <h2 className="t-title m-0 mb-2 line-clamp-2 break-words text-ink">
             {data.name}
           </h2>
           {/* LISTS-13: Arrange's sheet has it too (LST-26). */}

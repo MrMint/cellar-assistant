@@ -61,7 +61,12 @@ describe("what the head says", () => {
     selectedWords({ count, here, where: "Home", left: null });
   test("the ticked ones out of sight are said, and never hidden", () => {
     assert.deepEqual(at(0, 0), { title: "Select bottles", sub: "Home" });
-    assert.deepEqual(at(3, 3), { title: "3 selected", sub: null, facts: true });
+    // R-497: nothing hidden, so the list's name stays under the number.
+    assert.deepEqual(at(3, 3), {
+      title: "3 selected",
+      sub: "Home",
+      facts: false,
+    });
     assert.deepEqual(at(3, 1), {
       title: "3 selected",
       sub: "1 shown here",

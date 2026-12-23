@@ -3,10 +3,10 @@
 import { useRef } from "react";
 import type { AppBarOverflowItem } from "@/components/app/AppBar";
 import { IconButton } from "@/components/app/IconButton";
-import { ChevronLeft, ICON_STROKE, More } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
-import { HEADER_CONTROL, ItemMoreButton } from "@/components/item/ItemAppBar";
+import { ICON_STROKE, More } from "@/components/app/icons";
+import { ItemMoreButton } from "@/components/item/ItemAppBar";
 import type { HeaderSearchConfig } from "@/components/search/HeaderSearch";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 import { useScrolledPast } from "@/components/shell/scrolled-past";
 import {
@@ -105,18 +105,7 @@ export function PlaceDesktopHeader({
     <DesktopHeaderContent
       // Map-desktop `page`: the header searches places from a place.
       search={PLACE_SEARCH}
-      back={
-        // F-168 (F-128): the item page's outlined, worded "‹ Back" pill,
-        // worded for where it goes ("‹ Map").
-        <Link
-          href={backHref}
-          aria-label={`Back to ${backLabel}`}
-          className={cn(HEADER_CONTROL, "-ml-1 gap-1 pr-3 pl-2")}
-        >
-          <ChevronLeft aria-hidden className="size-5" />
-          {backLabel}
-        </Link>
-      }
+      back={<DesktopBack href={backHref} label={`Back to ${backLabel}`} />}
       title={
         // The page's own heading is the name under the hero; this is its
         // echo while that has scrolled away, so it is not read twice.

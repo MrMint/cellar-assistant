@@ -113,7 +113,7 @@ export const stepListCard = (by: 1 | -1, arrow: boolean): boolean => {
 function NoListsYet({ onNew }: { onNew: () => void }) {
   return (
     <EmptyState
-      className="pt-24 [&_[data-slot=empty-title]]:t-title [&_[data-slot=empty-title]]:font-light md:[&_[data-slot=empty-title]]:t-section-sm"
+      className="pt-24 [&_[data-slot=empty-title]]:t-title md:[&_[data-slot=empty-title]]:t-section-sm"
       illustration={
         <span className="flex size-24 items-center justify-center rounded-full bg-card">
           <Lists
@@ -159,7 +159,7 @@ function IndexError() {
           className="size-9 text-glyph md:size-12"
         />
       </span>
-      <p className="t-title m-0 font-light text-ink md:t-section-sm">
+      <p className="t-title m-0 text-ink md:t-section-sm">
         Couldn’t load your lists
       </p>
       <span className="t-cap text-ink-2">
@@ -291,9 +291,7 @@ function ListsSection({
       className="flex scroll-mt-24 flex-col gap-3"
     >
       <div className="flex items-baseline gap-2">
-        <h2 className="t-title m-0 font-light text-ink md:t-section">
-          {title}
-        </h2>
+        <h2 className="t-title m-0 text-ink md:t-section">{title}</h2>
         {list.failure === null && (
           <span className="t-cap tabular text-ink-3">{count}</span>
         )}
@@ -425,7 +423,7 @@ export function TierListsPage({
     </Button>
   );
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 md:px-4">
       <DesktopHeaderContent
         title="Lists"
         actions={

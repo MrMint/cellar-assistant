@@ -362,7 +362,7 @@
   font-family: var(--font-sans);
   font-size: 40px;
   line-height: 44px;
-  font-weight: 700;
+  font-weight: 300;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums lining-nums;
 }
@@ -370,11 +370,12 @@
   font-family: var(--font-sans);
   font-size: 24px;
   line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  letter-spacing: -0.015em;
 }
-/* The light titles (KIT type table, ADD-73), beside t-title rather than in
-   it (L34): t-large for a tab root's page title and a sheet's title, 34/38
+/* Titles and big figures are light, here and nowhere else (LB40, KIT's
+   "today, refined" table): t-title for a sheet, pane, dialog or page section,
+   24/28 300, and t-score for a figure, 40/44 300, above. t-large for a tab root's page title and a sheet's title, 34/38
    300; t-screen for a screen title (a cellar, a list, a place), 28/32 300.
    Weight 300 is for 18 px and up only. */
 @utility t-large {
@@ -391,10 +392,9 @@
   font-weight: 300;
   letter-spacing: -0.015em;
 }
-/* The desktop section heads (FR-7, Cellars-Shelves and the Lists index):
+/* The section heads (FR-7, Cellars-Shelves, the Lists index and Home):
    t-section 22/26 300 for a section's head, t-section-sm 20/24 300 for a
-   panel's or an empty state's title. Desktop only; a phone head keeps
-   t-head. Mirrored in `typeScale` (lib/tokens.ts). */
+   panel's or an empty state's title. Mirrored in `typeScale` (lib/tokens.ts). */
 @utility t-section {
   font-family: var(--font-sans);
   font-size: 22px;
@@ -464,22 +464,22 @@
   font-family: var(--font-sans);
   font-size: 24px;
   line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  letter-spacing: -0.015em;
 }
 @utility type-title-1 {
   font-family: var(--font-sans);
   font-size: 24px;
   line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  letter-spacing: -0.015em;
 }
 @utility type-title-2 {
   font-family: var(--font-sans);
   font-size: 24px;
   line-height: 28px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-weight: 300;
+  letter-spacing: -0.015em;
 }
 @utility type-headline {
   font-family: var(--font-sans);
@@ -517,7 +517,7 @@
   font-family: var(--font-sans);
   font-size: 40px;
   line-height: 44px;
-  font-weight: 700;
+  font-weight: 300;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums lining-nums;
 }

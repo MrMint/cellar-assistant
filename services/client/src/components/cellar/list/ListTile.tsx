@@ -232,8 +232,12 @@ export const ListTile = memo(function ListTile({
         bottle.note !== null && !flat && "col-span-2",
         // The box, and ×N under it, stand in the note's corner: the note starts
         // under them.
-        picking &&
-          (bottle.count > 1 ? "[&_.t-quote]:pt-14" : "[&_.t-quote]:pt-9"),
+        // R-475: ×N alone has that corner too.
+        bottle.count > 1
+          ? picking
+            ? "[&_.t-quote]:pt-14"
+            : "[&_.t-quote]:pt-6"
+          : picking && "[&_.t-quote]:pt-9",
         picked
           ? "rounded-md outline-2 outline-ink outline-offset-2"
           : selectionClass(selected),

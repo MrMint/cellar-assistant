@@ -1,8 +1,7 @@
 "use client";
 
 import { AppBar } from "@/components/app/AppBar";
-import { ChevronLeft } from "@/components/app/icons";
-import { Link } from "@/components/app/Link";
+import { DesktopBack } from "@/components/shell/DesktopBack";
 import { DesktopHeaderContent } from "@/components/shell/DesktopHeader";
 
 /**
@@ -15,16 +14,7 @@ export function SettingsBar() {
   return (
     <>
       <DesktopHeaderContent
-        back={
-          <Link
-            href="/me"
-            aria-label="Back to Me"
-            underline="none"
-            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-ink outline-none focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink"
-          >
-            <ChevronLeft aria-hidden className="size-6" />
-          </Link>
-        }
+        back={<DesktopBack href="/me" label="Back to Me" />}
         title="Settings"
       />
       <AppBar

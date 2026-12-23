@@ -536,9 +536,7 @@ function Pouring({
           }}
         >
           <p className="m-0 flex flex-col" aria-live="polite">
-            <span className="t-title tabular font-light text-ink">
-              {level}%
-            </span>
+            <span className="t-title tabular text-ink">{level}%</span>
             <span className="t-cap text-ink-2">{levelLine}</span>
           </p>
           <PourCells from={from} level={level} />

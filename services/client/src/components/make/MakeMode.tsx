@@ -367,7 +367,7 @@ const StepTimer = ({
         <span
           role="timer"
           aria-live={timer.status === "running" ? "off" : "polite"}
-          className="font-semibold text-5xl text-ink tabular-nums leading-none"
+          className="font-light text-5xl text-ink tabular-nums leading-none"
         >
           {timer.status === "done" ? "Done" : clock}
         </span>

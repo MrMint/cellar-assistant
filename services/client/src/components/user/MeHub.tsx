@@ -159,7 +159,8 @@ function MeColumns({
 }
 
 /** The page's width: the phone's 720 column, the whole content region from `lg`. */
-const ME_PAGE = "lg:max-w-none";
+// From `md` its edge is the header title's (R-483).
+const ME_PAGE = "md:px-4 lg:max-w-none";
 
 /**
  * The `/me` hub (Shell-Home Me, RA-18): pushed from the avatar, so Back

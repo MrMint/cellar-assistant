@@ -49,7 +49,7 @@ export function TasteProfileView() {
   if (data === undefined) {
     return (
       <Page wide>
-        <AppBar title={BAR_TITLE} parent="/me" />
+        <AppBar title={BAR_TITLE} parent="/me" sticky />
         {fetching || error === undefined ? (
           <TasteProfileBlocks />
         ) : (
@@ -63,7 +63,7 @@ export function TasteProfileView() {
   if (!profile.ok) {
     return (
       <Page wide>
-        <AppBar title={BAR_TITLE} parent="/me" />
+        <AppBar title={BAR_TITLE} parent="/me" sticky />
         <ProfileError onRetry={retry} />
       </Page>
     );
@@ -98,7 +98,7 @@ export function TasteProfileView() {
 
   return (
     <Page wide>
-      <AppBar title={BAR_TITLE} parent="/me" />
+      <AppBar title={BAR_TITLE} parent="/me" sticky />
       <div className="grid gap-6 md:grid-cols-2 md:items-start md:gap-8">
         <div className="flex flex-col gap-6">
           <ArchetypeCard

@@ -42,6 +42,8 @@ export type AppBarOverflowItem = {
 
 export type AppBarProps = {
   title?: ReactNode;
+  /** One line under a string title, beside Back: "190 rated". */
+  meta?: ReactNode;
   /**
    * Where Back goes when there is no in-app page behind this one (a cold
    * open of a deep link). Omit on tab roots: no Back is drawn without either
@@ -88,8 +90,9 @@ export type AppBarProps = {
    */
   tone?: "page" | "photo";
   /**
-   * Sticks to the top of the scroller and takes the bar shadow once the
-   * content scrolls under it (KIT § 2).
+   * On a phone, sticks to the top of the scroller and takes the bar shadow
+   * once the content scrolls under it (KIT § 2); a string title is then the
+   * small one (R-485).
    */
   sticky?: boolean;
   className?: string;
@@ -139,6 +142,7 @@ const CLOSE_FALLBACK_MS = 600;
 
 export function AppBar({
   title,
+  meta,
   parent,
   backLabel = "Back",
   root = false,
@@ -214,7 +218,7 @@ export function AppBar({
         // it, over the large title. `-top-4` pins it where it sits.
         sticky &&
           !photo &&
-          "sticky -top-4 z-10 -mx-4 -mt-4 bg-background px-4 pt-4 pb-2 transition-shadow duration-(--ca-dur-short) data-[stuck]:shadow-bar",
+          "sticky -top-4 z-10 -mx-4 -mt-4 bg-background px-4 pt-4 pb-2 transition-shadow duration-(--ca-dur-short) data-[stuck]:shadow-bar md:static md:data-[stuck]:shadow-none",
         className,
       )}
     >
@@ -243,15 +247,26 @@ export function AppBar({
         <div className="min-w-0 flex-1">
           <div className={cn(photo && "sr-only")}>
             {below ? null : typeof title === "string" ? (
-              <h1
-                className={cn(
-                  "truncate text-ink",
-                  // The boards' screen title is 28/32 at 300 (H5-8).
-                  root && !photo ? "t-large" : "t-screen",
+              <>
+                <h1
+                  className={cn(
+                    "m-0 truncate text-ink",
+                    // The boards' screen title is 28/32 at 300 (H5-8).
+                    root && !photo
+                      ? "t-large"
+                      : stuck
+                        ? "t-head md:t-screen"
+                        : "t-screen",
+                  )}
+                >
+                  {title}
+                </h1>
+                {meta !== undefined && meta !== null && (
+                  <p className="t-cap tabular m-0 truncate text-ink-2">
+                    {meta}
+                  </p>
                 )}
-              >
-                {title}
-              </h1>
+              </>
             ) : (
               title
             )}
