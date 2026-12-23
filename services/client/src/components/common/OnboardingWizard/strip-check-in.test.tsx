@@ -669,7 +669,17 @@ describe("the rest of the visit", () => {
       confirmedFields: ["name", "style"],
     };
     await click(/^Finish$/);
-    assert.ok(document.querySelector('[name="name"]'), page());
+    const field = document.querySelector<HTMLInputElement>('[name="name"]');
+    assert.ok(field, page());
+    // Pressed from inside a field, the button stays under the finger: a blur
+    // here would bring the count row back and move it.
+    await act(async () => field.focus());
+    const press = new MouseEvent("mousedown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => button(/^Check in$/)?.dispatchEvent(press));
+    assert.ok(press.defaultPrevented);
     await click(/^Check in$/);
     assert.match(page(), /New to the catalog/);
     assert.equal(of("CheckInNewDrink").length, 0);
