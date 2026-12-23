@@ -5,8 +5,8 @@
  * - a spent allowance or no reader stops the queue (L24);
  * - a photo with nothing on it fails ("Too blurry to read"), and a read
  *   that failed any other way fails too ("Couldn't read the label");
- * - two or more look-alikes ask `Which one?` (the session lists on To
- *   finish by itself);
+ * - two or more look-alikes, or one the server is sure of that wasn't filed,
+ *   ask `Which one?` (the session lists on To finish by itself);
  * - no kind named asks `What is it?`, saved as a draft so it waits in To
  *   finish;
  * - a sure read of a catalogue item files a bottle of it at once (RA-2);
@@ -24,6 +24,7 @@ import {
   type OnboardingDefaults,
 } from "@/components/common/OnboardingWizard/adapter";
 import type { CatalogMatch } from "@/components/common/OnboardingWizard/catalog-match";
+import { isSureOfOne } from "@/components/common/OnboardingWizard/near-match";
 import { isSureNew } from "../which-one/add-new";
 import type { CaptureOutcome } from "./captures";
 
@@ -172,6 +173,9 @@ export async function settleRead(
       // Refused: it waits as a draft instead, below.
     }
   }
+
+  // LB42: that match is the person's to answer, and To finish asks it too.
+  if (isSureOfOne(read)) return { kind: "which", ...read_ };
 
   const sure = isSureNew({
     shotHere: true,

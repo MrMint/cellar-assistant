@@ -91,6 +91,8 @@ describe("saveOnboardingDraft", () => {
       name: "Demo Red",
       brandName: "Demo Winery",
       attributes: (input.fields as { attributes: unknown }).attributes,
+      // LB42: a save turns no match down.
+      noneOfThese: false,
     });
   });
 

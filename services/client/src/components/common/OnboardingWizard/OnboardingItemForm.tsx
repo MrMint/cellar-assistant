@@ -31,7 +31,10 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
 import type { IsThisRead } from "@/components/capture/which-one/is-this";
-import { sayUnsaved } from "@/components/capture/which-one/unsaved";
+import {
+  sayUnsaved,
+  type TypedDetails,
+} from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
@@ -132,6 +135,8 @@ export type HalfTyped = {
   forget: () => void;
   /** The Barcode field, once it isn't what the form opened with. */
   code: () => string | undefined;
+  /** What was typed or changed here, by form path. */
+  details: () => TypedDetails;
   /** VH-1: what it holds now, for the Undo of an add made from it. */
   chosen: () => ChosenDraft;
   /**
@@ -608,15 +613,20 @@ export const OnboardingItemForm = ({
     onClosed(cause.closed);
     return true;
   };
-  /** The draft's status once kept, or null when it wasn't (and it says so). */
-  const keepDraft = async (): Promise<string | null | "closed"> => {
+  /**
+   * The draft's status once kept, or null when it wasn't (and it says so).
+   * `leaving`: the page goes as soon as it is.
+   */
+  const keepDraft = async (
+    leaving = false,
+  ): Promise<string | null | "closed"> => {
     if (!holds()) return null;
     setSavingLater(true);
     signedOut.current = false;
-    if (!resumed) sayTyping(true);
+    if (!resumed) sayTyping(true, { leaving });
     try {
       const { status } = await saveDraft();
-      sayTyping(false);
+      sayTyping(false, { leaving });
       forget();
       return status;
     } catch (cause) {
@@ -625,7 +635,7 @@ export const OnboardingItemForm = ({
       const message =
         cause instanceof Error ? cause.message : "The draft wasn't saved.";
       signedOut.current = message === SIGNED_OUT_MESSAGE;
-      if (!signedOut.current) sayTyping(false);
+      if (!signedOut.current) sayTyping(false, { leaving });
       notify(message, { tone: "error", ...signInAgain(message) });
       return null;
     } finally {
@@ -892,12 +902,19 @@ export const OnboardingItemForm = ({
   // VE-9: a confirm from here that went through or lost its answer.
   const finish = useRef({ ours: false });
   const busy = isSubmitting || savingLater || checking;
+  const typedDetails = (): TypedDetails =>
+    Object.fromEntries(
+      Object.entries(flat).filter(
+        ([path, value]) =>
+          touched.has(path) || value.trim() !== (baseline[path] ?? "").trim(),
+      ),
+    );
   useImperativeHandle(halfTypedRef, () => ({
     id: itemOnboardingId,
     typed: halfTyped,
     keep: async () => {
       if ((await look()) === "closed") return "closed";
-      const status = await latestKeep.current();
+      const status = await latestKeep.current(true);
       return status === "closed" ? status : status !== null;
     },
     signedOut: () => signedOut.current,
@@ -906,6 +923,7 @@ export const OnboardingItemForm = ({
       barcode.trim() === (sessionBarcode ?? "").trim()
         ? undefined
         : barcode.trim(),
+    details: typedDetails,
     chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
     follow,
     asSent: () => asSent,
@@ -1027,7 +1045,7 @@ export const OnboardingItemForm = ({
     const stopped: AddOutcome = {
       how: "stopped",
       keep: async () => {
-        const status = await latestKeep.current();
+        const status = await latestKeep.current(true);
         return status === "closed" ? status : status !== null;
       },
     };
@@ -1047,13 +1065,7 @@ export const OnboardingItemForm = ({
           draft: { ...held(), cellarId, values },
           barcode,
           sessionBarcode,
-          typedDetails: Object.fromEntries(
-            Object.entries(flat).filter(
-              ([path, value]) =>
-                touched.has(path) ||
-                value.trim() !== (baseline[path] ?? "").trim(),
-            ),
-          ),
+          typedDetails: typedDetails(),
           ...(declinedItemIds.length === 0
             ? {}
             : { decline: (variables) => resolveCandidate(variables) }),

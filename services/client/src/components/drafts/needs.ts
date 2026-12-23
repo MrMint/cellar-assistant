@@ -812,7 +812,8 @@ export const restoreInput = (draft: Draft) => ({
   onboardingId: draft.id,
   cellarId: draft.cellarId,
   noCellar: draft.noCellar === true,
-  fields: fieldsOf(draft.draftFields),
+  // LB42: what is typed here answers no match.
+  fields: { ...fieldsOf(draft.draftFields), noneOfThese: false },
   confirmedFields: [...draft.confirmedFields],
   vintageAnswer: draft.vintageAnswer,
   ...(draft.quantity === undefined ? {} : { quantity: draft.quantity }),

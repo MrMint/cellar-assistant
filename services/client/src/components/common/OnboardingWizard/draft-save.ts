@@ -110,8 +110,13 @@ export type SaveDraftArgs = {
   quantity?: number;
   /** VH-11: with no cellar, the person chose that; else nobody did. */
   noCellar?: boolean;
-  /** R-468: "Not this" to the catalog's drink of this name. */
+  /**
+   * LB42: the person said "Not this" or "None of these". Only that clears the
+   * draft's match, so left out, the save says to keep it.
+   */
   noneOfThese?: boolean;
+  /** R-510: the drink the page told them it is; To finish asks about it. */
+  match?: { readonly type: ApiItemType; readonly id: string };
   /** C11: what is known of its shot. Left out, the draft keeps its own. */
   shot?: ShotFacts;
   /**
@@ -143,6 +148,7 @@ export const draftInputFrom = ({
   quantity,
   noCellar = false,
   noneOfThese = false,
+  match,
   shot,
 }: Omit<SaveDraftArgs, "save" | "onConflict">): VariablesOf<
   typeof SaveDraftMutation
@@ -157,8 +163,9 @@ export const draftInputFrom = ({
   ...(quantity === undefined ? {} : { quantity }),
   fields: {
     ...draftFieldsFrom(type, values, brandName),
-    // The server keeps it, and files the draft as no drink the catalog has.
-    ...(noneOfThese ? { noneOfThese } : {}),
+    // Always said: a save that doesn't, as 1.12.0's, clears the match.
+    noneOfThese,
+    ...(match === undefined ? {} : { match }),
   },
   confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
   vintageAnswer: vintageAnswerFor(type, values),

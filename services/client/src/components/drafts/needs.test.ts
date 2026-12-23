@@ -754,7 +754,8 @@ describe("finishPlan", () => {
       onboardingId: ROSE.id,
       cellarId: "c-lake",
       noCellar: false,
-      fields: ROSE.draftFields,
+      // LB42: it answers no match.
+      fields: { ...(ROSE.draftFields as object), noneOfThese: false },
       confirmedFields: ["name"],
       vintageAnswer: "UNANSWERED",
     });

@@ -23,6 +23,7 @@ import {
   ImportDialog,
   type ImportStart,
 } from "@/components/capture/import/ImportDialog";
+import { UnsavedPhotoNotice } from "@/components/capture/UnsavedPhotoNotice";
 import {
   DesktopHeader,
   DesktopHeaderProvider,
@@ -209,6 +210,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Suspense fallback={null}>
           <DesktopAdd />
         </Suspense>
+        <UnsavedPhotoNotice />
       </div>
     </DesktopHeaderProvider>
   );

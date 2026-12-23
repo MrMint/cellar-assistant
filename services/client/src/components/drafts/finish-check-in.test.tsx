@@ -316,6 +316,103 @@ describe("a drink left waiting at a bar, on To finish (R-444)", () => {
     assert.equal(of("CheckInNewDrink").length, 1);
   });
 
+  describe("one the catalog knows for sure (R-510)", () => {
+    const DRAFT = "11111111-1111-4111-8111-111111111111";
+    const KNOWN = { __typename: "Beer", id: "beer-1", type: "BEER" };
+    const open = {
+      __typename: "ItemOnboarding",
+      id: DRAFT,
+      status: "NEEDS_DETAILS",
+      cellarId: "c-home",
+      itemType: "BEER",
+      displayName: "Ferryman Amber",
+      displayMaker: null,
+      imageUrl: null,
+      quantity: 1,
+      candidates: {
+        edges: [
+          {
+            node: {
+              confidence: 1,
+              item: {
+                ...KNOWN,
+                name: "Ferryman Amber Ale",
+                vintage: null,
+                brands: { edges: [] },
+                myBottleCounts: { edges: [] },
+              },
+            },
+          },
+        ],
+      },
+    };
+    let closed: string[] = [];
+    beforeEach(() => {
+      closed = [];
+      Object.assign(answers, {
+        WhichOne: () => ({ itemOnboarding: open }),
+        LogDrink: (v: Variables) => ({
+          logDrink: {
+            __typename: "LoggedDrinkPayload",
+            drinkerCount: 1,
+            entryIds: [v.id],
+            entry: { __typename: "ItemCheckIn", id: v.id },
+          },
+        }),
+        CloseItemOnboarding: () => {
+          closed.push("closed");
+          return {
+            closeItemOnboarding: { ...open, status: "MATCHED" },
+          };
+        },
+        DeleteDrinkLog: (v: Variables) => ({
+          deleteDrinkLog: {
+            __typename: "DeletedDrinkLogPayload",
+            ids: [v.id],
+          },
+        }),
+        ReopenDraft: () => {
+          closed.push("reopened");
+          return { reopenDraft: open };
+        },
+      });
+    });
+
+    for (const at of [390, 1440]) {
+      test(`Check in is on that drink, and Undo asks again (${at})`, async () => {
+        width = at;
+        await opened({ toFinishReason: "WHICH_ONE" });
+        await flush(20);
+        await click(buttons(/^Check in$/)[0]);
+        assert.match(document.body.textContent ?? "", /The Demo Tap/);
+        await click(buttons(/^Check in$/).at(-1));
+        await flush(20);
+        const [log] = of("LogDrink").map((v) => v.input as Variables);
+        assert.deepEqual(log?.item, { type: "BEER", id: "beer-1" });
+        assert.equal(log?.placeId, BAR.id);
+        assert.equal(log?.drankAt, TAKEN);
+        assert.equal(log?.photoFileId, "f-1");
+        assert.equal(of("CheckInNewDrink").length, 0, "no new drink");
+        assert.deepEqual(closed, ["closed"]);
+        assert.equal(rows(), 0);
+        const undo = toasts.find(({ message }) => message === "Checked in");
+        await act(async () => undo?.undo?.());
+        await flush(20);
+        assert.equal(of("DeleteDrinkLog").length, 1);
+        assert.deepEqual(closed, ["closed", "reopened"]);
+        assert.equal(rows(), 1);
+        assert.equal(of("SaveNeedsDetailsDraft").length, 0);
+      });
+    }
+
+    test("away from a bar it is only added", async () => {
+      await opened({ toFinishReason: "WHICH_ONE", place: null });
+      await flush(20);
+      assert.equal(buttons(/^Check in$/).length, 0);
+      assert.ok(buttons(/^None of these$/)[0]);
+    });
+  });
+
   for (const place of [null, { ...BAR, primaryCategory: "liquor_store" }]) {
     test(`not for one from ${place === null ? "nowhere" : "a shop"}`, async () => {
       await opened({ place });

@@ -3,6 +3,7 @@
 import {
   type MouseEvent,
   type ReactNode,
+  useEffect,
   useLayoutEffect,
   useRef,
 } from "react";
@@ -19,6 +20,16 @@ type Tap = {
   readonly y: number;
   readonly at: number;
 };
+
+const controlOf = (target: EventTarget | null): Element | null =>
+  target instanceof Element
+    ? target.closest("a, button, input, label, [role]")
+    : null;
+
+const isSamePlace = (
+  { clientX, clientY }: { clientX: number; clientY: number },
+  { x, y }: Tap,
+): boolean => Math.hypot(clientX - x, clientY - y) <= SAME_PLACE_PX;
 
 /**
  * R-398: one press, one drink. In a list whose rows leave or open on a tap,
@@ -45,23 +56,37 @@ export function SteadyTaps({
     if (moved.current.layout === layout) return;
     moved.current = { layout, at: performance.now() };
   }, [layout]);
+  // R-514: nor does its press close what the first tap opened. An overlay
+  // listens on the document for a press outside it, so this one stops first.
+  useEffect(() => {
+    const press = (event: PointerEvent) => {
+      const before = last.current;
+      if (
+        before !== null &&
+        isSamePlace(event, before) &&
+        performance.now() - before.at < SAME_TAP_MS &&
+        moved.current.at >= before.at &&
+        controlOf(event.target) !== before.control
+      ) {
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("pointerdown", press, true);
+    return () => window.removeEventListener("pointerdown", press, true);
+  }, []);
   const steady = (event: MouseEvent) => {
     // A key, or a script: it names its control, wherever that stands.
     if (event.detail === 0) return;
     // So does a screen reader's press that gives no place at all.
     if (event.clientX === 0 && event.clientY === 0) return;
     const at = performance.now();
-    const control =
-      event.target instanceof Element
-        ? event.target.closest("a, button, input, label, [role]")
-        : null;
+    const control = controlOf(event.target);
     const before = last.current;
     if (
       before !== null &&
       control !== null &&
       control !== before.control &&
-      Math.hypot(event.clientX - before.x, event.clientY - before.y) <=
-        SAME_PLACE_PX &&
+      isSamePlace(event, before) &&
       (at - before.at < SAME_TAP_MS || at - moved.current.at < gesture.holdMs)
     ) {
       event.preventDefault();
