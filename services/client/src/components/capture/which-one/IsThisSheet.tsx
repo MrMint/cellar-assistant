@@ -15,6 +15,7 @@ import {
   AlreadyAddedError,
   whyRefused,
 } from "@/components/common/OnboardingWizard/draft-bottles";
+import { SaveDraftMutation } from "@/components/common/OnboardingWizard/queries";
 import { useAlreadyAdded } from "@/components/common/OnboardingWizard/use-already-added";
 import {
   AddToSheet,
@@ -31,7 +32,12 @@ import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { ResolveOnboardingCandidateMutation, WhichOneQuery } from "../queries";
 import { AskHead } from "./AskHead";
-import { type AddedNew, addNew, addNewBottles } from "./add-new";
+import {
+  type AddedNew,
+  type AddedNewBottles,
+  addNew,
+  addNewBottles,
+} from "./add-new";
 import {
   answerNone,
   type FiledCandidate,
@@ -71,7 +77,7 @@ export type IsThisSheetProps = {
    * went: null for no cellar.
    */
   onAddedRead: (
-    added: AddedNew & { name: string; batchId?: string; count?: number },
+    added: (AddedNew | AddedNewBottles) & { name: string },
     into: string | null,
   ) => void;
   /** A bottle of the look-alike was added. */
@@ -119,11 +125,13 @@ export function IsThisSheet({
   });
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
   const [, confirmOnboarding] = useMutation(ConfirmNeedsDetailsDraftMutation);
+  const [, saveDraft] = useMutation(SaveDraftMutation);
   const [busy, setBusy] = useState<"primary" | "not" | "edit" | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
   const refresh = useBackgroundRefresh();
   const alreadyAdded = useAlreadyAdded();
+  const running = useRef(false);
   /** The look-alike being filed, when it is one. */
   const filing = useRef<string | undefined>(undefined);
   // R-38: the primary asked where; the answer stands for a retry.
@@ -166,7 +174,9 @@ export function IsThisSheet({
     which: "primary" | "not" | "edit",
     act: () => Promise<void>,
   ) => {
-    if (busy !== null) return;
+    // Not `busy`: a second tap can come before it is drawn.
+    if (running.current) return;
+    running.current = true;
     setBusy(which);
     setProblem(null);
     try {
@@ -188,6 +198,7 @@ export function IsThisSheet({
         failure instanceof Error ? failure.message : "That wasn't saved.",
       );
     } finally {
+      running.current = false;
       setBusy(null);
     }
   };
@@ -241,8 +252,9 @@ export function IsThisSheet({
       }
       filing.current = undefined;
       if (defaults === undefined) throw new Error("The read isn't here.");
-      // The look-alike is not it: say so, then add the label as it reads.
-      await answerNone({ resolve, onboardingId });
+      // The look-alike is not it: say so, then add the label as it reads. An
+      // add into a cellar says so itself, with the fields it saves.
+      if (into === null) await answerNone({ resolve, onboardingId });
       const asRead = {
         confirm: (variables: Parameters<typeof confirmOnboarding>[0]) =>
           confirmOnboarding(variables),
@@ -256,6 +268,7 @@ export function IsThisSheet({
           : await addNewBottles({
               ...asRead,
               client,
+              save: (variables) => saveDraft(variables),
               cellarId: into,
               quantity: count ?? 1,
             });

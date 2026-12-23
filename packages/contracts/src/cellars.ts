@@ -677,11 +677,16 @@ export type ImportMatchDto = {
   readonly status: ImportMatchStatus;
   /** At most {@link IMPORT_CANDIDATES_MAX}, best first; a `MATCH` is the first. */
   readonly candidates: readonly ImportCandidateDto[];
-  /** VF-5: for a `MATCH`, that item's unfinished bottles in this cellar. */
+  /**
+   * VF-5, LB22: the unfinished bottles in this cellar of the row's name, kind
+   * and year, a `MATCH` or not, but those a plainly different maker made. For
+   * a row sent with no `maker` at all (1.12.0): the `MATCH`'s own bottles.
+   */
   readonly inCellar?: number;
   /**
    * VF-5: for a row that is not a `MATCH`, whether a draft of the caller's
-   * own with this name and year is already in To finish.
+   * own with this name and year is already in To finish, but one that names
+   * a plainly different maker. With no `maker` sent, whoever made it.
    */
   readonly draftWaiting?: boolean;
 };

@@ -59,7 +59,7 @@ const settled = async (
 };
 
 /** Bottles of it that are not in yet and could be. */
-const isShort = (batch: BottleBatch): boolean =>
+export const isShort = (batch: BottleBatch): boolean =>
   batch.status === "FAILED" ||
   batch.status === "STOPPED" ||
   batch.bottlesFailed > 0;

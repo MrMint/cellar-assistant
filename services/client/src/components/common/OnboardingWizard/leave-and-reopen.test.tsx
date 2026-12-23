@@ -164,6 +164,31 @@ const batches = batchServer({
   },
   take: (ids) => ids.slice(openedSince).filter((id) => shelf.delete(id)),
   refuses: (cellarId) => cellarId === refusedCellarId,
+  drafts: {
+    // As the last save left it.
+    claim: (id) => {
+      const { quantity = 1, cellarId } = (sent.findLast(
+        (s) => s.operationName === "SaveOnboardingDraft",
+      )?.variables.input ?? {}) as { quantity?: number; cellarId?: string };
+      if (cellarId === undefined) return null;
+      const reopens = Number(read.reopenCount ?? 0);
+      read = { ...read, status: "CONFIRMED" };
+      return {
+        cellarId,
+        item: { id: "w1", type: "WINE" },
+        bottleIds: Array.from({ length: quantity }, (_, n) =>
+          draftBottleId(id, reopens, n),
+        ),
+      };
+    },
+    reopen: () => {
+      read = {
+        ...read,
+        status: "NEEDS_DETAILS",
+        reopenCount: Number(read.reopenCount ?? 0) + 1,
+      };
+    },
+  },
 });
 /** The batch a draft is added as. */
 const batchOf = (draftId: string, reopenCount = 0, nth = 0) =>
@@ -1123,7 +1148,7 @@ describe("Undo on the strip", () => {
     await snapped(0.95, "WINE");
     await click(button(/Add new/), "Add new");
     await click(button(/Undo/), "Undo");
-    assert.deepEqual(undone(), [draftBottleId(String(session1()), 0, 127)]);
+    assert.deepEqual(undone(), [draftBottleId(String(session1()), 0, 106)]);
     assert.equal(shelf.size, 0);
     assert.ok(toasts.every((t) => !/cellar_item/.test(t.title)));
     assert.deepEqual(reopened(), [session1()]);
