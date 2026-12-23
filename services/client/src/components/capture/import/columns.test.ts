@@ -8,6 +8,7 @@ import {
   bottlesOf,
   guessMap,
   kindOf,
+  readColumns,
   rowsOf,
   yearOf,
   yearReadOf,
@@ -77,6 +78,47 @@ describe("column map", () => {
       "bottles",
     ]);
     expect(guessMap(["Notes", "Price"])).toEqual(["name", "skip"]);
+  });
+
+  it("takes the usual short forms, whatever their case, dots and spaces", () => {
+    for (const [field, headers] of [
+      ["year", ["Vint.", "VINT", "Vtg", "vtg.", "Yr", "Yr.", "V i n t a g e"]],
+      ["bottles", ["Qty.", "QTY", "Btls", "Btl.", "On-hand", "# of bottles"]],
+      ["maker", ["Prod.", "Mfr."]],
+      ["kind", ["Cat."]],
+      ["style", ["Sub-Type", "Colour"]],
+    ] as const) {
+      for (const header of headers) {
+        expect([header, guessMap(["Name", header])[1]]).toEqual([
+          header,
+          field,
+        ]);
+      }
+    }
+  });
+
+  it("never takes two columns for the same field", () => {
+    expect(
+      guessMap(["Vintage", "Vint.", "Name", "Wine", "Qty", "Btls"]),
+    ).toEqual(["year", "skip", "name", "skip", "bottles", "skip"]);
+    const { map } = readColumns({
+      headers: ["Name", "Yr.", "When"],
+      rows: [["A", "2006", "2019"]],
+      numbers: [2],
+      over: 0,
+    });
+    expect(map).toEqual(["name", "year", "skip"]);
+  });
+
+  it("NV among the years still reads as a year column", () => {
+    const sheet = (cells: string[]) => ({
+      headers: ["Name", "When"],
+      rows: cells.map((cell) => ["A", cell]),
+      numbers: cells.map((_, i) => i + 2),
+      over: 0,
+    });
+    expect(readColumns(sheet(["NV", "NV", "2006"])).map[1]).toBe("year");
+    expect(readColumns(sheet(["NV", "NV"])).map[1]).toBe("skip");
   });
 
   it("moving a field to another column skips the old one", () => {
@@ -150,36 +192,58 @@ describe("cells", () => {
     }
   });
 
-  it("drops rows with no name and keeps each row's place in the file", () => {
+  it("keeps every row, one with no name too, and its place in the file", () => {
     const sheet = {
       headers: ["Wine", "Type", "Qty"],
       rows: [
         ["A", "Red", "2"],
         ["", "Red", "1"],
-        ["C", "", ""],
       ],
-      numbers: [2, 3, 4],
+      numbers: [2, 3],
       over: 0,
     };
+    const row = {
+      maker: "",
+      itemType: "WINE" as const,
+      vintage: null,
+      checkBottles: false,
+      styleWords: ["Red"],
+    };
     expect(rowsOf(sheet, ["name", "kind", "bottles"])).toEqual([
-      {
-        rowIndex: 0,
-        name: "A",
-        maker: "",
-        itemType: "WINE",
-        vintage: null,
-        quantity: 2,
-        checkBottles: false,
-      },
-      {
-        rowIndex: 2,
-        name: "C",
-        maker: "",
-        itemType: null,
-        vintage: null,
-        quantity: 1,
-        checkBottles: false,
-      },
+      { ...row, rowIndex: 0, name: "A", quantity: 2 },
+      { ...row, rowIndex: 1, name: "", quantity: 1 },
     ]);
+  });
+
+  it("a style of its own column gives the kind when no other does, and NV is an answer", () => {
+    const sheet = {
+      headers: ["Name", "Style", "Year"],
+      rows: [["A", "Riesling", "NV"]],
+      numbers: [2],
+      over: 0,
+    };
+    expect(rowsOf(sheet, guessMap(sheet.headers))[0]).toMatchObject({
+      itemType: "WINE",
+      styleWords: ["Riesling"],
+      nonVintage: true,
+    });
+  });
+
+  it("a column no header explains is guessed from its cells, and says so", () => {
+    const sheet = {
+      headers: ["Wine", "When", "Sort", "Price"],
+      rows: [
+        ["A", "2006", "Wine", "20"],
+        ["B", "", "beer", "2010"],
+      ],
+      numbers: [2, 3],
+      over: 0,
+    };
+    const { map, guessed } = readColumns(sheet);
+    expect(map).toEqual(["name", "year", "kind", "skip"]);
+    expect([...guessed]).toEqual([1, 2]);
+    expect([
+      ...readColumns({ ...sheet, headers: ["Notes", "x", "y", "z"] }).guessed,
+    ]).toContain(0);
   });
 });
