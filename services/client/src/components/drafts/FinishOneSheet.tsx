@@ -263,6 +263,20 @@ export function FinishOneSheet({
   // New cellar's "Add a name first" does; a refusal then says it as an alert.
   const why = error ?? (named ? null : blockedWords(["name"], type));
 
+  const checks = onCheckIn !== undefined && shown.draft.place?.waits === true;
+  // W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). Three don't
+  // fit a phone's row, so it goes under Check in and Add.
+  const laterButton = (
+    <Button
+      variant="outline"
+      className={cn(checks && "w-full")}
+      onClick={() => onLater(shown)}
+      disabled={saving}
+    >
+      Finish later
+    </Button>
+  );
+
   return (
     <>
       <ResponsiveDialog
@@ -275,15 +289,8 @@ export function FinishOneSheet({
         hideTitle
         footer={
           <div className="flex w-full flex-wrap items-center gap-3">
-            {/* W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). */}
-            <Button
-              variant="outline"
-              onClick={() => onLater(shown)}
-              disabled={saving}
-            >
-              Finish later
-            </Button>
-            {onCheckIn !== undefined && shown.draft.place?.waits === true && (
+            {!checks && laterButton}
+            {checks && (
               <Button
                 variant="outline"
                 className="flex-1"
@@ -291,7 +298,7 @@ export function FinishOneSheet({
                 aria-disabled={!named || undefined}
                 aria-describedby={why === null ? undefined : whyId}
                 onClick={() => {
-                  if (named) onCheckIn(shown, addEdits());
+                  if (named) onCheckIn?.(shown, addEdits());
                   else feedback("refuse");
                 }}
               >
@@ -326,6 +333,7 @@ export function FinishOneSheet({
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
               {saving ? "Adding" : addWords(shown.draft, into)}
             </Button>
+            {checks && laterButton}
           </div>
         }
       >
