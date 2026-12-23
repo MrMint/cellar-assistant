@@ -12,6 +12,8 @@ import {
 } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
 import { draftAdder } from "@/components/common/OnboardingWizard/draft-batch";
+import { watchAdd } from "@/components/common/OnboardingWizard/keep-left-read";
+import { SettleAddMutation } from "@/components/common/OnboardingWizard/queries";
 import {
   AlreadyAddedError,
   addRefusedWords,
@@ -123,6 +125,7 @@ export function useWhichOne({
     requestPolicy: "cache-and-network",
   });
   const [, resolveCandidate] = useMutation(ResolveOnboardingCandidateMutation);
+  const [, settleAdd] = useMutation(SettleAddMutation);
   const [busy, setBusy] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const client = useClient();
@@ -306,6 +309,7 @@ export function useWhichOne({
         item,
         candidates,
         quantity: asked,
+        watch: (input) => watchAdd(settleAdd, onboardingId, input),
       });
       stop();
       refresh();

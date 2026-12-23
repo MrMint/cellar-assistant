@@ -270,6 +270,31 @@ export const KeepReadMutation = graphql(
 );
 
 /**
+ * R-457: the page goes while a look-alike's bottles go in. The same batch
+ * again adds nothing twice, and a save of nothing but the id closes the draft
+ * if its bottles are in, and leaves it asking if they are not.
+ */
+export const SettleAddMutation = graphql(
+  `
+  mutation SettleAdd($add: AddBottlesInput!, $save: SaveDraftInput!) {
+    addBottles(input: $add) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * F-9 (FR-2, CC-4): whether the duplicate check answered for this read —
  * only then may Which one say `Sure` or `Likely` (`which-one/checked.ts`).
  */

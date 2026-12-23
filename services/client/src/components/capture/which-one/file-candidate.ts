@@ -12,6 +12,8 @@
  */
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { AddedToCellar } from "@/components/common/OnboardingWizard/draft-batch";
+import type { watchAdd } from "@/components/common/OnboardingWizard/keep-left-read";
+import type { AddBottlesInput } from "@/lib/api/batch";
 
 export type CandidateItem = { id: string; type: ApiItemType; name: string };
 
@@ -66,27 +68,46 @@ export const fileCandidate = async ({
   item,
   candidates,
   quantity = 1,
+  watch,
 }: {
   /**
    * WM-1: asked with no cellar too (null: nothing is added), since another
    * drink's bottles stop that as well.
    */
-  add: (cellarId: string | null, quantity: number) => Promise<AddedToCellar>;
+  add: (
+    cellarId: string | null,
+    quantity: number,
+    onSend?: (input: AddBottlesInput) => void,
+  ) => Promise<AddedToCellar>;
   resolve: ResolveCandidate;
   onboardingId: string;
   cellarId: string | null;
   item: CandidateItem;
   candidates: readonly CandidateItem[];
   quantity?: number;
+  /** R-457: answers the draft for a page that goes before it has. */
+  watch?: (input: AddBottlesInput) => ReturnType<typeof watchAdd>;
 }): Promise<FiledCandidate> => {
   if (!candidates.some((candidate) => candidate.id === item.id)) {
     throw new Error("That isn't one of the bottles the label looked like.");
   }
-  const added = await add(cellarId, cellarId === null ? 0 : quantity);
-  const answered = (await resolve({ onboardingId, itemId: item.id })).data
-    ?.resolveItemOnboardingCandidate;
-  if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
-    throw new Error(refusal(answered, added.count));
+  let watching: ReturnType<typeof watchAdd> | undefined;
+  let lost = true;
+  let added: AddedToCellar;
+  try {
+    added = await add(cellarId, cellarId === null ? 0 : quantity, (input) => {
+      watching = watch?.(input);
+    });
+    if (!((await watching?.settled()) ?? false)) {
+      const answered = (await resolve({ onboardingId, itemId: item.id })).data
+        ?.resolveItemOnboardingCandidate;
+      if (answered?.__typename !== "ItemOnboardingCandidateResolution") {
+        throw new Error(refusal(answered, added.count));
+      }
+    }
+    lost = false;
+  } finally {
+    watching?.end(lost);
   }
   const { cellarItemIds: filed, batchId, count } = added;
   const [cellarItemId] = filed;
