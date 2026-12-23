@@ -2971,16 +2971,21 @@ export class ItemOnboardingActor
       await this.tx(async (tx) => {
         const [match] =
           row.askWhichOne && name !== null
-            ? await matchImportRows(tx, [
-                {
-                  rowIndex: 0,
-                  name,
-                  itemType: row.itemType,
-                  vintage: row.vintage,
-                  // Of look-alikes as near, that maker's first.
-                  ...(row.maker === null ? {} : { maker: row.maker }),
-                },
-              ])
+            ? await matchImportRows(
+                tx,
+                [
+                  {
+                    rowIndex: 0,
+                    name,
+                    itemType: row.itemType,
+                    vintage: row.vintage,
+                    // Of look-alikes as near, that maker's first.
+                    ...(row.maker === null ? {} : { maker: row.maker }),
+                  },
+                ],
+                // R-336: a row that named another maker's drink asks of it too.
+                { otherMakers: true },
+              )
             : [];
         const defaults = {
           ...(row.itemType === null ? { [UNKNOWN_KIND_KEY]: true } : {}),

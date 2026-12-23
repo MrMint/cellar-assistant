@@ -320,10 +320,11 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           reserva,
           "Quillmarsh Bodega",
         ]);
+        // R-395: a plainly different maker's drink is no match at all.
         expect(await ask("Ossuary Reserva", "Another House")).toEqual([
-          "CHECK",
-          reserva,
-          "Quillmarsh Bodega",
+          "NEW",
+          undefined,
+          undefined,
         ]);
         expect((await ask("Ossuary Reserva", ""))[0]).toBe("CHECK");
         expect((await ask("Wrenfield Unsigned", "Another House"))[0]).toBe(
@@ -491,11 +492,16 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           [null, "Some Maker", "CHECK", 1],
           ["Has Maker", "", "CHECK", 1],
           ["Bodega Hollow", "Bodega", "CHECK", 1],
-          ["Château Tollgate", "Château Brackenfold", "CHECK", 0],
+          // R-395: a plainly different maker's is no look-alike.
+          ["Château Tollgate", "Château Brackenfold", "NEW", 0],
           // A client that sends none is answered as before (LB18).
           ["Any Maker", undefined, "MATCH", 1],
         ];
-        const names = CASES.map((_, i) => `Marl${i} Syrah${i}`);
+        // No two alike, so each has the one look-alike.
+        const names = (
+          "Quillmarsh Thornwick Ossuary Wrenfield Bramblecote Fernhollow " +
+          "Gristmill Juniperus Kestrelby Dunlavin"
+        ).split(" ");
         const wines: string[] = [];
         for (const [i, [theirs]] of CASES.entries()) {
           const id = await seedWine(db, owner, names[i] ?? "", "2020-01-01");

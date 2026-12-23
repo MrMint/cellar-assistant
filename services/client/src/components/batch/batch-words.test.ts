@@ -25,7 +25,7 @@ const words = (batch: BatchView, extra = {}) =>
 describe("a batch that puts drinks in (Finish-many)", () => {
   test("adding: how far, and that it keeps going", () => {
     const batch = batchOf({ status: "RUNNING", bottlesDone: 226 });
-    expect(panelTitle(batch)).toBe("Adding 226 of 402");
+    expect(panelTitle(batch)).toBe("Adding 226 of 402 bottles");
     expect(keepsGoingWords(batch, false, NOW)).toBe(
       "You can leave. It keeps going.",
     );
@@ -114,7 +114,7 @@ describe("a batch that puts drinks in (Finish-many)", () => {
       bottlesUndone: 100,
       bottlesStayed: 2,
     });
-    expect(progressWords(batch)).toBe("Taking out 102 of 402");
+    expect(progressWords(batch)).toBe("Taking out 102 of 402 bottles");
   });
 });
 
@@ -387,6 +387,48 @@ describe("drinks that hold no bottle (H-181)", () => {
     ).toEqual({
       title: "5 bottles taken out",
       sub: "1 stayed, poured or moved since · 2 stayed in To finish, changed since",
+    });
+  });
+
+  test("an Undo says where the ones it left are (R-389)", () => {
+    const undone = {
+      ...drafts,
+      status: "UNDONE",
+      bottlesTotal: 105,
+      bottlesUndone: 105,
+      draftsMade: 0,
+      draftsStayed: 2,
+      draftsToFinish: 0,
+      stayedDraftCellars: [{ cellar: HOME, bottles: 5 }],
+    } as const;
+    expect(words(undone)).toEqual({
+      title: "105 bottles taken out",
+      sub: "5 bottles stayed in Home Cellar",
+    });
+    expect(words({ ...undone, draftsStayed: 3, draftsToFinish: 1 }).sub).toBe(
+      "5 bottles stayed in Home Cellar · 1 stayed in To finish, changed since",
+    );
+    expect(
+      words({
+        ...undone,
+        stayedDraftCellars: [
+          { cellar: HOME, bottles: 5 },
+          { cellar: LAKE, bottles: 1 },
+        ],
+      }).sub,
+    ).toBe("6 bottles stayed in 2 cellars");
+    // Drunk since: there is nothing left to say where it is.
+    expect(words({ ...undone, stayedDraftCellars: [] }).sub).toBeNull();
+    expect(
+      words({
+        ...undone,
+        bottlesTotal: 0,
+        bottlesUndone: 0,
+        draftsStayed: drafts.drinksTotal,
+      }),
+    ).toEqual({
+      title: "Nothing taken out",
+      sub: "5 bottles stayed in Home Cellar",
     });
   });
 

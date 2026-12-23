@@ -1,6 +1,5 @@
 import { ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
-import { formatCount } from "@/components/cellar/list/model";
 import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 import { Inbox } from "./glyphs";
@@ -10,9 +9,6 @@ export const toFinishLabel = (count: number): string => `${count} to finish`;
 
 const plural = (n: number, one: string, many: string) =>
   `${n} ${n === 1 ? one : many}`;
-
-const batchWords = ({ done, total }: { done: number; total: number }) =>
-  `Adding ${formatCount(done)} of ${formatCount(total)}`;
 
 export type ToFinishRowState = "idle" | "reading" | "offline";
 
@@ -34,10 +30,10 @@ export type ToFinishRowProps = {
   /** `reading` state: how many of the rows need the person now. */
   needYou?: number;
   /**
-   * Drinks going in together (Finish-many): "Adding 311 of 402", with the
+   * Drinks going in together (Finish-many): "Adding 311 of 402 bottles", with the
    * spinner. Shown even when nothing is left to finish.
    */
-  batch?: { readonly done: number; readonly total: number };
+  batch?: string;
 };
 
 /**
@@ -56,7 +52,7 @@ export const toFinishParts = ({
   "state" | "reading" | "menuMatches" | "needYou" | "batch"
 >): string[] => {
   if (state === "offline") return ["Waits for a connection"];
-  if (batch !== undefined) return [batchWords(batch)];
+  if (batch !== undefined) return [batch];
   if (state === "reading") {
     return [
       ...(reading > 0 ? [`Reading ${reading} now`] : []),

@@ -23,6 +23,7 @@ export function ImportFrame({
   title,
   wide = false,
   entry = 0,
+  backLabel = "Back to Add",
   onClose,
   side,
   children,
@@ -32,6 +33,7 @@ export function ImportFrame({
   wide?: boolean;
   /** Raised each time a Back was refused: it needs an entry of its own. */
   entry?: number;
+  backLabel?: string;
   /** `toAdd`: the header's Back, which opens Add again. */
   onClose: (toAdd: boolean) => void;
   side?: ReactNode;
@@ -70,7 +72,7 @@ export function ImportFrame({
             variant={wide ? "outline" : "ghost"}
             size="icon"
             className={cn(wide && "mr-2 shrink-0 rounded-full")}
-            aria-label="Back to Add"
+            aria-label={backLabel}
             onClick={() => onClose(true)}
           >
             <ChevronLeft aria-hidden className="size-6" />
