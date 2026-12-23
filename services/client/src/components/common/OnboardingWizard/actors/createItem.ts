@@ -15,6 +15,7 @@ import { confirmInputFrom } from "../adapter";
 import {
   AddConflict,
   DraftClosedError,
+  requireNoneIn,
   throwIfClosed,
   whyRefused,
 } from "../draft-bottles";
@@ -148,6 +149,8 @@ export const createOnboardedItem = async ({
   if (problem !== null) {
     throw new Error(`${problem} Clear the barcode field to save without one.`);
   }
+
+  if (!finish.ours) await requireNoneIn(readsSoon(urqlClient), onboardingId);
 
   const confirmed = unwrapResult(
     (

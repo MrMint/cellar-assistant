@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "./batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/add" });
 (
@@ -155,7 +156,55 @@ const lookAlike = (i: number, name: string) => ({
   myBottles: { __typename: "M", edges: [] },
   images: { __typename: "I", edges: [] },
 });
+/** Adds go in as batches: the shelf's side of one. */
+const batches = batchServer({
+  put: (id, item) => {
+    shelf.add(id);
+    shelfItems.set(id, item);
+  },
+  take: (ids) => ids.slice(openedSince).filter((id) => shelf.delete(id)),
+  refuses: (cellarId) => cellarId === refusedCellarId,
+});
+/** The batch a draft is added as. */
+const batchOf = (draftId: string, reopenCount = 0, nth = 0) =>
+  batches.batches.get(draftBottleId(draftId, reopenCount, 127 - nth));
+/** What is in is what the draft's own batch put there, and nothing else. */
+const assertOnlyBatch = (draftId: string, bottles: number, reopenCount = 0) => {
+  assert.equal(shelf.size, bottles);
+  assert.deepEqual(
+    [...shelf].sort(),
+    batchOf(draftId, reopenCount)
+      ?.entries.filter(({ status }) => status === "DONE")
+      .map(({ id }) => id)
+      .sort(),
+  );
+};
+/** The batches an Undo asked to take back. */
+const undone = () =>
+  sent
+    .filter((s) => s.operationName === "UndoBatch")
+    .map((s) => s.variables.id);
+/** What each add of bottles asked for. */
+const addsSent = () =>
+  sent
+    .filter((s) => s.operationName === "AddBottles")
+    .map(
+      (s) =>
+        s.variables.input as {
+          batchId: string;
+          cellarId: string;
+          quantity: number;
+          item: { id: string };
+        },
+    );
 const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
+  ...batches.answers,
+  AddBottles: (v) => {
+    adds += 1;
+    if (adds === addFailsAt) return { answer: notFound };
+    const answer = batches.answers.AddBottles(v);
+    return addAnswersLost ? {} : answer;
+  },
   CreateUploadTarget: () => ({
     createUploadTarget: {
       __typename: "UploadTarget",
@@ -329,19 +378,6 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
           recipe: null,
         },
   }),
-  AddItemToCellarFromItem: (v) => {
-    adds += 1;
-    if (adds === addFailsAt) return { addItemToCellar: notFound };
-    const { cellarItemId, item } = v.input as {
-      cellarItemId: string;
-      item: { id: string; type: string };
-    };
-    if (v.cellarId === refusedCellarId) return { addItemToCellar: notFound };
-    shelf.add(cellarItemId);
-    shelfItems.set(cellarItemId, item);
-    if (addAnswersLost) return {};
-    return { addItemToCellar: { __typename: "CellarItem", id: cellarItemId } };
-  },
   TakeBackCellarItems: (v) => {
     const asked = v.cellarItemIds as string[];
     const ids = asked.slice(openedSince);
@@ -501,6 +537,7 @@ beforeEach(() => {
   wantRefused = false;
   shelf.clear();
   shelfItems.clear();
+  batches.reset();
   adds = 0;
   addAnswersLost = false;
   confirmAnswerLost = false;
@@ -722,12 +759,15 @@ describe("a menu shot in Label mode (VF-9)", () => {
   });
 });
 
+/** The rail once there is one; before that, the strip's own line. */
+const OPEN_PHOTOS = /^Your photos, |Too blurry to read/;
+
 describe("Retake on the strip (VF-8)", () => {
   test("the failed photo goes once the new one is sent, and Undo leaves it gone", async () => {
     readFails = "NOTHING_READ";
     await shoot(SHOT, { cellarId: "home" });
     const failedId = readId();
-    await click(button(/^Photos, /), "Photos");
+    await click(button(OPEN_PHOTOS), "Photos");
     await click(button(/Retake/), "Retake");
     assert.deepEqual(discarded(), [], "it waits for the new shot");
     readFails = null;
@@ -1083,11 +1123,8 @@ describe("Undo on the strip", () => {
     await snapped(0.95, "WINE");
     await click(button(/Add new/), "Add new");
     await click(button(/Undo/), "Undo");
-    const back = sent.find((s) => s.operationName === "TakeBackCellarItems");
-    assert.deepEqual(back?.variables, {
-      cellarId: "home",
-      cellarItemIds: ["ci-new"],
-    });
+    assert.deepEqual(undone(), [draftBottleId(String(session1()), 0, 127)]);
+    assert.equal(shelf.size, 0);
     assert.ok(toasts.every((t) => !/cellar_item/.test(t.title)));
     assert.deepEqual(reopened(), [session1()]);
   });
@@ -1102,14 +1139,12 @@ describe("Undo on the strip", () => {
     };
     await click(button(/Finish/), "Finish");
     assert.ok(nameInput(), `the form: ${document.body.textContent}`);
-    await click(button(/Add a bottle/), "Add");
+    await click(button(/Add a beer/), "Add");
     assert.equal(shelf.size, 1);
-    const [bottle] = shelf;
+    assertOnlyBatch(String(session1()), 1);
     await click(button(/Undo/), "Undo");
-    assert.deepEqual(
-      sent.find((s) => s.operationName === "TakeBackCellarItems")?.variables,
-      { cellarId: "home", cellarItemIds: [bottle] },
-    );
+    assert.deepEqual(undone(), [draftBottleId(String(session1()), 0, 127)]);
+    assert.equal(shelf.size, 0);
     assert.deepEqual(reopened(), [session1()]);
     assert.ok(toasts.some((t) => /back on To finish/.test(t.title)));
   });
@@ -1251,9 +1286,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
   const ids = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => draftBottleId(id, 0, i));
   const filedInto = () =>
-    sent
-      .filter((s) => s.operationName === "AddItemToCellarFromItem")
-      .map((s) => s.variables.cellarId);
+    addsSent().map(({ cellarId }) => cellarId);
 
   test("item saved, bottle lost: reopened, it says so and adds it with the draft's id", async () => {
     const id = newDraft();
@@ -1269,7 +1302,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     assert.doesNotMatch(said(), /nothing left to add/);
     assert.ok(button(/Add to Home Cellar/), said());
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.deepEqual([...shelf], ids(id, 1));
+    assertOnlyBatch(id, 1);
     assert.match(said(), /nothing left to add/);
     assert.ok(toasts.some((t) => t.title === "Added to Home Cellar"));
   });
@@ -1286,7 +1319,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
         toasts.at(-1)?.title,
         "2 bottles of Tempier were already added",
       );
-      assert.equal(count("AddItemToCellarFromItem"), 0);
+      assert.equal(count("AddBottles"), 0);
       assert.ok(!toasts.some((t) => /^Added/.test(t.title)));
       assert.equal(nameInput()?.value, "Case Lager", "the draft, still open");
       await act(async () => toasts.at(-1)?.undo?.());
@@ -1294,7 +1327,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
       assert.equal(shelf.size, 0);
       assert.equal(toasts.at(-1)?.title, "Took back 2.");
       await click(button(/\|(Add 2 |Add to catalog)/), "Add");
-      assert.match(said(), /Case Lager is (in Home Cellar|ready to rate)/);
+      assert.match(said(), where === "no cellar" ? /Added to the catalog/ : /2 beers added/);
       assert.equal(shelf.size, where === "no cellar" ? 0 : 2);
     });
   }
@@ -1319,7 +1352,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     addAnswersLost = true;
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.deepEqual([...shelf], ids(id, 1));
+    assertOnlyBatch(id, 1);
     assert.match(said(), /nothing left to add/);
   });
 
@@ -1329,7 +1362,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     for (const one of ids(id, 1)) shelf.add(one);
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.equal(count("AddItemToCellarFromItem"), 0);
+    assert.equal(count("AddBottles"), 0);
     assert.match(said(), /nothing left to add/);
   });
 
@@ -1342,7 +1375,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     assert.match(said(), /2 of its 3 \w+ are in a cellar\. 1 isn’t yet/);
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(count("AddBottles"), 1);
     assert.equal(shelf.size, 3);
     // The landed one names the item: nothing is confirmed again.
     assert.equal(count("ConfirmItemOnboarding"), 0);
@@ -1413,7 +1446,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     assert.equal(shelf.size, 0);
     // VH-12: the button names the one other cellar, so it adds there.
     await click(button(/Add to Cabin/), "Cabin");
-    assert.deepEqual([...shelf], ids(id, 1));
+    assertOnlyBatch(id, 1);
     assert.deepEqual(filedInto(), ["home", "cabin"]);
   });
 });
@@ -1442,7 +1475,7 @@ describe("the only cellar refuses the bottle (VH-7)", () => {
     await click(button(/Don.t add to a cellar/), "none");
     assert.equal(button(/Try again/), undefined);
     assert.doesNotMatch(document.body.textContent ?? "", /You can’t add/);
-    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(count("AddBottles"), 1);
     assert.equal(shelf.size, 0);
     // WN-5: Undo keeps the pick, not the cellar that refused.
     await click(button(/Undo/), "Undo");
@@ -1599,7 +1632,7 @@ describe("Add from Want to try (H-47)", () => {
     );
     assert.equal(count("SetWantToTry"), 0, "nothing before the save");
     await click(button(/^\|(Looks right|Confirm)/) ?? nameInput(), "confirm");
-    await click(button(want ? /Add to Want to try/ : /Add a bottle/), "Add");
+    await click(button(want ? /Add to Want to try/ : /Add a (beer|bottle)/), "Add");
   };
   const wants = () => sent.filter((s) => s.operationName === "SetWantToTry");
 
@@ -1708,7 +1741,7 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.ok(nameInput(), `the form: ${document.body.textContent}`);
   };
   const countInput = () =>
-    document.querySelector<HTMLInputElement>('input[type="number"][max="99"]');
+    document.querySelector<HTMLInputElement>('input[aria-label="Type a number"]');
   const setCount = async (value: string) => {
     const input = countInput();
     assert.ok(input);
@@ -1728,7 +1761,7 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
   test("a draft of 3 shows it, and a double tap lands 3 once", async () => {
     await open(3);
     assert.equal(countInput()?.value, "3");
-    const add = button(/Add 3 bottles/);
+    const add = button(/Add 3 beers/);
     assert.ok(add);
     await act(async () => {
       add.click();
@@ -1738,12 +1771,16 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.equal(shelf.size, 3);
     assert.equal(confirmed().quantity, 3);
     assert.equal(confirmed().cellarId, null);
-    assert.match(document.body.textContent ?? "", /\+3 bottles/);
+    assert.deepEqual(
+      addsSent().map(({ quantity }) => quantity),
+      [3],
+    );
+    assert.match(document.body.textContent ?? "", /3 beers added/);
   });
 
   test("R-249: Snap another leaves the draft's address only once the sheet is off the history", async () => {
     await open(3);
-    await click(button(/Add 3 bottles/), "Add");
+    await click(button(/Add 3 beers/), "Add");
     assert.deepEqual(replaced, []);
     await click(button(/Snap another|Add something else/), "another");
     assert.deepEqual(replaced, [{ href: "/add", onSheet: false }]);
@@ -1752,26 +1789,57 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
   test("changed to 2, it lands 2", async () => {
     await open(3);
     await setCount("2");
-    await click(button(/Add 2 bottles/), "Add");
+    await click(button(/Add 2 beers/), "Add");
     assert.equal(shelf.size, 2);
     assert.equal(confirmed().quantity, 2);
   });
 
   test("one add refused: Try again lands the rest, never a fourth", async () => {
     await open(3);
-    addFailsAt = 2;
-    await click(button(/Add 3 bottles/), "Add");
-    assert.ok(shelf.size < 3);
+    addFailsAt = 1;
+    await click(button(/Add 3 beers/), "Add");
+    assert.equal(shelf.size, 0);
     await click(button(/Try again|Retry/), "Try again");
     assert.equal(shelf.size, 3);
   });
 
+  test("two of three landed: the third is asked for again, never a fourth", async () => {
+    await open(3);
+    batches.fail(1);
+    const server = answers.ResumeBatch;
+    answers.ResumeBatch = (v) => {
+      assert.equal(shelf.size, 2);
+      batches.fail(0);
+      return server?.(v);
+    };
+    try {
+      await click(button(/Add 3 beers/), "Add");
+      assert.equal(shelf.size, 3);
+      assert.equal(count("AddBottles"), 1);
+      assert.match(document.body.textContent ?? "", /3 beers added/);
+    } finally {
+      if (server !== undefined) answers.ResumeBatch = server;
+    }
+  });
+
+  test("two of three landed and the third never does: it says two, and Make it 3 is there", async () => {
+    await open(3);
+    batches.fail(1);
+    await click(button(/Add 3 beers/), "Add");
+    assert.equal(shelf.size, 2);
+    assert.match(document.body.textContent ?? "", /2 beers added/);
+    batches.fail(0);
+    await click(button(/Make it 3/), "Make it 3");
+    assert.equal(shelf.size, 3);
+    assert.match(document.body.textContent ?? "", /3 beers added/);
+  });
+
   test("Undo takes every one back, and the draft returns", async () => {
     await open(3);
-    await click(button(/Add 3 bottles/), "Add");
+    await click(button(/Add 3 beers/), "Add");
     await click(button(/Undo/), "Undo");
     assert.equal(shelf.size, 0);
-    assert.equal(count("TakeBackCellarItems"), 1);
+    assert.equal(count("UndoBatch"), 1);
     assert.equal(count("ReopenDraft"), 1);
   });
 
@@ -1784,7 +1852,7 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.equal((kept.variables.input as { quantity?: number }).quantity, 5);
   });
 
-  test("a new item has no count and lands 1", async () => {
+  test("a new item starts at 1 and lands 1", async () => {
     read = {
       itemType: "BEER",
       detectedItemType: "BEER",
@@ -1794,11 +1862,11 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
       <ItemOnboarding type="BEER" cellarId={CELLAR} leading={close} />,
     );
     await click(button(/Type it/), "Type it");
-    assert.equal(countInput(), null);
+    assert.equal(countInput()?.value, "1");
     await typeName("One Lager Ale");
-    await click(button(/Add a bottle/), "Add");
+    await click(button(/Add a beer/), "Add");
     assert.equal(shelf.size, 1);
-    assert.equal(confirmed().quantity, undefined);
+    assert.equal(confirmed().quantity, 1);
   });
 });
 
@@ -1836,7 +1904,7 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     document.querySelector<HTMLInputElement>(`[name="attributes.${name}"]`)
       ?.value;
   const countShown = () =>
-    document.querySelector<HTMLInputElement>('input[type="number"][max="99"]')
+    document.querySelector<HTMLInputElement>('input[aria-label="Type a number"]')
       ?.value;
 
   test("R-97: No vintage and the region it was kept with are there", async () => {
@@ -1863,7 +1931,7 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     await render(page(id, false));
     read = saved({ quantity: 2, reopenCount: 1 });
     await render(page(id));
-    assert.doesNotMatch(document.body.textContent ?? "", /\+3 bottles/);
+    assert.doesNotMatch(document.body.textContent ?? "", /3 bottles added/);
     assert.equal(nameInput()?.value, "Demo Cava");
     assert.equal(countShown(), "2");
   });
@@ -1940,7 +2008,7 @@ const savedName = () =>
   (lastSave()?.fields as { name?: string } | undefined)?.name;
 const setNumber = async (value: string) => {
   const input = document.querySelector<HTMLInputElement>(
-    'input[type="number"][max="99"]',
+    'input[aria-label="Type a number"]',
   );
   assert.ok(input, "the count");
   await act(async () => {
@@ -2029,6 +2097,16 @@ const typeIn = async (field: string, value: string) => {
   });
   await flush();
 };
+/** The look-alike's own Add, on the card above the form's. */
+const matchAdd = (n: number) => {
+  const card = [...document.querySelectorAll("h2")].find(
+    (h) => h.textContent === "Is it this one?",
+  )?.parentElement;
+  const words = n === 1 ? "Add a beer" : `Add ${n} beers`;
+  return [...(card?.querySelectorAll("button") ?? [])].find(
+    (b) => b.textContent === words,
+  );
+};
 /** Typed, and the look-alike beside it is there. */
 const typeLookAlike = async (name = "Case Lager Dark") => {
   await typeName(name);
@@ -2050,7 +2128,7 @@ describe("a draft finished in another browser while its form is open (VH-3)", ()
       shelf.add(draftBottleId(id, 0));
       await click(button(/Add (a|3) (beer|bottle|can)/), "Add");
       assert.deepEqual([...shelf], [draftBottleId(id, 0)], "A's bottle only");
-      assert.equal(count("AddItemToCellarFromItem"), 0);
+      assert.equal(count("AddBottles"), 0);
       assert.match(shownText(), /already finished/);
       assert.equal(button(/Undo/), undefined);
       assert.equal(count("ReopenDraft"), 0);
@@ -2067,11 +2145,8 @@ describe("a draft finished in another browser while its form is open (VH-3)", ()
     confirmAnswerLost = false;
     await setNumber("2");
     await click(button(/Add 2 /), "Add");
-    assert.deepEqual(
-      [...shelf].sort(),
-      [draftBottleId(id, 0, 0), draftBottleId(id, 0, 1)].sort(),
-    );
-    assert.match(shownText(), /\+2 /);
+    assertOnlyBatch(id, 2);
+    assert.match(shownText(), /2 beers added/);
     // VH-5: Undo brings back the count it was added with, not the first try's.
     await click(button(/Undo/), "Undo");
     assert.equal(shelf.size, 0);
@@ -2143,7 +2218,7 @@ describe("Undo of a look-alike's Add on the form (VH-1)", () => {
         await new Promise((r) => setTimeout(r, 600));
       });
       await flush();
-      await click(button(/\+4 bottles/), "the look-alike's Add");
+      await click(matchAdd(4), "the look-alike's Add");
       assert.equal(shelf.size, 4);
       assert.equal(count("ConfirmItemOnboarding"), 0);
       await click(button(/Undo/), "Undo");
@@ -2174,7 +2249,7 @@ describe("Don't add to a cellar, kept on the draft (VH-11, n-drafts-client-3)", 
       if (how === "add") {
         await click(button(/\|(Add to catalog|Save to catalog)/), "Add");
         assert.equal(shelf.size, 0);
-        assert.equal(count("AddItemToCellarFromItem"), 0);
+        assert.equal(count("AddBottles"), 0);
         const input = sent.find(
           (s) => s.operationName === "ConfirmItemOnboarding",
         )?.variables.input as Record<string, unknown>;
@@ -2192,9 +2267,7 @@ describe("Don't add to a cellar, kept on the draft (VH-11, n-drafts-client-3)", 
     await openDraft(newDraft());
     await click(button(/Add a (beer|bottle|can)/), "Add");
     assert.deepEqual(
-      sent
-        .filter((s) => s.operationName === "AddItemToCellarFromItem")
-        .map((s) => s.variables.cellarId),
+      addsSent().map(({ cellarId }) => cellarId),
       [HOME],
     );
   });
@@ -2297,7 +2370,7 @@ describe("Retake left without a shot (p-camera-2)", () => {
     readFails = "NOTHING_READ";
     await pageWith(true);
     const id = readId();
-    await click(button(/^Photos, /), "Photos");
+    await click(button(OPEN_PHOTOS), "Photos");
     await click(button(/Retake/), "Retake");
     readFails = null;
     read = { defaults: { name: "Other", wine: { style: "RED" } } };
@@ -2311,7 +2384,7 @@ describe("Retake left without a shot (p-camera-2)", () => {
     await pickPhoto();
     for (
       let i = 0;
-      i < 20 && !/Photos, 2/.test(document.body.innerHTML);
+      i < 20 && !/Your photos, 2/.test(document.body.innerHTML);
       i += 1
     ) {
       await flush();
@@ -2319,7 +2392,7 @@ describe("Retake left without a shot (p-camera-2)", () => {
     const second = readId();
     assert.notEqual(second, first);
     const retakeLeft = async (left: number) => {
-      await click(button(/^Photos, /), "Photos");
+      await click(button(OPEN_PHOTOS), "Photos");
       const all = [
         ...document.querySelectorAll<HTMLButtonElement>("button"),
       ].filter((b) => /Retake/.test(b.textContent ?? ""));
@@ -2579,7 +2652,7 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     const input = save?.variables.input as Record<string, unknown>;
     assert.equal(input.quantity, 2);
     assert.deepEqual(input.fields, { name: "Case Red" });
-    assert.ok(toasts.some((t) => /Took back 2\. 1 has been/.test(t.title)));
+    assert.ok(toasts.some((t) => /Took back 2\. 1 was opened/.test(t.title)));
   });
 });
 
@@ -2733,9 +2806,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     assert.deepEqual(
       [
         ...new Set(
-          sent
-            .filter((s) => s.operationName === "AddItemToCellarFromItem")
-            .map((s) => s.variables.cellarId),
+          addsSent().map(({ cellarId }) => cellarId),
         ),
       ],
       ["attic"],
@@ -2814,10 +2885,10 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       await openDraft(newDraft());
       await typeLookAlike();
       read = changed();
-      await click(button(/\+1 bottle/), "the look-alike's Add");
+      await click(matchAdd(1), "the look-alike's Add");
       assert.equal(shelf.size, 0);
       assert.match(shownText(), ELSEWHERE);
-      await click(button(/\+5 bottles/), "again");
+      await click(matchAdd(5), "again");
       assert.equal(shelf.size, 5);
     } finally {
       delete answers.OnboardingCatalogMatches;
@@ -2834,8 +2905,10 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     try {
       read = lager();
       await openDraft(newDraft());
-      const add = button(/^\|Add a (beer|bottle|can)$/);
-      const card = button(/^\|\+1 bottle$/);
+      const add = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].findLast((b) => b.textContent === "Add a beer");
+      const card = matchAdd(1);
       assert.ok(add && card, shownText());
       globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
         if (String(args[1]?.body).includes("DraftNow")) await held;
@@ -2847,9 +2920,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       await flush();
       assert.equal(count("ConfirmItemOnboarding"), 1);
       assert.deepEqual(
-        sent
-          .filter((s) => s.operationName === "AddItemToCellarFromItem")
-          .map((s) => (s.variables.input as { item: { id: string } }).item.id),
+        addsSent().map(({ item }) => item.id),
         ["beer-1"],
         "the form's drink, not the card's",
       );
@@ -2900,9 +2971,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     await focusWindow();
     await click(button(/Add a (beer|bottle|can)/), "Add");
     assert.deepEqual(
-      sent
-        .filter((s) => s.operationName === "AddItemToCellarFromItem")
-        .map((s) => s.variables.cellarId),
+      addsSent().map(({ cellarId }) => cellarId),
       [HOME],
     );
   });
@@ -3133,8 +3202,8 @@ describe("a back label read into a stored draft (R-280)", () => {
     });
     for (let i = 0; i < 4; i += 1) await flush();
   };
-  const withBack = async () => {
-    read = stored();
+  const withBack = async (over: object = {}) => {
+    read = stored(over);
     await openDraft(id);
     await shoot();
     assert.equal(backs.length, 1, shownText());
@@ -3168,9 +3237,7 @@ describe("a back label read into a stored draft (R-280)", () => {
     assert.deepEqual(
       [
         ...new Set(
-          sent
-            .filter((s) => s.operationName === "AddItemToCellarFromItem")
-            .map((s) => s.variables.cellarId),
+          addsSent().map(({ cellarId }) => cellarId),
         ),
       ],
       [cellar],
@@ -3215,9 +3282,10 @@ describe("a back label read into a stored draft (R-280)", () => {
   test("a look-alike's Add adds the draft's count at the first tap", async () => {
     knownLager();
     try {
-      await withBack();
+      // A surer read of a counted draft asks "In Attic already?" instead.
+      await withBack({ confidence: 0.5 });
       await typeLookAlike();
-      await click(button(/\+3 bottles/), "the look-alike's Add");
+      await click(matchAdd(3), "the look-alike's Add");
       assert.equal(shelf.size, 3);
       assert.doesNotMatch(shownText(), ELSEWHERE);
     } finally {
@@ -3403,6 +3471,7 @@ describe("a drink added with no bottle (VN-3)", () => {
     assert.match(shownText(), /Added to the catalog/);
     await click(button(/Undo/), "Undo");
     assert.equal(count("TakeBackCellarItems"), 0);
+    assert.equal(count("UndoBatch"), 0);
     assert.equal(count("ReopenDraft"), 1);
     assert.equal(lastSave()?.onboardingId, id);
     assert.equal(lastSave()?.cellarId, null);
@@ -3470,11 +3539,12 @@ describe("an add and its Undo, each telling what is so", () => {
       }
       await openDraft(id);
       await typeLookAlike();
-      await click(button(/\+3 bottles/), "the look-alike's Add");
+      await click(matchAdd(3), "the look-alike's Add");
       assert.equal(shelf.size, 3);
       assert.match(shownText(), /Already added/);
       assert.match(shownText(), /Nothing more was added/);
-      assert.doesNotMatch(shownText(), /You now have/);
+      assert.doesNotMatch(shownText(), /beers? added/);
+      assert.equal(count("AddBottles"), 0);
       assert.equal(button(/Undo/), undefined);
     } finally {
       delete answers.OnboardingCatalogMatches;
@@ -3493,7 +3563,7 @@ describe("an add and its Undo, each telling what is so", () => {
       assert.match(toasts.at(-1)?.title ?? "", /are out, but .* Try again/);
       answers.ReopenDraft = reopen;
       await click(button(/Undo/), "Undo again");
-      assert.equal(count("TakeBackCellarItems"), 1);
+      assert.equal(count("UndoBatch"), 1);
       assert.equal(count("ReopenDraft"), 2);
       assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
       assert.equal(shelf.size, 0);
@@ -3565,9 +3635,7 @@ describe("the visit's cellar (R-302)", () => {
     />
   );
   const into = () =>
-    sent
-      .filter((s) => s.operationName === "AddItemToCellarFromItem")
-      .map((s) => s.variables.cellarId);
+    addsSent().map(({ cellarId }) => cellarId);
   const typeOne = async (name: string, add = /\|Add a (beer|bottle|can)/) => {
     await click(button(/Type it/), "Type it");
     await typeName(name);
@@ -3834,18 +3902,9 @@ describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
       read = { ...read, status: "MATCHED" };
       return { closeItemOnboarding: session(v.onboardingId) };
     };
-    answers.TakeBackCellarItems = (v) => {
-      const asked = v.cellarItemIds as string[];
-      const removedIds = asked.filter((one) => shelf.delete(one));
-      if (once("take-back")) return {};
-      return {
-        takeBackCellarItems: {
-          __typename: "TakenBackCellarItems",
-          removedIds,
-          keptIds: [],
-          missingIds: asked.filter((one) => !removedIds.includes(one)),
-        },
-      };
+    answers.UndoBatch = (v) => {
+      const answer = usual.UndoBatch?.(v);
+      return once("take-back") ? {} : answer;
     };
     answers.ReopenDraft = (v) => {
       const status = read.status ?? "COMPLETED";
@@ -3899,8 +3958,8 @@ describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
     await click(button(/Add 2 /), "Add");
     assert.equal(shelf.size, 2);
     let asked = 0;
-    const server = answers.TakeBackCellarItems;
-    answers.TakeBackCellarItems = (v) => {
+    const server = answers.UndoBatch;
+    answers.UndoBatch = (v) => {
       asked += 1;
       return server?.(v);
     };
@@ -3939,7 +3998,7 @@ describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
           if (resumed && alike) {
             await typeLookAlike();
             lost = loses;
-            await click(button(/\+2 bottles/), "Add");
+            await click(matchAdd(2), "Add");
           } else if (resumed) {
             lost = loses;
             await click(button(/Add 2 /), "Add");

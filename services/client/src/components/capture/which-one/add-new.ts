@@ -27,6 +27,7 @@ import {
 import {
   AddConflict,
   lookBeforeAdding,
+  requireNoneIn,
 } from "@/components/common/OnboardingWizard/draft-bottles";
 import { CONFIDENCE_THRESHOLDS } from "@/constants";
 import { readsSoon } from "./read-soon";
@@ -74,6 +75,7 @@ export const addNewBottles = async ({
   cellarId: string;
   quantity: number;
 }): Promise<AddedNew & AddedToCellar> => {
+  await requireNoneIn(readsSoon(client), add.onboardingId);
   const made = await addNew({ ...add, cellarId: null });
   const item = { id: made.itemId, type: made.itemType };
   await waitForItem(client, item.id, item.type);

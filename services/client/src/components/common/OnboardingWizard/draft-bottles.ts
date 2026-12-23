@@ -172,7 +172,11 @@ export const addRefusedWords = (code: string | undefined): string => {
   }
 };
 
-/** A draft's bottles took 0 to 98 of the 7 bits; its batches count down. */
+/**
+ * A draft's bottles took 0 to 98 of the 7 bits; its batches count down from
+ * here, {@link BATCHES} times at most. The server derives the same ids to
+ * refuse a second add (`#requireNoBottleYet`): change both or neither.
+ */
 const LAST_INDEX = 127;
 /** Undone and added again without coming back to To finish: rare, and bounded. */
 const BATCHES = 20;
@@ -463,6 +467,33 @@ export const findAlreadyAdded = async (
   } catch {
     return found;
   }
+};
+
+/**
+ * WM-1: asked before a drink is made of an open draft. The server refuses one
+ * whose bottles went in by the draft's own ids; those of a batch it may not
+ * know, and the drink would be made beside them. Throws when some are in.
+ * Unread, it is the server's to say.
+ */
+export const requireNoneIn = async (
+  client: Client,
+  onboardingId: string,
+): Promise<void> => {
+  const isHeld = async (): Promise<boolean> => {
+    const now = await readDraftNow(client, onboardingId);
+    if (now === null || closedDraft(onboardingId, now) !== undefined) {
+      return false;
+    }
+    const { held } = await readDraftBatch(
+      client,
+      onboardingId,
+      now.reopenCount,
+    );
+    return held !== null;
+  };
+  if (!(await isHeld().catch(() => false))) return;
+  const found = await findAlreadyAdded(client, onboardingId);
+  if (found !== null) throw found;
 };
 
 /** What a refused add says: {@link findAlreadyAdded}'s, else as it was. */
