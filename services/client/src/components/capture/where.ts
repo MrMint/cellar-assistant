@@ -14,6 +14,7 @@ import type { Client } from "urql";
 import * as urql from "urql";
 import { ActorErrorFieldsFragment } from "@/lib/api/errors";
 import { graphql } from "@/lib/api/graphql";
+import { onceBackOnline } from "@/lib/pwa/connectivity";
 import { now } from "@/lib/clock";
 import { subscribeGeolocationCookie } from "@/lib/geo-cookie/client";
 import {
@@ -683,20 +684,60 @@ export const wherePickOf = (
 ): WherePick | undefined =>
   raw == null || raw === "" ? undefined : parseWherePick(raw, clock());
 
-/** The sheet's fresh pick, if any. Settles after mount. */
+/**
+ * The sheet's fresh pick, if any. Settles after mount. Its age is checked
+ * again each time what reads it is shown (＋ stays mounted between visits)
+ * or the app comes back to the front.
+ */
 export function useWherePick(): WherePick | undefined {
   const raw = useSyncExternalStore(subscribeLastCellar, pickRawNow, onServer);
-  return useMemo(() => wherePickOf(raw), [raw]);
+  const [over, setOver] = useState<string | null>(null);
+  useEffect(() => {
+    const check = () => {
+      if (raw !== null && wherePickOf(raw) === undefined) setOver(raw);
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [raw]);
+  return useMemo(
+    () => (raw === over ? undefined : wherePickOf(raw)),
+    [raw, over],
+  );
 }
+
+/** A weak signal never says it is back: a failed read asks again by then. */
+const ASK_AGAIN_MS = 15_000;
+
+/**
+ * Calls `again` once: when the connection is back, or after
+ * {@link ASK_AGAIN_MS}. Returns what calls it off.
+ */
+export const askAgain = (again: () => void): (() => void) => {
+  let stop = () => {};
+  const go = () => {
+    stop();
+    again();
+  };
+  const timer = setTimeout(go, ASK_AGAIN_MS);
+  const offline = onceBackOnline(window, go);
+  stop = () => {
+    clearTimeout(timer);
+    offline();
+  };
+  return stop;
+};
 
 /**
  * The viewer's cellars they may add to, read through the client directly
- * (see `useWhere`). `null` until the read answers; empty when it fails or
- * there is no client.
+ * (see `useWhere`). `null` until the read answers; empty while it fails (it
+ * is asked again, {@link askAgain}) or when there is no client.
  */
 export function useWhereCellars(): WhereCellar[] | null {
   const client = useContext(UrqlContext);
   const [cellars, setCellars] = useState<WhereCellar[] | null>(null);
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` asks again.
   useEffect(() => {
     // No client (tests, the kit gallery): no cellars, rather than waiting.
     if (typeof client.query !== "function") {
@@ -704,12 +745,22 @@ export function useWhereCellars(): WhereCellar[] | null {
       return;
     }
     let live = true;
+    let stop = () => {};
+    const failed = () => {
+      if (!live) return;
+      setCellars((was) => (was?.length === 0 ? was : []));
+      stop = askAgain(() => setTries((n) => n + 1));
+    };
     client
       .query(WhereCellarsQuery, {})
       .toPromise()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
         if (!live) return;
         const connection = data?.myCellars;
+        if (connection == null && error !== undefined) {
+          failed();
+          return;
+        }
         if (connection?.__typename !== "CellarConnection") {
           // A failed read trusts no cellar: none is "where you are".
           setCellars([]);
@@ -725,13 +776,12 @@ export function useWhereCellars(): WhereCellar[] | null {
           ),
         );
       })
-      .catch(() => {
-        if (live) setCellars([]);
-      });
+      .catch(failed);
     return () => {
       live = false;
+      stop();
     };
-  }, [client]);
+  }, [client, tries]);
   return cellars;
 }
 

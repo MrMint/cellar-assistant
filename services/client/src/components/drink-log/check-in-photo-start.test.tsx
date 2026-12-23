@@ -32,17 +32,68 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
     lostUpdates -= 1;
     throw new TypeError("Failed to fetch");
   }
-  const data = /CheckInNewDrink/.test(sent.at(-1) ?? "")
-    ? { answer: batch() }
-    : /UpdateDrinkLog/.test(sent.at(-1) ?? "")
-      ? { updateDrinkLog: { __typename: "ItemCheckIn", id: "entry" } }
-      : {};
+  const logs = /LogDrink\(/.test(sent.at(-1) ?? "")
+    ? (JSON.parse(sent.at(-1) ?? "{}") as { variables: Logged }).variables
+    : null;
+  if (logs !== null) {
+    const lose = lostLogs.shift();
+    if (refuse) {
+      const error = { __typename: "ValidationError", code: "VALIDATION" };
+      const logDrink = { ...error, reason: null, retryAt: null, message: "No" };
+      return new Response(JSON.stringify({ data: { logDrink } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }
+    // As the server has it: an id it knows answers the first row.
+    if (lose !== "before" && !rows.has(logs.id)) rows.set(logs.id, logs.input);
+    if (lose !== undefined) throw new TypeError("Failed to fetch");
+  }
+  const data =
+    logs !== null
+      ? { logDrink: loggedRow(logs.id) }
+      : /CheckInNewDrink/.test(sent.at(-1) ?? "")
+        ? { answer: batch() }
+        : /UpdateDrinkLog/.test(sent.at(-1) ?? "")
+          ? { updateDrinkLog: { __typename: "ItemCheckIn", id: "entry" } }
+          : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
   });
 }) as typeof fetch;
 const sent: string[] = [];
+type Logged = { id: string; input: Record<string, unknown> };
+/** The check-ins of drinks the catalog has, as the server stores them. */
+const rows = new Map<string, Logged["input"]>();
+/** What becomes of each next one: lost on its way, or its answer. */
+let lostLogs: ("before" | "answer")[] = [];
+let refuse = false;
+const loggedRow = (id: string) => {
+  const row = rows.get(id) ?? {};
+  return {
+    __typename: "LoggedDrinkPayload",
+    drinkerCount: 1,
+    entryIds: [id],
+    entry: {
+      __typename: "ItemCheckIn",
+      id,
+      score: row.score ?? null,
+      note: row.note ?? null,
+      tags: row.tags ?? [],
+      place:
+        row.placeId === undefined
+          ? null
+          : { __typename: "Place", id: row.placeId, name: "Bar" },
+      photo:
+        row.photoFileId === undefined
+          ? null
+          : { __typename: "File", id: row.photoFileId, url: "u" },
+      createdAt: row.drankAt ?? "2026-12-22T00:00:00.000Z",
+      companionIds: row.companionIds ?? [],
+    },
+  };
+};
 /** How many answers to a new drink's check-in get lost. */
 let lost = 0;
 let lostUpdates = 0;
@@ -97,6 +148,10 @@ beforeEach(() => {
   lost = 0;
   lostUpdates = 0;
   made = 1;
+  rows.clear();
+  lostLogs = [];
+  refuse = false;
+  window.sessionStorage.clear();
 });
 const sheet = async (extra: Partial<Props> = {}) => {
   await render(
@@ -288,5 +343,155 @@ describe("a drink the catalog lacks (C10)", () => {
     assert.match(document.body.textContent ?? "", /needs more details/);
     await press(button("Try again"));
     assert.notEqual(news()[0].batchId, news()[1].batchId);
+  });
+});
+
+describe("R-373: a drink the catalog has, after a lost answer", () => {
+  const ids = () => logged().map((body) => JSON.parse(body).variables.id);
+  const updates = () =>
+    sent
+      .filter((body) => body.includes("UpdateDrinkLog"))
+      .map((body) => JSON.parse(body).variables);
+  const fromAdd = { head: {}, keepAs: "photo-1" };
+
+  test("Cancel, reopening and a reload: still the one check-in", async () => {
+    lostLogs = ["answer", "before"];
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    await sheet({ ...fromAdd, open: false });
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    await render(null);
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    assert.equal(ids().length, 3);
+    assert.equal(rows.size, 1);
+    assert.equal(updates().length, 0, "nothing was changed");
+    // Known to have landed: the next one is another.
+    await render(null);
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    assert.equal(rows.size, 2);
+  });
+
+  test("what was changed since is saved over it", async () => {
+    lostLogs = ["answer"];
+    const saved: unknown[] = [];
+    await sheet({
+      ...fromAdd,
+      startPhoto: START,
+      onSaved: (entry) => saved.push(entry),
+    });
+    await press(button("Check in"));
+    await press(button("Photo: 1 photo"));
+    await press(button("Remove photo"));
+    lostUpdates = 1;
+    await press(button("Try again"));
+    assert.deepEqual(saved, [], "not saved, not said");
+    await press(button("Try again"));
+    assert.deepEqual(updates().at(-1), {
+      id: ids()[0],
+      input: { photoFileId: null },
+    });
+    assert.equal(saved.length, 1);
+  });
+
+  test("another photo of the same drink is another check-in", async () => {
+    lostLogs = ["answer"];
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    await render(null);
+    await sheet({ ...fromAdd, keepAs: "photo-2" });
+    await press(button("Check in"));
+    assert.equal(rows.size, 2);
+  });
+
+  test("on an item's page too, for an hour: later it is another glass", async () => {
+    lostLogs = ["answer"];
+    await sheet();
+    await press(button("Check in"));
+    await render(null);
+    await sheet();
+    lostLogs = ["answer"];
+    await press(button("Check in"));
+    assert.equal(rows.size, 1);
+    await render(null);
+    const realNow = Date.now;
+    Date.now = () => realNow() + 61 * 60 * 1000;
+    try {
+      await sheet();
+      await press(button("Check in"));
+    } finally {
+      Date.now = realNow;
+    }
+    assert.equal(rows.size, 2);
+  });
+
+  test("refused, it is known not to have landed", async () => {
+    refuse = true;
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    refuse = false;
+    await render(null);
+    await sheet({ ...fromAdd });
+    await press(button("Check in"));
+    assert.notEqual(ids()[0], ids()[1]);
+  });
+});
+
+describe("R-374: when it was", () => {
+  const TAKEN = "2026-12-12T20:00:00.000Z";
+  const input = () => JSON.parse(logged()[0] ?? "{}").variables.input;
+
+  test("starts at the photo's time, which can be set to now", async () => {
+    await sheet({ head: {}, defaultWhen: TAKEN });
+    assert.equal(button("Clear"), undefined);
+    await press(button("Check in"));
+    assert.equal(input().drankAt, TAKEN);
+    sent.length = 0;
+    await render(null);
+    await sheet({ head: {}, defaultWhen: TAKEN });
+    const when = [...document.querySelectorAll("button")].find((el) =>
+      el.getAttribute("aria-label")?.startsWith("When:"),
+    );
+    if (button("Now") === undefined) await press(when);
+    await press(button("Now"));
+    await press(button("Check in"));
+    assert.equal(input().drankAt, undefined);
+  });
+});
+
+describe("R-376: its draft is still being saved", () => {
+  test("it says so, can be left, and sends what is typed by then", async () => {
+    let done = () => {};
+    const ready = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    const props = { head: {}, startPhoto: START, ready };
+    await sheet(props);
+    await press(button("Check in"));
+    assert.equal(logged().length, 0);
+    assert.equal(button("Checking in")?.getAttribute("aria-busy"), "true");
+    assert.equal(
+      (button("Cancel") as HTMLButtonElement | undefined)?.disabled,
+      false,
+    );
+    await press(button("Photo: 1 photo"));
+    await press(button("Remove photo"));
+    await act(async () => done());
+    assert.equal(logged().length, 1);
+    assert.doesNotMatch(logged()[0] ?? "", /file-1/);
+  });
+
+  test("left meanwhile, it isn't sent", async () => {
+    let done = () => {};
+    const ready = new Promise<void>((resolve) => {
+      done = resolve;
+    });
+    await sheet({ head: {}, ready });
+    await press(button("Check in"));
+    await sheet({ head: {}, ready, open: false });
+    await act(async () => done());
+    assert.equal(logged().length, 0);
   });
 });

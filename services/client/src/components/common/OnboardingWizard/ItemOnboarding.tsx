@@ -364,6 +364,8 @@ export type VisitEntry = StripEntry & {
   replaces?: string;
   /** C11: where and when it was shot. */
   shot?: ShotFacts;
+  /** A saved draft, finished later: here and now are another moment. */
+  later?: boolean;
   /** The catalog item it is: a match, or what its add made. */
   item?: KnownItem;
   /** C2: it waited for an answer, so Undo asks again and doesn't drop it. */
@@ -390,13 +392,13 @@ const knownAs = (row: WhichOneRow) => ({
 });
 
 const shotFacts = (
-  placeId: string | undefined,
+  place: ShotFacts["place"],
   photoTakenAt: string | undefined,
 ): ShotFacts | undefined =>
-  placeId === undefined && photoTakenAt === undefined
+  place === undefined && photoTakenAt === undefined
     ? undefined
     : {
-        ...(placeId === undefined ? {} : { placeId }),
+        ...(place === undefined ? {} : { place }),
         ...(photoTakenAt === undefined ? {} : { photoTakenAt }),
       };
 
@@ -590,7 +592,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     handed.current = true;
     const { photo, itemType } = props.readNow;
     const replaces = takeReplaced(true);
-    const shot = shotFacts(props.contextPlace?.id, undefined);
+    const shot = shotFacts(props.contextPlace, undefined);
     setEntries((before) => [
       ...before,
       {
@@ -603,7 +605,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         ...(shot === undefined ? {} : { shot }),
       },
     ]);
-  }, [props.readNow, props.contextPlace?.id, takeReplaced]);
+  }, [props.readNow, props.contextPlace, takeReplaced]);
   const routedNext = entries.find((entry) => entry.toRead === true);
   const takeRouted = useCallback(
     (id: string) => {
@@ -940,11 +942,25 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
       entry.status === "new" ? addNewEntry(entry) : addKnownEntry(entry),
     [addNewEntry, addKnownEntry],
   );
-  // C2: after one Add the rest of the visit lands as at home.
+  // C2: after one Add the rest of the visit lands as at home. What an earlier
+  // visit added (＋ was put away since) says nothing of this one.
+  const [addedBefore, setAddedBefore] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  useOnHide(() =>
+    setAddedBefore(
+      new Set(
+        entries
+          .filter(({ status, busy }) => status === "added" || busy === true)
+          .map(({ id }) => id),
+      ),
+    ),
+  );
   const waitsHere =
     props.waits === true &&
     !entries.some(
-      ({ status, cellarId }) => status === "added" && cellarId !== undefined,
+      ({ id, status, cellarId }) =>
+        status === "added" && cellarId !== undefined && !addedBefore.has(id),
     );
   // ADD-53: offline, the shutter stays live and each label shot waits on
   // the strip; back online, they are sent one at a time, as they were shot.
@@ -1067,14 +1083,21 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
     nextRun();
   }, [run, nextRun]);
   // Check in, from the strip, a Photos row or whatever asked: one sheet.
+  const latestEntries = useRef(entries);
+  latestEntries.current = entries;
+  const entryNow = useCallback(
+    (id: string) => latestEntries.current.find((entry) => entry.id === id),
+    [],
+  );
   const checks = useStripCheckIn({
     replaceEntry,
+    entryNow,
     ...(props.contextPlace === undefined
       ? {}
       : { contextPlace: props.contextPlace }),
     onCheckedIn: (entry) => {
       setAsking(null);
-      if (entries.some(({ id }) => id === entry.id)) {
+      if (entryNow(entry.id) !== undefined) {
         replaceEntry(entry.id, () => entry);
         return;
       }
@@ -1242,7 +1265,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         onAddNew={(entry) => void addEntry(entry)}
         onUndo={(entry) => void undoLast(entry)}
         onHowMany={(entry) => setHowManyId(entry.id)}
-        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onCheckIn={checks.checkIn}
         onOpenIt={checks.openIt}
         onRate={checks.rate}
       />
@@ -1268,7 +1291,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         takeReplaced={takeReplaced}
         onRestart={restart}
         waitsHere={waitsHere}
-        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onCheckIn={checks.checkIn}
         onVisitOver={() => {
           // R-302: the next bottle's run took this one's place, so the visit
           // goes on, and so does what was picked for it.
@@ -1312,7 +1335,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
         }}
         onAddNew={(entry) => void addEntry(entry)}
         onUndo={(entry) => void undoLast(entry)}
-        onCheckIn={(entry) => void checks.checkIn(entry)}
+        onCheckIn={checks.checkIn}
         onOpenAdded={(entry) => {
           setPhotosOpen(false);
           setHowManyId(entry.id);
@@ -1395,9 +1418,7 @@ export const ItemOnboarding = (props: ItemOnboardingProps) => {
             replaceEntry(asking.id, () => null);
             resumeDraft(asking.id);
           }}
-          onCheckIn={(row) =>
-            void checks.checkIn({ ...asking, ...knownAs(row) })
-          }
+          onCheckIn={(row) => checks.checkIn({ ...asking, ...knownAs(row) })}
           {...(picksOnly ? { onPick: pickRow } : {})}
         />
       )}
@@ -2088,7 +2109,6 @@ const ItemOnboardingRun = ({
 
   // ADD-45: this run's bottle came off the viewfinder's barcode card.
   const cardShot = useRef(false);
-  const placeId = contextPlace?.id;
   const handleOnComplete = useCallback(
     ({
       existingItemId,
@@ -2108,7 +2128,9 @@ const ItemOnboardingRun = ({
           ? takeReplaced?.(frontLabelDataUrl !== undefined)
           : waited.replaces;
       const shot =
-        waited === undefined ? shotFacts(placeId, photoTakenAt) : waited.shot;
+        waited === undefined
+          ? shotFacts(contextPlace, photoTakenAt)
+          : waited.shot;
       const { itemType, cellarId, noCellar } = waited ?? {
         itemType: context.itemType,
         cellarId: context.cellarId,
@@ -2195,7 +2217,7 @@ const ItemOnboardingRun = ({
       takeReplaced,
       routing,
       onRoute,
-      placeId,
+      contextPlace,
     ],
   );
 
@@ -2544,6 +2566,8 @@ const ItemOnboardingRun = ({
       ...(reason === undefined ? {} : { reason }),
       ...(name === undefined ? {} : { name }),
       ...(maker === undefined ? {} : { maker }),
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
+      ...(context.resumed ? { later: true } : {}),
       ...(context.frontLabelFileId === undefined
         ? {}
         : { fileId: context.frontLabelFileId }),
@@ -2666,6 +2690,8 @@ const ItemOnboardingRun = ({
           : { opensForm: true }),
       saved,
       ...(maker === undefined ? {} : { maker }),
+      ...(context.shot === undefined ? {} : { shot: context.shot }),
+      ...(context.resumed ? { later: true } : {}),
       ...(context.frontLabelFileId === undefined
         ? {}
         : { fileId: context.frontLabelFileId }),
@@ -2913,6 +2939,8 @@ const ItemOnboardingRun = ({
   /** What this run shows, for its Check in. Its photo may be a stored one. */
   const shown = {
     id: context.itemOnboardingId,
+    ...(context.shot === undefined ? {} : { shot: context.shot }),
+    ...(context.resumed ? { later: true } : {}),
     ...(displayPhoto === undefined ? {} : { photo: displayPhoto }),
     ...(context.frontLabelFileId === undefined
       ? {}

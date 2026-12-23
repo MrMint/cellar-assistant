@@ -206,6 +206,13 @@ export const OnboardingStartMutation = graphql(
         detectedItemType
         toFinishReason
         duplicateChecked
+        photoTakenAt
+        place {
+          __typename
+          id
+          name
+          displayName
+        }
         candidates(first: 4) {
           edges {
             node {
@@ -310,6 +317,13 @@ export const DraftNowQuery = graphql(
         vintageAnswer
         frontLabelImageId
         updatedAt
+        photoTakenAt
+        place {
+          __typename
+          id
+          name
+          displayName
+        }
       }
       ...ActorErrorFields
     }

@@ -46,6 +46,9 @@ export type DraftNow = {
   vintageAnswer?: string;
   frontLabelImageId: string | null;
   updatedAt: string;
+  /** Where and when its photo was taken. */
+  photoTakenAt?: string | null;
+  place?: { id: string; name: string; displayName: string | null } | null;
 };
 
 /** What a save of a draft writes, as text: the same twice is no save between. */

@@ -74,7 +74,7 @@ describe("readDefaults sends the router's answer (F-6)", () => {
 
 describe("where and when it was shot (C11)", () => {
   const shot = {
-    placeId: "00000000-0000-4000-8000-000000000003",
+    place: { id: "00000000-0000-4000-8000-000000000003", name: "Bar" },
     photoTakenAt: "2026-12-22T18:00:00.000Z",
   };
   const start = (client: Client) =>
@@ -90,7 +90,7 @@ describe("where and when it was shot (C11)", () => {
     const { client, sent } = stub("BEER");
     await start(client);
     for (const input of sent) {
-      assert.equal(input.placeId, shot.placeId);
+      assert.equal(input.placeId, shot.place.id);
       assert.equal(input.photoTakenAt, shot.photoTakenAt);
     }
   });
