@@ -1045,6 +1045,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -2627,6 +2634,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -5070,6 +5084,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -7924,6 +7945,74 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           { name: "first", type: { kind: "OBJECT", name: "UserProfile" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCount",
+        fields: [
+          {
+            name: "cellarId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "open",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "sealed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCountConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCountEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCountEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCount" },
+            },
+          },
         ],
         interfaces: [],
       },
@@ -12483,6 +12572,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -13445,6 +13541,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -14331,6 +14434,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -16274,6 +16384,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {

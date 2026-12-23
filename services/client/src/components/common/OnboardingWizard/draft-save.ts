@@ -9,6 +9,7 @@ import {
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
 import type { ShotFacts } from "./actors/types";
 import { confirmInputFrom } from "./adapter";
+import { CellarRefused } from "./draft-bottles";
 import type { SaveDraftMutation } from "./queries";
 
 /** `enum VintageAnswer` (MC-drafts). */
@@ -186,14 +187,21 @@ export const saveOnboardingDraft = async ({
       });
     }
     if (result.error.code === "CONFLICT") await onConflict?.();
+    if (
+      result.error.code === "NOT_FOUND" &&
+      result.error.reason !== "SIGNED_OUT"
+    ) {
+      const words = "That draft or cellar isn't yours to save to.";
+      throw draft.cellarId === null
+        ? new Error(words)
+        : new CellarRefused(words);
+    }
     throw new Error(
       result.error.reason === "SIGNED_OUT"
         ? SIGNED_OUT_MESSAGE
-        : result.error.code === "NOT_FOUND"
-          ? "That draft or cellar isn't yours to save to."
-          : result.error.code === "TRANSPORT"
-            ? "Couldn't reach the server. Try again when you're online."
-            : "The draft wasn't saved. Try again in a moment.",
+        : result.error.code === "TRANSPORT"
+          ? "Couldn't reach the server. Try again when you're online."
+          : "The draft wasn't saved. Try again in a moment.",
     );
   }
   const { status, reopenCount } = result.data;

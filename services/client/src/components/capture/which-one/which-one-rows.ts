@@ -15,7 +15,12 @@ type CandidateNode = {
     name: string;
     vintage?: unknown;
     brands: { edges: readonly { node: { brand: { name: string } } }[] };
-    myBottles: { edges: readonly { node: { cellarId: string } }[] };
+    /** By cellar, every one counted (R-399). */
+    myBottleCounts?: {
+      edges: readonly {
+        node: { cellarId: string; sealed: number; open: number };
+      }[];
+    } | null;
     images?: {
       edges: readonly { node: { file: { url: string | null } | null } }[];
     };
@@ -54,12 +59,10 @@ export const candidateRows = (
     const maker = node.item.brands.edges[0]?.node.brand.name ?? null;
     const year = yearOf(node.item.vintage);
     const photo = node.item.images?.edges[0]?.node.file?.url ?? null;
-    const bottlesHere =
-      cellarId === null
-        ? 0
-        : node.item.myBottles.edges.filter(
-            (edge) => edge.node.cellarId === cellarId,
-          ).length;
+    const here = node.item.myBottleCounts?.edges.find(
+      ({ node: count }) => count.cellarId === cellarId,
+    )?.node;
+    const bottlesHere = here === undefined ? 0 : here.sealed + here.open;
     return {
       ...(photo === null ? {} : { photo }),
       ...(year === null ? {} : { year }),
@@ -72,11 +75,7 @@ export const candidateRows = (
       meta: [yearOf(node.item.vintage), maker]
         .filter((part): part is string => part !== null && part !== "")
         .join(" · "),
-      inCellar:
-        cellarId !== null &&
-        node.item.myBottles.edges.some(
-          (edge) => edge.node.cellarId === cellarId,
-        ),
+      inCellar: bottlesHere > 0,
       confidence: node.confidence,
     };
   });

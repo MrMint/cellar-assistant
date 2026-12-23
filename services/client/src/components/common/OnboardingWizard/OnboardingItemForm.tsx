@@ -26,8 +26,10 @@ import { CountRow } from "@/components/app/CountRow";
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
+import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
+import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { addCountWords, unitNoun } from "@/components/item/add-to-cellar";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
@@ -54,7 +56,7 @@ import {
   isDrafted,
 } from "@/lib/forms/ai-draft";
 import { cn } from "@/lib/utils";
-import { createOnboardedItem } from "./actors/createItem";
+import { addTypedBottles, createOnboardedItem } from "./actors/createItem";
 import type { ClosedDraft } from "./actors/types";
 import {
   type ExistingItem,
@@ -63,8 +65,10 @@ import {
   skippedNotes,
 } from "./adapter";
 import { sayTyping } from "./address-barcode";
+import type { AddedToCellar } from "./draft-batch";
 import {
   AlreadyAddedError,
+  CellarRefused,
   DraftClosedError,
   type Looked,
   throwIfClosed,
@@ -209,7 +213,17 @@ type OnboardingItemFormProps = {
   refill?: { id: string; defaults: OnboardingDefaults };
   /** The code the session was opened with — the scanner's, if it saw one. */
   sessionBarcode?: string;
-  onCreated: (createdId: string, name: string) => void;
+  /**
+   * `filed`: the bottles that went in with it, when it goes in a cellar. Only
+   * then can the drink's id be missing: it couldn't be read.
+   */
+  onCreated: (
+    createdId: string | undefined,
+    name: string,
+    filed?: AddedToCellar,
+  ) => void;
+  /** R-47: the cellar takes no bottle of theirs, and another can be picked. */
+  onCellarRefused?: () => void;
   /** Where the bottle is aimed: `saveDraft`'s cellar (null: just the catalog). */
   cellarId?: string | null;
   /** VH-11: with no cellar, the person chose that. */
@@ -285,8 +299,7 @@ const lostTo = (was: ApiItemType, now: ApiItemType, path: string): boolean =>
  * description as before, a Barcode field last, "Add", and the same
  * "Something went wrong please try again..." root error.
  *
- * The save is `createOnboardedItem` (confirm → wait for the row → typed
- * barcode), and a column the database requires is checked first so the
+ * The save is `addTypedBottles`, or `createOnboardedItem` with no cellar, and a column the database requires is checked first so the
  * message names it instead of the outbox swallowing it.
  */
 export const OnboardingItemForm = ({
@@ -302,6 +315,7 @@ export const OnboardingItemForm = ({
   refill,
   sessionBarcode,
   onCreated,
+  onCellarRefused,
   cellarId = null,
   noCellar = false,
   cellarPicked = false,
@@ -324,6 +338,8 @@ export const OnboardingItemForm = ({
   const client = useClient();
   const alreadyAdded = useAlreadyAdded();
   const executeSaveDraft = useDraftWrite(SaveDraftMutation);
+  const confirmDraft = useDraftWrite(ConfirmNeedsDetailsDraftMutation);
+  const resolveCandidate = useDraftWrite(ResolveOnboardingCandidateMutation);
   // DECISIONS 34 (3): a beer is never asked for a vintage.
   const layout = formLayout(type, "create").filter(
     (entry) => entry.kind !== "attribute" || asksVintage(type, entry.field.key),
@@ -335,6 +351,7 @@ export const OnboardingItemForm = ({
   /** The number Add refused, said under the field until it changes (R-243). */
   const [badBarcode, setBadBarcode] = useState<string | null>(null);
   const toBarcode = useRef(false);
+  const submitting = useRef(false);
 
   const {
     control,
@@ -816,6 +833,30 @@ export const OnboardingItemForm = ({
     if (!resumed) sayTyping(true);
     try {
       await openSession?.();
+      if (cellarId !== null) {
+        const added = await addTypedBottles({
+          urqlClient: client,
+          save: (variables) => executeSaveDraft(variables),
+          confirm: (variables) => confirmDraft(variables),
+          draft: { ...held(), cellarId, values },
+          barcode,
+          sessionBarcode,
+          ...(declinedItemIds.length === 0
+            ? {}
+            : { decline: (variables) => resolveCandidate(variables) }),
+          finish: finish.current,
+          onSaved: () => {
+            sessionType.current = type;
+            // To finish has it now, or the cellar will: a copy kept here would
+            // come back as a drink still to add.
+            forget();
+          },
+        });
+        sayTyping(false);
+        forget();
+        onCreated(added.itemId, values.name.trim(), added);
+        return;
+      }
       if (sessionType.current !== type) await saveDraft();
       const itemId = await createOnboardedItem({
         urqlClient: client,
@@ -827,7 +868,7 @@ export const OnboardingItemForm = ({
         sessionBarcode,
         confirmedFields: confirmedFieldsFrom(guessed, touched, values.name),
         quantity,
-        noCellar: cellarId === null && noCellar,
+        noCellar,
         finish: finish.current,
       });
       sayTyping(false);
@@ -839,6 +880,13 @@ export const OnboardingItemForm = ({
         sayTyping(false);
         feedback("refuse");
         alreadyAdded.say(cause);
+        return;
+      }
+      // The draft is open still: another cellar is picked here.
+      if (cause instanceof CellarRefused && onCellarRefused !== undefined) {
+        sayTyping(false);
+        feedback("refuse");
+        onCellarRefused();
         return;
       }
       const message =
@@ -942,7 +990,18 @@ export const OnboardingItemForm = ({
         // The kept copy is what comes back, not the browser's own refill.
         autoComplete="off"
         noValidate
-        onSubmit={handleSubmit(onSubmit, onInvalid)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          // A second tap can come before the first is drawn.
+          if (submitting.current) return;
+          submitting.current = true;
+          void handleSubmit(
+            onSubmit,
+            onInvalid,
+          )(event).finally(() => {
+            submitting.current = false;
+          });
+        }}
       >
         <div
           className="flex flex-col gap-6 pb-4"

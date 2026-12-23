@@ -1,12 +1,14 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { ITEM_TYPES_IN_ORDER } from "@/components/app/TypeChip";
+import { blockNoun, bottleBlock } from "@/components/cellar/bottle-state";
 import {
   bottleStateLine,
   bottlesCountLabel,
   checkFields,
   confirmCheckVariables,
   cookingRecipes,
+  countedBlock,
   defaultLogBottle,
   itemFacts,
   PRODUCER_TITLE,
@@ -522,5 +524,75 @@ describe("shelfOrigin (MC-pager's ?from=&sort=)", () => {
     assert.equal(shelfOrigin({ photo: "1" }).startPhoto, true);
     assert.equal(shelfOrigin({ photo: "0" }).startPhoto, false);
     assert.equal(shelfOrigin({ photo: ["1", "1"] }).startPhoto, false);
+  });
+});
+
+describe("countedBlock (R-399): more bottles than the page reads", () => {
+  const sealed = (n: number, over: { openAt?: string } = {}) => ({
+    id: `b-${n}`,
+    cellarId: "mine",
+    cellarName: "My Cellar",
+    openAt: over.openAt ?? null,
+    emptyAt: null,
+    percentageRemaining: over.openAt === undefined ? 100 : 60,
+    createdAt: "2026-12-20T10:00:00Z",
+  });
+  const fifty = Array.from({ length: 50 }, (_, n) => sealed(n));
+  const beer = blockNoun("BEER");
+  const names = new Map([["shed", "Shed"]]);
+  const said = (block: ReturnType<typeof bottleBlock>) => [
+    block.status,
+    ...block.rows.map(({ title }) => title),
+    ...block.cellars.map(({ name, count }) => `${name} ${count}`.trim()),
+  ];
+
+  test("says the 56 there are, and that the row goes on", () => {
+    const block = countedBlock(
+      bottleBlock("BEER", fifty),
+      [{ cellarId: "mine", sealed: 56, open: 0 }],
+      beer,
+      names,
+    );
+    assert.deepEqual(said(block), [
+      "56 sealed",
+      "50+ beers",
+      "My Cellar 56 beers",
+    ]);
+  });
+
+  test("before the count is in, no number of them all", () => {
+    const block = countedBlock(bottleBlock("BEER", fifty), null, beer, names);
+    assert.deepEqual(said(block), ["Sealed", "50+ beers", "My Cellar"]);
+  });
+
+  test("those not read are finished ones: the rows are whole", () => {
+    const block = countedBlock(
+      bottleBlock("BEER", fifty),
+      [{ cellarId: "mine", sealed: 50, open: 0 }],
+      beer,
+      names,
+    );
+    assert.deepEqual(said(block), [
+      "50 sealed",
+      "50 beers",
+      "My Cellar 50 beers",
+    ]);
+  });
+
+  test("an open one leads by its level, and a cellar with none read is there", () => {
+    const block = countedBlock(
+      bottleBlock("WINE", [sealed(99, { openAt: "2026-12-01" }), ...fifty]),
+      [
+        { cellarId: "shed", sealed: 3, open: 0 },
+        { cellarId: "mine", sealed: 50, open: 1 },
+      ],
+      blockNoun("WINE"),
+      names,
+    );
+    assert.equal(block.status, "60% left");
+    assert.deepEqual(
+      block.cellars.map(({ name, count }) => `${name} ${count}`),
+      ["My Cellar 51 bottles", "Shed 3 bottles"],
+    );
   });
 });

@@ -1,4 +1,8 @@
 import type { Client } from "urql";
+import {
+  type AddedNewBottles,
+  finishDraft,
+} from "@/components/capture/which-one/add-new";
 import { readsSoon } from "@/components/capture/which-one/read-soon";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { ItemFormValues } from "@/components/item/ItemForm";
@@ -22,10 +26,11 @@ import {
 
 /**
  * How long to wait for the confirmed item to become readable, and how often to
- * ask. `confirmItemOnboarding` names ids for rows the outbox has not written
- * yet (§8.5); locally the row lands in about two seconds, and thirty covers a
- * retried outbox row or two.
+ * ask: soon at first, then less and less. `confirmItemOnboarding` names ids for
+ * rows the outbox has not written yet (§8.5); locally the row lands well within
+ * a second, and thirty covers a retried outbox row or two.
  */
+const POLL_FIRST_MS = 250;
 const POLL_INTERVAL_MS = 1500;
 const POLL_TIMEOUT_MS = 30_000;
 
@@ -91,7 +96,11 @@ export const waitForItem = async (
   type: ApiItemType,
 ): Promise<void> => {
   const deadline = Date.now() + POLL_TIMEOUT_MS;
-  for (;;) {
+  for (
+    let pause = POLL_FIRST_MS;
+    ;
+    pause = Math.min(pause * 1.5, POLL_INTERVAL_MS)
+  ) {
     const found = unwrapResult(
       (
         await urqlClient
@@ -110,11 +119,103 @@ export const waitForItem = async (
         "Saved, but the item is still being written. Press Add again in a moment — it will pick up where it left off.",
       );
     }
-    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+    await new Promise((resolve) => setTimeout(resolve, pause));
+  }
+};
+
+/** The Barcode field's code, which a wrong one stops before anything is sent. */
+const requireBarcode = (barcode: string): string => {
+  const typed = normalizeBarcode(barcode);
+  const problem = typed === "" ? null : barcodeProblem(typed);
+  if (problem !== null) {
+    throw new Error(`${problem} Clear the barcode field to save without one.`);
+  }
+  return typed;
+};
+
+/** A code typed here, and not the one scanned, linked to the item there is now. */
+const linkTypedBarcode = async (
+  urqlClient: Client,
+  typed: string,
+  sessionBarcode: string | undefined,
+  item: { id: string | undefined; type: ApiItemType },
+): Promise<void> => {
+  if (typed === "" || typed === normalizeBarcode(sessionBarcode ?? "")) return;
+  if (item.id === undefined) throw new Error(BARCODE_NOT_SAVED);
+  const ensured = unwrapResult(
+    (
+      await urqlClient
+        .mutation(EnsureBarcodeMutation, { code: typed, type: null })
+        .toPromise()
+    ).data?.ensureBarcode,
+    "Barcode",
+  );
+  if (!ensured.ok) {
+    throw new Error(BARCODE_NOT_SAVED);
+  }
+  const linked = unwrapResult(
+    (
+      await urqlClient
+        .mutation(LinkBarcodeItemMutation, {
+          code: typed,
+          itemId: item.id,
+          itemType: item.type,
+        })
+        .toPromise()
+    ).data?.linkBarcodeItem,
+    "LinkedBarcodeItem",
+  );
+  if (!linked.ok) {
+    throw new Error(BARCODE_NOT_SAVED);
   }
 };
 
 /**
+ * R-397: the form's drink and its bottles, into a cellar, as the camera's Add
+ * new adds them ({@link finishDraft}): owed by the server from its answer, with
+ * nothing asked over and over. Throws with a message for the form's root error;
+ * sent again after a failure it adds no more than was asked.
+ */
+export const addTypedBottles = async ({
+  urqlClient,
+  barcode,
+  sessionBarcode,
+  ...add
+}: Omit<Parameters<typeof finishDraft>[0], "client"> & {
+  urqlClient: Client;
+  /** What the form's Barcode field holds when it is submitted. */
+  barcode: string;
+  /** The code the session was opened with (scanned), if any. */
+  sessionBarcode?: string;
+}): Promise<AddedNewBottles> => {
+  const typed = requireBarcode(barcode);
+  const added = await finishDraft({
+    ...add,
+    client: urqlClient,
+  }).catch(async (refused) => {
+    throw await whyRefused(
+      readsSoon(urqlClient),
+      add.draft.onboardingId,
+      refused,
+    );
+  });
+  // With no batch the drink is only owed yet, and a barcode and a photo both
+  // need it there. The bottles are in either way.
+  if (added.batchId === undefined && added.itemId !== undefined) {
+    await waitForItem(urqlClient, added.itemId, added.itemType).catch(() => {});
+  }
+  announceSave();
+  await linkTypedBarcode(urqlClient, typed, sessionBarcode, {
+    id: added.itemId,
+    type: added.itemType,
+  });
+  return added;
+};
+
+/**
+ * A drink with no bottle: for the catalog, Want to try or a menu's line. With
+ * a cellar it is {@link addTypedBottles}.
+ *
  * The old `{T}Form` create path (`insert_{type}s_one`, barcode `on_conflict`,
  * then `ensureAndLinkBrand` in the background) as the new API does it:
  *
@@ -144,11 +245,7 @@ export const createOnboardedItem = async ({
   noCellar = false,
   finish = { ours: false },
 }: CreateOnboardedItemInput): Promise<string> => {
-  const typed = normalizeBarcode(barcode);
-  const problem = typed === "" ? null : barcodeProblem(typed);
-  if (problem !== null) {
-    throw new Error(`${problem} Clear the barcode field to save without one.`);
-  }
+  const typed = requireBarcode(barcode);
 
   if (!finish.ours) await requireNoneIn(readsSoon(urqlClient), onboardingId);
 
@@ -200,34 +297,10 @@ export const createOnboardedItem = async ({
   // counts.
   announceSave();
 
-  if (typed !== "" && typed !== normalizeBarcode(sessionBarcode ?? "")) {
-    const ensured = unwrapResult(
-      (
-        await urqlClient
-          .mutation(EnsureBarcodeMutation, { code: typed, type: null })
-          .toPromise()
-      ).data?.ensureBarcode,
-      "Barcode",
-    );
-    if (!ensured.ok) {
-      throw new Error(BARCODE_NOT_SAVED);
-    }
-    const linked = unwrapResult(
-      (
-        await urqlClient
-          .mutation(LinkBarcodeItemMutation, {
-            code: typed,
-            itemId,
-            itemType: type,
-          })
-          .toPromise()
-      ).data?.linkBarcodeItem,
-      "LinkedBarcodeItem",
-    );
-    if (!linked.ok) {
-      throw new Error(BARCODE_NOT_SAVED);
-    }
-  }
+  await linkTypedBarcode(urqlClient, typed, sessionBarcode, {
+    id: itemId,
+    type,
+  });
 
   return itemId;
 };

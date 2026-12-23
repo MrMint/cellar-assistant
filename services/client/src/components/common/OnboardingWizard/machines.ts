@@ -428,7 +428,17 @@ export const OnboardingMachine = createMachine(
         /** R-47: the draft's cellar is not one the person can add to. */
         | { type: "REFUSE_CELLAR" }
         | { type: "SET_QUANTITY"; quantity: number }
-        | { type: "CREATED"; itemId: string; name?: string }
+        | {
+            type: "CREATED";
+            /** Absent when its bottles are in or owed and it couldn't be read. */
+            itemId?: string;
+            name?: string;
+            /** R-397: the bottles that went in with it. */
+            filed?: Pick<
+              InsertCellarItemResult,
+              "cellarItemIds" | "batchId" | "count"
+            >;
+          }
         | { type: "USE_MATCH" }
         | { type: "DISMISS_MATCH" }
         | { type: "USE_DECLINED_MATCH" }
@@ -1076,13 +1086,24 @@ export const OnboardingMachine = createMachine(
             }),
           },
           CREATED: [
+            // The server puts the draft's own label on it (R-333): only a
+            // photo it has never seen is still to send, or any with no batch.
             {
-              guard: ({ context }) => isNotNil(context.cellarId),
-              actions: assign({
-                existingItemId: ({ event }) => event.itemId,
-                itemName: ({ event }) => event.name,
-              }),
-              target: "addItemToCellar",
+              guard: ({ context, event }) =>
+                event.filed !== undefined &&
+                (event.itemId === undefined ||
+                  (event.filed.batchId === undefined
+                    ? isNil(context.displayImageDataUrl) &&
+                      isNil(context.displayImageFileId)
+                    : isNil(context.displayImageDataUrl) ||
+                      isNotNil(context.displayImageFileId))),
+              actions: "noteFiled",
+              target: "finalPrompt",
+            },
+            {
+              guard: ({ event }) => event.filed !== undefined,
+              actions: "noteFiled",
+              target: "uploadImage",
             },
             {
               actions: assign({
@@ -1339,6 +1360,18 @@ export const OnboardingMachine = createMachine(
             }
           : {},
       ),
+      noteFiled: assign(({ event }) =>
+        event.type === "CREATED"
+          ? {
+              existingItemId: event.itemId,
+              itemName: event.name,
+              cellarItemId: event.filed?.cellarItemIds[0],
+              cellarItemIds: event.filed?.cellarItemIds,
+              batchId: event.filed?.batchId,
+              filedCount: event.filed?.count,
+            }
+          : {},
+      ),
       restoreDeclinedMatch: assign(({ context }) => ({
         catalogMatch: context.declinedMatch,
       })),
@@ -1371,14 +1404,17 @@ export const OnboardingMachine = createMachine(
         });
       }),
       goToResult: ({ context }) => {
-        // In a cellar, the bottle; otherwise the item.
+        // In a cellar, the bottle; otherwise the item. One not read yet is
+        // found from its draft.
         context.navigate.push(
-          finishedHref({
-            type: context.itemType,
-            itemId: context.existingItemId ?? "",
-            cellarId: context.cellarId,
-            cellarItemId: context.cellarItemId,
-          }),
+          context.existingItemId === undefined
+            ? `/add?draft=${context.itemOnboardingId}`
+            : finishedHref({
+                type: context.itemType,
+                itemId: context.existingItemId,
+                cellarId: context.cellarId,
+                cellarItemId: context.cellarItemId,
+              }),
         );
       },
       // Fire and forget: the bottle is filed, and closing the session is
