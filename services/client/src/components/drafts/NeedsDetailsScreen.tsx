@@ -1734,7 +1734,7 @@ export function NeedsDetailsScreen({
                                 ? // FR-1: on the desk every row's verb is outlined.
                                   cn(
                                     buttonVariants({ variant: "outline" }),
-                                    "h-10 shrink-0 px-3.5",
+                                    "h-11 shrink-0 px-3.5",
                                   )
                                 : VERB
                             }
@@ -1825,7 +1825,7 @@ export function NeedsDetailsScreen({
                             pointAt(row.draft.id);
                             doVerb(row);
                           }}
-                          className="my-auto mr-2 h-10 shrink-0 px-3.5"
+                          className="my-auto mr-2 h-11 shrink-0 px-3.5"
                         >
                           {deskVerb(row)}
                         </Button>
@@ -2201,7 +2201,7 @@ function RowBody({
       )}
     </>
   );
-  const className = cn(ROW_BODY, verbInBody && "pr-3");
+  const className = cn(ROW_BODY, (verbInBody || picked) && "pr-3");
   // W1-9 (FR-11): one name per row, in the board's words. Every row opens a
   // sheet (the kind ask, the draft, Which one?) except Retake, which goes to
   // the camera. On desktop the row is the list's selection (aria-current).

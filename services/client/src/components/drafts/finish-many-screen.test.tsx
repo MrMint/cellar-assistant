@@ -488,7 +488,11 @@ describe("a batch the page opens on", () => {
   });
 
   test("stopped: the rest is the panel's own, not a second one's", async () => {
-    await open({ status: "STOPPED" }, { summary: rest });
+    // One was left out of the batch, so more is ready than its rest.
+    await open(
+      { status: "STOPPED" },
+      { summary: { ...rest, readyDrinks: 3, readyBottles: 7 } },
+    );
     assert.match(slot("batch-panel")?.textContent ?? "", /2 of 8 added/);
     assert.ok(named("Add the other 6"));
     assert.ok(slot("ready-panel") === null);

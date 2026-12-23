@@ -245,8 +245,13 @@ export function useFinishMany({
       ? 0
       : batch.drinksTotal - batch.drinksDone;
   const moving = batch !== null && isBatchMoving(batch.status);
+  // A stopped batch's rest is ready too: one Add at a time, and its own first.
   const showReady =
-    summary !== null && !moving && current && summary.readyDrinks > rest;
+    summary !== null &&
+    !moving &&
+    current &&
+    !(state === "stopped" && rest > 0) &&
+    summary.readyDrinks > rest;
 
   const before = read !== null && read.id === batch?.id ? read.drinksDone : 0;
   const left =
@@ -419,10 +424,12 @@ export function useFinishMany({
   const [setting, setSetting] = useState(false);
   const undoSet = async (ids: readonly string[], words: string) => {
     let stayed = 0;
+    setSetting(true);
     // The last set first, as they were made.
     for (const id of ids.toReversed()) {
       const undone = await heard(() => undoBatch(client, id));
       if (!undone.ok) {
+        setSetting(false);
         refresh();
         notify("Couldn’t undo all of it", {
           tone: "error",
@@ -442,6 +449,7 @@ export function useFinishMany({
         .toPromise();
       stayed += data?.bottleBatch?.entries.totalCount ?? 0;
     }
+    setSetting(false);
     refresh();
     if (stayed > 0) {
       notify(
