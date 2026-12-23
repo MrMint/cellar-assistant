@@ -86,8 +86,8 @@ export function ListToolbar({
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: it only hears where the focus is */}
       <div
-        // R-415: where the field has no room to read what is typed (320 wide,
-        // or large text), it takes the row and the rest goes under it.
+        // LB33: while the field is in use it takes the row, and the rest goes
+        // under it, so what is typed can be read.
         className={cn(
           "flex items-center gap-2 md:order-2 md:ml-auto",
           "max-md:has-[input:not(:placeholder-shown)]:flex-wrap",
@@ -108,8 +108,8 @@ export function ListToolbar({
           // false, so CSS hides it from md until then.
           <div
             className={cn(
-              "@container flex-1 has-[input:not(:placeholder-shown)]:min-w-36 md:hidden",
-              typing ? "min-w-36" : "min-w-0",
+              "@container min-w-0 flex-1 has-[input:not(:placeholder-shown)]:basis-full md:hidden",
+              typing && "basis-full",
             )}
           >
             <SearchField

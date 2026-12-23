@@ -34,6 +34,8 @@ export type ToFinishRowProps = {
    * spinner. Shown even when nothing is left to finish.
    */
   batch?: string;
+  /** With nothing else to finish: "50 bottles not added" (LB32). */
+  rest?: string;
 };
 
 /**
@@ -81,7 +83,7 @@ export const toFinishAria = (count: number, parts: readonly string[]): string =>
  * that names the breakdown, and a chevron, on the card tone with no outline
  * (it is a row, not a card). Pressed (HOM-10), the row takes the raised fill
  * and the tile the `sel` one. A link (R8 §2 "Page rows"). Renders nothing at
- * 0: nothing waits, so there is no door. The shelf passes
+ * 0 with no batch: nothing waits, so there is no door. The shelf passes
  * `/to-finish?cellar=<id>`; Home leaves `href` out for all of them.
  */
 export function ToFinishRow({
@@ -93,19 +95,29 @@ export function ToFinishRow({
   menuMatches,
   needYou,
   batch,
+  rest,
 }: ToFinishRowProps) {
   const left = Number.isFinite(count) ? Math.max(0, count) : 0;
-  if (left === 0 && batch === undefined) return null;
+  if (left === 0 && batch === undefined && rest === undefined) return null;
   const parts = toFinishParts({ state, reading, menuMatches, needYou, batch });
   // Nothing left but the batch: its words are the row's.
-  const title = left > 0 ? toFinishLabel(left) : (parts.shift() ?? "");
+  const title =
+    left > 0
+      ? toFinishLabel(left)
+      : ((batch === undefined ? rest : undefined) ?? parts.shift() ?? "");
   return (
     <Link
       href={href}
       underline="none"
       data-slot="to-finish-row"
       data-state={state}
-      aria-label={parts.length === 0 ? undefined : toFinishAria(left, parts)}
+      aria-label={
+        parts.length === 0
+          ? undefined
+          : left > 0
+            ? toFinishAria(left, parts)
+            : `${title} ${parts.join(" · ")}`
+      }
       className={cn(
         "group t-body flex min-h-14 items-center gap-3 rounded-md bg-card px-4 py-2 text-ink outline-none transition-colors focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised",
         className,

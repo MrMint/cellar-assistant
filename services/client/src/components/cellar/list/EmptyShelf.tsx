@@ -8,6 +8,7 @@ import { useNavigate } from "@/components/app/useNavigate";
 import { RetryButton } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { AddHereLink } from "./AddHereLink";
+import { useEmptyTitle } from "./held-before";
 import { GlyphDisc } from "./ListBody";
 import { formatCount } from "./model";
 
@@ -32,6 +33,7 @@ export function EmptyShelf({
   finished?: number;
   onShowFinished?: () => void;
 }) {
+  const yet = useEmptyTitle(" yet");
   return (
     <div data-slot="cellar-empty">
       <EmptyState
@@ -39,7 +41,7 @@ export function EmptyShelf({
         title={
           finished > 0
             ? `Nothing left in ${cellarName}`
-            : `Nothing in ${cellarName} yet`
+            : `Nothing in ${cellarName}${yet}`
         }
         action={
           canAdd || finished > 0 ? (
@@ -79,11 +81,12 @@ export function AllEmpty({
   onShowFinished?: () => void;
 }) {
   const navigate = useNavigate();
+  const none = useEmptyTitle("No bottles yet");
   return (
     <div data-slot="cellar-empty">
       <EmptyState
         illustration={<GlyphDisc glyph={Cellar} />}
-        title={finished > 0 ? "No bottles left" : "No bottles yet"}
+        title={finished > 0 ? "No bottles left" : none}
         action={
           <div className="flex flex-wrap items-center justify-center gap-2">
             <Button

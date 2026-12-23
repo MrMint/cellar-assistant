@@ -346,6 +346,12 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.ok(container.querySelector('[data-testid="kept"]'));
   });
 
+  test("R-451: once it has had bottles, an empty list isn't empty yet", async () => {
+    await showList([]);
+    assert.match(container.textContent ?? "", /Nothing in Home/);
+    assert.doesNotMatch(container.textContent ?? "", / yet/);
+  });
+
   test("H-67: a press that selects a tile never scrolls it; the pane opening does", async () => {
     const scrolled: string[] = [];
     const was = Element.prototype.scrollIntoView;

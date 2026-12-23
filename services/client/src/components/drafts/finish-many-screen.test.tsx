@@ -479,7 +479,7 @@ describe("a batch the page opens on", () => {
     many: Partial<FinishManyLoad> = {},
   ) => {
     const batch = batchOf(over);
-    answers = { BottleBatch: [{ bottleBatch: batch }] };
+    answers = { ...answers, BottleBatch: [{ bottleBatch: batch }] };
     await show({ many: { batch: asBatch(batch), ...many } });
     await flush(20);
   };
@@ -500,6 +500,65 @@ describe("a batch the page opens on", () => {
     assert.match(slot("batch-panel")?.textContent ?? "", /2 of 8 added/);
     assert.ok(named("Add the other 6"));
     assert.ok(slot("ready-panel") === null);
+  });
+
+  describe("R-450: a stopped Add, and more ready than its rest", () => {
+    const pending = (...ids: string[]) => {
+      const { bottleBatch } = failedEntries(...ids);
+      return {
+        bottleBatch: {
+          ...bottleBatch,
+          entries: {
+            ...bottleBatch.entries,
+            edges: bottleBatch.entries.edges.map(({ node }) => ({
+              node: { ...node, status: "PENDING", code: null },
+            })),
+          },
+        },
+      };
+    };
+
+    test("the others can be added, and only they", async () => {
+      answers = { BatchEntries: [pending("r1", "r2")] };
+      await open({ status: "STOPPED" }, { summary: SUMMARY });
+      assert.ok(named("Add the other 6"));
+      assert.match(slot("ready-panel")?.textContent ?? "", /1 of 3 drinks/);
+      answers.ConfirmDrafts = [{ answer: batchOf({ id: "batch-2" }) }];
+      await click(named("Add 2 bottles"));
+      const [input] = inputs("ConfirmDrafts");
+      assert.deepEqual(
+        [input?.expectedDrinks, input?.expectedBottles, input?.except],
+        [1, 2, ["r1", "r2"]],
+      );
+    });
+
+    test("what of its rest went another way isn't on its button", async () => {
+      answers = { BatchEntries: [pending("r1", "x9")] };
+      await open({ status: "STOPPED" }, { summary: SUMMARY });
+      assert.match(slot("batch-panel")?.textContent ?? "", /2 of 7 added/);
+      assert.ok(named("Add the other 5"));
+      assert.ok(named("Add 3 bottles"));
+    });
+
+    test("with none of it left the batch is over", async () => {
+      answers = { BatchEntries: [pending("x8", "x9")] };
+      await open({ status: "STOPPED" }, { summary: SUMMARY });
+      assert.match(slot("batch-line")?.textContent ?? "", /2 bottles added/);
+      assert.ok(named("Add 8 bottles"));
+    });
+  });
+
+  test("R-451: one it refused that is ready all the same is Try again's, not Add's", async () => {
+    answers = {
+      BatchEntries: [failedEntries("r1")],
+      NeedsDetailsDraftNow: [nowIs(READY[0] as (typeof READY)[number])],
+    };
+    await open(
+      { status: "COMPLETED", bottlesDone: 3, bottlesFailed: 5, drinksDone: 2 },
+      { summary: SUMMARY },
+    );
+    assert.ok(named("Add 3 bottles"));
+    assert.ok(named("Add 8 bottles") === undefined);
   });
 
   // R-346: its rows are no drafts of this page's.

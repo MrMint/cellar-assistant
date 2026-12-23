@@ -115,6 +115,105 @@ const readPage = async (
   };
 };
 
+/** What a stopped Add has left, as its drafts are now. */
+type Waiting = {
+  /** The ones that are still ready. */
+  readonly ready: readonly LoadedDraft[];
+  /** Those added, deleted or no longer ready since. */
+  readonly gone: { readonly drinks: number; readonly bottles: number };
+};
+
+const readWaiting = async (
+  client: Client,
+  id: string,
+): Promise<Waiting | null> => {
+  const left = new Map<string, number>();
+  let after: string | null = null;
+  do {
+    const answer: Awaited<ReturnType<typeof readLeft>> = await readLeft(
+      client,
+      id,
+      after,
+    );
+    if (answer === null) return null;
+    for (const { status, draftId, bottles } of answer.entries) {
+      if (status === "PENDING" && draftId !== null) left.set(draftId, bottles);
+    }
+    after = answer.next;
+  } while (after !== null);
+  if (left.size === 0) return null;
+  const drafts = await readAll(client, { ready: true });
+  if (drafts === null) return null;
+  const ready = drafts.filter((draft) => left.has(draft.id));
+  for (const draft of ready) left.delete(draft.id);
+  return {
+    ready,
+    gone: {
+      drinks: left.size,
+      bottles: [...left.values()].reduce((sum, n) => sum + n, 0),
+    },
+  };
+};
+
+const readLeft = async (client: Client, id: string, after: string | null) => {
+  const { data } = await client
+    .query(
+      BatchEntriesQuery,
+      { id, status: ["PENDING"], first: PAGE, after },
+      FRESH,
+    )
+    .toPromise();
+  const entries = data?.bottleBatch?.entries;
+  if (entries == null) return null;
+  const { edges, pageInfo } = entries;
+  return {
+    entries: edges.map(({ node }) => node),
+    next: pageInfo.hasNextPage ? (pageInfo.endCursor ?? null) : null,
+  };
+};
+
+/** The batch without what has gone another way since it was stopped. */
+const withoutGone = (batch: BottleBatch, own: Waiting | null): BottleBatch =>
+  own === null
+    ? batch
+    : {
+        ...batch,
+        bottlesTotal: batch.bottlesTotal - own.gone.bottles,
+        drinksTotal: batch.drinksTotal - own.gone.drinks,
+      };
+
+/**
+ * R-450: which drafts a stopped Add has left, read again with the page: more
+ * may be ready than those, and some of them may have gone another way. Null
+ * until it is known.
+ */
+const useWaiting = (
+  batch: BottleBatch | null,
+  many: FinishManyLoad | null,
+): Waiting | null => {
+  const client = useClient();
+  const id =
+    batch !== null &&
+    batch.action === "CONFIRM_DRAFTS" &&
+    batchState(batch) === "stopped"
+      ? batch.id
+      : null;
+  const [held, setHeld] = useState<{ id: string; waiting: Waiting } | null>(
+    null,
+  );
+  const asked = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again with each read of the page.
+  useEffect(() => {
+    asked.current += 1;
+    if (id === null) return;
+    const mine = asked.current;
+    void readWaiting(client, id).then((waiting) => {
+      if (asked.current === mine && waiting !== null) setHeld({ id, waiting });
+    });
+  }, [client, id, many]);
+  return held !== null && held.id === id ? held.waiting : null;
+};
+
 /**
  * The same batch once it has stopped moving: a set is over in a page or two.
  * Not `useBatch`: a set's toast, and an Undo of several sets, go on after the
@@ -273,6 +372,7 @@ export function useFinishMany({
   const confirming = batch !== null && batch.action === "CONFIRM_DRAFTS";
   const moving = batch !== null && isBatchMoving(batch.status);
   const refused = useRefused(batch, many);
+  const own = useWaiting(batch, many);
   // What it has left may have gone in some other way since: that is not
   // offered again, nor called a failure (R-404, R-405).
   const view =
@@ -281,10 +381,10 @@ export function useFinishMany({
       : confirming &&
           batch.status === "STOPPED" &&
           current &&
-          summary?.readyDrinks === 0 &&
+          (summary?.readyDrinks === 0 || own?.ready.length === 0) &&
           (refused?.drafts.length ?? 0) === 0
         ? nothingLeft(batch)
-        : asItStands(batch, refused);
+        : withoutGone(asItStands(batch, refused), own);
   const state = view === null ? null : batchState(view);
   const rest =
     !confirming ||
@@ -297,15 +397,17 @@ export function useFinishMany({
   // own Try again adds them. One that needs something isn't ready.
   const retried =
     refused === null
-      ? rest
+      ? rest - (own?.ready.length ?? 0)
       : refused.drafts.filter(({ need }) => need == null).length + refused.more;
-  // A stopped confirm's rest is ready too: one Add at a time, and its own first.
+  // A stopped confirm's rest is ready too, and its own button's. Which ones
+  // they are has to be known before the others are offered (R-450).
   const waiting =
     state !== "stopped"
       ? 0
-      : refused === null
-        ? rest
-        : rest - refused.drafts.length - refused.more;
+      : (own?.ready.length ??
+        (refused === null
+          ? rest
+          : rest - refused.drafts.length - refused.more));
   const olderRest =
     older !== null &&
     older.action === "CONFIRM_DRAFTS" &&
@@ -322,8 +424,8 @@ export function useFinishMany({
     !moving &&
     current &&
     !olderMoved &&
-    waiting <= 0 &&
-    summary.readyDrinks > retried + olderRest;
+    (waiting <= 0 || own !== null) &&
+    summary.readyDrinks > retried + waiting + olderRest;
 
   const before = read !== null && read.id === batch?.id ? read.drinksDone : 0;
   const left =
@@ -342,6 +444,27 @@ export function useFinishMany({
   const [cleared, setCleared] = useState<ReadonlyMap<string, LoadedDraft>>(
     new Map(),
   );
+  // Those another button here takes start out of this one, which would only be
+  // refused them again (R-450, R-451).
+  const others = [
+    ...(own?.ready ?? []),
+    ...(refused?.drafts ?? []).filter(({ need }) => need == null),
+  ];
+  const othersKey = others.map(({ id }) => id).join();
+  const [leftOut, setLeftOut] = useState("");
+  if (leftOut !== othersKey) {
+    const before = new Set(leftOut.split(","));
+    setLeftOut(othersKey);
+    setCleared((now) => {
+      const next = new Map([...now].filter(([id]) => !before.has(id)));
+      for (const draft of others) {
+        // One put back in by hand stays in.
+        if (!before.has(draft.id) || now.has(draft.id))
+          next.set(draft.id, draft);
+      }
+      return next;
+    });
+  }
   const [ready, setReady] = useState<readonly LoadedDraft[] | null>(null);
   const [groupsFailed, setGroupsFailed] = useState(false);
   const asked = useRef(0);

@@ -2,8 +2,12 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import { useOnline } from "@/components/app/overlays/OfflineStrip";
-import { batchState, progressWords } from "@/components/batch/batch-words";
-import { useLastBatch } from "@/components/batch/useLastBatch";
+import {
+  batchState,
+  notAddedWords,
+  progressWords,
+} from "@/components/batch/batch-words";
+import { useLastBatch, useStoppedBatch } from "@/components/batch/useLastBatch";
 import { FINISH_BATCHES } from "@/components/drafts/finish-many";
 import {
   ToFinishRow,
@@ -78,6 +82,9 @@ const noJobs = () => null;
  * they are added from does (Finish-many `back`, R-396). The batch is asked for once the row is up, so Home never waits for
  * it, and again only while it runs; Home is refreshed when it ends.
  *
+ * With nothing else to finish it says what a stopped one didn't add, "50
+ * bottles not added", until that is put away on To finish (LB32).
+ *
  * `id="waiting"`: where `/discoveries` and `/map/scans` still land (D1).
  */
 export function HomeInbox({
@@ -107,6 +114,18 @@ export function HomeInbox({
   const online = useOnline();
   const { batch } = useLastBatch({ actions: FINISH_BATCHES });
   const adding = batch !== null && batchState(batch) === "running";
+  // A last Add with no draft waiting has nothing left: its rest went some
+  // other way. An import's rows are no drafts.
+  const stopped = useStoppedBatch({
+    actions: FINISH_BATCHES,
+    start:
+      batch?.action === "IMPORT" && batchState(batch) === "stopped"
+        ? batch
+        : null,
+    last: null,
+    read: initialJobs,
+  });
+  const rest = stopped.batch === null ? null : notAddedWords(stopped.batch);
 
   return (
     <div id="waiting" className="scroll-mt-4 empty:hidden">
@@ -118,6 +137,7 @@ export function HomeInbox({
           online,
         })}
         batch={adding ? progressWords(batch) : undefined}
+        rest={rest ?? undefined}
       />
     </div>
   );
