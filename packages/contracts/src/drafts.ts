@@ -128,6 +128,12 @@ export const isKindUnknown = (defaults: unknown): boolean =>
  */
 export const REFUSED_ITEMS_KEY = "refusedItemIds";
 
+/** The item this draft's barcode was given to, kept so Undo can take it back. */
+const CODE_GIVEN_KEY = "codeGivenTo";
+
+/** The catalogue item this draft was filed onto. */
+const FILED_ONTO_KEY = "filedOnto";
+
 /** The keys in `defaults` that are not the read's own proposal. */
 const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   CATALOG_CANDIDATES_KEY,
@@ -136,6 +142,8 @@ const RESERVED_DEFAULTS_KEYS: readonly string[] = [
   DUPLICATE_CHECKED_KEY,
   UNKNOWN_KIND_KEY,
   REFUSED_ITEMS_KEY,
+  CODE_GIVEN_KEY,
+  FILED_ONTO_KEY,
 ];
 
 /** The most candidates one onboarding keeps and `ItemOnboarding.candidates` shows. */
