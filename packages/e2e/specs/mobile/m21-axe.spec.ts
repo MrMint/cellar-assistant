@@ -316,8 +316,19 @@ async function nameHoldsRenderedText(
 ): Promise<boolean> {
   return page.evaluate(
     ({ selector, html }) => {
-      const here = document.querySelector<HTMLElement>(selector);
       const seen = new DOMParser().parseFromString(html, "text/html").body;
+      // The same control still, not another that the selector finds once the
+      // one axe saw has gone (".flex-none", for a town chip). axe cuts a long
+      // attribute short and ends it with "...".
+      const found = document.querySelector<HTMLElement>(selector);
+      const was = seen.firstElementChild;
+      const label = was?.getAttribute("aria-label") ?? "";
+      const isSame =
+        found?.tagName === was?.tagName &&
+        (found?.getAttribute("aria-label") ?? "").startsWith(
+          label.replace(/\.{3}$/, ""),
+        );
+      const here = isSame ? found : null;
       const el = here ?? seen.firstElementChild;
       if (el === null) return false;
       const texts: string[] = [];
