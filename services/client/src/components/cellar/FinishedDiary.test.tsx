@@ -71,6 +71,23 @@ describe("FinishedDiary row (CEL-32, CEL-34)", () => {
   });
 });
 
+describe("a row while selecting (Select-phone finished-view)", () => {
+  test("has its box in the chevron's place, and no link to leave by", () => {
+    const out = renderToStaticMarkup(
+      <DiaryRow
+        cellarId="c1"
+        entry={entry(null)}
+        timeZone="UTC"
+        mark
+        onPick={() => {}}
+      />,
+    );
+    assert.match(out, /aria-label="Select Demo Reserva, Finished Mar 3"/);
+    assert.match(out, /type="checkbox"/);
+    assert.doesNotMatch(out, /<a |lucide-chevron-right/);
+  });
+});
+
 describe("a refresh of the page (R-28)", () => {
   test("keeps the pages loaded and reads them again; a new filter replaces them", async () => {
     GlobalRegistrator.register({ url: "http://localhost/cellars/c1/items" });

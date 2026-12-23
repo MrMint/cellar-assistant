@@ -71,6 +71,7 @@ import * as captureQueries from "@/components/capture/queries";
 import * as captureWhere from "@/components/capture/where";
 import * as cellarFragments from "@/components/cellar/fragments";
 import * as cellarListRate from "@/components/cellar/list/rate";
+import * as cellarSelectActs from "@/components/cellar/list/useSelectActs";
 import * as onboardingQueries from "@/components/common/OnboardingWizard/queries";
 import * as draftsQueries from "@/components/drafts/queries";
 import * as drinkLogQueries from "@/components/drink-log/queries";
@@ -146,6 +147,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
     await import("@/components/cellar/CellarForm"),
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,
+  "components/cellar/list/useSelectActs.ts": cellarSelectActs,
   "components/common/OnboardingWizard/queries.ts": onboardingQueries,
   "components/drafts/queries.ts": draftsQueries,
   "components/drink-log/queries.ts": drinkLogQueries,

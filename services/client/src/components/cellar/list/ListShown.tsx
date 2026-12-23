@@ -5,6 +5,7 @@ import { notify } from "@/components/app/notify";
 import { AddedToday } from "./AddedToday";
 import { ListBody, type ListView as View } from "./ListBody";
 import type { ListBottle, ListSection, Shelf } from "./model";
+import type { PickMarks } from "./picks";
 import { type ListOverlay, useBottleKeyWrites } from "./rate";
 import { ShelfTable, type TableSort, useTableRatingClear } from "./ShelfTable";
 import { Shelves } from "./Shelves";
@@ -27,7 +28,7 @@ function RatedTable({
   onSort: (sort: TableSort | null) => void;
   onOpen: (key: string) => void;
   selectedKey: string | null;
-  picked: ReadonlySet<string> | null;
+  picked: PickMarks | null;
   onPick?: (key: string, range: boolean) => void;
   onPickAll?: (all: boolean) => void;
   canEdit: boolean;
@@ -72,6 +73,7 @@ export function ListShown({
   shelves,
   addedToday,
   onSeeAll,
+  onSeeNewest,
   onPeek,
   onOpen,
   selectedKey,
@@ -93,10 +95,12 @@ export function ListShown({
   shelves: Shelf[] | null;
   addedToday: ListBottle[];
   onSeeAll: (shelf: Shelf) => void;
+  /** Added today's See all: the list, newest first. */
+  onSeeNewest: () => void;
   onPeek: (key: string) => void;
   onOpen: (key: string) => void;
   selectedKey: string | null;
-  picked: ReadonlySet<string> | null;
+  picked: PickMarks | null;
   onPick?: (key: string, range: boolean) => void;
   onPickAll?: (all: boolean) => void;
   onJump?: () => void;
@@ -135,6 +139,7 @@ export function ListShown({
         <AddedToday
           bottles={addedToday}
           view={view}
+          onSeeAll={onSeeNewest}
           onPeek={onPeek}
           onOpen={desktop ? onOpen : undefined}
         />
