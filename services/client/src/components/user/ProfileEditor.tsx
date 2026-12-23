@@ -108,6 +108,18 @@ export function ProfileEditor({
   const fileInput = useRef<HTMLInputElement>(null);
 
   const [name, setName] = useState(profile.displayName);
+  // R-317: what the form opened on. A name changed elsewhere is not typed: an
+  // untouched field follows it, a typed one stays.
+  const [opened, setOpened] = useState(profile.displayName);
+  const [given, setGiven] = useState(profile.displayName);
+  const openOn = (displayName: string) => {
+    setOpened(displayName);
+    setName(displayName);
+  };
+  if (given !== profile.displayName) {
+    setGiven(profile.displayName);
+    if (name === opened) openOn(profile.displayName);
+  }
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [removing, setRemoving] = useState(false);
@@ -131,7 +143,7 @@ export function ProfileEditor({
   }, [photo]);
 
   const trimmed = name.trim();
-  const nameChanged = trimmed !== profile.displayName.trim();
+  const nameChanged = trimmed !== opened.trim();
   const dirty = nameChanged || photo !== null || removing;
   const shownPhoto = removing ? null : (preview ?? profile.avatarUrl);
   const nameError = nameProblem(trimmed);
@@ -142,7 +154,8 @@ export function ProfileEditor({
     nameChanged ? { name } : null,
     (kept) => {
       const typed = (kept as { name?: unknown } | null)?.name;
-      setName(typeof typed === "string" ? typed : profile.displayName);
+      if (typeof typed === "string") setName(typed);
+      else openOn(profile.displayName);
       if (kept === null) {
         setPhoto(null);
         setRemoving(false);
@@ -156,7 +169,7 @@ export function ProfileEditor({
   const discard = () => {
     feedback("press");
     forget();
-    setName(profile.displayName);
+    openOn(profile.displayName);
     setPhoto(null);
     setRemoving(false);
     setError(null);
@@ -196,6 +209,7 @@ export function ProfileEditor({
               : (result.error?.message ?? "Couldn't save your name"),
           );
         }
+        openOn(trimmed);
       }
       feedback("success");
       notify("Profile saved");
