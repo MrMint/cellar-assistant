@@ -279,7 +279,8 @@ export const ItemPageBottlesFragment = graphql(`
  * {@link ItemPageBottlesFragment} reads (R-399): every number the block says is
  * the server's count, never the length of that page of rows.
  */
-export const MyBottleCountsQuery = graphql(`
+export const MyBottleCountsQuery = graphql(
+  `
   query MyBottleCounts($itemId: ID!, $type: ItemType!) {
     item(type: $type, id: $itemId) {
       __typename
@@ -294,9 +295,12 @@ export const MyBottleCountsQuery = graphql(`
           }
         }
       }
+      ...ActorErrorFields
     }
   }
-`);
+`,
+  [ActorErrorFieldsFragment],
+);
 
 /**
  * `/{type}s/[itemId]` — the item, its relations, the viewer, and the cellars

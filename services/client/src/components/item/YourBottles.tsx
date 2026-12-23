@@ -33,6 +33,7 @@ import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
 import { NOT_YET_LEVEL, putBackMessage } from "@/components/pour/pour-plan";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import {
   CellarItemRowFragment,
   EmptyCellarItemMutation,
@@ -459,9 +460,11 @@ export function YourBottles({
   });
   // R-399: the rows stop at a page; what is said of all of them doesn't.
   const partial = (total ?? 0) > bottles.length;
-  const [{ data: counted }, recount] = useQuery({
+  const countOfItem = { itemId, type: itemType };
+  const recount = useReread(MyBottleCountsQuery, countOfItem);
+  const [{ data: counted }] = useQuery({
     query: MyBottleCountsQuery,
-    variables: { itemId, type: itemType },
+    variables: countOfItem,
     pause: !partial,
     requestPolicy: "cache-and-network",
   });
@@ -471,7 +474,7 @@ export function YourBottles({
   useEffect(() => {
     if (countedFor.current === drawn) return;
     countedFor.current = drawn;
-    if (partial) recount({ requestPolicy: "network-only" });
+    if (partial) void recount();
   }, [drawn, partial, recount]);
   const counts =
     counted?.item?.__typename === "QueryItemSuccess"
