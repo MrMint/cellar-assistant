@@ -12,7 +12,10 @@ import { useMutation } from "urql";
 import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import { afterHistorySettles } from "@/components/app/overlays/layers";
+import {
+  afterHistorySettles,
+  onPageEntry,
+} from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { LEVEL_FILL } from "@/components/cellar/BottleCard";
@@ -92,6 +95,9 @@ export type YourBottlesProps = {
   /** FRESH-12: the bookmark, beside Add, while you hold none of it. */
   wantToTry?: ReactNode;
 };
+
+const asksToPour = (): boolean =>
+  new URLSearchParams(window.location.search).get("act") === "pour";
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
  * The visitor's bottle card draws it; the block draws `LevelCells`. */
@@ -667,9 +673,52 @@ export function YourBottles({
     });
   };
 
+  // T1: Drink tonight's link (`?act=pour`, `drinkHref`) names the bottle in the
+  // address. An open one has Pour up; any other act is brought into view and
+  // focused, and waits for the tap, for it would write. The address then
+  // drops the request, so a reload or Back doesn't ask again.
+  const actButton = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const asksFor = block.rows.find((row) =>
+    row.bottles.some((bottle) => bottle.id === selectedId),
+  );
+  const startAct = () => {
+    const asked = asksFor?.bottles.find((bottle) => bottle.id === selectedId);
+    if (asksFor?.act === "pour" && asked !== undefined) {
+      pour(asked, actButton.current);
+      return;
+    }
+    (actButton.current ?? section.current)?.scrollIntoView({ block: "center" });
+    actButton.current?.focus({ preventScroll: true });
+  };
+  const start = useRef(startAct);
+  start.current = startAct;
+  useEffect(() => {
+    if (selectedId === null || !asksToPour()) return;
+    onPageEntry(() => {
+      if (!asksToPour()) return;
+      const address = new URL(window.location.href);
+      address.searchParams.delete("act");
+      // A string: the service worker can't clone a URL (V2-8).
+      window.history.replaceState(null, "", address.toString());
+      start.current();
+    });
+  }, [selectedId]);
+
+  const pour = (bottle: BlockBottle, anchor: HTMLElement | null) =>
+    actions?.pour({
+      cellarId: bottle.cellarId,
+      cellarItemId: bottle.id,
+      openAt: bottle.openAt,
+      percentageRemaining: bottle.percentageRemaining,
+      // From md the pour is a popover under this button (DSA-93).
+      ...(anchor === null ? {} : { anchor }),
+    });
+
   const actFor = (row: BlockRow) => {
     const first = row.bottles[0];
     if (first === undefined || row.act === null) return null;
+    const ref = row === asksFor ? actButton : undefined;
     if (row.act === "open") {
       const busy = openingId === first.id;
       return (
@@ -678,6 +727,7 @@ export function YourBottles({
           className="relative z-10 shrink-0"
           loading={busy}
           disabled={openingId !== null}
+          ref={ref}
           data-item-key="p"
           onClick={() => onOpenOne(first)}
         >
@@ -693,6 +743,7 @@ export function YourBottles({
           className="relative z-10 shrink-0"
           loading={busy}
           disabled={finishingId !== null}
+          ref={ref}
           data-item-key="p"
           onClick={() => void onFinish(first)}
         >
@@ -706,17 +757,9 @@ export function YourBottles({
           variant="outline"
           className="relative z-10 shrink-0"
           aria-haspopup="dialog"
+          ref={ref}
           data-item-key="p"
-          onClick={(event) =>
-            actions?.pour({
-              cellarId: first.cellarId,
-              cellarItemId: first.id,
-              openAt: first.openAt,
-              percentageRemaining: first.percentageRemaining,
-              // From md the pour is a popover under this button (DSA-93).
-              anchor: event.currentTarget,
-            })
-          }
+          onClick={(event) => pour(first, event.currentTarget)}
         >
           {words.pour}…
         </Button>
@@ -905,6 +948,7 @@ export function YourBottles({
 
   return (
     <section
+      ref={section}
       id="your-bottles"
       data-slot="your-bottles"
       aria-label="In your cellar"

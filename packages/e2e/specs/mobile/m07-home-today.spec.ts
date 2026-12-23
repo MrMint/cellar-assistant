@@ -22,6 +22,9 @@ import { Gql, settleNetwork, visibleOnly } from "../../fixtures/test.ts";
  * - Drink soon is sealed only (L02): a sealed bottle whose own drink-by date
  *   is a month away, "Sealed · your date: drink by <Mon YYYY>", with Open,
  *   at least 44x44 (L27), which opens it at once with Undo.
+ * - The bottle count and Open's See all are doors to All bottles.
+ * - Drink tonight: the row opens its sheet; "Not tonight" puts one drink away,
+ *   Undo brings it back, and a skip is still there after a reload.
  * - Friends: a friend's rating reads as a sentence in an activity card, the
  *   Ranked chip narrows it away, and a friend's PRIVATE list never shows.
  * - `/discoveries` and `/map/scans` land on Home's inbox.
@@ -292,6 +295,76 @@ test("Open: past its best leads the rail, the fresh bottle shows its level, no P
   // The tile is a link to the bottle; nothing in its foot pours.
   await expect(fresh.getByRole("link", { name: names.fresh })).toBeVisible();
   await expect(fresh.getByRole("button", { name: /^Pour/ })).toHaveCount(0);
+});
+
+test("the count and Open's See all go to every bottle", async ({ page }) => {
+  await page.goto("/");
+  await expect(
+    visibleOnly(page.locator('[data-slot="open-bottle"]')).first(),
+  ).toBeVisible({ timeout: 20_000 });
+  // With one cellar both go to that cellar instead.
+  const count = visibleOnly(page.locator('[data-slot="home-count"]'));
+  await expect(count).toHaveAttribute(
+    "href",
+    /^\/cellars\/(all|[0-9a-f-]+\/items)$/,
+  );
+  await expect(
+    visibleOnly(page.getByRole("link", { name: "See all open items" })),
+  ).toHaveAttribute("href", /^\/cellars\/(all|[0-9a-f-]+\/items)\?open=1$/);
+  await count.tap();
+  await expect(page).toHaveURL(/\/cellars\/(all|[0-9a-f-]+\/items)$/);
+});
+
+test("Drink tonight: Not tonight swaps one, Undo brings it back, a skip outlives a reload", async ({
+  page,
+}) => {
+  const api = await Gql.forAccount("primary");
+  const clear = () =>
+    api.query("mutation { clearTonightSkips { __typename } }");
+  try {
+    await clear();
+    await page.goto("/");
+    const row = visibleOnly(page.locator('[data-slot="drink-tonight-row"]'));
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await row.tap();
+    const sheet = page.getByRole("dialog", { name: "Drink tonight" });
+    const picks = sheet.locator('[data-slot="tonight-pick"]');
+    await expect(picks.first()).toBeVisible();
+    // The sheet reads again as it opens, and keeps what is up in its place.
+    await settleNetwork(page);
+    const drink = picks.first().getByRole("link", { name: /^Drink this, / });
+    const label = (await drink.getAttribute("aria-label")) ?? "";
+    const name = label.replace("Drink this, ", "");
+    await expect(drink).toHaveAttribute("href", /\?act=pour$/);
+    const same = sheet.getByRole("link", { name: label, exact: true });
+    const skip = sheet.getByRole("button", {
+      name: `Not tonight, ${name}`,
+      exact: true,
+    });
+
+    await skip.tap();
+    await expect(sheet.getByRole("status")).toHaveText(
+      "Skipped until tomorrow",
+    );
+    await expect(same).toHaveCount(0);
+    await sheet.getByRole("button", { name: "Undo" }).tap();
+    await expect(same).toHaveCount(1);
+
+    await expect(sheet.getByRole("button", { name: "Undo" })).toHaveCount(0);
+    await settleNetwork(page);
+    await skip.tap();
+    await expect(same).toHaveCount(0);
+    await settleNetwork(page);
+    await page.reload();
+    await expect(row).toBeVisible({ timeout: 20_000 });
+    await row.tap();
+    await expect(sheet).toBeVisible();
+    await settleNetwork(page);
+    await expect(same).toHaveCount(0);
+  } finally {
+    await clear();
+    await api.dispose();
+  }
 });
 
 test("Drink soon lives on Cellars: a sealed bottle whose own date is close links to the bottle (L02)", async ({
