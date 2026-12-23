@@ -1075,8 +1075,8 @@ describe("LB36: left while the label is being read", () => {
     await settle(() => startsAsked() === 1);
     down = true;
     answer();
-    // The browser fails the request, then says the page is going.
-    for (let n = 0; n < 200; n += 1) await Promise.resolve();
+    // The browser fails the request, and a little later says the page goes.
+    await new Promise((resolve) => setTimeout(resolve, 100));
     window.dispatchEvent(new Event("pagehide"));
     for (let n = 0; n < 200; n += 1) await Promise.resolve();
     down = false;

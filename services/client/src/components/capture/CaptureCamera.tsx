@@ -750,7 +750,11 @@ export function CaptureCamera({
         {footer !== undefined && words === null && !off && (
           <div
             data-slot="viewfinder-footer"
-            className="absolute inset-x-[12px] bottom-[12px] z-20"
+            className={cn(
+              "absolute inset-x-[12px] bottom-[12px] z-20",
+              // A held shot asks in the same place, and is answered first.
+              shutterCheck.held !== null && "hidden",
+            )}
           >
             {footer}
           </div>

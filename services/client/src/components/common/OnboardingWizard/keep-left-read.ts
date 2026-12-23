@@ -67,9 +67,12 @@ const keepAsPageGoes = (client: Client, { onboardingId, input }: Start) =>
     )
     .toPromise();
 
+/** The most a browser takes from breaking a request off to leaving. */
+const LEAVING_MS = 2_000;
+
 /**
  * Watches over one read. `end` says whether the page went meanwhile. A read
- * whose connection was `lost` is watched a turn longer: a browser on its way
+ * whose connection was `lost` is watched a little longer: a browser on its way
  * to another address breaks the request off before it says the page goes.
  */
 export const watchRead = (
@@ -83,7 +86,7 @@ export const watchRead = (
   });
   return {
     end: (lost) => {
-      if (lost) setTimeout(stop, 0);
+      if (lost) setTimeout(stop, LEAVING_MS);
       else stop();
       return went;
     },

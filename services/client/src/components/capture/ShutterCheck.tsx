@@ -84,15 +84,16 @@ export function ShutterCheckCard({
       />
       <div
         role="alert"
-        className="absolute inset-x-3 bottom-3 flex flex-col gap-3 rounded-lg bg-glass p-3 text-on-glass"
+        className="absolute inset-x-[12px] bottom-[12px] flex flex-col gap-[12px] rounded-lg bg-glass p-[12px] text-on-glass"
       >
         <p className="flex items-center gap-2 t-head">
           <Warning aria-hidden className="size-5 shrink-0" />
           {frameHint(held.problem, { torch, subject })}
         </p>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-[8px]">
           <Button
             variant="outline"
+            className="h-[44px] px-[8px]"
             onClick={() => {
               feedback("press");
               onSendAnyway();
@@ -101,6 +102,7 @@ export function ShutterCheckCard({
             Send anyway
           </Button>
           <Button
+            className="h-[44px] px-[8px]"
             onClick={() => {
               feedback("press");
               onRetake();
