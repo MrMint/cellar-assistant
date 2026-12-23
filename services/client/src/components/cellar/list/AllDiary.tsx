@@ -28,12 +28,18 @@ export function AllDiary({
     () => ({
       tiles: entries.map((entry) => diaryTile(entry.cell, entry.cellar.id)),
       total: entries.length,
+      page: entries,
     }),
     [entries],
   );
   const picks = useDiaryPicks(diary);
   const here =
-    picks === null ? entries : entries.filter((entry) => picks.shows(entry.id));
+    picks === null
+      ? entries
+      : entries.filter((_, i) => {
+          const tile = diary.tiles[i];
+          return tile !== undefined && picks.shows(tile);
+        });
   return (
     <div data-slot="finished-diary" className="flex flex-col gap-5">
       {diaryMonths(here.slice(0, shown), timeZone).map((month) => (

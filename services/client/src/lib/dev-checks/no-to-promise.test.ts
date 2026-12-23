@@ -42,19 +42,12 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "on a tap: nothing is drawn from it, only ticked. The button is off " +
       "while it reads, so there is never a second one.",
   },
-  "cellar/list/useSelectActs.ts": {
-    calls: 1,
+  "cellar/list/read-entries.ts": {
+    calls: 2,
     reason:
-      "Which bottles a stopped or failed batch changed, asked once when it " +
-      "ends so the rest stay ticked. Its effect's `live` flag drops a late " +
-      "answer, and so does selecting having ended.",
-  },
-  "cellar/list/useStayed.ts": {
-    calls: 1,
-    reason:
-      "See them needs the ids of every bottle an Undo left, all pages, " +
-      "before the list is narrowed to them. Its effect's `live` flag drops " +
-      "the answer once the batch in the address changes.",
+      "What became of a batch's bottles once it has ended: every page of its " +
+      "entries, and the ids it changed, before the list is narrowed to the " +
+      "rest. Each caller's `live` drops a late answer (its effect's flag).",
   },
   "capture/batch/capture-deps.ts": {
     calls: 6,

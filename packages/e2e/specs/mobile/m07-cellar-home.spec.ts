@@ -358,6 +358,42 @@ test("Select: every bottle to the other cellar in one write, and Undo brings the
   await expect(tiles(page)).toHaveCount(2, { timeout: 20_000 });
 });
 
+test("Select: a filter chosen meanwhile stays after Back, and one Back leaves the page after ✕", async ({
+  page,
+}) => {
+  await page.goto("/cellars");
+  await page.locator(`#main-content a[href*="${homeId}"]`).first().click();
+  await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
+  await settleNetwork(page);
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  const open = page.getByRole("button", { name: /^Open only/ });
+  const filtered = /[?&]open=1/;
+
+  // Back ends Select. The filter chosen while selecting is the list's now, and
+  // the router knows it: its button is pressed, not only the address right.
+  await select.click();
+  await open.click();
+  await expect(open).toHaveAttribute("aria-pressed", "true");
+  await page.goBack();
+  await expect(select).toBeVisible();
+  await expect(page).toHaveURL(filtered);
+  await expect(open).toHaveAttribute("aria-pressed", "true");
+
+  // Three choices on Select's own entry, then ✕: one Back leaves the page.
+  await select.click();
+  await open.click();
+  await expect(page).not.toHaveURL(filtered);
+  await open.click();
+  await expect(page).toHaveURL(filtered);
+  await open.click();
+  await expect(page).not.toHaveURL(filtered);
+  await page.getByRole("button", { name: "Stop selecting" }).click();
+  await expect(select).toBeVisible();
+  await expect(open).toHaveAttribute("aria-pressed", "false");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/cellars$/);
+});
+
 test("Finished is a diary: the date, how long, your log and your note", async ({
   page,
 }) => {
