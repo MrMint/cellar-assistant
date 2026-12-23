@@ -35,8 +35,15 @@ mock.module("./parts/ItemMenu", () => ({
 }));
 // The real module under the stand-ins, so any other import still resolves.
 const realUrql = { ...(await import("urql")) };
-const client = {};
 let read: Record<string, unknown> = { data: undefined, fetching: true };
+const client = {
+  query: () => ({
+    subscribe: (see: (answer: unknown) => void) => {
+      if (read.fetching !== true) see(read);
+      return { unsubscribe: () => {} };
+    },
+  }),
+};
 mock.module("urql", () => ({
   ...realUrql,
   useQuery: (args: never) =>
@@ -247,6 +254,10 @@ describe("the pane's Next (H-169)", () => {
       },
     };
   };
+  // The page asks with `$itemId`, its sections with `$id` or `$itemId`, and
+  // all three must get the same beer: one answer naming another would replace
+  // the bottle in the cache. Only `StrayQuery`, with neither, gets another.
+  const itemAsked = (v: Row) => String(v.itemId ?? v.id ?? "stray");
   const roots = (v: Row): Row => ({
     me: { __typename: "Me", id: "me" },
     myCellars: {
@@ -264,15 +275,33 @@ describe("the pane's Next (H-169)", () => {
         },
       ],
     },
-    item: { __typename: "QueryItemSuccess", data: beer(String(v.itemId)) },
+    item: { __typename: "QueryItemSuccess", data: beer(itemAsked(v)) },
   });
   const wrote: string[] = [];
+  /** The page's reads: sent, and answered. */
+  let asked = 0;
+  let came = 0;
+  const StrayQuery = `query Stray {
+    item(id: "one", type: BEER) {
+      __typename
+      ... on QueryItemSuccess { data { __typename id } }
+    }
+  }`;
   let slow = 0;
+  /** Reads wait for this: a test that must act before an answer holds it. */
+  let gate = Promise.resolve();
+  const holdAnswers = () => {
+    let open = () => {};
+    gate = new Promise<void>((resolve) => (open = resolve));
+    return open;
+  };
   let down = false;
   const serve = async (_url: unknown, init?: RequestInit) => {
-    const { query, variables } = JSON.parse(String(init?.body));
+    const { query, variables = {} } = JSON.parse(String(init?.body));
     const isWrite = query.trimStart().startsWith("mutation");
     if (isWrite) wrote.push(JSON.stringify(variables));
+    const isPage = query.includes("query ItemPage(");
+    if (isPage) asked += 1;
     const answer = isWrite
       ? { data: null, errors: [{ message: "no" }] }
       : await graphql({
@@ -300,13 +329,18 @@ describe("the pane's Next (H-169)", () => {
             );
           },
         });
-    if (!isWrite) await new Promise((resolve) => setTimeout(resolve, slow));
+    if (!isWrite) {
+      await new Promise((resolve) => setTimeout(resolve, slow));
+      await gate;
+    }
     if (down) throw new TypeError("Failed to fetch");
+    if (isPage) came += 1;
     return new Response(JSON.stringify(answer), {
       headers: { "content-type": "application/json" },
     });
   };
 
+  let api: ReturnType<typeof makeApiClient>["client"];
   let step: (id: string) => void = () => {};
   const Pane = () => {
     const [id, setId] = useState("one");
@@ -345,10 +379,11 @@ describe("the pane's Next (H-169)", () => {
   beforeEach(async () => {
     live = true;
     slow = 0;
+    gate = Promise.resolve();
     down = false;
     finished = [];
     wrote.length = 0;
-    const { client: api } = makeApiClient({ fetch: serve as typeof fetch });
+    ({ client: api } = makeApiClient({ fetch: serve as typeof fetch }));
     await act(async () =>
       root.render(
         <realUrql.Provider value={api}>
@@ -399,7 +434,7 @@ describe("the pane's Next (H-169)", () => {
     await until("the next bottle", () => more()?.disabled === false);
     finished = ["one"];
     names.one = "Ale, renamed";
-    slow = 300;
+    const answer = holdAnswers();
     try {
       await next("one");
       await wait(20);
@@ -408,9 +443,42 @@ describe("the pane's Next (H-169)", () => {
       assert.equal(more()?.disabled, true);
       await tapEverything();
       assert.deepEqual(wrote, []);
+      answer();
       await until("the answer", () => more()?.disabled === false);
       assert.match(pane()?.textContent ?? "", /renamed/);
       assert.equal(document.querySelector("[inert]"), null);
+    } finally {
+      names.one = "Ale";
+    }
+  });
+
+  test("the server's answer turns the bottle on, even gone stale before it is drawn", async () => {
+    await next("two");
+    await until("the next bottle", () => more()?.disabled === false);
+    await wait(50);
+    asked = 0;
+    came = 0;
+    const answer = holdAnswers();
+    names.one = "Ale, renamed";
+    try {
+      await next("one");
+      assert.equal(more()?.disabled, true);
+      // One `act`, so React draws only what is left at its end. The bottle's
+      // answer lands; then one that puts a beer the cache hasn't read under
+      // the same `item(…)`. Graphcache runs the page's read again, finds it
+      // short and lets it go, so its last result stays `stale` for good.
+      await act(async () => {
+        answer();
+        while (came === 0) await new Promise((done) => setTimeout(done, 5));
+        await new Promise((done) => setTimeout(done, 50));
+        assert.equal(more()?.disabled, true);
+        await api.query(StrayQuery, {}, { requestPolicy: "network-only" });
+      });
+      await until("the answer", () => more()?.disabled === false);
+      assert.match(pane()?.textContent ?? "", /renamed/);
+      assert.equal(document.querySelector("[inert]"), null);
+      // The pane listens for the answer; it doesn't ask for a second one.
+      assert.equal(asked, 1);
     } finally {
       names.one = "Ale";
     }
