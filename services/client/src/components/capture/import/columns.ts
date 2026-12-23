@@ -234,11 +234,13 @@ const couldBe = (
   cells: readonly string[],
 ): boolean => {
   if (field !== "bottles" || cells.length === 0) return true;
-  if (most(cells, isVolume) || numbersRows(header, cells)) return false;
-  // A word that may mean something else must have counts under it.
+  if (most(cells, isVolume)) return false;
+  // A word that may mean something else must have counts under it, and none
+  // that only number the rows: "Qty" may read 1, 2, 3 by chance (LB38).
   return (
     doubtOf(header, field) < 2 ||
-    most(cells, (cell) => /\d/.test(cell) && !isPartial(cell))
+    (!numbersRows(header, cells) &&
+      most(cells, (cell) => /\d/.test(cell) && !isPartial(cell)))
   );
 };
 
@@ -261,17 +263,17 @@ const isBorneOut = (field: Named, cells: readonly string[]): boolean => {
 
 /**
  * Each field to the likeliest column whose header names it (LB37), the first
- * among equals; the rest skipped. `cellsIn`: what a column holds. `rivals`:
- * more than one could be the bottle count.
+ * among equals; the rest skipped. `cellsIn`: what a column holds. `countInDoubt`:
+ * more than one could be the bottle count, or it reads 1, 2, 3 down the file.
  */
 function chooseColumns(
   headers: readonly string[],
   cellsIn: (column: number) => readonly string[],
-): { map: Field[]; rivals: boolean } {
+): { map: Field[]; countInDoubt: boolean } {
   const map: Field[] = headers.map(() => "skip");
   const cells = headers.map((_, column) => cellsIn(column));
   const under = (column: number) => cells[column] ?? [];
-  let rivals = false;
+  let countInDoubt = false;
   for (const fieldOf of [saidBy, weaklySaidBy]) {
     const said = headers.map((header, column) =>
       fieldOf(header, under(column)),
@@ -300,7 +302,9 @@ function chooseColumns(
       if (best === undefined) continue;
       map[best.column] = field;
       if (field === "bottles")
-        rivals = could.filter(({ fits }) => fits).length > 1;
+        countInDoubt =
+          could.filter(({ fits }) => fits).length > 1 ||
+          numbersRows(headers[best.column] ?? "", under(best.column));
     }
   }
   // No header named the name: the first column is the likeliest, past one
@@ -309,7 +313,7 @@ function chooseColumns(
     (header, column) => !numbersRows(header, under(column)),
   );
   if (!map.includes("name") && map[first] === "skip") map[first] = "name";
-  return { map, rivals };
+  return { map, countInDoubt };
 }
 
 /** The map by the headers, and by `cellsIn` where they leave a doubt. */
@@ -334,8 +338,8 @@ const looksLike: readonly (readonly [Field, (cell: string) => boolean])[] = [
 
 /**
  * The map, and the columns that are a guess: no header said so, the cells did
- * (or nothing did, and the first is taken for the name), or two could be the
- * bottle count. Those say "Check this", so a wrong one is seen before anything goes in.
+ * (or nothing did, and the first is taken for the name), or the bottle
+ * count is in doubt. Those say "Check this", so a wrong one is seen before anything goes in.
  */
 export function readColumns(sheet: Sheet): {
   map: Field[];
@@ -343,7 +347,7 @@ export function readColumns(sheet: Sheet): {
 } {
   const guessed = new Set<number>();
   const cellsIn = (column: number) => cellsOf(sheet, column);
-  const { map, rivals } = chooseColumns(sheet.headers, cellsIn);
+  const { map, countInDoubt } = chooseColumns(sheet.headers, cellsIn);
   const said = sheet.headers.map(
     (header, column) =>
       (saidBy(header, cellsIn(column)) ??
@@ -351,7 +355,7 @@ export function readColumns(sheet: Sheet): {
   );
   map.forEach((field, column) => {
     if (field === "name" && !said[column]) guessed.add(column);
-    if (field === "bottles" && rivals) guessed.add(column);
+    if (field === "bottles" && countInDoubt) guessed.add(column);
   });
   for (const [field, fits] of looksLike) {
     if (map.includes(field)) continue;

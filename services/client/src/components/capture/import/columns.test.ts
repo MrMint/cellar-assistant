@@ -486,7 +486,7 @@ describe("headers in six languages (R-459)", () => {
     },
   );
 
-  it("R-470: numbered or sized columns are never the count, whatever heads them", () => {
+  it("R-470: a sized column is never the count, nor a numbered one under a weak word", () => {
     for (const cells of [
       ["75 cl", "75cl", "1,5 l"],
       ["750ml", "750 mL", "375 ml"],
@@ -495,7 +495,10 @@ describe("headers in six languages (R-459)", () => {
       ["1", "2", "3"],
       ["1.", "2.", "3."],
     ])
-      for (const header of ["Menge", "Qty", "Numero", "Bouteille", "Flaschen"])
+      for (const header of [
+        ...["Menge", "Numero", "Bouteille", "#"],
+        ...(/^1\.?$/.test(cells[0] ?? "") ? [] : ["Qty", "Flaschen"]),
+      ])
         expect([
           header,
           cells,
@@ -521,6 +524,30 @@ describe("headers in six languages (R-459)", () => {
     expect(read("#, Whatever, Qty", "1, Alpha, 3", "2, Beta, 6")).toBe(
       "skip, name, bottles",
     );
+  });
+
+  it("LB38: a plain count is one even where it reads 1, 2, 3, and says so", () => {
+    for (const header of [
+      ...["Qty", "Quantity", "Anzahl", "Quantité", "Cantidad", "Quantità"],
+      ...["Quantidade", "No. of bottles", "Bottles", "Flaschen"],
+    ])
+      expect(
+        list([
+          ["Name", CELLS.name ?? []],
+          [header, ["1", "2", "3"]],
+        ]),
+      ).toMatchObject({
+        map: { [header]: "bottles" },
+        checked: [header],
+        quantities: [1, 2, 3],
+      });
+    expect(
+      list([
+        ["#", ["1", "2", "3"]],
+        ["Name", CELLS.name ?? []],
+        ["Qty", ["1", "2", "3"]],
+      ]),
+    ).toMatchObject({ map: { "#": "skip", Qty: "bottles" }, checked: ["Qty"] });
   });
 
   it("R-470: with two that could be the count, the one taken says so", () => {
