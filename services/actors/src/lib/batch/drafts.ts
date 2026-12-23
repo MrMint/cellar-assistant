@@ -17,6 +17,7 @@ import {
   BATCH_IDS_PER_CALL,
   BATCH_PAGE_BOTTLES,
   BATCH_PAGE_DRINKS,
+  BATCH_ROWS_PER_CALL,
   type BatchCall,
   type BatchEntryCode,
   type BatchEntryResult,
@@ -25,10 +26,14 @@ import {
   type BatchPayloadOf,
   type BatchRun,
   CellarActorDescriptor,
+  CheckInActorDescriptor,
+  type ClaimDraftInput,
   type ClaimedDraft,
   ConflictError,
+  type Ctx,
   type DraftPick,
   type DraftsPayload,
+  IMPORT_ROWS_MAX,
   ItemActorDescriptor,
   ItemOnboardingActorDescriptor,
   isActorError,
@@ -36,19 +41,36 @@ import {
   itemActorId,
   type NewBatchEntry,
   NotFoundError,
-  notBuilt,
+  parseDrankAt,
   type StoredBatchEntry,
+  userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import { DRAFT_KINDS } from "@cellar-assistant/contracts/draft-needs";
-import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
+import {
+  batchEntries,
+  cellarItems,
+  checkIns,
+  itemOnboardings,
+} from "@cellar-assistant/db";
 import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import { requireLogInput } from "../../actors/check-in-actor.ts";
 import { toFinishDrafts } from "../../actors/drafts-collection-actor.ts";
 import { requireItemLimits } from "../../actors/item-actor.ts";
 import {
   attributeFits,
   draftBeforeOf,
+  draftForCheckIn,
+  isClosed,
 } from "../../actors/item-onboarding-actor.ts";
+import {
+  importCellarItemId,
+  importDraftId,
+  missingImportItems,
+  type ParsedBatchRow,
+  parseBatchRows,
+} from "../cellar-import.ts";
+import { correlationId } from "../telemetry.ts";
 import { requireUuid } from "../uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../visibility.ts";
 import { ADD_BEGUN } from "./bottles.ts";
@@ -57,11 +79,29 @@ import type { BatchDeps } from "./index.ts";
 type Handler = BatchHandler<DraftsPayload, BatchDeps>;
 type ConfirmRun = BatchRun<BatchPayloadOf<"CONFIRM_DRAFTS">>;
 type SetRun = BatchRun<BatchPayloadOf<"SET_DRAFTS">>;
+type ImportRun = BatchRun<BatchPayloadOf<"IMPORT">>;
+type CheckInRun = BatchRun<BatchPayloadOf<"CHECK_IN_NEW">>;
+
+/** The runner as themselves, for a method that acts as its viewer (LB19). */
+const userOf = (ctx: Ctx, actorUserId: string): Ctx =>
+  userCtx(actorUserId, correlationId(ctx));
+
+/** A row's own values as the `jsonb` column will hold them. */
+const jsonOf = (value: object): { readonly [key: string]: BatchJson } =>
+  JSON.parse(JSON.stringify(value));
+
+const unknownAction = (run: BatchRun<DraftsPayload>): never => {
+  throw new Error(`${run.payload.action} is no batch of drafts`);
+};
 
 const isConfirm = (run: BatchRun<DraftsPayload>): run is ConfirmRun =>
   run.payload.action === "CONFIRM_DRAFTS";
 const isSet = (run: BatchRun<DraftsPayload>): run is SetRun =>
   run.payload.action === "SET_DRAFTS";
+const isImport = (run: BatchRun<DraftsPayload>): run is ImportRun =>
+  run.payload.action === "IMPORT";
+const isCheckIn = (run: BatchRun<DraftsPayload>): run is CheckInRun =>
+  run.payload.action === "CHECK_IN_NEW";
 
 /* -------------------------------------------------------------------------- */
 /* Opening                                                                     */
@@ -186,20 +226,134 @@ const openSet = async (
   return ids.map((id) => draftEntry(id, { input: SET_ENTRY }));
 };
 
+/** An import entry's row, as `openImport` stored it. */
+const rowOf = ({ input }: Pick<NewBatchEntry, "input">): ParsedBatchRow =>
+  input as unknown as ParsedBatchRow;
+
+/**
+ * A row is known by its `rowIndex`, which is what its bottles' and its draft's
+ * ids are made from, so one that came on an earlier call is not taken twice.
+ */
+const openImport = async (
+  { db }: BatchDeps,
+  { batchId, actorUserId, payload }: ImportRun,
+  call: BatchCall,
+): Promise<readonly NewBatchEntry[]> => {
+  const rows = parseBatchRows(call.rows ?? []);
+  if (rows.length === 0 || rows.length > BATCH_ROWS_PER_CALL) {
+    throw new ValidationError(`rows takes 1 to ${BATCH_ROWS_PER_CALL} rows`);
+  }
+  const cellarId = requireUuid(
+    payload.targetCellarId,
+    "targetCellarId",
+  ).toLowerCase();
+  const cellar = await loadCellarAccess(db, cellarId);
+  if (cellar === null || !isCellarOwner(cellar, actorUserId)) {
+    throw new NotFoundError(`cellar ${cellarId} not found`);
+  }
+  const held = new Set(
+    (
+      await db
+        .select({ input: batchEntries.input })
+        .from(batchEntries)
+        .where(eq(batchEntries.batchId, batchId))
+    ).map(({ input }) => rowOf({ input: input as BatchJson }).rowIndex),
+  );
+  const fresh = rows.filter(({ rowIndex }) => !held.has(rowIndex));
+  if (held.size + fresh.length > IMPORT_ROWS_MAX) {
+    throw new ValidationError(
+      `an import takes at most ${IMPORT_ROWS_MAX} rows`,
+    );
+  }
+  return fresh.map((row) => ({
+    kind: "ROW",
+    subjectId: null,
+    fromCellarId: null,
+    toCellarId: cellarId,
+    // What may go in; a row that turns out to be a draft answers 0.
+    bottles:
+      row.itemId !== null ||
+      (row.name !== null && row.itemType !== null && !row.askWhichOne)
+        ? row.quantity
+        : 0,
+    bottleIds: [],
+    input: jsonOf(row),
+  }));
+};
+
+/**
+ * D16: everything the page would refuse for good is refused here, where the
+ * sheet is still open: the draft, its answers, and the log but for its drink.
+ */
+const openCheckIn = async (
+  { db }: BatchDeps,
+  { ctx, actorUserId, payload }: CheckInRun,
+  call: BatchCall,
+): Promise<readonly NewBatchEntry[]> => {
+  if (call.page !== 0) throw new ValidationError("CHECK_IN_NEW is one call");
+  const { log } = payload;
+  if (log.item != null || log.bottle != null || log.recipeId != null) {
+    throw new ValidationError(
+      "the log names no item, bottle or recipe: its drink is the draft's",
+    );
+  }
+  const draftId = requireUuid(payload.draftId, "draftId").toLowerCase();
+  const checkInId = requireUuid(payload.checkInId, "checkInId").toLowerCase();
+  const [draft] = await db
+    .select()
+    .from(itemOnboardings)
+    .where(
+      and(
+        eq(itemOnboardings.id, draftId),
+        eq(itemOnboardings.userId, actorUserId),
+      ),
+    );
+  if (draft === undefined)
+    throw new NotFoundError(`draft ${draftId} not found`);
+  if (isClosed(draft)) {
+    throw new ConflictError(`draft ${draftId} is already finished`);
+  }
+  await draftForCheckIn(db, draft, payload);
+  await requireLogInput(db, userOf(ctx, actorUserId), actorUserId, log);
+  parseDrankAt(log.drankAt, new Date());
+  const [taken] = await db
+    .select({ createdById: checkIns.createdById })
+    .from(checkIns)
+    .where(eq(checkIns.id, checkInId));
+  if (taken !== undefined) {
+    throw taken.createdById === actorUserId
+      ? new ConflictError(`check-in ${checkInId} is already logged`)
+      : new NotFoundError(`check-in ${checkInId} not found`);
+  }
+  return [draftEntry(draftId)];
+};
+
 export const openDraftCall: Handler["open"] = async (deps, run, call) => {
   if (isConfirm(run)) return openConfirm(deps, run, call);
   if (isSet(run)) return openSet(deps, run, call);
-  return notBuilt(`openDraftCall for ${run.payload.action}`);
+  if (isImport(run)) return openImport(deps, run, call);
+  if (isCheckIn(run)) return openCheckIn(deps, run, call);
+  return unknownAction(run);
 };
 
-/** B7: ten drinks, and no more bottles than one page writes. */
+/**
+ * B7: ten drinks, and no more bottles than one page writes. An import's
+ * matched rows make no drink, so only their bottles count.
+ */
 export const draftPageSize: Handler["pageSize"] = (entries) => {
   if (entries[0]?.input === SET_ENTRY) return entries.length;
   let size = 0;
   let bottles = 0;
-  for (const entry of entries.slice(0, BATCH_PAGE_DRINKS)) {
+  let drinks = 0;
+  for (const entry of entries) {
     bottles += entry.bottles;
-    if (size > 0 && bottles > BATCH_PAGE_BOTTLES) break;
+    if (entry.kind !== "ROW" || rowOf(entry).itemId === null) drinks += 1;
+    if (
+      size > 0 &&
+      (bottles > BATCH_PAGE_BOTTLES || drinks > BATCH_PAGE_DRINKS)
+    ) {
+      break;
+    }
     size += 1;
   }
   return Math.max(size, 1);
@@ -214,6 +368,24 @@ type Outcome = Omit<BatchEntryResult, "seq">;
 const failed = (code: BatchEntryCode): Outcome => ({ status: "FAILED", code });
 const stayed = (code: BatchEntryCode): Outcome => ({ status: "STAYED", code });
 
+/** An actor's own no, which asking again would not change. */
+const isRefusal = (error: unknown): boolean =>
+  isActorError(error) && error.code !== "BUDGET_EXCEEDED";
+
+/**
+ * {@link eachInTurn}'s work on a draft: every entry but an import's row is
+ * opened with its own.
+ */
+const onDraft =
+  (
+    refused: (code: BatchEntryCode) => Outcome,
+    work: (entry: StoredBatchEntry, draftId: string) => Promise<Outcome>,
+  ) =>
+  async (entry: StoredBatchEntry): Promise<Outcome> =>
+    entry.subjectId === null
+      ? refused("NOT_FOUND")
+      : work(entry, entry.subjectId);
+
 /**
  * One entry after the other, each committed by its actors as it goes. What an
  * actor refuses is that entry's answer. Anything else (a lost connection, an
@@ -224,20 +396,15 @@ const stayed = (code: BatchEntryCode): Outcome => ({ status: "STAYED", code });
 const eachInTurn = async (
   entries: readonly StoredBatchEntry[],
   refused: (code: BatchEntryCode) => Outcome,
-  work: (entry: StoredBatchEntry, subjectId: string) => Promise<Outcome>,
+  work: (entry: StoredBatchEntry) => Promise<Outcome>,
 ): Promise<readonly BatchEntryResult[]> => {
   const results: BatchEntryResult[] = [];
   for (const entry of entries) {
-    const { seq, subjectId } = entry;
+    const { seq } = entry;
     try {
-      results.push({
-        seq,
-        ...(subjectId === null
-          ? refused("NOT_FOUND")
-          : await work(entry, subjectId)),
-      });
+      results.push({ seq, ...(await work(entry)) });
     } catch (error) {
-      if (isActorError(error) && error.code !== "BUDGET_EXCEEDED") {
+      if (isRefusal(error)) {
         results.push({ seq, ...refused("FAILED") });
       } else if (results.length > 0) {
         return results;
@@ -283,14 +450,28 @@ const fileBottles = async (
   return refused === undefined ? null : (refused.code ?? "FAILED");
 };
 
-const confirmDraft = async (
+/**
+ * One draft made a drink, then `put` where it goes: a cellar, or the log.
+ * What is refused on the way leaves nothing behind.
+ */
+const finishDraft = async (
   deps: BatchDeps,
-  run: ConfirmRun,
+  run: BatchRun,
   draftId: string,
+  {
+    checkIn = null,
+    keep = false,
+    put,
+  }: {
+    readonly checkIn?: ClaimDraftInput["checkIn"];
+    /** The batch made the draft: one put back open is still the batch's. */
+    readonly keep?: boolean;
+    readonly put: (claimed: ClaimedDraft) => Promise<BatchEntryCode | null>;
+  },
 ): Promise<Outcome> => {
   const { batchId, actorUserId } = run;
   const draft = deps.actors(run.ctx)(ItemOnboardingActorDescriptor, draftId);
-  const answer = await draft.claimForBatch({ batchId, actorUserId });
+  const answer = await draft.claimForBatch({ batchId, actorUserId, checkIn });
   if (answer.claimed === null) return failed(answer.code);
   const { claimed } = answer;
   const { item, exists, cellarId, bottleIds, afterStamp } = claimed;
@@ -298,10 +479,10 @@ const confirmDraft = async (
   let refusal: { code: BatchEntryCode } | null = null;
   try {
     await makeDrink(deps, run, claimed);
-    const code = await fileBottles(deps, run, claimed);
+    const code = await put(claimed);
     if (code !== null) refusal = { code };
   } catch (error) {
-    if (!isActorError(error) || error.code === "BUDGET_EXCEEDED") throw error;
+    if (!isRefusal(error)) throw error;
     refusal = { code: "FAILED" };
   }
   if (refusal !== null) {
@@ -314,13 +495,16 @@ const confirmDraft = async (
           actorUserId,
         });
     }
-    await draft.reopenFromBatch({
+    const reopened = await draft.reopenFromBatch({
       batchId,
       actorUserId,
       afterStamp,
       discard: false,
+      keep,
     });
-    return failed(refusal.code);
+    return keep
+      ? { ...failed(refusal.code), afterStamp: reopened.afterStamp }
+      : failed(refusal.code);
   }
   return {
     status: "DONE",
@@ -333,9 +517,170 @@ const confirmDraft = async (
   };
 };
 
-/** A row's own values as the `jsonb` column will hold them. */
-const jsonOf = (value: object): { readonly [key: string]: BatchJson } =>
-  JSON.parse(JSON.stringify(value));
+const confirmDraft = (
+  deps: BatchDeps,
+  run: ConfirmRun,
+  draftId: string,
+): Promise<Outcome> =>
+  finishDraft(deps, run, draftId, {
+    put: (claimed) => fileBottles(deps, run, claimed),
+  });
+
+/** The rows whose drink the catalog has: their bottles, in one write. */
+const addMatched = async (
+  deps: BatchDeps,
+  run: ImportRun,
+  entries: readonly StoredBatchEntry[],
+): Promise<readonly BatchEntryResult[]> => {
+  if (entries.length === 0) return [];
+  const { batchId, actorUserId, payload } = run;
+  const cellarId = payload.targetCellarId.toLowerCase();
+  const missing = new Set(
+    (await missingImportItems(deps.db, entries.map(rowOf))).map(
+      ({ type, id }) => `${type}:${id}`,
+    ),
+  );
+  const planned = entries.map((entry) => {
+    const { itemId, itemType, quantity, rowIndex } = rowOf(entry);
+    const item =
+      itemId === null ||
+      itemType === null ||
+      missing.has(`${itemType}:${itemId}`)
+        ? null
+        : { type: itemType, id: itemId };
+    const bottleIds = Array.from({ length: quantity }, (_, n) =>
+      importCellarItemId(cellarId, batchId, rowIndex, n),
+    );
+    return { seq: entry.seq, item, bottleIds };
+  });
+  const bottles = planned.flatMap(({ item, bottleIds }) =>
+    item === null
+      ? []
+      : bottleIds.map((cellarItemId) => ({
+          cellarItemId,
+          item,
+          sourceType: "import" as const,
+        })),
+  );
+  const refusals = new Map<string, BatchEntryCode>();
+  if (bottles.length > 0) {
+    await run.saveBefore(
+      planned.flatMap(({ seq, item }) =>
+        item === null ? [] : [{ seq, before: ADD_BEGUN }],
+      ),
+    );
+    try {
+      const results = await deps
+        .actors(run.ctx)(CellarActorDescriptor, cellarId)
+        .addMany({ batchId, actorUserId, bottles });
+      for (const { cellarItemId, status, code } of results) {
+        if (status !== "DONE") refusals.set(cellarItemId, code ?? "FAILED");
+      }
+    } catch (error) {
+      if (!isRefusal(error)) throw error;
+      for (const { cellarItemId } of bottles) {
+        refusals.set(cellarItemId, "FAILED");
+      }
+    }
+  }
+  return planned.map(({ seq, item, bottleIds }) => {
+    const code =
+      item === null
+        ? "NOT_FOUND"
+        : bottleIds.map((id) => refusals.get(id)).find((each) => each);
+    return code === undefined
+      ? {
+          seq,
+          status: "DONE",
+          code: null,
+          bottles: bottleIds.length,
+          bottleIds,
+        }
+      : { seq, ...failed(code) };
+  });
+};
+
+/**
+ * A row that is no drink of the catalog's yet: a draft, and with everything it
+ * needs, straight in. One that isn't ready is `DONE` too: it is on To finish,
+ * which is where the import said it would go.
+ */
+const importRow = async (
+  deps: BatchDeps,
+  run: ImportRun,
+  entry: StoredBatchEntry,
+): Promise<Outcome> => {
+  const { batchId, actorUserId, payload } = run;
+  const cellarId = payload.targetCellarId.toLowerCase();
+  const row = rowOf(entry);
+  const draftId = importDraftId(actorUserId, cellarId, batchId, row.rowIndex);
+  const opened = await deps
+    .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
+    .openFromBatch({ batchId, actorUserId, cellarId, row });
+  if (opened.status !== "DONE") return failed(opened.code ?? "FAILED");
+  const asDraft = (afterStamp: string | null): Outcome => ({
+    status: "DONE",
+    code: null,
+    subjectId: draftId,
+    bottles: 0,
+    bottleIds: [],
+    afterStamp,
+  });
+  // The person has been at it since a first try: it is theirs to finish.
+  if (opened.afterStamp === null) return asDraft(null);
+  const outcome = await finishDraft(deps, run, draftId, {
+    keep: true,
+    put: (claimed) =>
+      fileBottles(deps, run, { ...claimed, bottle: { sourceType: "import" } }),
+  });
+  return outcome.status === "DONE"
+    ? { ...outcome, subjectId: draftId }
+    : asDraft(outcome.afterStamp ?? opened.afterStamp);
+};
+
+const runImport = async (
+  deps: BatchDeps,
+  run: ImportRun,
+  entries: readonly StoredBatchEntry[],
+): Promise<readonly BatchEntryResult[]> => {
+  const matched = entries.filter((entry) => rowOf(entry).itemId !== null);
+  const others = entries.filter((entry) => rowOf(entry).itemId === null);
+  const added = await addMatched(deps, run, matched);
+  try {
+    return [
+      ...added,
+      ...(await eachInTurn(others, failed, async (entry) => {
+        await run.saveBefore([{ seq: entry.seq, before: ADD_BEGUN }]);
+        return importRow(deps, run, entry);
+      })),
+    ];
+  } catch (error) {
+    // The rows that are in are answered; the others come again.
+    if (added.length > 0) return added;
+    throw error;
+  }
+};
+
+/** D16: the drink, then the log that says it was had. No bottle anywhere. */
+const checkInDraft = (
+  deps: BatchDeps,
+  run: CheckInRun,
+  draftId: string,
+): Promise<Outcome> => {
+  const { ctx, actorUserId, payload } = run;
+  const { itemType, fields, confirmedFields, vintageAnswer } = payload;
+  return finishDraft(deps, run, draftId, {
+    checkIn: { itemType, fields, confirmedFields, vintageAnswer },
+    put: async ({ item }) => {
+      const checkInId = payload.checkInId.toLowerCase();
+      const { entry } = await deps
+        .actors(userOf(ctx, actorUserId))(CheckInActorDescriptor, checkInId)
+        .log({ ...payload.log, item });
+      // An id somebody logged under since the call came names another drink.
+      return entry.item?.id === item.id ? null : "ALREADY_THERE";
+    },
+  });
+};
 
 const stampOf = (before: BatchJson): string | null =>
   typeof before === "object" &&
@@ -380,7 +725,7 @@ const runSet = async (
           ];
     }),
   );
-  return eachInTurn(entries, failed, async ({ before }, subjectId) => {
+  const patch = onDraft(failed, async ({ before }, subjectId) => {
     // On a repeat, the write its `before` was taken for: a draft the person
     // has changed in between is theirs, and Undo would lose that change.
     const stamp = stampOf(before) ?? found.get(subjectId)?.stamp;
@@ -394,24 +739,29 @@ const runSet = async (
         pick: payload.pick,
       });
   });
+  return eachInTurn(entries, failed, patch);
 };
 
 export const runDraftPage: Handler["runPage"] = async (deps, run, entries) => {
-  if (isConfirm(run)) {
-    return eachInTurn(entries, failed, async ({ seq }, draftId) => {
-      // Begun: should this die now, Stop and Undo know there may be a drink
-      // to finish or take back. One at a time, so they finish no others.
-      await run.saveBefore([{ seq, before: ADD_BEGUN }]);
-      return confirmDraft(deps, run, draftId);
-    });
-  }
   if (isSet(run)) return runSet(deps, run, entries);
-  return notBuilt(`runDraftPage for ${run.payload.action}`);
+  if (isImport(run)) return runImport(deps, run, entries);
+  const finish = onDraft(failed, async ({ seq }, draftId) => {
+    // Begun: should this die now, Stop and Undo know there may be a drink
+    // to finish or take back. One at a time, so they finish no others.
+    await run.saveBefore([{ seq, before: ADD_BEGUN }]);
+    if (isConfirm(run)) return confirmDraft(deps, run, draftId);
+    if (isCheckIn(run)) return checkInDraft(deps, run, draftId);
+    return unknownAction(run);
+  });
+  return eachInTurn(entries, failed, finish);
 };
 
 /* -------------------------------------------------------------------------- */
 /* Undoing                                                                     */
 /* -------------------------------------------------------------------------- */
+
+/** A stamp no row has, so what is asked to match it reads as changed. */
+const NEVER = "-infinity";
 
 /**
  * D11: a draft's bottles all come out, or none do. One that is gone, or that
@@ -425,7 +775,8 @@ const takeOutBottles = async (
   deps: BatchDeps,
   { ctx, batchId, actorUserId }: BatchRun,
   { bottleIds }: StoredBatchEntry,
-  draftId: string,
+  /** What the bottles go back together as. */
+  group: string,
 ): Promise<BatchEntryCode | null> => {
   if (bottleIds.length === 0) return null;
   const there = await deps.db
@@ -454,18 +805,52 @@ const takeOutBottles = async (
         cellarItemId,
         afterStamp,
         restore: null,
-        group: draftId,
+        group,
       })),
     });
   const kept = results.find(({ status }) => status !== "UNDONE");
   return kept === undefined ? null : (kept.code ?? "CHANGED");
 };
 
-const undoConfirm = async (
+/**
+ * Undo's `remove` of the log: `null`, or why it stays. One that is gone
+ * already was taken by a first try, or by the person.
+ */
+const takeOutLog = async (
   deps: BatchDeps,
-  run: ConfirmRun,
+  { ctx, actorUserId, payload }: CheckInRun,
+): Promise<BatchEntryCode | null> => {
+  try {
+    await deps
+      .actors(userOf(ctx, actorUserId))(
+        CheckInActorDescriptor,
+        payload.checkInId.toLowerCase(),
+      )
+      .remove();
+    return null;
+  } catch (error) {
+    if (!isActorError(error)) throw error;
+    if (error.code === "NOT_FOUND") return null;
+    // A friend it was logged for has added to it, so it is theirs.
+    if (error.code === "FORBIDDEN") return "CHANGED";
+    throw error;
+  }
+};
+
+/** What {@link finishDraft} did, taken back in the opposite order. */
+const undoFinish = async (
+  deps: BatchDeps,
+  run: BatchRun,
   entry: StoredBatchEntry,
   draftId: string,
+  {
+    discard,
+    takeOut,
+  }: {
+    /** The batch made the draft too. */
+    readonly discard: boolean;
+    readonly takeOut: () => Promise<BatchEntryCode | null>;
+  },
 ): Promise<Outcome> => {
   const { batchId, actorUserId } = run;
   const [draft] = await deps.db
@@ -483,10 +868,11 @@ const undoConfirm = async (
   if (draft === undefined) return stayed("NOT_FOUND");
   // Asked before the bottles go: reopened already is fine, finished again by
   // hand or deleted since is the person's own last word.
-  if (draft.status !== "NEEDS_DETAILS" && draft.batchId !== batchId) {
+  const undone = discard ? "DISCARDED" : "NEEDS_DETAILS";
+  if (draft.status !== undone && draft.batchId !== batchId) {
     return stayed("CHANGED");
   }
-  const kept = await takeOutBottles(deps, run, entry, draftId);
+  const kept = await takeOut();
   if (kept !== null) return stayed(kept);
   if (entry.created !== null) {
     // A drink somebody has used since stays in the catalog, quietly (D10).
@@ -499,9 +885,26 @@ const undoConfirm = async (
     .reopenFromBatch({
       batchId,
       actorUserId,
-      afterStamp: entry.afterStamp ?? "",
-      discard: false,
+      // Its last write was perhaps never answered; then its own says so.
+      afterStamp: entry.afterStamp ?? NEVER,
+      discard,
     });
+};
+
+/** A row's bottles, and its draft with the drink made of it. */
+const undoRow = async (
+  deps: BatchDeps,
+  run: ImportRun,
+  entry: StoredBatchEntry,
+): Promise<Outcome> => {
+  if (entry.subjectId !== null) {
+    return undoFinish(deps, run, entry, entry.subjectId, {
+      discard: true,
+      takeOut: () => takeOutBottles(deps, run, entry, String(entry.seq)),
+    });
+  }
+  const kept = await takeOutBottles(deps, run, entry, String(entry.seq));
+  return kept === null ? { status: "UNDONE", code: null } : stayed(kept);
 };
 
 export const undoDraftPage: Handler["undoPage"] = async (
@@ -509,23 +912,34 @@ export const undoDraftPage: Handler["undoPage"] = async (
   run,
   entries,
 ) => {
-  if (isConfirm(run)) {
-    return eachInTurn(entries, stayed, (entry, draftId) =>
-      undoConfirm(deps, run, entry, draftId),
-    );
+  if (isImport(run)) {
+    return eachInTurn(entries, stayed, (entry) => undoRow(deps, run, entry));
   }
-  if (isSet(run)) {
-    const { batchId, actorUserId } = run;
-    return eachInTurn(entries, stayed, async (entry, draftId) =>
-      deps
+  const undo = onDraft(stayed, async (entry, draftId) => {
+    if (isConfirm(run)) {
+      return undoFinish(deps, run, entry, draftId, {
+        discard: false,
+        takeOut: () => takeOutBottles(deps, run, entry, draftId),
+      });
+    }
+    if (isCheckIn(run)) {
+      return undoFinish(deps, run, entry, draftId, {
+        discard: false,
+        takeOut: () => takeOutLog(deps, run),
+      });
+    }
+    if (isSet(run)) {
+      const { batchId, actorUserId } = run;
+      return deps
         .actors(run.ctx)(ItemOnboardingActorDescriptor, draftId)
         .unpatchDraft({
           batchId,
           actorUserId,
           afterStamp: entry.afterStamp ?? "",
           before: entry.before,
-        }),
-    );
-  }
-  return notBuilt(`undoDraftPage for ${run.payload.action}`);
+        });
+    }
+    return unknownAction(run);
+  });
+  return eachInTurn(entries, stayed, undo);
 };

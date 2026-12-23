@@ -2549,6 +2549,71 @@ describe.skipIf(skip)("ItemOnboardingActor.saveDraft (SV-B, MC-drafts)", () => {
     return { owner, cellarId, onboardingId, actor };
   };
 
+  it("D18: keeps where and when the photo was taken, from start and from a save", async () => {
+    await withOnboardingDb(async (db) => {
+      const owner = await seedUser(db);
+      const stranger = await seedUser(db);
+      const seedPlace = async (createdBy: string, review: string) => {
+        const { rows } = await db.execute<{ id: string }>(sql`
+          insert into public.places
+            (name, categories, location, created_by, review_status, is_active)
+          values ('Demo bar', '{}', 'SRID=4326;POINT(0 0)', ${createdBy},
+                  ${review}, true)
+          returning id`);
+        return rows[0]?.id ?? "";
+      };
+      const mine = await seedPlace(owner, "pending");
+      const shared = await seedPlace(stranger, "approved");
+      const hidden = await seedPlace(stranger, "pending");
+      const photoTakenAt = "2026-05-01T18:30:00.000Z";
+      const ctx = userCtx(owner, "r");
+      const open = async (more: object) =>
+        (
+          await activate(newOnboardingActor(randomUUID(), db, provider()))
+        ).start(ctx, { itemType: "WINE", ...more });
+
+      expect(await open({ placeId: mine, photoTakenAt })).toMatchObject({
+        placeId: mine,
+        photoTakenAt,
+      });
+      expect(await open({})).toMatchObject({
+        placeId: null,
+        photoTakenAt: null,
+      });
+
+      const id = randomUUID();
+      const actor = await activate(newOnboardingActor(id, db, provider()));
+      await actor.start(ctx, { itemType: "WINE", placeId: mine });
+      expect(
+        await actor.saveDraft(ctx, { placeId: shared, photoTakenAt }),
+      ).toMatchObject({ placeId: shared, photoTakenAt });
+      // An older client's save says nothing of either.
+      expect(await actor.saveDraft(ctx, { quantity: 2 })).toMatchObject({
+        placeId: shared,
+        photoTakenAt,
+      });
+      for (const [bad, error] of [
+        [{ placeId: hidden }, NotFoundError],
+        [{ placeId: randomUUID() }, NotFoundError],
+        [{ placeId: "bar" }, ValidationError],
+        [{ photoTakenAt: "yesterday" }, ValidationError],
+        [
+          { photoTakenAt: new Date(Date.now() + 86_400_000).toISOString() },
+          ValidationError,
+        ],
+      ] as const) {
+        await expect(actor.saveDraft(ctx, bad)).rejects.toBeInstanceOf(error);
+        await expect(open(bad)).rejects.toBeInstanceOf(error);
+      }
+      await expect(
+        actor.saveDraft(userCtx(stranger, "r"), { placeId: hidden }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      expect(
+        await actor.saveDraft(ctx, { placeId: null, photoTakenAt: null }),
+      ).toMatchObject({ placeId: null, photoTakenAt: null });
+    });
+  });
+
   it("keeps a draft missing a floor field as NEEDS_DETAILS, with everything it was told", async () => {
     await withOnboardingDb(async (db) => {
       const { owner, cellarId, actor } = await openWineDraft(db);
