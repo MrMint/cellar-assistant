@@ -1,0 +1,38 @@
+"use client";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useRef } from "react";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
+
+/** What the server reads: another of these is another page from it. */
+const READ_BY_SERVER = ["search", "status"] as const;
+
+/**
+ * Selecting on a phone is a layer, so Back ends it, and it has an entry of
+ * its own on the history. A search or a filter chosen meanwhile was written
+ * on that entry, and would go with it: once it is off, what was chosen is
+ * written on the page's own ("the list, where you were").
+ */
+export function useKeepQuery(selecting: boolean): void {
+  const router = useRouter();
+  const query = useSearchParams()?.toString() ?? "";
+  const kept = useRef({ query, page: "" });
+  const was = useRef(false);
+  useEffect(() => {
+    if (selecting) kept.current = { query, page: window.location.pathname };
+    const ended = was.current && !selecting;
+    was.current = selecting;
+    if (!ended) return;
+    const { query: want, page } = kept.current;
+    afterHistorySettles(() => {
+      const { pathname, search } = window.location;
+      const now = new URLSearchParams(search);
+      if (pathname !== page || now.toString() === want) return;
+      const url = want === "" ? pathname : `${pathname}?${want}`;
+      const next = new URLSearchParams(want);
+      if (READ_BY_SERVER.some((key) => now.get(key) !== next.get(key)))
+        router.replace(url, { scroll: false });
+      else window.history.replaceState(window.history.state, "", url);
+    });
+  }, [selecting, query, router]);
+}

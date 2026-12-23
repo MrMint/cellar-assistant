@@ -16,6 +16,7 @@ import { CELLARS_SECTION_HEAD } from "./index-card";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
 import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
+import type { PickMarks } from "./picks";
 
 export type ListView = "tiles" | "rows";
 
@@ -53,7 +54,7 @@ export function ListBody({
   /** Opens the jump sheet; a maker's head draws its jump control with it. */
   onJump?: () => void;
   /** DSA-81: the ticked tiles while selecting; null when not selecting. */
-  picked?: ReadonlySet<string> | null;
+  picked?: PickMarks | null;
   onPick?: (key: string, range: boolean) => void;
   /** From `md`: one cell per tile, no wide note tiles (DSA-75). */
   flat?: boolean;
@@ -88,7 +89,11 @@ export function ListBody({
                   onPeek={onPeek}
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
-                  picked={picked === null ? undefined : picked.has(bottle.key)}
+                  picked={
+                    picked === null
+                      ? undefined
+                      : (picked.get(bottle.key) ?? false)
+                  }
                   flat={flat}
                   onPick={onPick}
                 />
@@ -103,6 +108,12 @@ export function ListBody({
                   onPeek={onPeek}
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
+                  picked={
+                    picked === null
+                      ? undefined
+                      : (picked.get(bottle.key) ?? false)
+                  }
+                  onPick={onPick}
                 />
               ))}
             </div>

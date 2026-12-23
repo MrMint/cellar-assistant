@@ -1,17 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { ShowMore } from "@/components/app/ShowMore";
 import { diaryMonths } from "../diary";
 import { DiaryRow } from "../FinishedDiary";
 import type { AllDiaryEntry } from "./all-diary";
+import { useDiaryPicks } from "./pick-context";
+import { diaryTile } from "./picks";
 
 /** Rows drawn before Show more; the whole list is already here. */
 const ROWS = 60;
 
 /**
  * All bottles' Finished, as a cellar's own diary is drawn (`FinishedDiary`):
- * by the month you finished them, latest first.
+ * by the month you finished them, latest first, each with the cellar it was
+ * in.
  */
 export function AllDiary({
   entries,
@@ -21,9 +24,19 @@ export function AllDiary({
   timeZone: string;
 }) {
   const [shown, setShown] = useState(ROWS);
+  const diary = useMemo(
+    () => ({
+      tiles: entries.map((entry) => diaryTile(entry.cell, entry.cellar.id)),
+      total: entries.length,
+    }),
+    [entries],
+  );
+  const picks = useDiaryPicks(diary);
+  const here =
+    picks === null ? entries : entries.filter((entry) => picks.shows(entry.id));
   return (
     <div data-slot="finished-diary" className="flex flex-col gap-5">
-      {diaryMonths(entries.slice(0, shown), timeZone).map((month) => (
+      {diaryMonths(here.slice(0, shown), timeZone).map((month) => (
         <section
           key={month.key}
           data-slot="diary-month"
@@ -35,14 +48,17 @@ export function AllDiary({
               <DiaryRow
                 key={entry.id}
                 cellarId={entry.cellar.id}
+                where={entry.cellar.name}
                 entry={entry}
                 timeZone={timeZone}
+                mark={picks?.markOf(entry.id)}
+                onPick={picks?.onPick}
               />
             ))}
           </div>
         </section>
       ))}
-      {shown < entries.length && (
+      {shown < here.length && (
         <ShowMore pending={false} onClick={() => setShown(shown + ROWS)} />
       )}
     </div>
