@@ -48,7 +48,7 @@ of steps:
 
 Setup verbs: `tap <name>`, `hold <name>`, `fill <label> = <text>`, `select <label> = <option>`,
 `down <name>` (a hold that is never released, for a pressed state), `press <key>`, `scroll <text>`, `wait <ms>`, `until <text>`, `goto <path>`, `motion reduce`,
-`offline`, `camera <mode>`, `geolocation deny`, `ai off`, `ai scenario <name>`, `api hold`, `api fail`, `network offline`, `storage` and `cookie`. `offline` drops the next GraphQL
+`offline`, `camera <mode>`, `geolocation deny`, `ai off`, `ai scenario <name>`, `api hold`, `api fail`, `network offline`, `storage`, `cookie` and `choose <file>` (a file of `assets/`, as if picked in the phone's file chooser: `cellar-200.csv` is the import's). `offline` drops the next GraphQL
 mutation. A name is exact, `~contains`, `/regex/`, or any of those with a `role:` prefix. A miss
 names the closest name on the page.
 
