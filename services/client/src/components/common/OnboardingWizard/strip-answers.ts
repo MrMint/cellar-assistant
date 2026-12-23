@@ -92,6 +92,7 @@ export const addKnown = async (
       onboardingId: entry.id,
       item,
       ...(entry.code === undefined ? {} : { code: entry.code }),
+      ...(entry.typed === undefined ? {} : { typed: entry.typed }),
     });
   }
   return { ...added, item };

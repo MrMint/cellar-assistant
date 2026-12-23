@@ -1329,6 +1329,56 @@ describe("typed under the name of a drink the catalog has (R-441)", () => {
       }
     }
 
+    describe("a typed description (R-511)", () => {
+      const DETAILS =
+        "This beer was already in the catalog. Your details weren’t saved.";
+      const lines = () => toasts.filter((line) => /already in/.test(line));
+      const heldAs = (description: string | null, mine: boolean) => {
+        coded(null, mine);
+        const { ItemSummary } = answers;
+        answers.ItemSummary = (v) => {
+          const { item } = (ItemSummary?.(v) ?? {}) as {
+            item: { data: object };
+          };
+          return {
+            item: { ...item, data: { ...item.data, description } },
+          };
+        };
+      };
+      for (const [way, go] of ways) {
+        for (const mine of [true, false]) {
+          test(`${way}: said once (${mine ? "own" : "someone else's"})`, async () => {
+            heldAs(null, mine);
+            await typed({});
+            await put("description", "Gift from a friend");
+            await go();
+            await flush();
+            assert.deepEqual(lines(), [DETAILS]);
+          });
+        }
+        test(`${way}: nothing for one the drink has`, async () => {
+          heldAs("Gift from a friend", true);
+          await typed({});
+          await put("description", "Gift from a friend");
+          await go();
+          await flush();
+          assert.deepEqual(lines(), []);
+        });
+      }
+
+      test("with a code it can't take either, one line for both", async () => {
+        heldAs(null, false);
+        await typed({});
+        await typeCode();
+        await put("description", "Gift from a friend");
+        await ways[0]?.[1]();
+        await flush();
+        assert.deepEqual(lines(), [
+          "This beer was already in the catalog. Your barcode and details weren’t saved.",
+        ]);
+      });
+    });
+
     test("one that has another code keeps it, and it is said", async () => {
       coded("4006381333931");
       await hands[0]?.[1]();

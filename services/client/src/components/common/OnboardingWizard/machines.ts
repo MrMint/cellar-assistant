@@ -6,7 +6,10 @@ import {
   enqueueActions,
   type PromiseActorLogic,
 } from "xstate";
-import { keepCode } from "@/components/capture/which-one/unsaved";
+import {
+  keepCode,
+  type TypedDetails,
+} from "@/components/capture/which-one/unsaved";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -215,6 +218,9 @@ const ASK_THE_MATCH = [
 type MatchAsked = Parameters<typeof shotHere>[0] &
   Parameters<typeof isNearMatch>[0];
 
+/** What a look-alike was picked with: `keepCode` puts it on, or says so. */
+type InHand = { code?: Barcode; typed?: TypedDetails };
+
 export const OnboardingMachine = createMachine(
   {
     id: "onboarding-wizard",
@@ -313,6 +319,8 @@ export const OnboardingMachine = createMachine(
         filedMatch?: boolean;
         /** R-469: the code in hand as it was picked, for `keepCode`. */
         matchCode?: Barcode;
+        /** R-511: what the form was typed with then. */
+        matchTyped?: TypedDetails;
         /** YA-3: bottles that were in the cellar before this add. */
         alreadyIn?: number;
         /** This run has tried to file its bottles once. */
@@ -442,10 +450,10 @@ export const OnboardingMachine = createMachine(
               "cellarItemIds" | "batchId" | "count"
             >;
           }
-        | { type: "USE_MATCH"; code?: Barcode }
+        | ({ type: "USE_MATCH" } & InHand)
         | { type: "DISMISS_MATCH" }
-        | { type: "USE_DECLINED_MATCH"; code?: Barcode }
-        | { type: "USE_IMAGE_MATCH"; item: ExistingItem; code?: Barcode }
+        | ({ type: "USE_DECLINED_MATCH" } & InHand)
+        | ({ type: "USE_IMAGE_MATCH"; item: ExistingItem } & InHand)
         | { type: "DISMISS_IMAGE_MATCHES" }
         | { type: "BACK_LABEL"; image: string }
         | { type: "SNAP_ANOTHER" }
@@ -1404,6 +1412,7 @@ export const OnboardingMachine = createMachine(
         itemName: context.catalogMatch?.item.name,
         filedMatch: true,
         matchCode: "code" in event ? event.code : undefined,
+        matchTyped: "typed" in event ? event.typed : undefined,
       })),
       useImageMatch: assign(({ event }) =>
         event.type === "USE_IMAGE_MATCH"
@@ -1413,6 +1422,7 @@ export const OnboardingMachine = createMachine(
               itemType: event.item.type,
               filedMatch: true,
               matchCode: event.code,
+              matchTyped: event.typed,
             }
           : {},
       ),
@@ -1457,6 +1467,9 @@ export const OnboardingMachine = createMachine(
             ...(context.matchCode === undefined
               ? {}
               : { code: context.matchCode }),
+            ...(context.matchTyped === undefined
+              ? {}
+              : { typed: context.matchTyped }),
           });
         }
         enqueue.spawnChild("closeOnboarding", {

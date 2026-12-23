@@ -31,7 +31,10 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
 import type { IsThisRead } from "@/components/capture/which-one/is-this";
-import { sayUnsaved } from "@/components/capture/which-one/unsaved";
+import {
+  sayUnsaved,
+  type TypedDetails,
+} from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
 import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
@@ -132,6 +135,8 @@ export type HalfTyped = {
   forget: () => void;
   /** The Barcode field, once it isn't what the form opened with. */
   code: () => string | undefined;
+  /** What was typed or changed here, by form path. */
+  details: () => TypedDetails;
   /** VH-1: what it holds now, for the Undo of an add made from it. */
   chosen: () => ChosenDraft;
   /**
@@ -897,6 +902,13 @@ export const OnboardingItemForm = ({
   // VE-9: a confirm from here that went through or lost its answer.
   const finish = useRef({ ours: false });
   const busy = isSubmitting || savingLater || checking;
+  const typedDetails = (): TypedDetails =>
+    Object.fromEntries(
+      Object.entries(flat).filter(
+        ([path, value]) =>
+          touched.has(path) || value.trim() !== (baseline[path] ?? "").trim(),
+      ),
+    );
   useImperativeHandle(halfTypedRef, () => ({
     id: itemOnboardingId,
     typed: halfTyped,
@@ -911,6 +923,7 @@ export const OnboardingItemForm = ({
       barcode.trim() === (sessionBarcode ?? "").trim()
         ? undefined
         : barcode.trim(),
+    details: typedDetails,
     chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
     follow,
     asSent: () => asSent,
@@ -1052,13 +1065,7 @@ export const OnboardingItemForm = ({
           draft: { ...held(), cellarId, values },
           barcode,
           sessionBarcode,
-          typedDetails: Object.fromEntries(
-            Object.entries(flat).filter(
-              ([path, value]) =>
-                touched.has(path) ||
-                value.trim() !== (baseline[path] ?? "").trim(),
-            ),
-          ),
+          typedDetails: typedDetails(),
           ...(declinedItemIds.length === 0
             ? {}
             : { decline: (variables) => resolveCandidate(variables) }),

@@ -106,6 +106,7 @@ const drinkOf = ({
   defaults,
   details,
   code,
+  typed,
 }: VisitEntry): Partial<VisitEntry> => ({
   ...(name === undefined ? {} : { name }),
   ...(maker === undefined ? {} : { maker }),
@@ -115,6 +116,7 @@ const drinkOf = ({
   ...(defaults === undefined ? {} : { defaults }),
   ...(details === undefined ? {} : { details }),
   ...(code === undefined ? {} : { code }),
+  ...(typed === undefined ? {} : { typed }),
 });
 
 /** What Undo leaves as it is, said once it is done. */
@@ -240,6 +242,7 @@ export function useStripCheckIn({
               ...(entry.noDraft === true ? {} : { onboardingId: entry.id }),
             }),
         ...(entry.code === undefined ? {} : { code: entry.code }),
+        ...(entry.typed === undefined ? {} : { typed: entry.typed }),
       });
     }
     if (drink !== undefined && batchId === undefined) {

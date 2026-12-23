@@ -77,6 +77,7 @@ import {
   keepCode,
   readUnsaved,
   sayUnsaved,
+  type TypedDetails,
 } from "@/components/capture/which-one/unsaved";
 import { useMakeIt } from "@/components/capture/which-one/use-make-it";
 import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
@@ -403,6 +404,8 @@ export type VisitEntry = StripEntry & {
   details?: HeldDrink["details"];
   /** The code in hand as it was checked in, "" for none. */
   code?: Barcode;
+  /** What the form was typed with, for a drink the catalog had (R-511). */
+  typed?: TypedDetails;
   /** `bottle` before the check-in on it, for the Undo of that. */
   bottleWas?: FiledBottle;
   /** After its check-in, from the strip: Undo leaves these as they are. */
@@ -1909,7 +1912,12 @@ const ItemOnboardingRun = ({
   };
   /** R-461: the same for the bottle of a drink the read was sure of. */
   const leaveLanding = (added: Promise<InsertCellarItemResult>) => {
-    const { itemOnboardingId: id, existingItemId, matchCode } = context;
+    const {
+      itemOnboardingId: id,
+      existingItemId,
+      matchCode,
+      matchTyped,
+    } = context;
     leaveAdding({
       onboardingId: id,
       itemType,
@@ -1927,6 +1935,7 @@ const ItemOnboardingRun = ({
               onboardingId: id,
               item: { id: existingItemId, type: itemType },
               ...(matchCode === undefined ? {} : { code: matchCode }),
+              ...(matchTyped === undefined ? {} : { typed: matchTyped }),
             });
           }
           void sendClose(urqlClient, id, context.reopenCount);
@@ -2058,12 +2067,19 @@ const ItemOnboardingRun = ({
   // ended somewhere else says so in its own screen, whichever button it was
   // (VN-2): with no cellar, nothing after this would ask.
   const [checking, setChecking] = useState(false);
-  /** The code in hand: typed on the form, or scanned. None: the draft's own. */
-  const codeInHand = (): { code?: Barcode } => {
+  /**
+   * The code in hand: typed on the form, or scanned (none: the draft's own),
+   * and what else the form was typed with.
+   */
+  const inHand = (): { code?: Barcode; typed?: TypedDetails } => {
     const typed = halfTyped.current?.code();
     const { barcode: scanned } = context;
     const code = typed === undefined ? scanned : { text: typed };
-    return code === undefined ? {} : { code };
+    const details = halfTyped.current?.details();
+    return {
+      ...(code === undefined ? {} : { code }),
+      ...(details === undefined ? {} : { typed: details }),
+    };
   };
   const addLookAlike = async (
     event:
@@ -2076,7 +2092,7 @@ const ItemOnboardingRun = ({
     // The form's own Add is on its way: one tap, one add.
     if (checking || halfTyped.current?.busy) return;
     // Before the form lets go of what was typed.
-    const code = codeInHand();
+    const held = inHand();
     setChecking(true);
     let found: Looked;
     try {
@@ -2119,7 +2135,7 @@ const ItemOnboardingRun = ({
       return;
     }
     noteChosen();
-    send({ ...event, ...code });
+    send({ ...event, ...held });
   };
   const alreadyAdded = useAlreadyAdded();
   const inForm = state.matches("form");
@@ -3810,7 +3826,7 @@ const ItemOnboardingRun = ({
                         brandName,
                       },
                       details,
-                      ...codeInHand(),
+                      ...inHand(),
                       ...(brandName.trim() === ""
                         ? {}
                         : { maker: brandName.trim() }),
@@ -3847,7 +3863,7 @@ const ItemOnboardingRun = ({
                       itemType: match.type,
                       item: { id: match.item.itemId, type: match.type },
                       meta: matchMeta({ ...match, exact: true }),
-                      ...codeInHand(),
+                      ...inHand(),
                       ...(waitsHere ? { waited: true } : {}),
                     }),
                 })}
