@@ -233,6 +233,13 @@ export const MODEL_BACKED_FIELDS: ReadonlyMap<string, ModelBackedField> =
       "Cellar.itemGroups",
       { via: ["CellarActor.itemGroups"], onlyWithArgument: "search" },
     ],
+    [
+      "Viewer.itemGroups",
+      {
+        via: ["CellarsCollectionActor.itemGroups"],
+        onlyWithArgument: "search",
+      },
+    ],
     // A vision or LLM call inside the request.
     // L03/H-10: the profile's line, phrased through `taste_phrase`.
     ["Query.tasteProfile", { via: ["TasteActor.profile"] }],

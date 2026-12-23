@@ -30,6 +30,7 @@ window.matchMedia = ((query: string) => ({
 let savedPrivacy: string | null = null;
 let answer: { data?: unknown } = {};
 const sent: unknown[] = [];
+let onWrite: ((variables: unknown) => { data?: unknown }) | null = null;
 const queryName = (query: unknown): string =>
   (query as { definitions?: { name?: { value?: string } }[] }).definitions?.[0]
     ?.name?.value ?? "";
@@ -38,6 +39,9 @@ let live = false;
 const realUrql = { ...(await import("urql")) };
 mock.module("urql", () => ({
   ...realUrql,
+  useClient: () =>
+    // biome-ignore lint/correctness/useHookAtTopLevel: `live` holds for a whole test.
+    live ? realUrql.useClient() : ({} as never),
   useQuery: (args: { query: unknown }) => {
     // biome-ignore lint/correctness/useHookAtTopLevel: `live` holds for a whole test.
     if (live) return realUrql.useQuery(args as never);
@@ -62,7 +66,7 @@ mock.module("urql", () => ({
     { fetching: false },
     async (variables: unknown) => {
       sent.push(variables);
-      return answer;
+      return onWrite?.(variables) ?? answer;
     },
   ],
 }));
@@ -104,6 +108,7 @@ const { act, useState } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { resetLayers, useOverlayLayer } =
   await import("@/components/app/overlays/layers");
+const { makeApiClient } = await import("@/lib/api/urql-client");
 const {
   CellarForm,
   CellarSheet,
@@ -780,6 +785,199 @@ describe("the form's sheet (VA-3, VA-4)", () => {
     await open();
     assert.ok(save()?.closest("form"));
     assert.ok(document.querySelector('[class*="sm:max-md:max-w-[560px]"]'));
+  });
+});
+
+/**
+ * H-170: the real urql client and graphcache, and a server whose co-owners
+ * change elsewhere while Edit is closed, or open.
+ */
+describe("Edit cellar's co-owners (H-170)", () => {
+  const people = ["bo", "cy", "di"];
+  let cellar = { name: "Home", coOwnerIds: ["bo", "cy"] };
+  let refuse = false;
+  let down = false;
+  const wrote: { cellarId: string; input: { coOwnerIds?: string[] } }[] = [];
+  const serve = async (_url: unknown, init?: RequestInit) => {
+    const { query } = JSON.parse(String(init?.body));
+    if (down) throw new TypeError("Failed to fetch");
+    const node = () => ({
+      __typename: "Cellar",
+      id: "c1",
+      privacy: "PRIVATE",
+      createdById: "a",
+      createdBy: { __typename: "UserProfile", id: "a", displayName: "Ann" },
+      createdAt: "2026-01-01T00:00:00Z",
+      updatedAt: "2026-01-01T00:00:00Z",
+      itemCount: 0,
+      finishedCount: 0,
+      itemCounts: null,
+      place: null,
+      ...cellar,
+      coOwners: {
+        __typename: "UserProfileConnection",
+        edges: cellar.coOwnerIds.map((id) => ({
+          __typename: "UserProfileEdge",
+          node: {
+            __typename: "UserProfile",
+            id,
+            displayName: id,
+            avatarUrl: null,
+          },
+        })),
+      },
+    });
+    const data = query.includes("query MyCellarNames")
+      ? { myCellars: { __typename: "CellarConnection", edges: [] } }
+      : { cellar: node() };
+    await new Promise((r) => setTimeout(r, 30));
+    return new Response(JSON.stringify({ data }), {
+      headers: { "content-type": "application/json" },
+    });
+  };
+  let show: (open: boolean) => void = () => {};
+  const Page = () => {
+    const [open, setOpen] = useState(true);
+    show = setOpen;
+    return <EditCellarSheet open={open} onOpenChange={setOpen} cellarId="c1" />;
+  };
+  const buttonOf = (words: RegExp) =>
+    [...document.querySelectorAll<HTMLElement>("button, [role=checkbox]")].find(
+      (each) =>
+        words.test(each.textContent ?? "") ||
+        words.test(each.getAttribute("aria-label") ?? ""),
+    );
+  const until = async (what: string, done: () => boolean) => {
+    for (let i = 0; i < 200 && !done(); i += 1) {
+      await act(() => new Promise((r) => setTimeout(r, 10)));
+    }
+    assert.ok(done(), `${what}: ${document.body.textContent}`);
+  };
+  const press = (words: RegExp) =>
+    act(async () => {
+      const found = buttonOf(words);
+      assert.ok(found, `${words}: ${document.body.textContent}`);
+      found.click();
+    });
+  const form = () => document.querySelector("form");
+  beforeEach(async () => {
+    window.sessionStorage.clear();
+    viewer.id = "a";
+    live = true;
+    refuse = false;
+    down = false;
+    cellar = { name: "Home", coOwnerIds: ["bo", "cy"] };
+    wrote.length = 0;
+    friendsRead = {
+      ...friendsOk,
+      rows: people.map((id) => ({ id, displayName: id, avatarUrl: "" })),
+    };
+    onWrite = (variables) => {
+      const { input } = variables as (typeof wrote)[number];
+      wrote.push(variables as (typeof wrote)[number]);
+      if (refuse) {
+        return {
+          data: {
+            updateCellar: {
+              __typename: "ForbiddenError",
+              code: "FORBIDDEN",
+              reason: null,
+              retryAt: null,
+              message: "Only its maker can change its co-owners.",
+            },
+          },
+        };
+      }
+      cellar = { ...cellar, ...input };
+      return { data: { updateCellar: { __typename: "Cellar", id: "c1" } } };
+    };
+    const { client } = makeApiClient({ fetch: serve as typeof fetch });
+    await act(async () =>
+      root.render(
+        <realUrql.Provider value={client}>
+          <Page />
+        </realUrql.Provider>,
+      ),
+    );
+    await until("the form", () => form() !== null);
+  });
+  afterEach(() => {
+    live = false;
+    onWrite = null;
+    friendsRead = friendsOk;
+  });
+  const toggle = async (name: string) => {
+    await press(/^Co-owners/);
+    await press(new RegExp(`${name}$`));
+    await press(/^Done$/);
+  };
+
+  test("opened again, it starts from who shares it now", async () => {
+    await act(async () => show(false));
+    cellar = { name: "Garage", coOwnerIds: ["cy"] };
+    await act(async () => show(true));
+    assert.equal(form(), null, "no form on the older answer");
+    await until("the form", () => form() !== null);
+    assert.equal(
+      document.querySelector<HTMLInputElement>("form input")?.value,
+      "Garage",
+    );
+  });
+
+  test("one added here: one removed elsewhere meanwhile stays removed", async () => {
+    cellar.coOwnerIds = ["cy"];
+    await toggle("di");
+    await press(/^Save$/);
+    await until("the write", () => wrote.length > 0);
+    assert.deepEqual(wrote[0], {
+      cellarId: "c1",
+      input: { coOwnerIds: ["cy", "di"] },
+    });
+  });
+
+  test("one removed here: one added elsewhere meanwhile stays", async () => {
+    cellar.coOwnerIds = ["bo", "cy", "di"];
+    await toggle("bo");
+    await press(/^Save$/);
+    await until("the write", () => wrote.length > 0);
+    assert.deepEqual(wrote[0]?.input, { coOwnerIds: ["cy", "di"] });
+  });
+
+  test("a kept draft holds the change, so it puts nobody back either", async () => {
+    await toggle("di");
+    await act(async () => show(false));
+    cellar.coOwnerIds = ["cy"];
+    await act(async () => show(true));
+    await until("the form", () => form() !== null);
+    assert.match(document.body.textContent ?? "", /Your draft/);
+    await press(/^Save$/);
+    await until("the write", () => wrote.length > 0);
+    assert.deepEqual(wrote[0]?.input, { coOwnerIds: ["cy", "di"] });
+  });
+
+  test("the co-owners can't be read at Save: nothing is sent, and the form stays", async () => {
+    await toggle("di");
+    down = true;
+    await press(/^Save$/);
+    await until("the reason", () =>
+      /Couldn’t save this cellar/.test(document.body.textContent ?? ""),
+    );
+    assert.deepEqual(wrote, []);
+    assert.ok(form());
+    down = false;
+    await press(/^Save$/);
+    await until("the write", () => wrote.length > 0);
+    assert.deepEqual(wrote[0]?.input, { coOwnerIds: ["bo", "cy", "di"] });
+  });
+
+  test("somebody who didn't make it: refused in words, nobody added", async () => {
+    await toggle("di");
+    refuse = true;
+    await press(/^Save$/);
+    await until("the refusal", () =>
+      /Only its maker/.test(document.body.textContent ?? ""),
+    );
+    assert.deepEqual(cellar.coOwnerIds, ["bo", "cy"]);
   });
 });
 

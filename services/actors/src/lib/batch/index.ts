@@ -31,6 +31,16 @@ import {
   undoDraftPage,
 } from "./drafts.ts";
 
+/** "Make it 6" is the job's own act; the bottles are this module's (B16). */
+export {
+  ADD_BEGUN,
+  addBottles,
+  bottlesNow,
+  newBottleEntries,
+  removeBottles,
+  requireBottleCount,
+} from "./bottles.ts";
+
 /** What a handler works with. */
 export type BatchDeps = {
   /** Reads only: every write is an owning actor's. */
