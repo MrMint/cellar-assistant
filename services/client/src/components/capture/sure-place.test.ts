@@ -23,7 +23,7 @@ mock.module("@/components/map/hooks/useGeolocation", () => ({
   }),
 }));
 
-const { act } = await import("react");
+const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { PLACE_CATEGORY_TIERS } =
@@ -141,9 +141,7 @@ const sure = async (page?: { id: string; name: string }) => {
   const root = createRoot(document.createElement("div"));
   await act(async () => {
     root.render(
-      <Provider value={client}>
-        <Probe />
-      </Provider>,
+      createElement(Provider, { value: client }, createElement(Probe)),
     );
     await new Promise((r) => setTimeout(r, 40));
   });
