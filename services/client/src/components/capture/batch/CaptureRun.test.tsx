@@ -145,7 +145,7 @@ const photo = (name: string) => new File(["x"], name, { type: "image/jpeg" });
 
 /** A run of six photos settled as the board draws them. */
 const boardRun = async () => {
-  const undos: { cellarId: string; cellarItemId: string }[] = [];
+  const undos: { cellarId: string; batchId?: string }[] = [];
   const outcomes: Record<string, Outcome> = {
     "1.jpg": {
       kind: "which",
@@ -368,6 +368,7 @@ describe("CaptureRun", () => {
     assert.partialDeepStrictEqual(undos[0], {
       cellarId: "c1",
       draftId: "ob-1",
+      batchId: [...batches.batches.keys()].at(-1),
     });
     assert.match(container.textContent ?? "", /Undone, back in To finish/);
   });

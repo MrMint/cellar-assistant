@@ -123,18 +123,16 @@ const takenBack = (ids: string[]) => {
   const filed = bottlesFiled.shift() !== false;
   return {
     __typename: "TakenBackCellarItems",
-    removedIds: filed
-      ? ids.filter((id) => {
-          if (openedSince.includes(id)) return false;
-          shelf.delete(id);
-          return true;
-        })
-      : [],
+    removedIds: filed ? ids.filter((id) => !openedSince.includes(id)) : [],
     keptIds: filed ? ids.filter((id) => openedSince.includes(id)) : [],
     missingIds: filed ? [] : ids,
   };
 };
 
+/** Whether the ids of what went in can't be read. */
+let idsLost = false;
+/** How often the draft was reopened. */
+let reopens = 0;
 /** The bottles Which one? put in. */
 const shelf = new Map<
   string,
@@ -143,7 +141,8 @@ const shelf = new Map<
 const cellarsOf = () => [...shelf.values()].map(({ cellarId }) => cellarId);
 const batches = batchServer({
   put: (id, item, cellarId) => shelf.set(id, { cellarId, item }),
-  take: (ids) => ids.filter((id) => shelf.delete(id)),
+  take: (ids) =>
+    ids.filter((id) => !openedSince.includes(id) && shelf.delete(id)),
   refuses: (cellarId) => closedCellars.includes(cellarId),
 });
 
@@ -171,8 +170,11 @@ globalThis.fetch = (async (
     });
   }
   if (operationName in batches.answers) {
-    const data =
+    const answer =
       batches.answers[operationName as keyof typeof batches.answers](variables);
+    // The look before an add is heard; the read of what went in is not.
+    const data =
+      idsLost && operationName === "DraftBatch" && shelf.size > 0 ? {} : answer;
     return new Response(JSON.stringify({ data }), {
       headers: { "content-type": "application/json" },
     });
@@ -246,7 +248,7 @@ globalThis.fetch = (async (
               __typename: "ItemOnboarding",
               id: variables.onboardingId,
               status: draftStatus,
-              reopenCount: 0,
+              reopenCount: reopens,
               itemType: "WINE",
               displayName: "Hillside",
               cellarId: "c-home",
@@ -693,6 +695,8 @@ beforeEach(() => {
   takeBackLost = 0;
   openedSince = [];
   shelf.clear();
+  idsLost = false;
+  reopens = 0;
   batches.reset();
   container = document.createElement("div");
   document.body.appendChild(container);
@@ -1021,24 +1025,37 @@ describe("NeedsDetailsScreen", () => {
     };
 
     test("it lands all three, and Undo takes all three back", async () => {
-      const ids = await addThree();
+      await addThree();
       await undo();
       assert.equal(shelf.size, 0);
       assert.deepEqual(
         sent.map((s) => [s.operationName, s.variables]),
         [
-          ["TakeBackCellarItems", { cellarId: "c-home", cellarItemIds: ids }],
+          ["UndoBatch", { id: draftBottleId(GARNACHA_ID, 0, 127) }],
           ["ReopenDraft", { onboardingId: GARNACHA_ID }],
         ],
       );
       assert.equal(rowTitles().length, 1);
     });
 
+    test("in, but their ids got lost: Undo still takes them all, and Add again leaves one set", async () => {
+      idsLost = true;
+      await addThree();
+      assert.equal(toasts.at(-1)?.message, "Added Second look-alike");
+      await undo();
+      assert.equal(shelf.size, 0);
+      assert.equal(ops("ReopenDraft").length, 1);
+      idsLost = false;
+      reopens = 1;
+      await addThree();
+      assert.equal(shelf.size, 3);
+    });
+
     test("one opened since stays, and the draft comes back counting two", async () => {
       const ids = await addThree();
       openedSince = [ids[0] ?? ""];
       await undo();
-      assert.match(toasts.at(-1)?.message ?? "", /Took back 2\. 1 has been/);
+      assert.match(toasts.at(-1)?.message ?? "", /Took back 2\. 1 was opened/);
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 900));
       });

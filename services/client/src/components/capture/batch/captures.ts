@@ -11,8 +11,10 @@
  * § The rule for a read): Which one?, What is it?, New, Failed, Reading,
  * Added; Add-desktop `add-run` adds "Undone".
  */
+
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
+import { SomeStayed } from "@/components/common/OnboardingWizard/undo-file";
 
 /** L24: a batch takes at most this many photos. */
 export const MAX_BATCH = 50;
@@ -46,6 +48,8 @@ export type CaptureRow = {
   /** Added: the catalogue item and the bottle filed. */
   readonly itemId?: string;
   readonly cellarItemId?: string;
+  /** The batch a look-alike's bottles went in as: Undo takes that back. */
+  readonly batchId?: string;
   /** Added by `Add new`: Undo puts its draft back on To finish. */
   readonly draftDone?: boolean;
   /** New: what `Add new` creates. */
@@ -114,11 +118,14 @@ export type CaptureDeps = {
   ) => Promise<CaptureOutcome>;
   /**
    * Take back the bottle an added row filed, from the batch's cellar, and
-   * reopen `draftId`, the draft it finished, when it finished one.
+   * reopen `draftId`, the draft it finished, when it finished one. With a
+   * `batchId` the batch comes out, all of it. Throws {@link SomeStayed}, in
+   * words, when it is over but left some in.
    */
   undo: (bottle: {
     cellarId: string;
-    cellarItemId: string;
+    cellarItemId?: string;
+    batchId?: string;
     draftId?: string;
   }) => Promise<void>;
   /** The thumb's URL; absent where the browser has none (tests). */
@@ -393,7 +400,7 @@ export function createCaptureQueue(
       if (
         row === undefined ||
         row.status !== "added" ||
-        row.cellarItemId === undefined ||
+        (row.cellarItemId === undefined && row.batchId === undefined) ||
         row.busy === true
       ) {
         return;
@@ -402,14 +409,23 @@ export function createCaptureQueue(
       try {
         await deps.undo({
           cellarId,
-          cellarItemId: row.cellarItemId,
+          ...(row.cellarItemId === undefined
+            ? {}
+            : { cellarItemId: row.cellarItemId }),
+          ...(row.batchId === undefined ? {} : { batchId: row.batchId }),
           ...(row.draftDone === true && row.onboardingId !== undefined
             ? { draftId: row.onboardingId }
             : {}),
         });
         patchRow(rowId, { status: "undone", busy: false });
       } catch (error) {
-        patchRow(rowId, { busy: false });
+        patchRow(rowId, {
+          busy: false,
+          // That Undo is over: some are still in, and can't be asked for again.
+          ...(error instanceof SomeStayed
+            ? { cellarItemId: undefined, batchId: undefined }
+            : {}),
+        });
         throw error;
       }
     },

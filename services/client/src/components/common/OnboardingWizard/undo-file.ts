@@ -154,6 +154,8 @@ export type UndoProgress = {
   unsure?: boolean;
   /** R-308: done, with no draft put back: it was never on To finish. */
   noDraft?: boolean;
+  /** Done, with some of its bottles still in. */
+  stayed?: boolean;
 };
 
 /** Undo stopped halfway: the same Undo again finishes it. */
@@ -228,6 +230,7 @@ export const bringDraftBack = async ({
     progress.unsure = undefined;
   }
   if (out.kept + out.missing === 0) return null;
+  if (progress !== undefined) progress.stayed = true;
   const words = outWords(out, batchId);
   return (await keepCount(out.removed))
     ? words

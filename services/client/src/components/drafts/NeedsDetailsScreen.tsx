@@ -41,6 +41,7 @@ import {
   cellarParam,
   failedDraftDoors,
 } from "@/components/capture/which-one/resume-failed";
+import { useUndoAdd } from "@/components/capture/which-one/use-undo-add";
 import { WhichOneSheet } from "@/components/capture/which-one/WhichOneSheet";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { finishedHref } from "@/components/common/OnboardingWizard/adapter";
@@ -261,6 +262,7 @@ export function NeedsDetailsScreen({
   const [, runDiscard] = useMutation(DiscardNeedsDetailsDraftMutation);
   const [, runReopen] = useMutation(ReopenDraftMutation);
   const takeBack = useTakeBack();
+  const undoAdd = useUndoAdd();
   const router = useRouter();
   const navigate = useNavigate();
   // V1-10: every page's "N to finish", not only this list. A ref: a new
@@ -741,6 +743,8 @@ export function NeedsDetailsScreen({
     /** Where the bottles went. */
     cellarId: string | null = row.draft.cellarId,
     progress: UndoProgress = {},
+    /** The batch they went in as: it takes them all out, named or not. */
+    batchId?: string,
   ): Promise<Stuck | null> => {
     const { id } = row.draft;
     const reopenRow = async () => {
@@ -751,12 +755,19 @@ export function NeedsDetailsScreen({
       }
     };
     try {
-      if (cellarId === null || cellarItemIds.length === 0) {
+      if (
+        cellarId === null ||
+        (cellarItemIds.length === 0 && batchId === undefined)
+      ) {
         await reopenRow();
         return null;
       }
       const stayed = await bringDraftBack({
-        takeBack: () => takeBack(cellarId, cellarItemIds, { awaitFiling }),
+        ...(batchId === undefined ? {} : { batchId }),
+        takeBack: () =>
+          batchId === undefined
+            ? takeBack(cellarId, cellarItemIds, { awaitFiling })
+            : undoAdd(batchId),
         reopen: reopenRow,
         keepCount: (quantity) => {
           // Shown now; a save that fails says so itself.
@@ -1088,7 +1099,8 @@ export function NeedsDetailsScreen({
   ) => {
     const { item, cellarItemId } = filed;
     takeOff(row, {
-      said: addedWords(item.name, cellarItemId !== undefined),
+      // Its bottles can be in without their ids: that read got lost.
+      said: addedWords(item.name, (filed.count ?? 0) > 0),
       view: finishedHref({
         type: item.type,
         itemId: item.id,
@@ -1097,13 +1109,14 @@ export function NeedsDetailsScreen({
           : { cellarId, cellarItemId }),
       }),
       write: async () => ({ done: filed }),
-      reverse: ({ cellarItemIds, cellarItemId }, progress) =>
+      reverse: ({ cellarItemIds, cellarItemId, batchId }, progress) =>
         comeBack(
           row,
           cellarItemIds ?? (cellarItemId === undefined ? [] : [cellarItemId]),
           false,
           cellarId,
           progress,
+          batchId,
         ),
     });
   };
