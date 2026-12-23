@@ -513,6 +513,21 @@ describe("a batch the page opens on", () => {
     );
   });
 
+  test("Try again goes as it is pressed: focus goes to the batch", async () => {
+    await open({ status: "COMPLETED", bottlesDone: 6, bottlesFailed: 2 });
+    answers.ResumeBatch = [{ answer: batchOf() }];
+    answers.BottleBatch = [{ bottleBatch: batchOf() }];
+    const again = named("Try again") ?? named("Try the other 2 again");
+    again?.focus();
+    await click(again);
+    await flush(20);
+    assert.ok(again?.isConnected === false);
+    assert.ok(
+      document.activeElement !== document.body &&
+        document.activeElement?.contains(slot("batch-panel")),
+    );
+  });
+
   test("later: one line with its Undo, over what is ready now", async () => {
     await open({ status: "COMPLETED", bottlesDone: 8, drinksDone: 3 });
     assert.match(slot("batch-line")?.textContent ?? "", /8 bottles added/);
@@ -775,6 +790,18 @@ describe("the desktop", () => {
     assert.equal(slot("ready-card")?.getAttribute("aria-current"), null);
     await click(slot("ready-card"));
     assert.ok(slot("ready-pane"));
+  });
+
+  test("Enter on the card goes into the chooser, a click stays", async () => {
+    await show();
+    const card = slot("ready-card") as HTMLButtonElement;
+    card.focus();
+    await click(card);
+    assert.ok(document.activeElement === card);
+    // A key's click has no count.
+    await act(async () => card.click());
+    await flush(40);
+    assert.ok(slot("ready-pane")?.contains(document.activeElement));
   });
 
   test("a chooser row opens in the pane", async () => {
