@@ -28,10 +28,6 @@ import { notify } from "@/components/app/notify";
 import { BrandPicker } from "@/components/brand/BrandPicker";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
-import {
-  containerCountLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
 import { addCountWords, unitNoun } from "@/components/item/add-to-cellar";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
