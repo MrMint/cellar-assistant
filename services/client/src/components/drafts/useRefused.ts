@@ -111,7 +111,7 @@ export const asItStands = (
 ): BottleBatch => {
   if (refused === null) return batch;
   const { drinks, bottles } = refused.gone;
-  const { stuck, ...rest } = batch as BottleBatch & { stuck?: boolean };
+  const { stuck, ...rest } = batch;
   const bottlesFailed = Math.max(0, batch.bottlesFailed - bottles);
   const none = refused.drafts.length === 0 && refused.more === 0;
   return {

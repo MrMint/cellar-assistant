@@ -101,6 +101,7 @@ import { actorDb, type DbOrTx } from "../lib/db.ts";
 import { requireSignedIn, requireViewer } from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
 import { correlationId, emit } from "../lib/telemetry.ts";
+import { drinkOfDraft } from "./item-onboarding-actor.ts";
 import {
   type BatchInput,
   type BatchOutcome,
@@ -108,7 +109,6 @@ import {
   type JobRow,
   jobRowToDto,
 } from "./job-actor/index.ts";
-import { drinkOfDraft } from "./item-onboarding-actor.ts";
 
 /** `jobs.cursor.value`. Which entries are next is their status. */
 export type BottleBatchCursor = {
