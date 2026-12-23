@@ -31,11 +31,11 @@ import { MapLoadingChip } from "../core/MapStatusPill";
 import { hitsToFrame, quickLookIndex } from "../core/map-places";
 import { extentOf, moveTo, type OwnPoint } from "../core/own-places";
 import { PlaceQuickLook, quickLookFor } from "../core/PlaceQuickLook";
+import { CheckedPicks } from "../desktop/CheckedPicks";
 import { EdgeCounts } from "../desktop/EdgeCounts";
 import { MapPlacePane } from "../desktop/MapPlacePane";
 import { mapSortLabel } from "../desktop/MapSortPopover";
 import { refusePick, useMapDesk } from "../desktop/map-desk";
-import { useCheckedPicks } from "../desktop/use-checked-picks";
 import {
   LOCATION_DENIED_MESSAGE,
   LOCATION_FAILED_MESSAGE,
@@ -240,7 +240,6 @@ export function MapLibreRenderer({
   const { picks, hoveredId, planOpen, remember, placeOf } = desk;
   remember(list.places);
   if (mapUI.selectedPlace) remember([mapUI.selectedPlace]);
-  useCheckedPicks(desk);
   // What is noted grows with the list: re-read it when the list changes.
   // biome-ignore lint/correctness/useExhaustiveDependencies: list.places stands in for what is noted.
   const planStops = useMemo(
@@ -1255,6 +1254,7 @@ export function MapLibreRenderer({
 
   return (
     <div data-slot="map-layout" className="flex h-full w-full">
+      <CheckedPicks />
       {isDesktop && planOpen && (
         // Map-desktop `plan`: the Plan panel in the list's place; Back
         // brings the list again with the picks kept.

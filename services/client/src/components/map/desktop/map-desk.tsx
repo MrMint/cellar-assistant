@@ -211,6 +211,8 @@ function useDeskState(initial?: DeskStart) {
         });
       // A new array even with none gone: the plan reads its stops again.
       const kept = picksRef.current.filter((id) => !gone.includes(id));
+      // Answers can come together, before the next render.
+      picksRef.current = kept;
       setPicks(kept);
       if (kept.length === 0) setPlanOpen(false);
     },

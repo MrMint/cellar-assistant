@@ -189,7 +189,7 @@ mock.module("../hooks/useMapPlaceSelection", () => ({
     isManualSelectionRef,
   }),
 }));
-mock.module("../desktop/use-checked-picks", () => ({ useCheckedPicks: noop }));
+mock.module("../desktop/CheckedPicks", () => ({ CheckedPicks: nothing }));
 mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
   useWantToGoPlaceIds: () => new Set(),
 }));

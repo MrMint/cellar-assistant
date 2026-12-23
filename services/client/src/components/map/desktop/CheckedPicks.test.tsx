@@ -15,7 +15,7 @@ const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { MapDeskProvider, useMapDesk } = await import("./map-desk");
-const { useCheckedPicks } = await import("./use-checked-picks");
+const { CheckedPicks } = await import("./CheckedPicks");
 type MapDesk = ReturnType<typeof useMapDesk>;
 
 const kept = (id: string, name: string) => ({
@@ -29,8 +29,7 @@ const kept = (id: string, name: string) => ({
 let desk: MapDesk | null = null;
 function DeskHost() {
   desk = useMapDesk();
-  useCheckedPicks(desk);
-  return null;
+  return <CheckedPicks />;
 }
 const stops = () => desk?.picks.map((id) => desk?.placeOf(id)?.name);
 
