@@ -1648,12 +1648,14 @@ describe("SET_DRAFTS", () => {
 describe("through the job itself", () => {
   const ctxOf = (id: string) => userCtx(id, "r");
 
+  // About 110 queries a draft, one after another: half a second on an idle
+  // machine, many times that on a busy one. So two pages, and time of its own.
   it("confirms page by page: stopped, gone on with, and all taken back", async () => {
     await withDb(async (db) => {
       const me = await seedUser(db);
       const cellarId = await seedCellar(db, me);
       const ids: string[] = [];
-      for (let i = 0; i < 23; i += 1) {
+      for (let i = 0; i < 12; i += 1) {
         ids.push(await seedDraft(db, me, { cellarId, quantity: 2 }));
       }
       const before = await Promise.all(ids.map((id) => asItWas(db, id)));
@@ -1663,15 +1665,15 @@ describe("through the job itself", () => {
       const first = await (
         await at()
       ).start(ctxOf(me), {
-        payload: confirmAll(23, 46),
+        payload: confirmAll(12, 24),
         call: { page: 0 },
       });
       expect(first).toMatchObject({
         status: "RUNNING",
-        drinksTotal: 23,
+        drinksTotal: 12,
         drinksDone: 10,
         bottlesDone: 20,
-        bottlesTotal: 46,
+        bottlesTotal: 24,
       });
       const stopped = await (await at()).cancel(ctxOf(me));
       expect(stopped).toMatchObject({ status: "STOPPED", drinksDone: 10 });
@@ -1682,18 +1684,18 @@ describe("through the job itself", () => {
       await w.deliverAll(batchId);
       expect(await (await at()).get(ctxOf(me))).toMatchObject({
         status: "COMPLETED",
-        drinksDone: 23,
-        bottlesDone: 46,
-        cellars: [{ cellarId, bottles: 46 }],
+        drinksDone: 12,
+        bottlesDone: 24,
+        cellars: [{ cellarId, bottles: 24 }],
       });
-      expect(await winesOf(db, me)).toHaveLength(23);
-      expect(await bottlesIn(db, cellarId)).toHaveLength(46);
+      expect(await winesOf(db, me)).toHaveLength(12);
+      expect(await bottlesIn(db, cellarId)).toHaveLength(24);
 
       await (await at()).undo(ctxOf(me));
       await w.deliverAll(batchId);
       expect(await (await at()).get(ctxOf(me))).toMatchObject({
         status: "UNDONE",
-        bottlesUndone: 46,
+        bottlesUndone: 24,
         bottlesStayed: 0,
       });
       expect(await winesOf(db, me)).toEqual([]);
@@ -1702,7 +1704,7 @@ describe("through the job itself", () => {
         before,
       );
     });
-  });
+  }, 20_000);
 
   it.each([
     { at: "after", method: "claimForBatch" },

@@ -46,7 +46,8 @@ describe("stampByTheClock", () => {
         returning updated_at::text as at`);
       return written.rows[0]?.at ?? "";
     };
-    return (await write()) !== (await write());
+    const first = await write();
+    return (await write()) !== first;
   };
 
   it("moves the stamp with every write, in the transaction that asked", async () => {
