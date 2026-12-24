@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. See [standard-version](https://github.com/conventional-changelog/standard-version) for commit guidelines.
 
+## [1.13.0](https://github.com/MrMint/cellar-assistant/compare/v1.12.0...v1.13.0) (2026-12-24)
+
+
+### Features
+
+* new import, All bottles, To finish, How many and Drink tonight, and the rest of the QA review's fixes ([#1264](https://github.com/MrMint/cellar-assistant/issues/1264)) ([a10e6a4](https://github.com/MrMint/cellar-assistant/commit/a10e6a4189d603b88df328ae47fd0a42e9161e17))
+
 ## [1.12.0](https://github.com/MrMint/cellar-assistant/compare/v1.11.0...v1.12.0) (2026-12-22)
 
 
