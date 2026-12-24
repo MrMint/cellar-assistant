@@ -14,15 +14,21 @@ GlobalRegistrator.register({ url: "http://localhost/" });
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
 const pushed: string[] = [];
+/** The refresh and the replace, in the order they came. */
+const went: string[] = [];
 mock.module("@/components/app/useNavigate", () => ({
   useNavigate: () => ({
     push: (href: string) => pushed.push(href),
-    replace: (href: string) => pushed.push(`replace ${href}`),
+    replace: (href: string) => {
+      pushed.push(`replace ${href}`);
+      went.push("replace");
+    },
     back() {},
   }),
 }));
 mock.module("@/hooks/useBackgroundRefresh", () => ({
-  useBackgroundRefresh: () => () => {},
+  // A macrotask after the caller, as the real one.
+  useBackgroundRefresh: () => () => void setTimeout(() => went.push("refresh")),
 }));
 type Toast = {
   words: string;
@@ -58,7 +64,7 @@ const { forgetKeptDrafts } = await import("@/lib/drafts/use-kept-draft");
 type Outcome = import("./captures").CaptureOutcome;
 type Queue = import("./captures").CaptureQueue;
 
-let finish: (queue: Queue) => void = () => {};
+let finish: (queue: Queue, isOwnPage?: boolean) => void = () => {};
 const Shell = ({ open }: { open: boolean }) => {
   finish = useFinishRun();
   useLeftRun(open, {
@@ -225,6 +231,25 @@ describe("Done while photos are still to be sent", () => {
     await read("1").answer(isNew("1"));
     await done(queue);
     assert.deepEqual(said, ["1 kept in To finish"]);
+  });
+
+  test("R-621: from its own page the refresh goes first, or Next pushes the replace", async () => {
+    window.happyDOM?.setURL("http://localhost/cellars/c1/items/add");
+    try {
+      for (const outcome of [isNew("1"), isAdded("1")]) {
+        const { queue, read } = start(["1"]);
+        read("1").sent();
+        await read("1").answer(outcome);
+        went.length = 0;
+        await act(async () => {
+          finish(queue, true);
+          await new Promise((resolve) => setTimeout(resolve, 30));
+        });
+        assert.deepEqual(went, ["refresh", "replace"]);
+      }
+    } finally {
+      window.happyDOM?.setURL("http://localhost/");
+    }
   });
 
   test("one that couldn't be sent is said, never counted as kept", async () => {

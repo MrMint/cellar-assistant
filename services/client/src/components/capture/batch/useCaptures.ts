@@ -127,9 +127,12 @@ export function useFinishRun(): (
   const refresh = useBackgroundRefresh();
   return useCallback(
     (queue, isOwnPage = false) => {
-      // V1-10: photos added since the first, too.
-      void queue.idle().then(refresh);
       const { rows, stopped } = queue.snapshot();
+      const isOver = stopped !== null || !rows.some(isGoing);
+      // Before the replace below: Next pushes one a Server Action follows.
+      if (isOwnPage) refresh();
+      // V1-10: photos added since the first, too.
+      if (!isOwnPage || !isOver) void queue.idle().then(refresh);
       const { href } = landing(queue.cellarId, rows);
       // R-619: the shelf marks the whole run; the toast, and its Undo, are
       // only of the photos since Add was opened.
@@ -172,7 +175,7 @@ export function useFinishRun(): (
       else if (href.includes("?"))
         afterHistorySettles(() => navigate.replace(href));
       else landOn(navigate, href);
-      if (stopped === null && rows.some(isGoing)) {
+      if (!isOver) {
         onceSettled(queue, (id) =>
           say(landing(queue.cellarId, sittingRows(queue)).toast, id),
         );
