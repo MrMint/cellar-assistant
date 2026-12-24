@@ -464,8 +464,8 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
       render(<React.Activity mode={mode}>{screen()}</React.Activity>);
     await shown("visible");
     await flush(5);
-    const [first, next] = [...document.querySelectorAll(ROW)].map((row) =>
-      row.querySelector(".t-body")?.textContent,
+    const [first, next] = [...document.querySelectorAll(ROW)].map(
+      (row) => row.querySelector(".t-body")?.textContent,
     );
     assert.equal(current(), first);
     await shown("hidden");

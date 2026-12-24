@@ -99,43 +99,43 @@ globalThis.fetch = (async (
           },
         }
       : body.operationName === "WhichOne" || body.operationName === "DraftNow"
-      ? {
-          itemOnboarding: {
-            __typename: "ItemOnboarding",
-            id: "ob-1",
-            status: "PENDING",
-            confidence,
-            reopenCount: 0,
-            cellarId: "c-other",
-            quantity,
-            itemType: "SPIRIT",
-            displayName: "Reposado",
-            displayMaker: "Corralejo",
-            imageUrl: null,
-            candidates: {
-              edges: [
-                { node: candidate("i-rep", "Corralejo Reposado", null) },
-                { node: candidate("i-bla", "Corralejo Blanco", "c1") },
-              ].slice(0, lookAlikes),
-            },
-          },
-        }
-      : body.operationName in batches.answers
-        ? batches.answers[body.operationName as keyof typeof batches.answers](
-            body.variables,
-          )
-        : {
-            myCellars: { __typename: "CellarConnection", edges: [] },
-            addBottles: { __typename: "BottleBatch" },
-            saveDraft: {
+        ? {
+            itemOnboarding: {
               __typename: "ItemOnboarding",
               id: "ob-1",
-              status: settledAs,
+              status: "PENDING",
+              confidence,
+              reopenCount: 0,
+              cellarId: "c-other",
+              quantity,
+              itemType: "SPIRIT",
+              displayName: "Reposado",
+              displayMaker: "Corralejo",
+              imageUrl: null,
+              candidates: {
+                edges: [
+                  { node: candidate("i-rep", "Corralejo Reposado", null) },
+                  { node: candidate("i-bla", "Corralejo Blanco", "c1") },
+                ].slice(0, lookAlikes),
+              },
             },
-            resolveItemOnboardingCandidate: {
-              __typename: "ItemOnboardingCandidateResolution",
-            },
-          };
+          }
+        : body.operationName in batches.answers
+          ? batches.answers[body.operationName as keyof typeof batches.answers](
+              body.variables,
+            )
+          : {
+              myCellars: { __typename: "CellarConnection", edges: [] },
+              addBottles: { __typename: "BottleBatch" },
+              saveDraft: {
+                __typename: "ItemOnboarding",
+                id: "ob-1",
+                status: settledAs,
+              },
+              resolveItemOnboardingCandidate: {
+                __typename: "ItemOnboardingCandidateResolution",
+              },
+            };
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },

@@ -1141,7 +1141,8 @@ describe("typed under the name of a drink the catalog has (R-441)", () => {
 
   for (const isPhone of [false, true])
     test(`R-623: from a barcode's page on a ${isPhone ? "phone, the code is spent" : "desktop, the page stays up to say it"}`, async () => {
-      const { holdPhoneAdd } = await import("@/components/capture/add/cold-add");
+      const { holdPhoneAdd } =
+        await import("@/components/capture/add/cold-add");
       const letGo = isPhone ? holdPhoneAdd() : () => {};
       const code = "012345678905";
       window.history.replaceState(null, "", `/add?mode=bottle&barcode=${code}`);
