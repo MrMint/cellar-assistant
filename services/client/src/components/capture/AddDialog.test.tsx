@@ -68,12 +68,45 @@ mock.module("@/hooks/useMediaQuery", () => ({
   breakpointUp: () => "(min-width: 900px)",
 }));
 /** The page behind the dialog: a friend's cellar unless a test says so. */
-let page: { cellarId?: string; place?: { id: string; name: string } } = {};
-mock.module("./where", () => ({
-  useWhere: () => page,
-  useWhereCellars: () => {
-    readCalls += 1;
+let listed: {
+  cellars: { id: string; name: string; home?: boolean }[] | null;
+  failed: boolean;
+  retry: () => void;
+} = { cellars: null, failed: false, retry() {} };
+let page: {
+  cellarId?: string;
+  place?: { id: string; name: string };
+  onPlacePage?: true;
+} = {};
+/** The place Label is sure of, when it isn't the page's own. */
+let sureOf: { id: string; name: string; waits: boolean } | undefined;
+mock.module("./sure-place", () => ({
+  SurePlaceProbe: ({
+    page: own,
+    onPlace,
+  }: {
+    page?: { id: string; name: string };
+    onPlace: (place: typeof sureOf) => void;
+  }) => {
+    const id = own?.id ?? sureOf?.id;
+    React.useEffect(() => {
+      onPlace(own === undefined ? sureOf : { ...own, waits: true });
+      return () => onPlace(undefined);
+    }, [id]);
     return null;
+  },
+}));
+/** The cellar visited last, before the list says it is the viewer's. */
+let lastCellar: string | null = null;
+/** What was picked in Home's where sheet. */
+let pick: import("./where").WherePick | undefined;
+mock.module("./where", () => ({
+  lastCellarNow: () => lastCellar,
+  useWherePick: () => pick,
+  useWhereOf: () => page,
+  useWhereCellarsRead: () => {
+    readCalls += 1;
+    return listed;
   },
 }));
 mock.module("@/lib/camera/library-image", () => ({
@@ -82,6 +115,7 @@ mock.module("@/lib/camera/library-image", () => ({
 mock.module("@/components/common/OnboardingWizard/ItemOnboarding", () => ({
   ItemOnboarding: stub("label"),
 }));
+mock.module("./WebcamCapture", () => ({ WebcamCapture: stub("webcam") }));
 mock.module("./MenuCapture", () => ({ MenuCapture: stub("menu") }));
 // addb's batch run (MC-captures): record each start and each add.
 type Started = { files: string[]; cellarId: string };
@@ -96,8 +130,18 @@ mock.module("./batch/useCaptures", () => ({
   },
 }));
 const toasts: string[] = [];
+type Said = {
+  description?: string;
+  actionLabel?: string;
+  undo?: () => void;
+};
+let said: Said | undefined;
 mock.module("@/components/app/notify", () => ({
-  notify: (message: string) => toasts.push(message),
+  notify: (message: string, options: Said) => {
+    toasts.push(message);
+    said = options;
+  },
+  dismissNotification() {},
 }));
 mock.module("./batch/CaptureRun", () => ({ CaptureRun: stub("run") }));
 mock.module("./RecipeCapture", () => ({ RecipeCapture: stub("recipe") }));
@@ -106,6 +150,7 @@ const React = await import("react");
 const { act } = React;
 const { createRoot } = await import("react-dom/client");
 const { AddDialog, defaultAddCellar, importHref } = await import("./AddDialog");
+const { endCaptures, startCaptures } = await import("./batch/registry");
 
 ({ onOverlayEntry } = await import("@/components/app/overlays/layers"));
 const { resetLayers } = await import("@/components/app/overlays/layers");
@@ -155,8 +200,12 @@ describe("AddDialog", () => {
     resetLayers();
     seen.length = 0;
     readCalls = 0;
+    listed = { cellars: null, failed: false, retry() {} };
     toasts.length = 0;
     page = { cellarId: "friends-cellar" };
+    sureOf = undefined;
+    lastCellar = null;
+    pick = undefined;
     started.length = 0;
     added.length = 0;
     running = null;
@@ -251,7 +300,7 @@ describe("AddDialog", () => {
     const input = dialog()?.querySelector(
       "input[type=file]",
     ) as HTMLInputElement;
-    Object.defineProperty(input, "files", { value: files });
+    Object.defineProperty(input, "files", { value: files, configurable: true });
     await act(async () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     });
@@ -346,6 +395,264 @@ describe("AddDialog", () => {
     assert.doesNotMatch(text(), /Drop label photos/);
   });
 
+  // Before R-512's, whose photo never lands and so holds the page.
+  describe("R-565: photos picked before the cellar list answers", () => {
+    const jpg = (name: string) => new File(["x"], name, { type: "image/jpeg" });
+    /** The page is asked about before it goes. */
+    const asks = () => {
+      const event = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const show = (
+      list: Partial<typeof listed>,
+      props: Partial<Parameters<typeof AddDialog>[0]> = {},
+    ) => {
+      listed = { ...listed, ...list };
+      return render({ cellars: undefined, ...props });
+    };
+
+    test("all of them wait, in order, then go as one run", async () => {
+      await show({});
+      await choose([jpg("a.jpg"), jpg("b.jpg")]);
+      await choose([jpg("c.jpg")]);
+      assert.deepEqual(started, []);
+      assert.equal(
+        seen.findLast((s) => s.name === "label"),
+        undefined,
+        "no form that waits for a press",
+      );
+      assert.match(text(), /3 photos are waiting/);
+      assert.ok(asks(), "closing the page would lose them");
+      await show({ cellars: MINE });
+      assert.deepEqual(started, [
+        { files: ["a.jpg", "b.jpg", "c.jpg"], cellarId: "home" },
+      ]);
+      assert.doesNotMatch(text(), /waiting/);
+      assert.equal(asks(), false);
+    });
+
+    test("a list that fails says so, keeps them and asks again", async () => {
+      let retries = 0;
+      const retry = () => {
+        retries += 1;
+      };
+      await show({});
+      await choose([jpg("a.jpg")]);
+      await show({ cellars: [], failed: true, retry });
+      assert.match(text(), /Couldn.t load your cellars1 photo is waiting/);
+      assert.deepEqual(started, []);
+      await act(async () => button("Try again")?.click());
+      assert.equal(retries, 1);
+      await show({ cellars: MINE, failed: false });
+      assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+    });
+
+    test("with no cellar at all, the form takes one and says so", async () => {
+      await show({});
+      await choose([jpg("a.jpg"), jpg("b.jpg")]);
+      await show({ cellars: [] });
+      assert.deepEqual(started, []);
+      assert.equal(
+        seen.findLast((s) => s.name === "label")?.props.initialPhoto,
+        "data:image/jpeg;a.jpg",
+      );
+      assert.deepEqual(toasts, ["Only the first photo is used"]);
+      assert.equal(said?.description, "Make a cellar to add several at once.");
+    });
+
+    test("closed meanwhile, it says so, and they still go", async () => {
+      await show({});
+      await choose([jpg("a.jpg")]);
+      await show({}, { open: false });
+      assert.deepEqual(toasts, ["Saving the photo"]);
+      assert.ok(asks());
+      let retries = 0;
+      const retry = () => {
+        retries += 1;
+      };
+      await show({ cellars: [], failed: true, retry }, { open: false });
+      assert.equal(toasts.at(-1), "The photo isn’t saved yet");
+      assert.equal(said?.actionLabel, "Try again");
+      said?.undo?.();
+      assert.equal(retries, 1);
+      await show({ cellars: MINE, failed: false }, { open: false });
+      assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+    });
+
+    test("closed with no cellar to go to, Add opens again with it", async () => {
+      await show({});
+      await choose([jpg("a.jpg")]);
+      let opened = false;
+      const onOpenChange = (open: boolean) => {
+        opened = open;
+      };
+      await show({ cellars: [] }, { open: false, onOpenChange });
+      assert.equal(said?.actionLabel, "Open Add");
+      said?.undo?.();
+      assert.equal(opened, true);
+      await show({});
+      assert.equal(
+        seen.findLast((s) => s.name === "label")?.props.initialPhoto,
+        "data:image/jpeg;a.jpg",
+      );
+    });
+
+    describe("R-587 (LB53): for the cellar Add stood for when chosen", () => {
+      const basement = [{ files: ["a.jpg"], cellarId: "basement" }];
+
+      test("a carried one, though closing Add drops it", async () => {
+        page = {};
+        await show({}, { cellar: "basement" });
+        await choose([jpg("a.jpg")]);
+        await show({}, { open: false });
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("the page's, though the person has walked to another", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        page = { cellarId: "home" };
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("the last one visited, not known to be theirs until then", async () => {
+        page = {};
+        lastCellar = "basement";
+        await show({});
+        await choose([jpg("a.jpg")]);
+        lastCellar = "home";
+        page = { cellarId: "home" };
+        await show({ cellars: MINE }, { open: false });
+        assert.deepEqual(started, basement);
+      });
+
+      test("Add open by then shows that run, not the page's cellar", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({}, { open: false });
+        page = { cellarId: "home" };
+        await show({}, { open: true });
+        await show({ cellars: MINE });
+        assert.deepEqual(started, basement);
+        assert.match(text(), /Add to Basement Racks/);
+      });
+
+      test("chosen for two cellars, each goes to its own", async () => {
+        page = { cellarId: "basement" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        page = { cellarId: "home" };
+        await show({});
+        await choose([jpg("b.jpg"), jpg("c.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [
+          ...basement,
+          { files: ["b.jpg", "c.jpg"], cellarId: "home" },
+        ]);
+        // R-601: the run shown is home's; the other photo is accounted for.
+        assert.deepEqual(toasts, ["1 photo is going to Basement Racks"]);
+      });
+
+      test("one that turns out not to be theirs is the home cellar", async () => {
+        page = { cellarId: "friends-cellar" };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+      });
+    });
+
+    describe("R-620: dropped on Home, they go where its where-block says", () => {
+      const at = Date.now();
+      const bar = { id: "p1", name: "Bar" };
+      for (const [why, picked, place, into] of [
+        [
+          "the cellar picked",
+          { kind: "cellar", id: "office", at },
+          undefined,
+          "office",
+        ],
+        [
+          "a cellar picked, near a place",
+          { kind: "cellar", id: "office", at },
+          bar,
+          "office",
+        ],
+        ["Not at a place", { kind: "none", at }, undefined, "home"],
+        ["a place picked", { kind: "place", ...bar, at }, undefined, "home"],
+        ["near a place, nothing picked", undefined, bar, "home"],
+        ["nothing picked", undefined, undefined, "beach"],
+        [
+          "a picked cellar no longer theirs",
+          { kind: "cellar", id: "gone", at },
+          undefined,
+          "beach",
+        ],
+      ] as const) {
+        test(why, async () => {
+          page = place === undefined ? {} : { place };
+          lastCellar = "beach";
+          pick = picked;
+          const start = { files: [jpg("a.jpg")] };
+          await show({}, { start });
+          pick = undefined;
+          await show(
+            {
+              cellars: [
+                ...MINE,
+                { id: "office", name: "Office" },
+                { id: "beach", name: "Beach House" },
+              ],
+            },
+            { start },
+          );
+          assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: into }]);
+        });
+      }
+
+      test("chosen in Add itself, they are for the cellar it stands for", async () => {
+        page = {};
+        lastCellar = "basement";
+        pick = { kind: "none", at };
+        await show({});
+        await choose([jpg("a.jpg")]);
+        await show({ cellars: MINE });
+        assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "basement" }]);
+      });
+    });
+
+    test("on another tab, the run starts and the tab stays", async () => {
+      await show({});
+      await choose([jpg("a.jpg")]);
+      await act(async () => button("Menu")?.click());
+      await show({ cellars: MINE });
+      assert.deepEqual(started, [{ files: ["a.jpg"], cellarId: "home" }]);
+      assert.match(text(), /Drop a menu page/);
+    });
+  });
+
+  test("R-512: closed with a photo still going, it says so; shown again, not", async () => {
+    await render({});
+    startCaptures([new File(["x"], "a.jpg", { type: "image/jpeg" })], "home", {
+      capture: () => new Promise(() => {}),
+      undo: async () => {},
+    });
+    const before = toasts.length;
+    await render({ open: false });
+    assert.deepEqual(toasts.slice(before), ["Saving the photo"]);
+    await render({ open: true });
+    assert.equal(toasts.length, before + 1);
+    // Done says it itself.
+    endCaptures();
+    await render({ open: false });
+    assert.equal(toasts.length, before + 1);
+  });
+
   test("a run for another cellar is not this dialog's", async () => {
     running = {
       cellarId: "basement",
@@ -408,6 +715,10 @@ describe("AddDialog", () => {
     });
     assert.match(text(), /Scan a menu/);
     assert.match(text(), /Drop a menu page/);
+    // R-494: the one button is centred under its words.
+    const row = button("Choose a photo")?.parentElement?.className ?? "";
+    assert.match(row, /justify-items-center/);
+    assert.doesNotMatch(row, /grid-cols-2/);
   });
 
   test("T opens Type it, into the title's cellar", async () => {
@@ -447,8 +758,38 @@ describe("AddDialog", () => {
     assert.match(text(), /Add to Home Cellar/);
   });
 
-  test("V1-9: opened over a place, it says the place", async () => {
+  test("Check in: a guessed place names nothing on Label, and Menu still gets it", async () => {
     page = { place: { id: "p1", name: "Cork & Barrel" } };
+    await render({});
+    assert.doesNotMatch(text(), /At /);
+    await act(async () => button("Menu")?.click());
+    await choose([new File(["x"], "a.jpg", { type: "image/jpeg" })]);
+    const menu = seen.findLast((s) => s.name === "menu");
+    assert.deepEqual(menu?.props.place, page.place);
+  });
+
+  test("Check in: a sure place is the form's, for the check-in, and nothing waits", async () => {
+    sureOf = { id: "p2", name: "Lakeside Tap House", waits: true };
+    await render({});
+    assert.match(text(), /At Lakeside Tap House/);
+    await act(async () => button("Use the webcam")?.click());
+    const cam = seen.findLast((s) => s.name === "webcam");
+    const onShot = cam?.props.onShot as ((shot: string) => void) | undefined;
+    await act(async () => onShot?.("data:image/jpeg;cam"));
+    const form = seen.findLast((s) => s.name === "label");
+    assert.equal(form?.props.initialPhoto, "data:image/jpeg;cam");
+    // R-440: the webcam's photo has a time of its own.
+    const takenAt = String(form?.props.initialPhotoTakenAt);
+    assert.ok(Math.abs(Date.now() - Date.parse(takenAt)) < 60_000, takenAt);
+    assert.deepEqual(form?.props.contextPlace, {
+      id: "p2",
+      name: "Lakeside Tap House",
+    });
+    assert.equal(form?.props.waits, undefined);
+  });
+
+  test("V1-9: opened over a place's own page, it says the place", async () => {
+    page = { place: { id: "p1", name: "Cork & Barrel" }, onPlacePage: true };
     await render({});
     assert.match(text(), /Add to Home Cellar/);
     assert.match(text(), /At Cork & Barrel/);
@@ -464,6 +805,56 @@ describe("AddDialog", () => {
     await render({});
     assert.match(text(), /Add to Basement Racks/);
     assert.ok(seen.findLast((s) => s.name === "run"));
+  });
+
+  /** A run for Basement Racks, stopped with its photo unsent. */
+  const stopped = async () => {
+    const file = new File(["x"], "a.jpg", { type: "image/jpeg" });
+    const run = startCaptures([file], "basement", {
+      capture: async () => ({
+        kind: "stop",
+        title: "The label reader isn't answering",
+        detail: "The rest wait here.",
+      }),
+      undo: async () => {},
+    });
+    await run.idle();
+    running = run as unknown as typeof running;
+    return run;
+  };
+  test("R-595: Add shows a run stopped with photos unsent, whatever cellar was visited last", async () => {
+    const run = await stopped();
+    page = { cellarId: "home" };
+    await render({});
+    assert.match(text(), /Add to Basement Racks/);
+    assert.ok(seen.findLast((s) => s.name === "run"));
+    run.drop();
+    endCaptures(run);
+  });
+
+  test("R-595: a run just started is shown before one that stopped", async () => {
+    const run = await stopped();
+    const next = startCaptures(
+      [new File(["x"], "b.jpg", { type: "image/jpeg" })],
+      "home",
+      { capture: () => new Promise(() => {}), undo: async () => {} },
+    );
+    running = next as unknown as typeof running;
+    page = { cellarId: "home" };
+    await render({});
+    assert.match(text(), /Add to Home Cellar/);
+    for (const one of [run, next]) {
+      one.drop();
+      endCaptures(one);
+    }
+  });
+
+  test("R-595: opened for a named cellar, Add stands for that one", async () => {
+    const run = await stopped();
+    await render({ cellar: "home" });
+    assert.match(text(), /Add to Home Cellar/);
+    run.drop();
+    endCaptures(run);
   });
 
   /** The dialog as the shell holds it: closing really closes it. */

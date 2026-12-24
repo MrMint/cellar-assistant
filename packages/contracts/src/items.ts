@@ -44,6 +44,7 @@
  * the six tables actually have today.
  */
 import type { ActorDescriptor } from "./actors.ts";
+import type { TakeBackCreatedResult } from "./batches.ts";
 import type { Ctx } from "./ctx.ts";
 import { ValidationError } from "./errors.ts";
 import {
@@ -327,6 +328,12 @@ export type CreateItemInput = ItemAttributesInput & {
   readonly itemOnboardingId?: string | null;
   /** `system` only — an outbox delivery has no viewer to attribute the row to. */
   readonly createdById?: string | null;
+  /**
+   * `system` only: hold back the new item's embedding and flavour profile by
+   * this long. A batch passes `BATCH_FOLLOW_UP_DELAY_MS`, so 100 new drinks
+   * don't put 200 model calls ahead of its next page (B8).
+   */
+  readonly followUpDelayMs?: number | null;
 };
 
 export type UpdateItemInput = ItemAttributesInput & {
@@ -489,6 +496,8 @@ export type AttachItemImageInput = {
   readonly placeholder?: string | null;
   /** Mint it to make the call idempotent (§8.4). */
   readonly imageId?: string | null;
+  /** A batch's: its models wait this long, as `create`'s do (B8). */
+  readonly followUpDelayMs?: number | null;
 };
 
 export type AddItemReviewInput = {
@@ -781,7 +790,23 @@ export type ItemActorInterface = {
   seenAt(ctx: Ctx, input: SeenAtInput): Promise<readonly SeenAtDto[]>;
 };
 
-export const ItemActorDescriptor: ActorDescriptor<ItemActorInterface> = {
+/** Only `BottleBatchJobActor` calls these; `system` only (qa2 PR 2). */
+export type InternalItemActorInterface = {
+  /**
+   * Undo of a drink a batch made, if `actorUserId` made it and nothing uses
+   * it: no bottle, log, review, list, recipe, menu line or suggestion (D10).
+   * `imageId` is the photo the batch gave it, which goes with it.
+   */
+  takeBackCreated(
+    ctx: Ctx,
+    input: { readonly actorUserId: string; readonly imageId?: string | null },
+  ): Promise<TakeBackCreatedResult>;
+};
+
+export const ItemActorDescriptor: ActorDescriptor<
+  ItemActorInterface,
+  InternalItemActorInterface
+> = {
   actorType: "ItemActor",
   category: "entity",
   // Each enqueues `regenerateVector` (an embedding) — `update` only when an
@@ -832,6 +857,9 @@ export const ItemActorDescriptor: ActorDescriptor<ItemActorInterface> = {
     createGeneric: {},
     updateGeneric: {},
     seenAt: {},
+  },
+  internalMethods: {
+    takeBackCreated: {},
   },
 };
 

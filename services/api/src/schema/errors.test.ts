@@ -274,7 +274,11 @@ describe("the one document shape the enum makes invalid", () => {
       })
       .map((type) => type.name)
       .sort();
-    expect(withCode).toEqual([...barcodeTypes]);
+    // `BatchEntry.code` is safe: an entry is only ever a connection's node,
+    // so no document selects it beside an error's `code`.
+    expect(withCode.filter((name) => name !== "BatchEntry")).toEqual([
+      ...barcodeTypes,
+    ]);
   });
 
   it("refuses an unaliased barcode code beside an error code", () => {

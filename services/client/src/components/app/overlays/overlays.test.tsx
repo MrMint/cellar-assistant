@@ -287,6 +287,42 @@ describe("app keys", () => {
     document.body.innerHTML = "";
   });
 
+  test("a focused box, radio or button isn't typing, and keeps its own keys (R-411)", async () => {
+    const heard: string[] = [];
+    const Screen = () => {
+      for (const k of ["Escape", "x", " ", "Enter", "ArrowDown"])
+        // biome-ignore lint/correctness/useHookAtTopLevel: a fixed list
+        useAppKey(k, () => {
+          heard.push(k);
+        });
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<Screen />));
+    const hearing = (type: string, k: string) => {
+      const input = document.createElement("input");
+      input.type = type;
+      host.after(input);
+      heard.length = 0;
+      handleAppKey(key(k, input), actions, { armed: false });
+      input.remove();
+      return heard.length > 0;
+    };
+    for (const type of ["checkbox", "radio", "button"]) {
+      assert.ok(hearing(type, "Escape"), `${type}: Escape`);
+      assert.ok(hearing(type, "x"), `${type}: X`);
+      assert.ok(!hearing(type, " "), `${type}: Space is its own`);
+      assert.ok(!hearing(type, "Enter"), `${type}: Enter is its own`);
+      assert.equal(hearing(type, "ArrowDown"), type !== "radio");
+    }
+    for (const type of ["text", "search", "number", "range"])
+      assert.ok(!hearing(type, "x"), `${type} is typed in`);
+    await act(async () => root.unmount());
+    host.remove();
+  });
+
   test("a modified key is the browser's", () => {
     const chord = { armed: false };
     assert.equal(
@@ -507,7 +543,7 @@ describe("F-47: the photo-tone AppBar", () => {
     const src = readFileSync(new URL("../AppBar.tsx", import.meta.url), "utf8");
     assert.match(
       src,
-      /<div className="min-w-0 flex-1">\s*<div className=\{cn\(photo && "sr-only"\)\}>/,
+      /<div className="min-w-0 flex-1">\s*<div\s+className=\{cn\(\s*photo && "sr-only",/,
     );
   });
 });

@@ -308,6 +308,18 @@ describe("model-backed fields", () => {
     expect(check(`{ ${many} }`)).toEqual([]);
   });
 
+  it("charges All bottles only with a search", () => {
+    const lists = (args: string) =>
+      `{ me { ${Array.from(
+        { length: MAX_MODEL_BACKED_FIELDS + 1 },
+        (_, i) =>
+          `i${i}: itemGroups(first: 1${args.replace("$i", String(i))}) { totalCount }`,
+      ).join(" ")} } }`;
+    const [message] = check(lists(', search: "phrase $i"'));
+    expect(message).toContain("Viewer.itemGroups");
+    expect(check(lists(""))).toEqual([]);
+  });
+
   describe("Cellar.items, which embeds only with semanticQuery", () => {
     const cellarItems = (args: string, copies = MAX_MODEL_BACKED_FIELDS + 1) =>
       `query ($q: String) { cellar(id: "c") { ... on Cellar { ${Array.from(

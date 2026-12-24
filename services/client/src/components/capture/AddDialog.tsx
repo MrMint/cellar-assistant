@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { DropZone } from "@/components/app/DropZone";
+import { IconButton } from "@/components/app/IconButton";
 import {
   ChevronLeft,
   ChevronRight,
@@ -28,22 +29,32 @@ import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { useNavigate } from "@/components/app/useNavigate";
 import { ItemOnboarding } from "@/components/common/OnboardingWizard/ItemOnboarding";
+import { holdPage } from "@/components/common/OnboardingWizard/left-photo";
 import { Button } from "@/components/ui/button";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
 import { libraryImageToDataUrl } from "@/lib/camera/library-image";
 import { CameraStreamPool } from "@/lib/camera/stream-pool-context";
+import { now as clockNow } from "@/lib/clock";
 import { cn } from "@/lib/utils";
 import { AddCellarTitle } from "./add/AddCellarTitle";
 import { importHref } from "./add/cold-add";
 import { CaptureRun } from "./batch/CaptureRun";
+import { useLeftRun } from "./batch/left-run";
 import { photosOnly } from "./batch/photos-only";
+import { showStopped } from "./batch/registry";
 import { useCaptures, useStartCaptures } from "./batch/useCaptures";
 import type { AddableCellar } from "./CellarPicker";
 import type { ImportStart } from "./import/ImportDialog";
 import { MenuCapture } from "./MenuCapture";
 import { RecipeCapture } from "./RecipeCapture";
+import { type SurePlace, SurePlaceProbe } from "./sure-place";
 import { WebcamCapture } from "./WebcamCapture";
-import { useWhere, useWhereCellars } from "./where";
+import {
+  lastCellarNow,
+  useWhereCellarsRead,
+  useWhereOf,
+  useWherePick,
+} from "./where";
 
 /** Label · Menu · Recipe, the dialog's tabs (Add-desktop `add`). */
 export type AddTab = "label" | "menu" | "recipe";
@@ -85,6 +96,18 @@ export const ADD_DIALOG_KEYS = {
 
 type View = "drop" | "cam" | "photo";
 
+/** What Add was opened from: the cellar carried in, else the one it is at. */
+type AddingFrom = {
+  readonly carried: string | undefined;
+  readonly here: string | undefined;
+};
+/** A photo held until the cellar list answers, and the cellar it is for. */
+type HeldPhoto = {
+  readonly file: File;
+  readonly choice: string | null;
+  readonly from: AddingFrom;
+};
+
 export type AddDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -124,31 +147,76 @@ export function AddDialog({
   cellar: carried,
   onImport,
 }: AddDialogProps) {
-  const where = useWhere();
-  const navigate = useNavigate();
-  const online = useOnlineStatus();
   // Only the cellars the viewer may add to (creator or co-owner), read
   // through the client, as the where sheet reads them.
-  const read = useWhereCellars();
-  const cellars: readonly AddableCellar[] | null = given ?? read;
+  const read = useWhereCellarsRead();
+  const where = useWhereOf(read.cellars);
+  const pick = useWherePick();
+  // Check-in-from-add: Label names a place only when it is sure of it, as on
+  // phones; Menu keeps the wider guess. A match never waits here (C13).
+  const [sure, setSure] = useState<SurePlace | undefined>();
+  const navigate = useNavigate();
+  const online = useOnlineStatus();
+  const cellars: readonly AddableCellar[] | null = given ?? read.cellars;
+  const isListed =
+    given !== undefined || (read.cellars !== null && !read.failed);
   // DESK-1: a cellar picked by hand holds while the dialog is open; else it
   // is the carried one, or the one this page is.
   const [picked, setPicked] = useState<string | null>(null);
-  const targetOf = (choice: string | null): string | null =>
+  const targetOf = (
+    choice: string | null,
+    from: AddingFrom = { carried, here: where.cellarId },
+  ): string | null =>
     cellars === null
       ? null
-      : ([choice, carried].find((id) =>
+      : ([choice, from.carried].find((id) =>
           cellars.some((cellar) => cellar.id === id),
-        ) ?? defaultAddCellar(cellars, where.cellarId));
+        ) ?? defaultAddCellar(cellars, from.here));
   // V1-8 (L3): "Don't add to a cellar", which only a press picks.
   const [none, setNone] = useState(false);
   const cellarId = none ? null : targetOf(picked);
   const [tab, setTab] = useState<AddTab>("label");
   const [view, setView] = useState<View>("drop");
   const [photo, setPhoto] = useState<string | null>(null);
+  // The webcam's shot has a time; a dropped file says nothing sure of its own.
+  const [takenAt, setTakenAt] = useState<string | null>(null);
   const [run, setRun] = useState(0);
-  // Files Add was opened with, held until the target cellar is known.
-  const [pending, setPending] = useState<readonly File[] | null>(null);
+  // R-565: label photos held, in order, until the cellar list answers.
+  const [held, setHeld] = useState<readonly HeldPhoto[]>([]);
+  const isHolding = held.length > 0;
+  /**
+   * LB53: for the cellar Add stands for now, whatever page or dialog follows.
+   * The last one visited isn't trusted until the list is in (`whereCellar`),
+   * so it is taken as it is, and checked against the list then.
+   */
+  const hold = (
+    files: readonly File[],
+    choice: string | null,
+    here: string | null = where.cellarId ?? lastCellarNow(),
+  ) => {
+    const from = { carried, here: here ?? undefined };
+    setHeld((was) => [
+      ...was,
+      ...files.map((file) => ({ file, choice, from })),
+    ]);
+  };
+  /**
+   * R-620: dropped on Home, they go where its where-block says, as they do
+   * once the list is in (`shownDropCellar`): the cellar picked, if it is still
+   * theirs; at a place, or at none, the home cellar.
+   */
+  const holdDropped = (files: readonly File[]) => {
+    const isAtPlace =
+      pick?.kind === "place" ||
+      pick?.kind === "none" ||
+      where.place !== undefined;
+    const choice = pick?.kind === "cellar" ? pick.id : null;
+    // Null, not undefined: no cellar here, so the last one isn't asked for.
+    if (isAtPlace) hold(files, choice, null);
+    else hold(files, choice);
+  };
+  /** The `start` whose files are taken already. */
+  const taken = useRef<OpenAddOptions | undefined>(undefined);
   const chooser = useRef<HTMLInputElement | null>(null);
 
   // Listed only while Add is open: a Keys sheet lists the keys its page
@@ -159,6 +227,18 @@ export function AddDialog({
   // (MC-captures) into the title's cellar, drawn inline in the dialog.
   const { queue } = useCaptures();
   const startCaptures = useStartCaptures();
+  useLeftRun(open, {
+    count: held.length,
+    problem: read.failed
+      ? "failed"
+      : isListed && cellarId === null
+        ? "no-cellar"
+        : null,
+    retry: read.retry,
+    reopen: () => onOpenChange(true),
+  });
+  // Held nowhere but here, as a photo not sent yet: the browser asks.
+  useEffect(() => (isHolding ? holdPage() : undefined), [isHolding]);
   const running =
     tab === "label" &&
     queue !== null &&
@@ -167,6 +247,10 @@ export function AddDialog({
 
   const takeFiles = async (files: readonly File[]) => {
     const images = photosOnly(files);
+    if (tab === "label" && !none && !isListed) {
+      hold(images, picked);
+      return;
+    }
     if (tab === "label" && cellarId !== null) {
       if (images.length === 0) return;
       if (running) queue.add(images);
@@ -176,13 +260,16 @@ export function AddDialog({
     }
     const first = images[0];
     if (first === undefined) return;
-    if (none && tab === "label" && images.length > 1) {
+    if (tab === "label" && images.length > 1) {
       notify("Only the first photo is used", {
-        description: "Pick a cellar to add several at once.",
+        description: none
+          ? "Pick a cellar to add several at once."
+          : "Make a cellar to add several at once.",
       });
     }
     const shot = await libraryImageToDataUrl(first);
     setPhoto(shot);
+    setTakenAt(null);
     setView("photo");
     setRun((n) => n + 1);
   };
@@ -194,30 +281,60 @@ export function AddDialog({
     setTab("label");
     setView("drop");
     setPhoto(null);
-    // Off a cellar's page, a run still going is what the dialog shows.
-    const resumed =
-      start === undefined &&
-      carried === undefined &&
-      where.cellarId === undefined
-        ? (queue?.cellarId ?? null)
-        : null;
+    // A run stopped with photos unsent is what the dialog shows, wherever it
+    // is opened (R-595); off a cellar's page, one still going.
+    const isPlain = start === undefined && carried === undefined;
+    const resumed = isPlain
+      ? (showStopped()?.cellarId ??
+        (where.cellarId === undefined ? (queue?.cellarId ?? null) : null))
+      : null;
     setPicked(resumed);
     setNone(false);
     if (start?.mode === "type" || start?.mode === "import") {
       goImport(start.mode, targetOf(null));
       return;
     }
-    setPending(
-      start?.files !== undefined && start.files.length > 0 ? start.files : null,
-    );
+    if (start?.files !== undefined && taken.current !== start) {
+      taken.current = start;
+      holdDropped(photosOnly(start.files));
+    }
   }, [open, start]);
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: takeFiles reads this render's run.
+  // A run starts wherever the dialog is by now, closed too; the one-photo
+  // form (no cellar) only where it can be seen.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: takes this render's run.
   useEffect(() => {
-    if (pending === null || cellarId === null) return;
-    setPending(null);
-    void takeFiles(pending);
-  }, [pending, cellarId]);
+    if (!isHolding || (!isListed && !none)) return;
+    const into = none
+      ? null
+      : targetOf(held.at(-1)?.choice ?? null, held.at(-1)?.from);
+    if (into !== null) {
+      setHeld([]);
+      const runs = new Map<string, File[]>();
+      for (const { file, choice, from } of held) {
+        const target = targetOf(choice, from) ?? into;
+        runs.set(target, [...(runs.get(target) ?? []), file]);
+      }
+      // The last chosen are the run shown.
+      const last = runs.get(into) ?? [];
+      runs.delete(into);
+      for (const [target, files] of runs) {
+        startCaptures(files, target);
+        // R-601: they leave the count shown here. Closed, `useLeftRun` says it.
+        if (open) {
+          const name = cellars?.find(({ id }) => id === target)?.name;
+          const n = files.length;
+          notify(
+            `${n} ${n === 1 ? "photo is" : "photos are"} going to ${name ?? "another cellar"}`,
+          );
+        }
+      }
+      startCaptures(last, into);
+      if (open) setPicked(into);
+    } else if (open && tab === "label" && view === "drop") {
+      setHeld([]);
+      void takeFiles(held.map(({ file }) => file));
+    }
+  }, [held, isListed, none, cellarId, open, tab, view]);
 
   // W-a-1: the dialog's history entry has to come off before the push, or
   // the push lands on it (made a replace) and the dialog's Back pops it.
@@ -337,17 +454,23 @@ export function AddDialog({
         // CAPTURE-26, H-46: the body scrolls, so the title and X stay in view.
         className="flex max-h-[calc(85dvh-2px)] flex-col"
       >
+        <SurePlaceProbe
+          {...(where.onPlacePage === true && where.place !== undefined
+            ? { page: where.place }
+            : {})}
+          onPlace={setSure}
+        />
         <header className="flex min-h-18 items-center gap-1 pt-4 pr-14 pb-3 pl-6">
           {view !== "drop" && (
-            <Button
-              variant="ghost"
-              size="icon"
+            // LB39: from `md` Back is the round one with an outline.
+            <IconButton
+              variant="outline"
               aria-label="Back"
               onClick={() => leaveForm(back)}
-              className="-ml-3"
+              className="mr-2 shrink-0"
             >
-              <ChevronLeft aria-hidden className="size-6" />
-            </Button>
+              <ChevronLeft aria-hidden />
+            </IconButton>
           )}
           {tab === "label" && !labelForm ? (
             <div className="flex min-w-0 flex-col items-start pr-3">
@@ -361,9 +484,9 @@ export function AddDialog({
                 }}
               />
               {/* V1-9, L3: Add pressed at a place says so, as on phones. */}
-              {where.place !== undefined && (
+              {sure !== undefined && (
                 <p className="t-cap max-w-full truncate text-ink-2">
-                  At {where.place.name}
+                  At {sure.name}
                 </p>
               )}
             </div>
@@ -439,26 +562,36 @@ export function AddDialog({
               className="flex-1"
             />
           ) : view === "drop" ? (
-            <DropBody
-              tab={tab}
-              onFiles={(files) => void takeFiles(files)}
-              onChoose={choose}
-              onType={() => pressImport("type")}
-              onPasteRecipe={() => {
-                // CAPTURE-8: as `goImport`, once the dialog's entry is off.
-                onOpenChange(false);
-                afterHistorySettles(() =>
-                  navigate.push("/recipes/new?from=paste"),
-                );
-              }}
-              onWebcam={() => setView("cam")}
-              onImport={() => pressImport("import")}
-            />
+            <>
+              {tab === "label" && isHolding && online && (
+                <HeldPhotos
+                  count={held.length}
+                  failed={read.failed}
+                  onRetry={read.retry}
+                />
+              )}
+              <DropBody
+                tab={tab}
+                onFiles={(files) => void takeFiles(files)}
+                onChoose={choose}
+                onType={() => pressImport("type")}
+                onPasteRecipe={() => {
+                  // CAPTURE-8: as `goImport`, once the dialog's entry is off.
+                  onOpenChange(false);
+                  afterHistorySettles(() =>
+                    navigate.push("/recipes/new?from=paste"),
+                  );
+                }}
+                onWebcam={() => setView("cam")}
+                onImport={() => pressImport("import")}
+              />
+            </>
           ) : view === "cam" ? (
             <WebcamCapture
               onCancel={back}
               onShot={(shot) => {
                 setPhoto(shot);
+                setTakenAt(new Date(clockNow()).toISOString());
                 setView("photo");
                 setRun((n) => n + 1);
               }}
@@ -486,10 +619,11 @@ export function AddDialog({
                   {...(current === undefined
                     ? {}
                     : { cellarId: current.id, cellarName: current.name })}
-                  {...(where.place === undefined
+                  {...(sure === undefined
                     ? {}
-                    : { contextPlace: where.place })}
+                    : { contextPlace: { id: sure.id, name: sure.name } })}
                   initialPhoto={photo ?? undefined}
+                  initialPhotoTakenAt={takenAt ?? undefined}
                   onScanAsMenu={(shot) => {
                     setTab("menu");
                     setPhoto(shot ?? null);
@@ -511,6 +645,44 @@ export function AddDialog({
         </div>
       </div>
     </ResponsiveDialog>
+  );
+}
+
+/** R-565: photos picked before the cellar list has answered. */
+function HeldPhotos({
+  count,
+  failed,
+  onRetry,
+}: {
+  count: number;
+  failed: boolean;
+  onRetry: () => void;
+}) {
+  const waiting = `${count} photo${count > 1 ? "s are" : " is"} waiting`;
+  return (
+    <div
+      data-slot="held-photos"
+      role={failed ? "alert" : "status"}
+      className="flex min-h-11 items-center justify-between gap-3 rounded-md bg-surface-1 px-3 py-2"
+    >
+      <p className="t-cap text-ink-2">
+        {failed ? (
+          <>
+            <span className="t-head block text-ink">
+              Couldn’t load your cellars
+            </span>
+            {waiting}
+          </>
+        ) : (
+          `Loading your cellars. ${waiting}.`
+        )}
+      </p>
+      {failed && (
+        <Button variant="outline" onClick={onRetry}>
+          Try again
+        </Button>
+      )}
+    </div>
   );
 }
 
@@ -580,7 +752,13 @@ function DropBody({
           <p className="t-cap flex items-center gap-1.5 text-ink-2">
             or paste {w.what} <Kbd keys="⌘ V" />
           </p>
-          <div className="mt-3 grid w-full max-w-[360px] grid-cols-1 gap-3 sm:grid-cols-2">
+          <div
+            className={cn(
+              "mt-3 grid w-full max-w-[360px] grid-cols-1 gap-3",
+              // R-494: Menu's one button is centred under its words.
+              tab === "menu" ? "justify-items-center" : "sm:grid-cols-2",
+            )}
+          >
             <Button variant="outline" onClick={onChoose}>
               <Photo aria-hidden />
               {tab === "label" ? "Choose photos" : "Choose a photo"}

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
+import { addRefused } from "@/components/common/OnboardingWizard/draft-bottles";
 import {
-  type AddBottle,
   answerNone,
   type CandidateItem,
   fileCandidate,
@@ -11,23 +11,25 @@ const A: CandidateItem = { id: "item-a", type: "WINE", name: "A" };
 const B: CandidateItem = { id: "item-b", type: "WINE", name: "B" };
 const STRANGER: CandidateItem = { id: "item-x", type: "WINE", name: "X" };
 
-const bottleIds = async () => ["bottle-1"];
+type Add = Parameters<typeof fileCandidate>[0]["add"];
 
 const recorder = () => {
   const calls: string[] = [];
-  const adds: Parameters<AddBottle>[0][] = [];
+  const adds: Parameters<Add>[] = [];
   const resolves: Parameters<ResolveCandidate>[0][] = [];
-  const add: AddBottle = async (variables) => {
+  const add: Add = async (cellarId, quantity) => {
     calls.push("add");
-    adds.push(variables);
-    return {
-      data: {
-        addItemToCellar: {
-          __typename: "CellarItem",
-          id: variables.input.cellarItemId,
-        },
-      },
-    };
+    adds.push([cellarId, quantity]);
+    return cellarId === null
+      ? { count: 0, cellarItemIds: [] }
+      : {
+          batchId: "batch-1",
+          count: quantity,
+          cellarItemIds: Array.from(
+            { length: quantity },
+            (_, n) => `bottle-${n + 1}`,
+          ),
+        };
   };
   const resolve: ResolveCandidate = async (variables) => {
     calls.push("resolve");
@@ -53,53 +55,42 @@ describe("fileCandidate (MC-whichone, L66)", () => {
       cellarId: "cellar-mine",
       item: B,
       candidates: [A, B],
-      bottleIds: async () => ["bottle-1"],
     });
     expect(r.calls).toEqual(["add", "resolve"]);
-    expect(r.adds).toEqual([
-      {
-        cellarId: "cellar-mine",
-        input: {
-          item: { id: "item-b", type: "WINE" },
-          cellarItemId: "bottle-1",
-        },
-      },
-    ]);
+    expect(r.adds).toEqual([["cellar-mine", 1]]);
     expect(r.resolves).toEqual([{ onboardingId: "ob-1", itemId: "item-b" }]);
-    expect(filed).toEqual({ item: B, cellarItemId: "bottle-1" });
+    expect(filed).toEqual({
+      item: B,
+      cellarItemId: "bottle-1",
+      batchId: "batch-1",
+      count: 1,
+    });
   });
 
-  test("H-86: a counted draft lands its count once, a retry included", async () => {
+  test("H-86: a counted draft is one add of its count; refused, it is not answered", async () => {
     const r = recorder();
-    const shelf = new Set<string>();
     let failing = true;
-    const add: AddBottle = async (variables) => {
-      const id = variables.input.cellarItemId;
-      if (failing && id === "bottle-7") {
-        return { data: { addItemToCellar: { __typename: "ConflictError" } } };
-      }
-      shelf.add(id);
-      return r.add(variables);
-    };
     const file = () =>
       fileCandidate({
-        add,
+        add: async (cellarId, quantity) => {
+          if (failing) throw new Error("That bottle wasn’t added.");
+          return r.add(cellarId, quantity);
+        },
         resolve: r.resolve,
         onboardingId: "ob-1",
         cellarId: "cellar-mine",
         item: B,
         candidates: [A, B],
         quantity: 8,
-        bottleIds: async (count) =>
-          Array.from({ length: count }, (_, index) => `bottle-${index}`),
       });
-    await expect(file()).rejects.toThrow();
+    await expect(file()).rejects.toThrow("wasn’t added");
     expect(r.resolves).toEqual([]);
     failing = false;
     const filed = await file();
-    expect(shelf.size).toBe(8);
-    expect(filed.cellarItemId).toBe("bottle-0");
-    expect(filed.cellarItemIds).toEqual([...shelf].sort());
+    expect(r.adds).toEqual([["cellar-mine", 8]]);
+    expect(filed.count).toBe(8);
+    expect(filed.cellarItemId).toBe("bottle-1");
+    expect(filed.cellarItemIds).toHaveLength(8);
     expect(r.resolves).toHaveLength(1);
   });
 
@@ -113,7 +104,6 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: "cellar-mine",
         item: STRANGER,
         candidates: [A, B],
-        bottleIds,
       }),
     ).rejects.toThrow("isn't one of");
     expect(r.calls).toEqual([]);
@@ -121,11 +111,9 @@ describe("fileCandidate (MC-whichone, L66)", () => {
 
   test("a refused add (not your cellar) throws and never answers", async () => {
     const r = recorder();
-    const add: AddBottle = async () => ({
-      data: {
-        addItemToCellar: { __typename: "ForbiddenError", message: "no" },
-      },
-    });
+    const add: Add = async () => {
+      throw addRefused("FORBIDDEN");
+    };
     await expect(
       fileCandidate({
         add,
@@ -134,7 +122,6 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: "someone-elses",
         item: A,
         candidates: [A],
-        bottleIds,
       }),
     ).rejects.toThrow("Pick another one");
     expect(r.resolves).toEqual([]);
@@ -155,11 +142,10 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId: null,
         item: A,
         candidates: [A],
-        bottleIds,
       }),
     ).rejects.toThrow("isn't yours");
     // No cellar: no bottle is filed, only the answer.
-    expect(r.adds).toEqual([]);
+    expect(r.adds).toEqual([[null, 0]]);
   });
 
   test("VM-4: a refusal never shows the server's words, and says what is in", async () => {
@@ -180,7 +166,6 @@ describe("fileCandidate (MC-whichone, L66)", () => {
         cellarId,
         item: A,
         candidates: [A],
-        bottleIds,
       }).catch((error: Error) => error.message);
     expect(await said(null)).toBe(
       "This was already answered somewhere else. Nothing was added.",

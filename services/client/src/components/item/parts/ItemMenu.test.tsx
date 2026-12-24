@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import type { MenuBottle } from "./ItemMenu";
 
 GlobalRegistrator.register({ url: "http://localhost/item" });
 (
@@ -43,10 +44,19 @@ mock.module("@/components/app/BottomSheet", () => ({
   },
 }));
 mock.module("@/components/app/useNavigate", () => ({
-  useNavigate: () => ({ push: () => {}, replace: () => {} }),
+  useNavigate: () => ({
+    push: () => {},
+    replace: (href: string) => wentTo.push(href),
+  }),
 }));
+const wentTo: string[] = [];
+let refreshes = 0;
+const pane = await import("./pane-refresh");
 mock.module("./pane-refresh", () => ({
-  useRefreshAfterWrite: () => () => {},
+  ...pane,
+  useRefreshAfterWrite: () => () => {
+    refreshes += 1;
+  },
   paneQuery: () => async () => null,
 }));
 const files = await import("@/lib/api/files");
@@ -135,13 +145,27 @@ mock.module("@/components/shell/DesktopHeader", () => ({
   ),
 }));
 
+const writes = await import("./item-writes");
+mock.module("./item-writes", () => ({
+  ...writes,
+  removeBottle: async () => ({ ok: true, undo: async () => ({ ok: true }) }),
+}));
+
 const { ItemMenu } = await import("./ItemMenu");
 const { ItemTop } = await import("./ItemTop");
 
 let root: ReturnType<typeof createRoot>;
 let container: HTMLElement;
 let setOpen: (open: boolean) => void = () => {};
-function Page() {
+const BOTTLE: MenuBottle = {
+  id: "b-1",
+  cellarId: "c-1",
+  isOwner: true,
+  openAt: null,
+  emptyAt: null,
+  percentageRemaining: 100,
+};
+function Page({ nextUp = null }: { nextUp?: MenuBottle | null }) {
   const [open, set] = React.useState(false);
   setOpen = set;
   return (
@@ -155,6 +179,7 @@ function Page() {
       addableCellars={[]}
       held={1}
       selected={null}
+      nextUp={nextUp}
       myReview={null}
     />
   );
@@ -219,6 +244,36 @@ test("R-50: and the photo sheet, opened again for a second photo", async () => {
   expect(photo.open).toBe(true);
 });
 
+for (const [where, isPane, expected] of [
+  [
+    "the item's page goes to the bottle's cellar",
+    false,
+    ["/cellars/c-1/items"],
+  ],
+  ["R-462: the pane stays in the list it was opened from", true, []],
+] as const) {
+  test(`Remove: ${where}`, async () => {
+    wentTo.length = 0;
+    refreshes = 0;
+    const page = <Page nextUp={BOTTLE} />;
+    await act(async () =>
+      root.render(
+        isPane ? (
+          <pane.PaneRefreshProvider value={() => {}}>
+            {page}
+          </pane.PaneRefreshProvider>
+        ) : (
+          page
+        ),
+      ),
+    );
+    await choose(/^Remove/);
+    await act(async () => new Promise((done) => setTimeout(done, 50)));
+    expect(wentTo).toEqual([...expected]);
+    expect(refreshes).toBe(1);
+  });
+}
+
 const turn = (to: boolean) =>
   act(async () => {
     wide = to;
@@ -280,3 +335,100 @@ for (const from of ["phone", "desktop"] as const) {
     wide = false;
   });
 }
+
+test("R-543: without keys the desktop menu draws none", async () => {
+  wide = true;
+  await act(async () =>
+    root.render(
+      <ItemMenu
+        open
+        onOpenChange={() => {}}
+        itemId="item-1"
+        itemType="WINE"
+        itemName="Krug"
+        editHref={null}
+        addableCellars={[{ id: "c-1", name: "Garage" }]}
+        held={1}
+        selected={null}
+        myReview={null}
+        trigger={<button type="button">More</button>}
+        keys={false}
+      />,
+    ),
+  );
+  const menu = document.querySelector('[role="menu"]');
+  expect(menu).not.toBeNull();
+  expect(menu?.querySelector("kbd, [data-slot=kbd]")).toBeNull();
+  wide = false;
+});
+
+test("R-543: over a pane, the open menu's keys are its own", async () => {
+  wide = true;
+  const reached: string[] = [];
+  await act(async () =>
+    root.render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: the app element.
+      <div onKeyDown={(event) => reached.push(event.key)}>
+        <ItemMenu
+          open
+          onOpenChange={() => {}}
+          itemId="item-1"
+          itemType="WINE"
+          itemName="Krug"
+          editHref={null}
+          addableCellars={[{ id: "c-1", name: "Garage" }]}
+          held={1}
+          selected={null}
+          myReview={null}
+          trigger={<button type="button">More</button>}
+          keys={false}
+        />
+      </div>,
+    ),
+  );
+  const lines = [
+    ...document.querySelectorAll<HTMLElement>('[role="menuitem"]'),
+  ];
+  const type = (key: string) =>
+    act(async () => {
+      document.activeElement?.dispatchEvent(
+        new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+      );
+    });
+  lines[0]?.focus();
+  await type("ArrowDown");
+  expect(document.activeElement === lines[1]).toBe(true);
+  await type("ArrowUp");
+  await type("ArrowUp");
+  expect(document.activeElement === lines.at(-1)).toBe(true);
+  await type("h");
+  expect(reached).toEqual([]);
+  wide = false;
+});
+
+test("R-498: every line of the desktop More menu leads with its icon", async () => {
+  wide = true;
+  await act(async () =>
+    root.render(
+      <ItemTop
+        parent="/cellars/c-1"
+        itemId="item-1"
+        itemType="WINE"
+        itemName="Krug"
+        editHref={null}
+        addableCellars={[{ id: "c-1", name: "Garage" }]}
+        held={1}
+        selected={null}
+        myReview={null}
+      />,
+    ),
+  );
+  await press(/^More/);
+  const lines = [...document.querySelectorAll('[role="menuitem"]')];
+  expect(lines.length).toBeGreaterThan(2);
+  for (const line of lines) {
+    expect(line.firstElementChild?.tagName.toLowerCase()).toBe("svg");
+    expect(line.firstElementChild?.getAttribute("aria-hidden")).toBe("true");
+  }
+  wide = false;
+});

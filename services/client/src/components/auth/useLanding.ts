@@ -13,6 +13,10 @@ import { useCallback, useState } from "react";
  * `landing` stays true until the page is gone, so the form keeps its spinner
  * the whole way (shell-2). `replace`, so Back does not walk into the sign-in
  * page behind a live session and bounce straight forward again.
+ *
+ * R-310: never a step back to the page's own entry, though that leaves it in
+ * the history twice (XB-2). The browser may show that entry as it was, from
+ * its back/forward cache or its HTTP cache: signed out, or somebody else's.
  */
 export function useLanding(destination: string): {
   land: () => void;

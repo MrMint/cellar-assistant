@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { SomeStayed } from "@/components/common/OnboardingWizard/undo-file";
 import {
   type CaptureDeps,
   type CaptureOutcome,
@@ -166,6 +167,44 @@ describe("createCaptureQueue", () => {
     expect(undos).toEqual([
       { cellarId: "cellar-1", cellarItemId: "ci-a", draftId: "ob-a" },
     ]);
+  });
+
+  const batchRow = async (fail?: Error) => {
+    const { deps, answer } = manual();
+    const asked: unknown[] = [];
+    const queue = createCaptureQueue("cellar-1", {
+      ...deps,
+      undo: async (bottle) => {
+        asked.push(bottle);
+        if (fail !== undefined) throw fail;
+      },
+    });
+    queue.add([photo("a")]);
+    await answer("a", { kind: "which", onboardingId: "ob-a" });
+    const id = queue.snapshot().rows[0]?.id ?? "";
+    // Its bottles are in, though which they are couldn't be read.
+    queue.settle(id, { status: "added", batchId: "batch-1", draftDone: true });
+    return { queue, id, asked };
+  };
+
+  test("a batch whose bottles' ids got lost is undone by the batch", async () => {
+    const { queue, id, asked } = await batchRow();
+    await queue.undo(id);
+    expect(asked).toEqual([
+      { cellarId: "cellar-1", batchId: "batch-1", draftId: "ob-a" },
+    ]);
+    expect(queue.snapshot().rows[0]?.status).toBe("undone");
+  });
+
+  test("an Undo that left some in: the row stays added, and isn't asked again", async () => {
+    const { queue, id, asked } = await batchRow(new SomeStayed("1 stayed."));
+    await expect(queue.undo(id)).rejects.toThrow("1 stayed.");
+    expect(queue.snapshot().rows[0]).toMatchObject({
+      status: "added",
+      busy: false,
+    });
+    await queue.undo(id);
+    expect(asked).toHaveLength(1);
   });
 
   test("two quick Undo taps take one bottle out", async () => {

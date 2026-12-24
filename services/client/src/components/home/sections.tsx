@@ -8,21 +8,28 @@ import { WhereBlock } from "@/app/(authenticated)/(home)/WhereBlock";
 import { SearchCollectionStatsQuery } from "@/components/search/queries";
 import { readFragment } from "@/lib/api/graphql";
 import { unwrapResult } from "@/lib/api/result";
+import { DrinkTonightQuery } from "@/lib/api/tonight";
 import { apiServerQuery } from "@/lib/api/urql-server";
 import { FIXTURE_NOW_COOKIE, makeClock } from "@/lib/clock";
 import { getGeolocationFromCookie } from "@/lib/geo-cookie/server";
+import { ALL_BOTTLES_HREF } from "@/lib/links";
+import { getTimeZoneFromCookie } from "@/lib/time-zone/server";
 import type { AiJob } from "./ai-jobs";
 import { ContinueSection } from "./ContinueShelf";
+import { CountDoor } from "./CountDoor";
 import { openBottlesFromNodes } from "./continue";
+import { DrinkTonightHere } from "./DrinkTonight";
+import { firstTonight, hasTonight, tonightAnswer } from "./drink-tonight";
 import { ActivityLoadError, FriendsFeed } from "./FriendsFeed";
 import { HomeInbox } from "./HomeInbox";
-import { isNewPerson, itemCountLine } from "./landing";
+import { hasNoBottles, isNewPerson, itemCountLine } from "./landing";
 import { NearbySection } from "./NearbySection";
 import { NEAR_READ, type NearPlace, nearPlacesFromNodes } from "./near";
 import {
   AiJobFieldsFragment,
   FEED_PAGE_SIZE,
   HomeContinueQuery,
+  HomeFinishedQuery,
   HomeFriendsFeedQuery,
   HomeNearbyPlacesQuery,
   OPEN_BOTTLES_READ,
@@ -48,6 +55,15 @@ const readStats = cache(() =>
     .then((data) => data.me?.collectionStats)
     .catch(() => undefined),
 );
+
+/** How many are finished, asked only when none are left (YB-8). */
+const readFinished = cache(async (): Promise<number> => {
+  const stats = await readStats();
+  if (stats === undefined || !hasNoBottles(stats)) return 0;
+  return await apiServerQuery(HomeFinishedQuery)
+    .then((data) => data.me?.finished.bottleCount ?? 0)
+    .catch(() => 0);
+});
 
 const readTop = cache(() => apiServerQuery(HomeTopQuery).catch(() => null));
 
@@ -88,6 +104,26 @@ const readNearby = cache(async () => {
 });
 
 /**
+ * Drink tonight's three, for every cellar of yours: which one you are at is
+ * known only in the browser (T2). The rest of the list stays here; the sheet
+ * reads it as it opens. Whose tonight it is takes their zone: before their
+ * browser has written it nothing is read, and the row asks from there (R-352).
+ */
+const readTonight = cache(async () => {
+  const zone = await getTimeZoneFromCookie();
+  const read = async (timeZone: string) =>
+    tonightAnswer(
+      await apiServerQuery(DrinkTonightQuery, { timeZone, cellarId: null }),
+      await requestNow(),
+      timeZone,
+    );
+  return {
+    zone,
+    first: zone === null ? null : await firstTonight(read(zone)),
+  };
+});
+
+/**
  * Start every Home read at once, before the page awaits anything. The
  * sections then await promises already in flight; what each renders, and
  * when it fails, is unchanged.
@@ -95,6 +131,7 @@ const readNearby = cache(async () => {
 export function preloadHome(): void {
   void readStats();
   void readTop();
+  void readTonight().catch(() => undefined);
   void readOpenBottles();
   void readFriendsFeed();
   void readNearby().catch(() => undefined);
@@ -118,20 +155,48 @@ const requestNow = async (): Promise<number> => {
   }).now();
 };
 
-/** "240 items" under the greeting; "No items yet" for a new person (HOM-7, HOM-16). */
+/**
+ * With one cellar there is nothing to gather: Home's doors to All bottles go
+ * to that cellar. `myCellars` leads with your own.
+ */
+const readOnlyCellar = async (cellarCount: number): Promise<string | null> => {
+  if (cellarCount !== 1) return null;
+  const mine = unwrapResult((await readTop())?.myCellars, "CellarConnection");
+  return mine.ok ? (mine.data.edges[0]?.node.id ?? null) : null;
+};
+
+/**
+ * "240 bottles" under the greeting, a door to all of them (All-bottles
+ * `door-home`); "No bottles yet" for a new person, who has none to see
+ * (HOM-7, HOM-16).
+ */
 export async function CollectionLine({
   inline = false,
 }: {
-  /** The desktop header's meta line, which is its own `p` already. */
+  /** In the desktop header, which sets its type. */
   inline?: boolean;
 }) {
   const stats = await readStats();
   if (stats === undefined) return null;
-  if (inline) return <span className="tabular">{itemCountLine(stats)}</span>;
+  const finished = await readFinished();
+  const line = itemCountLine(stats, finished);
+  if (isNewPerson(stats, finished)) {
+    return inline ? (
+      <span className="inline-flex h-9 items-center">{line}</span>
+    ) : (
+      <p className="t-cap m-0 animate-in fade-in text-ink-2 duration-(--ca-dur-medium) ease-enter">
+        {line}
+      </p>
+    );
+  }
+  const only = await readOnlyCellar(stats.cellarCount);
   return (
-    <p className="t-cap tabular m-0 animate-in fade-in text-ink-2 duration-(--ca-dur-medium) ease-enter">
-      {itemCountLine(stats)}
-    </p>
+    <CountDoor
+      href={only === null ? ALL_BOTTLES_HREF : `/cellars/${only}/items`}
+      inline={inline}
+    >
+      {line}
+    </CountDoor>
   );
 }
 
@@ -148,7 +213,9 @@ export async function NewPersonGate({
   full: ReactNode;
 }) {
   const stats = await readStats();
-  if (stats === undefined || !isNewPerson(stats)) return full;
+  if (stats === undefined || !isNewPerson(stats, await readFinished())) {
+    return full;
+  }
   return first;
 }
 
@@ -159,6 +226,13 @@ export async function NewPersonGate({
  */
 export function WhereSection() {
   return <WhereBlock />;
+}
+
+/** Drink tonight's row; nothing when nothing fits, or the read failed. */
+export async function TonightSection() {
+  const { first, zone } = await readTonight();
+  if (zone !== null && !hasTonight(first)) return null;
+  return <DrinkTonightHere first={first} zone={zone} />;
 }
 
 /** The To finish row (HOM-5), and the AI jobs the shell's watcher follows. */
@@ -191,9 +265,11 @@ export async function ContinueSectionServer() {
   // After the read, which waited for the request (F-25): the clock is safe.
   // MC-clock, not `Date.now()` (H-43).
   const now = await requestNow();
+  const stats = await readStats();
   return (
     <ContinueSection
       bottles={bottles}
+      cellarCount={stats?.cellarCount}
       total={data?.me?.openBottles.totalCount ?? bottles.length}
       serverNow={now}
     />

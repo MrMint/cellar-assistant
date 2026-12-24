@@ -34,6 +34,7 @@ import type { TableName } from "./schema/index.ts";
  */
 export const ACTOR_WRITERS = [
   "BarcodeActor",
+  "BottleBatchJobActor",
   "BrandActor",
   "BudgetActor",
   "CategoryVectorsActor",
@@ -162,6 +163,8 @@ export const TABLE_WRITERS = {
   friend_invites: "UserActor",
   // B15C (H-119): account settings — the default privacy of a new cellar.
   user_settings: "UserActor",
+  // qa2 PR 2 (Drink tonight): drinks put away until 5 am.
+  drink_tonight_skips: "UserActor",
 
   item_onboardings: "ItemOnboardingActor",
   barcodes: "BarcodeActor",
@@ -204,6 +207,9 @@ export const TABLE_WRITERS = {
   api_usage_log: "BudgetActor",
 
   jobs: "JobActor",
+  // qa2 PR 2: a batch's rows. Its header is the `jobs` row, which stays
+  // `JobActor`'s: the subclass writes it through the base class.
+  batch_entries: "BottleBatchJobActor",
 
   // Infrastructure (§3).
   outbox: "infrastructure:outbox",

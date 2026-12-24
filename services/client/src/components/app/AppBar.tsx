@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   type ReactNode,
   useCallback,
@@ -20,10 +20,10 @@ import { BottomSheet } from "./BottomSheet";
 import { IconButton, type IconButtonProps } from "./IconButton";
 import { type AppIcon, ChevronLeft, More } from "./icons";
 import { Link } from "./Link";
-import { canGoBack } from "./nav-history";
 import { GlassDisc } from "./overlays/GlassDisc";
 import { PRESS_CLASS, pressFeedback } from "./overlays/press";
 import { MeAvatar } from "./TabBar";
+import { useBack } from "./useBack";
 import { useNavigate } from "./useNavigate";
 
 export type AppBarAction = {
@@ -36,12 +36,16 @@ export type AppBarAction = {
 export type AppBarOverflowItem = {
   label: string;
   onSelect: () => void;
+  /** Before the label (R-498); a menu gives every line one, or none. */
+  icon?: AppIcon;
   /** Danger text; keep Delete last (design §2, detail screens). */
   destructive?: boolean;
 };
 
 export type AppBarProps = {
   title?: ReactNode;
+  /** One line under a string title, beside Back: "190 rated". */
+  meta?: ReactNode;
   /**
    * Where Back goes when there is no in-app page behind this one (a cold
    * open of a deep link). Omit on tab roots: no Back is drawn without either
@@ -49,8 +53,8 @@ export type AppBarProps = {
    */
   parent?: string;
   /**
-   * Back's accessible name, naming where it goes ("Back to Lists", H5-32):
-   * the boards name the parent. Defaults to "Back".
+   * Back's accessible name when it goes to `parent` ("Back to Lists", H5-32).
+   * Going anywhere else it says "Back" (LB51), which is also the default.
    */
   backLabel?: string;
   /**
@@ -88,8 +92,9 @@ export type AppBarProps = {
    */
   tone?: "page" | "photo";
   /**
-   * Sticks to the top of the scroller and takes the bar shadow once the
-   * content scrolls under it (KIT § 2).
+   * On a phone, sticks to the top of the scroller and takes the bar shadow
+   * once the content scrolls under it (KIT § 2); a string title is then the
+   * small one (R-485).
    */
   sticky?: boolean;
   className?: string;
@@ -128,8 +133,7 @@ function useStuck(
 
 /**
  * The page header (N26): a real Back, a title, at most two actions and a
- * `⋯` overflow. Back uses the in-app history (`navigate.back()`) when there is
- * one and the declared `parent` otherwise, so a deep link opened cold in the
+ * `⋯` overflow. Back uses the in-app history (`useBack`) when there is one and the declared `parent` otherwise, so a deep link opened cold in the
  * standalone PWA never strands the user.
  *
  * The collapsing large title waits for B02; this is the compact bar.
@@ -139,8 +143,9 @@ const CLOSE_FALLBACK_MS = 600;
 
 export function AppBar({
   title,
+  meta,
   parent,
-  backLabel = "Back",
+  backLabel,
   root = false,
   largeTitle = false,
   actions = [],
@@ -157,7 +162,6 @@ export function AppBar({
   const router = useRouter();
   const navigate = useNavigate();
   const desktop = useMediaQuery(breakpointUp("md"));
-  const pathname = usePathname();
   const [sheetOpen, setSheetOpen] = useState(false);
   // An overflow item chosen on a phone runs only after the sheet has closed:
   // its action often opens a ConfirmSheet, and a second modal mounting while
@@ -175,28 +179,25 @@ export function AppBar({
     const id = window.setTimeout(runPending, CLOSE_FALLBACK_MS);
     return () => window.clearTimeout(id);
   }, [sheetOpen, runPending]);
-  // Read after mount: sessionStorage does not exist on the server, and a
-  // Back that appeared only on the client would be a hydration mismatch.
-  // `null` until then: unknown.
-  const [hasHistory, setHasHistory] = useState<boolean | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-read on every route change.
-  useEffect(() => setHasHistory(canGoBack()), [pathname]);
-  const showBack = !root && (parent !== undefined || hasHistory === true);
+  // Known after mount: a Back that appeared only on the client would be a
+  // hydration mismatch.
+  const back = useBack(parent, backLabel);
+  const showBack = !root && (parent !== undefined || back.hasPage === true);
   // Until history is known, a page with no `parent` keeps Back's 44 px slot,
   // so the title does not jump right when Back appears after hydration
   // (visual audit 12). Only a cold deep link then gives the slot back.
-  const reserveBack = !root && !showBack && hasHistory === null;
+  const reserveBack = !root && !showBack && back.hasPage === null;
 
   const goBack = () => {
-    if (canGoBack()) navigate.back();
-    else if (parent !== undefined) navigate.push(parent);
+    if (!back.goBack() && parent !== undefined) navigate.push(parent);
   };
   // A cold deep link's Back is a push to `parent`: start its prefetch at the
   // pointerdown, as every in-app link does (X24). History Back needs none.
   const warmBack = () => {
-    if (!canGoBack() && parent !== undefined) router.prefetch(parent);
+    if (back.hasPage !== true && parent !== undefined) router.prefetch(parent);
   };
 
+  const hasMeta = meta !== undefined && meta !== null;
   const trailing = actions.filter((a): a is AppBarAction => a !== undefined);
 
   return (
@@ -211,10 +212,11 @@ export function AppBar({
           "absolute inset-x-0 top-0 z-10 px-3 pt-[calc(env(safe-area-inset-top)+12px)]",
         // F-238: the scroller pads 16 and its sticky edge is inside that
         // padding, so `top-0` pinned the bar 16 below where its `-mt-4` puts
-        // it, over the large title. `-top-4` pins it where it sits.
+        // it, over the large title. `-top-4` pins it where it sits. `z-20`: a
+        // row's own controls are `z-10`, and pass under it.
         sticky &&
           !photo &&
-          "sticky -top-4 z-10 -mx-4 -mt-4 bg-background px-4 pt-4 pb-2 transition-shadow duration-(--ca-dur-short) data-[stuck]:shadow-bar",
+          "sticky -top-4 z-20 -mx-4 -mt-4 bg-background px-4 pt-4 pb-2 transition-shadow duration-(--ca-dur-short) data-[stuck]:shadow-bar md:static md:data-[stuck]:shadow-none",
         className,
       )}
     >
@@ -222,7 +224,7 @@ export function AppBar({
         {showBack && (
           <BarButton
             photo={photo}
-            aria-label={backLabel}
+            aria-label={back.label}
             onClick={goBack}
             onPointerDown={warmBack}
             className={photo ? undefined : "-ml-3"}
@@ -241,17 +243,36 @@ export function AppBar({
         {/* Over a photo the title is for screen readers only, but the spacer
             stays in flow so the ⋯ sits at the right (F-47). */}
         <div className="min-w-0 flex-1">
-          <div className={cn(photo && "sr-only")}>
+          <div
+            className={cn(
+              photo && "sr-only",
+              // R-505: the small title and its count stand as tall as the
+              // large one (20 + 12 for 32). A bar that lost height as it
+              // stuck was given it back by scroll anchoring, unstuck again.
+              stuck && hasMeta && "py-[6px] md:py-0",
+            )}
+          >
             {below ? null : typeof title === "string" ? (
-              <h1
-                className={cn(
-                  "truncate text-ink",
-                  // The boards' screen title is 28/32 at 300 (H5-8).
-                  root && !photo ? "t-large" : "t-screen",
+              <>
+                <h1
+                  className={cn(
+                    "m-0 truncate text-ink",
+                    // The boards' screen title is 28/32 at 300 (H5-8).
+                    root && !photo
+                      ? "t-large"
+                      : stuck
+                        ? "t-head md:t-screen"
+                        : "t-screen",
+                  )}
+                >
+                  {title}
+                </h1>
+                {hasMeta && (
+                  <p className="t-cap tabular m-0 truncate text-ink-2">
+                    {meta}
+                  </p>
                 )}
-              >
-                {title}
-              </h1>
+              </>
             ) : (
               title
             )}
@@ -309,6 +330,7 @@ export function AppBar({
                       pending.current = item.onSelect;
                     }}
                   >
+                    {item.icon && <item.icon aria-hidden />}
                     {item.label}
                   </DropdownMenuItem>
                 ))}
@@ -342,11 +364,14 @@ export function AppBar({
                           setSheetOpen(false);
                         }}
                         className={cn(
-                          "t-body flex min-h-12 w-full items-center rounded-md px-3 text-left hover:bg-raised",
+                          "t-body flex min-h-12 w-full items-center gap-3 rounded-md px-3 text-left hover:bg-raised",
                           PRESS_CLASS,
                           item.destructive ? "text-danger" : "text-ink",
                         )}
                       >
+                        {item.icon && (
+                          <item.icon aria-hidden className="size-5 shrink-0" />
+                        )}
                         {item.label}
                       </button>
                     </li>

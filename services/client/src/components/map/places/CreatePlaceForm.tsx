@@ -48,11 +48,19 @@ import {
 import PhoneInput from "react-phone-number-input/input";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import { IconButton } from "@/components/app/IconButton";
-import { Add, Check, Close, ICON_STROKE, Place } from "@/components/app/icons";
+import {
+  Add,
+  Check,
+  Close,
+  ICON_STROKE,
+  Place,
+  Visible,
+} from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
 import { useNavigate } from "@/components/app/useNavigate";
 import { KIND_ICON } from "@/components/capture/NewPlaceSheet";
 import { NEW_PLACE_KINDS } from "@/components/capture/new-place";
+import { useLeaveOnce } from "@/components/make/leave";
 import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -60,6 +68,7 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
+import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
 import { cn } from "@/lib/utils";
@@ -347,6 +356,8 @@ export function CreatePlaceForm({
     longitude: startLongitude,
   };
   const navigate = useNavigate();
+  const isDesktop = useMediaQuery(breakpointUp("md"));
+  const leaving = useLeaveOnce(navigate);
   const fieldId = useId();
   const idOf = (name: keyof FormFields) => `${fieldId}-${name}`;
   /**
@@ -664,6 +675,7 @@ export function CreatePlaceForm({
       placeId: creationId,
     };
 
+    const leaveSaved = leaving.begin();
     startTransition(async () => {
       if (edit) {
         const { google_place_id: _none, placeId: _id, ...fields } = input;
@@ -673,7 +685,9 @@ export function CreatePlaceForm({
             tone: "success",
             description: UNDER_REVIEW_LINE,
           });
-          navigate.push(`/places/${edit.placeId}`);
+          // Back, not on to the page again: its Back would reopen this form
+          // (R-525).
+          leaveSaved(`/places/${edit.placeId}`);
         } else {
           setServerError({
             error: result.error,
@@ -689,8 +703,12 @@ export function CreatePlaceForm({
         // X27 / D28: saved now, shared once the review approves it.
         notify(`Saved ${input.name.trim()}`, {
           tone: "success",
+          // One of the two says it: from `md` the form has the line over its
+          // button, and the place that opens has it again (R-563).
           description:
-            result.reviewStatus === "APPROVED" ? undefined : UNDER_REVIEW_LINE,
+            result.reviewStatus === "APPROVED" || isDesktop
+              ? undefined
+              : UNDER_REVIEW_LINE,
         });
         openPlace(result.placeId);
       } else {
@@ -765,7 +783,7 @@ export function CreatePlaceForm({
               </h1>
               <IconButton
                 aria-label="Back to place"
-                onClick={() => navigate.push(`/places/${edit.placeId}`)}
+                onClick={() => leaving.leave(`/places/${edit.placeId}`)}
               >
                 <Close />
               </IconButton>
@@ -837,7 +855,9 @@ export function CreatePlaceForm({
           }}
           render={({ field }) => (
             <Field data-invalid={!!errors.name || undefined}>
-              <FieldLabel htmlFor={idOf("name")} className="sr-only">
+              {/* R-488: said from md (the dialog); the phone's sheet has the
+                  placeholder alone (Places-Place add). */}
+              <FieldLabel htmlFor={idOf("name")} className="max-md:sr-only">
                 Name
               </FieldLabel>
               <Input
@@ -892,7 +912,9 @@ export function CreatePlaceForm({
         <div className="flex flex-col gap-1">
           {/* F-184: one row of chips from md (the dialog), the phone's 3x2. */}
           <fieldset className="m-0 grid min-w-0 grid-cols-3 gap-2 border-0 p-0 md:flex md:flex-wrap">
-            <legend className="sr-only">Kind</legend>
+            <legend className="t-cap max-md:sr-only mb-2 p-0 font-medium text-ink">
+              Kind
+            </legend>
             {NEW_PLACE_KINDS.map((kind) => {
               const on = categoriesValue.some(
                 (option) => option.value === kind.category,
@@ -968,6 +990,22 @@ export function CreatePlaceForm({
             {detailsOpen ? "Fewer details" : "More details"}
           </Button>
         </div>
+        {/* R-488 (Map-desktop add): every new place is its adder's alone
+            until the review (X27 / D28). Over the details, so it is in
+            sight while they are open and the form scrolls. */}
+        {!editing && (
+          <p
+            data-slot="who-sees"
+            className="t-body m-0 flex items-center gap-2 text-ink-2 max-md:hidden"
+          >
+            <Visible
+              aria-hidden
+              strokeWidth={ICON_STROKE}
+              className="size-5 shrink-0 text-glyph"
+            />
+            {UNDER_REVIEW_LINE}
+          </p>
+        )}
 
         <div
           id={detailsId}

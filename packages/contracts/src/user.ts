@@ -41,7 +41,9 @@
 import type { ActorDescriptor } from "./actors.ts";
 import type { AiCapabilities } from "./ai.ts";
 import type { BarKind } from "./bar.ts";
+import type { LastBatchArgs } from "./batches.ts";
 import type { Ctx } from "./ctx.ts";
+import type { SkipTonightInput } from "./drink-tonight.ts";
 import type { FriendRequestStatus, PermissionType } from "./enums.ts";
 import { type ItemRef, isItemType, itemActorId } from "./items.ts";
 import type { Page, PageArgs } from "./page.ts";
@@ -630,6 +632,19 @@ export type UserActorInterface = {
     ctx: Ctx,
     input: SetBrewPrefsInput,
   ): Promise<BrewPrefsDto | null>;
+  /**
+   * qa2 PR 2: the id of this user's newest batch of the last day that touched
+   * `cellarId` (or any), or `null`. Self only. `SET_DRAFTS` counts only when
+   * `actions` names it (B11). Read the batch with `BottleBatchJobActor.get`.
+   */
+  lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null>;
+  /**
+   * qa2 PR 2, Drink tonight: put a drink away until 5 am, take it back, take
+   * all back. Self only. Each answers how many are put away now.
+   */
+  skipTonight(ctx: Ctx, input: SkipTonightInput): Promise<number>;
+  unskipTonight(ctx: Ctx, item: ItemRef): Promise<number>;
+  clearTonightSkips(ctx: Ctx): Promise<number>;
 };
 
 export const UserActorDescriptor: ActorDescriptor<UserActorInterface> = {
@@ -678,5 +693,9 @@ export const UserActorDescriptor: ActorDescriptor<UserActorInterface> = {
     counts: {},
     brewPrefs: {},
     setBrewPrefs: {},
+    lastBatch: {},
+    skipTonight: {},
+    unskipTonight: {},
+    clearTonightSkips: {},
   },
 };

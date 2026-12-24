@@ -139,6 +139,33 @@ export const cellarWriteInput = (
   return { ...input, placeId: place?.id ?? null };
 };
 
+/** What the person changed about who shares the cellar, against `was`. */
+const coOwnerChange = (was: readonly string[], now: readonly string[]) => ({
+  added: now.filter((id) => !was.includes(id)),
+  removed: was.filter((id) => !now.includes(id)),
+});
+
+/**
+ * H-170: that change over the co-owners there are now, so somebody added or
+ * removed elsewhere meanwhile stays as they are there.
+ */
+const withCoOwnerChange = (
+  current: readonly string[],
+  { added, removed }: ReturnType<typeof coOwnerChange>,
+): string[] => [
+  ...current.filter((id) => !removed.includes(id)),
+  ...added.filter((id) => !current.includes(id)),
+];
+
+/** A kept draft's change, from the browser's storage. */
+const keptCoOwners = (
+  value: unknown,
+): ReturnType<typeof coOwnerChange> | undefined => {
+  const { added, removed } = (value ?? {}) as Record<string, unknown>;
+  if (!Array.isArray(added) || !Array.isArray(removed)) return undefined;
+  return { added: added.map(String), removed: removed.map(String) };
+};
+
 export type CellarFormProps = {
   onSubmitted: (id: string) => void;
   id?: string;
@@ -220,7 +247,7 @@ export const cellarCountLine = (
  * (`h-s`, the same 24/28 300).
  */
 export const CELLAR_FORM_TITLE =
-  "t-title m-0 min-w-0 flex-1 wrap-break-word font-light tracking-[-0.015em] text-ink";
+  "t-title m-0 min-w-0 flex-1 wrap-break-word text-ink";
 
 /**
  * F-76: a field's label. `t-head` on a phone (Cellars-Shelves `add`); from
@@ -356,7 +383,9 @@ export const CellarForm = ({
   );
   const typed = {
     ...edited,
-    ...(coOwnerIds !== undefined && { co_owners: coOwnerIds }),
+    ...(coOwnerIds !== undefined && {
+      co_owners: coOwnerChange(defaults.co_owners ?? [], coOwnerIds),
+    }),
     ...(placeChanged && { place: values.place }),
     ...(placeText.trim() !== "" && { placeText }),
   };
@@ -371,18 +400,20 @@ export const CellarForm = ({
         ...(now as object | null),
       } as Partial<Record<string, unknown>>;
       const place = keptPlace(draft.place);
+      const coOwners = keptCoOwners(draft.co_owners);
       const privacy = PRIVACY_OPTIONS.find((o) => o.value === draft.privacy);
       reset(
         {
           ...defaults,
           ...(typeof draft.name === "string" && { name: draft.name }),
           ...(privacy !== undefined && { privacy: privacy.value }),
-          ...(Array.isArray(draft.co_owners) && {
-            co_owners: friends
-              .map((friend) => friend.id)
-              .filter((friend) =>
-                (draft.co_owners as unknown[]).includes(friend),
+          ...(coOwners !== undefined && {
+            co_owners: withCoOwnerChange(defaults.co_owners ?? [], {
+              removed: coOwners.removed,
+              added: coOwners.added.filter((added) =>
+                friends.some((friend) => friend.id === added),
               ),
+            }),
           }),
           ...(place !== undefined && defaults.place !== undefined && { place }),
         },
@@ -412,6 +443,7 @@ export const CellarForm = ({
         node.name.trim().toLowerCase() === name.trim().toLowerCase(),
     );
 
+  const readNow = useReread(CellarEditQuery, { cellarId: id ?? "" });
   const [, createCellar] = useMutation(CreateCellarMutation);
   const [, updateCellar] = useMutation(UpdateCellarMutation);
 
@@ -432,6 +464,20 @@ export const CellarForm = ({
           input: { ...input, name: values.name.trim() },
         });
         return { answer: data?.createCellar, error };
+      }
+      if (input.coOwnerIds !== undefined) {
+        // `updateCellar` takes the whole set, so it is made from who shares
+        // the cellar at this moment.
+        const now = await readNow();
+        if (now === undefined) {
+          return { answer: null, error: { message: "", networkError: true } };
+        }
+        const cellar = unwrapResult(now.cellar, "Cellar");
+        if (!cellar.ok) return { answer: now.cellar, error: undefined };
+        input.coOwnerIds = withCoOwnerChange(
+          cellar.data.coOwnerIds,
+          coOwnerChange(defaults.co_owners ?? [], input.coOwnerIds),
+        );
       }
       const { data, error } = await updateCellar({ cellarId: id, input });
       return { answer: data?.updateCellar, error };
@@ -1303,7 +1349,7 @@ export function EditCellarSheet({
       <div data-slot="edit-cellar-sheet">
         {open && (
           <EditCellarFetch
-            key={opened}
+            key={`${cellarId}:${opened}`}
             cellarId={cellarId}
             onClose={() => onOpenChange(false)}
           />
@@ -1326,10 +1372,15 @@ function EditCellarFetch({
   const [read] = useQuery({
     query: CellarEditQuery,
     variables: { cellarId },
-    requestPolicy: "cache-and-network",
+    requestPolicy: "network-only",
   });
+  // H-170: the form opens on the server's answer to this opening. A read
+  // after that, or one that fails, leaves it up.
+  const [opened, setOpened] = useState<typeof read.data>(undefined);
+  const data = opened ?? (read.fetching || read.stale ? undefined : read.data);
+  if (opened === undefined && data !== undefined) setOpened(data);
   const reread = useReread(CellarEditQuery, { cellarId });
-  const failed = read.error !== undefined && read.data === undefined;
+  const failed = read.error !== undefined && data === undefined;
   const { askAgain, asking } = useAskAgain(failed, reread);
 
   if (failed && !asking) {
@@ -1344,10 +1395,10 @@ function EditCellarFetch({
       </div>
     );
   }
-  if (read.data === undefined || session.status === "pending") {
+  if (data === undefined || session.status === "pending") {
     return <SheetLoading />;
   }
-  const result = unwrapResult(read.data.cellar, "Cellar");
+  const result = unwrapResult(data.cellar, "Cellar");
   if (!result.ok) {
     return (
       <p role="alert" className="t-body m-0 pb-4 text-danger">

@@ -13,12 +13,15 @@ import { chunk } from "@/components/capture/import/plan";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { MovedBottleQuery } from "@/components/item/fragments";
 import { unwrapResult } from "@/lib/api/result";
-import { fileBottles } from "./actors/insertCellarItem";
 import { attachDisplayImage } from "./actors/uploadItemImage";
+import { type AddedToCellar, addDraftBottles } from "./draft-batch";
 import {
   addRefusedWords,
   type DraftNow,
+  lookBeforeAdding,
+  readDraftBatch,
   readDraftNow,
+  readFinishBatch,
   UNREACHED,
 } from "./draft-bottles";
 import { DraftItemQuery } from "./queries";
@@ -37,9 +40,14 @@ export type FinishedDraft = DraftNow & {
   placed?: Placed;
   /** The ids of those that aren't in any. */
   missing: readonly string[];
+  /** The batch they went in as, when it was one. */
+  batchId?: string;
+  /** Those it put in: of its batch, else those found. */
+  bottleIds: readonly string[];
 };
 
-const findBottle = async (
+/** The cellar a bottle is in, and its drink. Throws, in words, unread. */
+export const findBottle = async (
   client: Client,
   bottleId: string,
 ): Promise<Placed | null> => {
@@ -68,6 +76,21 @@ export const readFinishedDraft = async (
 ): Promise<FinishedDraft> => {
   const now = await readDraftNow(client, onboardingId);
   if (now === null) throw new Error(addRefusedWords(undefined));
+  // Q1: added as a batch, all of it is in: one missing now was drunk, moved
+  // or taken out since.
+  const { reopenCount } = now;
+  const held =
+    (await readDraftBatch(client, onboardingId, reopenCount)).held ??
+    (await readFinishBatch(client, onboardingId, reopenCount));
+  if (held !== null && held.count > 0) {
+    const batch = { batchId: held.id, bottleIds: held.bottleIds };
+    for (const some of chunk(held.bottleIds, AT_ONCE)) {
+      const found = await Promise.all(some.map((id) => findBottle(client, id)));
+      const placed = found.find((bottle) => bottle !== null);
+      if (placed != null) return { ...now, ...batch, missing: [], placed };
+    }
+    return { ...now, ...batch, missing: [] };
+  }
   const ids = Array.from({ length: now.quantity }, (_, index) =>
     draftBottleId(onboardingId, now.reopenCount, index),
   );
@@ -81,7 +104,12 @@ export const readFinishedDraft = async (
       else if (id !== undefined) missing.push(id);
     });
   }
-  return { ...now, missing, ...(placed === undefined ? {} : { placed }) };
+  return {
+    ...now,
+    missing,
+    bottleIds: ids.filter((id) => !missing.includes(id)),
+    ...(placed === undefined ? {} : { placed }),
+  };
 };
 
 const CONFIRMED: OnboardingStatus = "CONFIRMED";
@@ -126,20 +154,20 @@ const itemOf = async (
 };
 
 /**
- * Files the draft's missing bottles in `cellarId`, looked for again first:
- * one that landed since (a late answer, another device) is never filed twice.
- * Resolves the ids filed. Throws in words (L9).
+ * Adds the draft's missing bottles to `cellarId`, looked for again first: one
+ * that landed since (a late answer, another device) is never added twice.
+ * Resolves what went in. Throws in words (L9).
  */
 export const addMissingBottles = async (
   client: Client,
   onboardingId: string,
   cellarId: string,
-): Promise<string[]> => {
+): Promise<AddedToCellar> => {
   const draft = await readFinishedDraft(client, onboardingId);
   if (draft.status !== CONFIRMED) {
     throw new Error(REOPENED);
   }
-  if (draft.missing.length === 0) return [];
+  if (draft.missing.length === 0) return { count: 0, cellarItemIds: [] };
   const item =
     draft.placed?.item ?? (await itemOf(client, onboardingId, draft));
   // The bottle matters more than its picture.
@@ -150,10 +178,12 @@ export const addMissingBottles = async (
     undefined,
     draft.frontLabelImageId ?? undefined,
   ).catch(() => undefined);
-  return fileBottles(client, {
+  const { batchId } = await lookBeforeAdding(client, onboardingId);
+  return addDraftBottles(client, {
+    add: { batchId, oneByOne: [] },
     cellarId,
     item,
-    cellarItemIds: draft.missing,
+    quantity: draft.missing.length,
     displayImageId,
   });
 };

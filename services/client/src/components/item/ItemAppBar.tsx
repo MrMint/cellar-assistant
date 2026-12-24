@@ -2,9 +2,7 @@
 
 import { type ComponentProps, forwardRef, useEffect, useState } from "react";
 import { AppBar, type AppBarAction } from "@/components/app/AppBar";
-import { ChevronLeft, More, ShareOut } from "@/components/app/icons";
-import { canGoBack } from "@/components/app/nav-history";
-import { useNavigate } from "@/components/app/useNavigate";
+import { More, ShareOut } from "@/components/app/icons";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
@@ -15,8 +13,8 @@ export type ItemAppBarProps = {
   parent: string;
   /** A visible title (the edit page); the item page leaves it to the hero. */
   title?: string;
-  /** The cellar the page is in: Back's name over a photo. */
-  cellarName?: string;
+  /** Back's name when it goes to `parent` (`AppBar`). */
+  backLabel?: string;
   itemName?: string;
   /** Share this item (the edit page): opens the share sheet with its QR. */
   share?: { itemId: string; itemType: ApiItemType };
@@ -83,7 +81,7 @@ export function useTitleGone(enabled: boolean): boolean {
 export function ItemAppBar({
   parent,
   title,
-  cellarName,
+  backLabel,
   itemName,
   share,
   onMore,
@@ -116,9 +114,7 @@ export function ItemAppBar({
         )
       }
       parent={parent}
-      backLabel={
-        floating && cellarName !== undefined ? `Back to ${cellarName}` : "Back"
-      }
+      backLabel={backLabel}
       tone={floating ? "photo" : "page"}
       actions={[action]}
       // F-78 (WALK-B-24): the bar sits in the scroller's 16 px padding
@@ -194,36 +190,6 @@ export function ItemAppBar({
  */
 export const HEADER_CONTROL =
   "t-head inline-flex h-11 shrink-0 items-center rounded-md border border-edge-2 bg-transparent text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring active:bg-raised";
-
-/**
- * DSA-86 (Cellars-desktop `item`): the desktop header's Back, a chevron and
- * "Back", named for where it goes ("Back to Home Cellar"); the title beside
- * it is the cellar. History Back when there is a page behind this one, else
- * the page's parent (a cold deep link). No breadcrumb trail (L5, A113).
- */
-export function ItemDesktopBack({
-  parent,
-  label = "Back",
-}: {
-  parent: string;
-  label?: string;
-}) {
-  const navigate = useNavigate();
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      className={cn(HEADER_CONTROL, "-ml-1 gap-1 pr-3 pl-2")}
-      onClick={() => {
-        if (canGoBack()) navigate.back();
-        else navigate.push(parent);
-      }}
-    >
-      <ChevronLeft aria-hidden className="size-5" />
-      Back
-    </button>
-  );
-}
 
 /**
  * DSA-89: the desktop header's menu button, drawn outlined with its word,

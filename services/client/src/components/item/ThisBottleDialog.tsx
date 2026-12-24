@@ -1,13 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "urql";
+import { useMutation } from "urql";
 import { ChevronRight, Home, ICON_STROKE } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { blockNoun } from "@/components/cellar/bottle-state";
+import { PourBottleLevelQuery } from "@/components/pour/queries";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import {
   BottleFreshnessFragment,
   BottleFreshnessQuery,
@@ -25,6 +27,7 @@ import {
   moveTargets,
   type UndoableResult,
 } from "./parts/item-writes";
+import { useServerAnswer } from "./parts/server-answer";
 
 type MoveBottle = {
   id: string;
@@ -108,11 +111,6 @@ export function ThisBottleDialog({
   onMoved?: (to: string) => void;
 }) {
   const { id: cellarItemId, cellarId, cellarName } = row;
-  const [{ data, error }] = useQuery({
-    query: BottleFreshnessQuery,
-    variables: { cellarId, cellarItemId },
-    pause: !open,
-  });
   const [, update] = useMutation(UpdateCellarItemMutation);
   const [pending, setPending] = useState(false);
   const [choosing, setChoosing] = useState(false);
@@ -126,11 +124,31 @@ export function ThisBottleDialog({
       setChoosing(false);
     }
   }
+  // H-172: the form mounts on the server's answer to this opening and stays.
+  const opening = `${cellarId}:${cellarItemId}:${opened}`;
+  const asked = {
+    showing: opening,
+    pause: !open,
+    requestPolicy: "network-only",
+  } as const;
+  const variables = { cellarId, cellarItemId };
+  const freshness = useServerAnswer(BottleFreshnessQuery, variables, asked);
+  // The level is the row's until this answers (or when it can't).
+  const levelRead = useServerAnswer(PourBottleLevelQuery, variables, asked);
+  const waiting = freshness === null || levelRead === null;
   const formId = `this-bottle-${cellarItemId}`;
+  const data = freshness?.data;
   const cellar = data?.cellar?.__typename === "Cellar" ? data.cellar : null;
+  const levelCellar = levelRead?.data?.cellar;
+  const level =
+    levelCellar?.__typename === "Cellar" ? levelCellar.item : undefined;
   const node = cellar?.item ?? null;
-  const bottle: FreshnessBottle | null =
-    node === null
+  const [read, setRead] = useState<{
+    opening: string;
+    bottle: FreshnessBottle;
+  } | null>(null);
+  const answer: FreshnessBottle | null =
+    !open || waiting || node === null
       ? null
       : (() => {
           const f = readFragment(BottleFreshnessFragment, node);
@@ -145,9 +163,14 @@ export function ThisBottleDialog({
             priceAmount: f.priceAmount ?? null,
             priceCurrency: f.priceCurrency ?? null,
             location: f.location ?? null,
-            percentageRemaining: row.percentageRemaining ?? null,
+            percentageRemaining:
+              level?.percentageRemaining ?? row.percentageRemaining ?? null,
           };
         })();
+  if (answer !== null && read?.opening !== opening) {
+    setRead({ opening, bottle: answer });
+  }
+  const bottle = read?.opening === opening ? read.bottle : null;
   const noun = blockNoun(itemType);
   const targets = thisBottleMoveTargets(cellars, row);
 
@@ -268,7 +291,12 @@ export function ThisBottleDialog({
           <Button
             variant="outline"
             disabled={pending}
-            onClick={() => onOpenChange(false)}
+            // Cancel drops what was typed; any other way out keeps it (L7).
+            onClick={() => {
+              const form = document.getElementById(formId);
+              if (form instanceof HTMLFormElement) form.reset();
+              onOpenChange(false);
+            }}
           >
             Cancel
           </Button>
@@ -286,7 +314,7 @@ export function ThisBottleDialog({
     >
       {bottle !== null ? (
         <ThisBottleForm
-          key={opened}
+          key={opening}
           bottle={bottle}
           itemType={itemType}
           cellarId={cellarId}
@@ -299,12 +327,16 @@ export function ThisBottleDialog({
             onSaved?.();
           }}
         />
-      ) : error !== undefined ? (
+      ) : !waiting && (data ?? freshness.error) !== undefined ? (
         <p role="alert" className="t-body pb-4 text-ink-2">
           Couldn’t load this {noun.one}. Close it and try again.
         </p>
       ) : (
-        <div aria-busy className="h-64" />
+        <div aria-busy className="h-64">
+          <p className="t-body m-0 inline-flex items-center gap-2 text-ink-2">
+            <Spinner aria-hidden /> Loading…
+          </p>
+        </div>
       )}
     </ResponsiveDialog>
   );

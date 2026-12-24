@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import {
   type Context,
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -21,6 +22,7 @@ import {
   GEOLOCATION_COOKIE_NAME,
   parseGeolocationCookie,
 } from "@/lib/geo-cookie/parse";
+import { onceBackOnline } from "@/lib/pwa/connectivity";
 import { homeCellarIdOf } from "./home-cellar";
 import { CapturePlaceNameQuery } from "./queries";
 
@@ -49,6 +51,8 @@ import { CapturePlaceNameQuery } from "./queries";
 export type Where = {
   cellarId?: string;
   place?: { id: string; name: string };
+  /** `place` is the one whose own page this is (LB13), not a guess. */
+  onPlacePage?: true;
 };
 
 /** How near one of your places has to be for you to be "at" it. */
@@ -58,7 +62,7 @@ export const WHERE_PLACE_WITHIN_METERS = 150;
 export const LAST_CELLAR_KEY = "ca-where-last-cellar";
 
 /** `/cellars/<id>` segments that are routes, not cellars. */
-const NOT_A_CELLAR = new Set(["add"]);
+const NOT_A_CELLAR = new Set(["add", "all", "drink-soon"]);
 
 /** The cellar a route is in: `/cellars/<id>` and anything under it. */
 export const cellarIdFromPath = (
@@ -246,6 +250,7 @@ export const WherePlaceMineQuery = graphql(
       ... on Place {
         id
         createdById
+        primaryCategory
         myInteraction {
           __typename
           id
@@ -437,13 +442,17 @@ export const WhereCellarsQuery = graphql(
 );
 
 /**
- * Plus's href: Add, carrying where you are as `?cellar=` (and `&place=`).
+ * Plus's href: Add, carrying where you are as `?cellar=` (and `&place=`, with
+ * `&at=page` from that place's own page).
  * The add page checks the cellar against the ones you can add to.
  */
 export const captureHrefFor = (where: Where, base = "/add"): string => {
   const params = new URLSearchParams();
   if (where.cellarId !== undefined) params.set("cellar", where.cellarId);
-  if (where.place !== undefined) params.set("place", where.place.id);
+  if (where.place !== undefined) {
+    params.set("place", where.place.id);
+    if (where.onPlacePage === true) params.set("at", "page");
+  }
   const query = params.toString();
   return query === "" ? base : `${base}?${query}`;
 };
@@ -622,7 +631,7 @@ export const forgetWhere = (
  * error for every module that draws ＋.
  */
 const NoUrql = createContext<Partial<Client>>({});
-const UrqlContext: Context<Partial<Client>> =
+export const UrqlContext: Context<Partial<Client>> =
   (urql as { Context?: Context<Partial<Client>> }).Context ?? NoUrql;
 
 const onServer = (): null => null;
@@ -676,20 +685,76 @@ export const wherePickOf = (
 ): WherePick | undefined =>
   raw == null || raw === "" ? undefined : parseWherePick(raw, clock());
 
-/** The sheet's fresh pick, if any. Settles after mount. */
+/**
+ * The sheet's fresh pick, if any. Settles after mount. Its age is checked
+ * again each time what reads it is shown (＋ stays mounted between visits)
+ * or the app comes back to the front.
+ */
 export function useWherePick(): WherePick | undefined {
   const raw = useSyncExternalStore(subscribeLastCellar, pickRawNow, onServer);
-  return useMemo(() => wherePickOf(raw), [raw]);
+  const [over, setOver] = useState<string | null>(null);
+  useEffect(() => {
+    const check = () => {
+      if (raw !== null && wherePickOf(raw) === undefined) setOver(raw);
+    };
+    check();
+    document.addEventListener("visibilitychange", check);
+    return () => document.removeEventListener("visibilitychange", check);
+  }, [raw]);
+  return useMemo(
+    () => (raw === over ? undefined : wherePickOf(raw)),
+    [raw, over],
+  );
 }
+
+/** A weak signal never says it is back: a failed read asks again by then. */
+const ASK_AGAIN_MS = 15_000;
+
+/**
+ * Calls `again` once: when the connection is back, or after
+ * {@link ASK_AGAIN_MS}. Returns what calls it off.
+ */
+export const askAgain = (again: () => void): (() => void) => {
+  let stop = () => {};
+  const go = () => {
+    stop();
+    again();
+  };
+  const timer = setTimeout(go, ASK_AGAIN_MS);
+  const offline = onceBackOnline(window, go);
+  stop = () => {
+    clearTimeout(timer);
+    offline();
+  };
+  return stop;
+};
+
+/** A cellar list with no answer by then has failed. */
+const NO_ANSWER_MS = 15_000;
+
+export type WhereCellarsRead = {
+  readonly cellars: WhereCellar[] | null;
+  /** The last read failed, or never answered: an empty list means nothing. */
+  readonly failed: boolean;
+  /** Asks again now. */
+  readonly retry: () => void;
+};
 
 /**
  * The viewer's cellars they may add to, read through the client directly
- * (see `useWhere`). `null` until the read answers; empty when it fails or
- * there is no client.
+ * (see `useWhere`). `null` until the read answers; empty while it fails (it
+ * is asked again, {@link askAgain}) or when there is no client.
  */
-export function useWhereCellars(): WhereCellar[] | null {
+export const useWhereCellars = (): WhereCellar[] | null =>
+  useWhereCellarsRead().cellars;
+
+/** {@link useWhereCellars}, for who has to tell a failed read from no cellar. */
+export function useWhereCellarsRead(): WhereCellarsRead {
   const client = useContext(UrqlContext);
   const [cellars, setCellars] = useState<WhereCellar[] | null>(null);
+  const [isFailed, setFailed] = useState(false);
+  const [tries, setTries] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `tries` asks again.
   useEffect(() => {
     // No client (tests, the kit gallery): no cellars, rather than waiting.
     if (typeof client.query !== "function") {
@@ -697,17 +762,38 @@ export function useWhereCellars(): WhereCellar[] | null {
       return;
     }
     let live = true;
+    let stop = () => {};
+    const failed = () => {
+      if (!live) return;
+      setFailed(true);
+      setCellars((was) => (was?.length === 0 ? was : []));
+      stop = askAgain(() => setTries((n) => n + 1));
+    };
+    // Torn down, or asking again would only join the read that hangs.
+    const giveUp = setTimeout(() => {
+      const request = urql.createRequest(WhereCellarsQuery, {});
+      const teardown = client.createRequestOperation?.("teardown", request);
+      if (teardown !== undefined) client.reexecuteOperation?.(teardown);
+      failed();
+    }, NO_ANSWER_MS);
     client
       .query(WhereCellarsQuery, {})
       .toPromise()
-      .then(({ data }) => {
+      .then(({ data, error }) => {
+        clearTimeout(giveUp);
         if (!live) return;
         const connection = data?.myCellars;
+        if (connection == null && error !== undefined) {
+          failed();
+          return;
+        }
         if (connection?.__typename !== "CellarConnection") {
           // A failed read trusts no cellar: none is "where you are".
+          setFailed(true);
           setCellars([]);
           return;
         }
+        setFailed(false);
         setCellars(
           writableCellars(
             connection.edges.map(({ node }) => ({
@@ -718,14 +804,20 @@ export function useWhereCellars(): WhereCellar[] | null {
           ),
         );
       })
-      .catch(() => {
-        if (live) setCellars([]);
-      });
+      .catch(failed);
     return () => {
       live = false;
+      clearTimeout(giveUp);
+      stop();
     };
-  }, [client]);
-  return cellars;
+  }, [client, tries]);
+  const retry = useCallback(() => {
+    setFailed(false);
+    // Not known again: empty and not failed would read as no cellar.
+    setCellars((was) => (was?.length === 0 ? null : was));
+    setTries((n) => n + 1);
+  }, []);
+  return { cellars, failed: isFailed, retry };
 }
 
 /**
@@ -733,10 +825,15 @@ export function useWhereCellars(): WhereCellar[] | null {
  * in this browser), so the server render and the first client render agree.
  * Visiting a cellar route the viewer may add to remembers it as the last one.
  */
-export function useWhere(): Where {
+export const useWhere = (): Where => useWhereOf(useWhereCellars());
+
+/**
+ * {@link useWhere} over a list its caller has read, so both answer at once
+ * and trying again asks for both (R-589).
+ */
+export function useWhereOf(cellars: readonly WhereCellar[] | null): Where {
   const pathname = usePathname();
   const routeCellar = cellarIdFromPath(pathname);
-  const cellars = useWhereCellars();
   const writable = useMemo(
     () =>
       cellars === null ? null : new Set(cellars.map((cellar) => cellar.id)),
@@ -858,6 +955,7 @@ export function useWhere(): Where {
       : here?.id === routePlace
         ? here
         : undefined;
+  const onPage = routePlace !== undefined;
   const placeId = place?.id;
   const placeName = place?.name;
   return useMemo(
@@ -865,8 +963,11 @@ export function useWhere(): Where {
       ...(cellarId === undefined ? {} : { cellarId }),
       ...(placeId === undefined || placeName === undefined
         ? {}
-        : { place: { id: placeId, name: placeName } }),
+        : {
+            place: { id: placeId, name: placeName },
+            ...(onPage ? { onPlacePage: true as const } : {}),
+          }),
     }),
-    [cellarId, placeId, placeName],
+    [cellarId, placeId, placeName, onPage],
   );
 }

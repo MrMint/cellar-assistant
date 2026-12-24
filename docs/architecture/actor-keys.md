@@ -385,12 +385,18 @@ its cached result. Different queries never contend.
 
 `MenuMatchJobActor` (derived from the scan id), `PlaceRefreshJobActor`,
 `OnboardingReprocessJobActor`, `RecipePhotoJobActor`, `OvertureReloadJobActor`,
-`VectorReembedJobActor` and `ProbeJobActor` are all keyed by their job's uuid. Each `runBatch` is
-one outbox-delivered turn, bounded by `createBatchBudget`. Several make model calls in-turn:
+`VectorReembedJobActor`, `BottleBatchJobActor` and `ProbeJobActor` are all keyed by their job's
+uuid. Each `runBatch` is one outbox-delivered turn, bounded by `createBatchBudget`. Several make model calls in-turn:
 
 - `MenuMatchJobActor`: up to 25 searches and verification calls per batch, with no declared
   timeout, so the outbox's roughly 125s floor applies;
-- `RecipePhotoJobActor`: the `extract` stage is a vision call.
+- `RecipePhotoJobActor`: the `extract` stage is a vision call;
+- `BottleBatchJobActor` (qa2): key is a batch uuid the client mints, so a retried request is the
+  same batch. `runBatch` does one page, at most 100 bottles or 10 drinks, in 120s; a `drafts` page
+  reaches the model through `ItemOnboardingActor`. `start` runs the first page in its own turn (30s),
+  so a small batch answers finished. `cancel`, `get` and the client's poll queue behind the page
+  running, about 5s for bottles. It calls `CellarActor`, `ItemOnboardingActor`, `ItemActor` and
+  `CheckInActor`, and none of them calls it back, so a batch cannot wait on itself.
 
 The others reach a model through one sync hop (`ItemOnboardingActor.reprocess`,
 `regenerateVector`). **Fine as keys**: a job serialises only its own batches. What they share is

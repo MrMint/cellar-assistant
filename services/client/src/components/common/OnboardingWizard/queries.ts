@@ -169,6 +169,7 @@ export const SaveDraftMutation = graphql(
       ... on ItemOnboarding {
         id
         status
+        reopenCount
         cellarId
         confirmedFields
         vintageAnswer
@@ -205,6 +206,14 @@ export const OnboardingStartMutation = graphql(
         detectedItemType
         toFinishReason
         duplicateChecked
+        refusedItemIds
+        photoTakenAt
+        place {
+          __typename
+          id
+          name
+          displayName
+        }
         candidates(first: 4) {
           edges {
             node {
@@ -231,6 +240,83 @@ export const OnboardingStartMutation = graphql(
   }
 `,
   [ItemOnboardingFragment, ActorErrorFieldsFragment],
+);
+
+/**
+ * LB36: the page goes while its label is read. The two run in turn: the start
+ * is the one under way, and ends when it does.
+ */
+export const KeepReadMutation = graphql(
+  `
+  mutation KeepRead(
+    $onboardingId: ID!
+    $start: StartItemOnboardingInput!
+    $save: SaveDraftInput!
+  ) {
+    startItemOnboarding(input: $start, onboardingId: $onboardingId) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * R-457: the page goes while a look-alike's bottles go in. The same batch
+ * again adds nothing twice, and a save of nothing but the id closes the draft
+ * if its bottles are in, and leaves it asking if they are not.
+ */
+export const SettleAddMutation = graphql(
+  `
+  mutation SettleAdd($add: AddBottlesInput!, $save: SaveDraftInput!) {
+    addBottles(input: $add) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        status
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/**
+ * R-565: {@link SettleAddMutation} for the one bottle of a sure match. The
+ * same bottle id again adds nothing twice.
+ */
+export const SettleBottleMutation = graphql(
+  `
+  mutation SettleBottle(
+    $cellarId: ID!
+    $input: AddCellarItemInput!
+    $save: SaveDraftInput!
+  ) {
+    addItemToCellar(cellarId: $cellarId, input: $input) {
+      __typename
+      ...ActorErrorFields
+    }
+    saveDraft(input: $save) {
+      __typename
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
 );
 
 /**
@@ -280,6 +366,7 @@ export const DraftBottleFragment = graphql(`
   fragment DraftBottle on CellarItem @_unmask {
     __typename
     id
+    createdAt
     item {
       __typename
       id
@@ -303,8 +390,20 @@ export const DraftNowQuery = graphql(
         cellarId
         noCellar
         quantity
+        draftFields
+        confirmedFields
+        vintageAnswer
         frontLabelImageId
+        barcode
+        barcodeType
         updatedAt
+        photoTakenAt
+        place {
+          __typename
+          id
+          name
+          displayName
+        }
       }
       ...ActorErrorFields
     }
@@ -312,6 +411,19 @@ export const DraftNowQuery = graphql(
 `,
   [ActorErrorFieldsFragment],
 );
+
+/** Q1: the batch a draft was added as, and its bottles (99 at most). */
+export const DraftBatchQuery = graphql(`
+  query DraftBatch($id: ID!) {
+    bottleBatch(id: $id) {
+      __typename
+      id
+      status
+      bottlesDone
+      bottleIds
+    }
+  }
+`);
 
 /**
  * WM-1: which of six bottles, by id, are in the person's cellars, and what of.

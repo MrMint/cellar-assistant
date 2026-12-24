@@ -236,17 +236,61 @@ test("the old overview lands on the cellar list: name, count, strip, tiles", asy
     page.locator('#main-content [data-slot="cellar-list-count"]').first(),
   ).toHaveText(/^3 bags · 2 open$/);
   const strip = page.getByRole("group", { name: "Show only" });
-  await expect(strip.getByRole("button", { name: /Open/ })).toContainText("2");
+  const open = strip.getByRole("button", { name: /^Open, 2 / });
+  await expect(open).toHaveAttribute("aria-pressed", "false");
   await expect(strip.getByRole("button", { name: /Tea/ })).toContainText("3");
 
   // Open only: the pair of open Lapsangs on one tile, badged with what is left.
-  await strip.getByRole("button", { name: /Open/ }).click();
+  await open.click();
+  await expect(open).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/[?&]open=1/);
   await expect(tiles(page)).toHaveCount(1);
   await expect(tiles(page).first()).toContainText(names.lapsang);
   await expect(tiles(page).first()).toContainText(/Open · \d+%/);
 
   // Nothing scrolls sideways.
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth,
+    ),
+  ).toBe(0);
+  expect(noise.pageErrors, noise.pageErrors.join("\n")).toEqual([]);
+});
+
+test("All bottles: every cellar in one list, each tile saying its cellar", async ({
+  page,
+  noise,
+}) => {
+  await page.goto("/cellars");
+  // While the page streams in, a hidden copy of the row waits beside the drawn one.
+  await page
+    .locator('[data-slot="cellars-all-bottles"]')
+    .filter({ visible: true })
+    .click();
+  await expect(page).toHaveURL(/\/cellars\/all$/);
+  await expect(
+    page.locator("#main-content").getByRole("heading", { name: "All bottles" }),
+  ).toBeVisible({ timeout: 30_000 });
+  await settleNetwork(page);
+
+  // The Lapsang is in both cellars, so it is two tiles.
+  await page
+    .getByRole("searchbox", { name: "Search all bottles" })
+    .fill(names.lapsang);
+  await expect(page).toHaveURL(/[?&]search=/);
+  const lapsangs = tiles(page).filter({ hasText: names.lapsang });
+  await expect(lapsangs).toHaveCount(2, { timeout: 20_000 });
+  await expect(lapsangs.filter({ hasText: cartName })).toHaveCount(1);
+
+  // Open leaves the pair at home; its tile stands for both.
+  await page
+    .getByRole("group", { name: "Show only" })
+    .getByRole("button", { name: /^Open, / })
+    .click();
+  await expect(lapsangs).toHaveCount(1);
+  await expect(lapsangs).not.toContainText(cartName);
+  await expect(lapsangs).toContainText("×2");
+
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth,
@@ -273,6 +317,87 @@ test("identical bottles are one tile with ×2; Arrange sorts least left first", 
   ).toBeVisible({ timeout: 20_000 });
   // The Lapsang at 20 % leads the Jasmine at 100 %.
   await expect(tiles(page).first()).toContainText(names.lapsang);
+});
+
+test("Select: every bottle to the other cellar in one write, and Undo brings them back", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  page.on("request", (request) => {
+    const op = /mutation (\w+)/.exec(request.postData() ?? "")?.[1];
+    if (op !== undefined) writes.push(op);
+  });
+  await page.goto(`/cellars/${homeId}/items`);
+  await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
+  await settleNetwork(page);
+
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  await select.click();
+  await expect(
+    page.getByRole("heading", { name: "Select bottles" }),
+  ).toBeVisible();
+  // ×2 is two bottles.
+  await page.getByRole("button", { name: "Select all 3" }).click();
+  await expect(page.getByRole("heading", { name: "3 selected" })).toBeVisible();
+
+  // Back ends selecting and stays on the list.
+  await page.goBack();
+  await expect(select).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/cellars/${homeId}/items`));
+
+  await select.click();
+  await page.getByRole("button", { name: "Select all 3" }).click();
+  await page.getByRole("button", { name: "Move 3" }).click();
+  await page
+    .getByRole("dialog", { name: "Move to" })
+    .getByRole("button", { name: cartName })
+    .click();
+  const dock = page.locator('[data-slot="cellar-select-dock"]');
+  await expect(dock).toContainText("Moved 3", { timeout: 20_000 });
+  await expect(tiles(page)).toHaveCount(0, { timeout: 20_000 });
+  expect(writes.filter((op) => op === "MoveBottles")).toHaveLength(1);
+  expect(writes).not.toContain("UpdateCellarItem");
+
+  await dock.getByRole("button", { name: /^Undo/ }).click();
+  await expect(tiles(page)).toHaveCount(2, { timeout: 20_000 });
+});
+
+test("Select: a filter chosen meanwhile stays after Back, and one Back leaves the page after ✕", async ({
+  page,
+}) => {
+  await page.goto("/cellars");
+  await page.locator(`#main-content a[href*="${homeId}"]`).first().click();
+  await expect(tiles(page)).toHaveCount(2, { timeout: 30_000 });
+  await settleNetwork(page);
+  const select = page.getByRole("button", { name: "Select", exact: true });
+  const open = page.getByRole("button", { name: /^Open, / });
+  const filtered = /[?&]open=1/;
+
+  // Back ends Select. The filter chosen while selecting is the list's now, and
+  // the router knows it: its button is pressed, not only the address right.
+  await select.click();
+  await open.click();
+  await expect(open).toHaveAttribute("aria-pressed", "true");
+  // Pressed at once; the address is written a moment later.
+  await expect(page).toHaveURL(filtered);
+  await page.goBack();
+  await expect(select).toBeVisible();
+  await expect(page).toHaveURL(filtered);
+  await expect(open).toHaveAttribute("aria-pressed", "true");
+
+  // Three choices on Select's own entry, then ✕: one Back leaves the page.
+  await select.click();
+  await open.click();
+  await expect(page).not.toHaveURL(filtered);
+  await open.click();
+  await expect(page).toHaveURL(filtered);
+  await open.click();
+  await expect(page).not.toHaveURL(filtered);
+  await page.getByRole("button", { name: "Stop selecting" }).click();
+  await expect(select).toBeVisible();
+  await expect(open).toHaveAttribute("aria-pressed", "false");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/cellars$/);
 });
 
 test("Finished is a diary: the date, how long, your log and your note", async ({

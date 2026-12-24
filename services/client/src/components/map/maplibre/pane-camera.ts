@@ -77,10 +77,18 @@ export type PaneMap = {
   getZoom(): number;
 };
 
-/** The map's own box, with the pane over its left (F-244). */
+/**
+ * The map's own box, with the pane over its left (F-244). In a narrow window
+ * the pane covers the whole map: nothing can be moved out from under it, so
+ * it counts as none and the list keeps the places it had (R-530).
+ */
 export function paneViewOf(map: PaneMap, paneWidth: number): PaneView {
   const box = map.getContainer();
-  return { width: box.clientWidth, height: box.clientHeight, paneWidth };
+  return {
+    width: box.clientWidth,
+    height: box.clientHeight,
+    paneWidth: box.clientWidth - paneWidth < 2 * PANE_MARGIN ? 0 : paneWidth,
+  };
 }
 
 /**
@@ -105,6 +113,24 @@ export function panePanBy(
   const dx = x < left ? x - left : x > right ? x - right : 0;
   const dy = y < top ? y - top : y > bottom ? y - bottom : 0;
   return [dx, dy];
+}
+
+/** Room a plan's fit keeps round its stops, for their names (A109). */
+const PLAN_FIT_ROOM = 120;
+
+/**
+ * R-576: the plan's fit keeps its stops beside an open pane, not under it.
+ * In a narrow strip the sides take half at most: MapLibre doesn't move at all
+ * when the padding is wider than the map.
+ */
+export function planFitPadding({ width, paneWidth }: PaneView) {
+  const side = Math.min(PLAN_FIT_ROOM, (width - paneWidth) / 4);
+  return {
+    top: PLAN_FIT_ROOM,
+    bottom: PLAN_FIT_ROOM,
+    left: paneWidth + side,
+    right: side,
+  };
 }
 
 export type PaneCamera =

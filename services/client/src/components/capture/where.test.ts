@@ -15,8 +15,13 @@ mock.module("next/navigation", () => ({ usePathname: () => path }));
 const { act, createElement } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
-const { placeIdFromPath, rememberWherePick, useWhere } =
-  await import("./where");
+const {
+  captureHrefFor,
+  forgetWhere,
+  placeIdFromPath,
+  rememberWherePick,
+  useWhere,
+} = await import("./where");
 const { setGeolocationCookie } = await import("@/lib/geo-cookie/client");
 
 let gone = false;
@@ -69,6 +74,15 @@ describe("the place of a place's page (V1-9)", () => {
     });
   });
 
+  test("LB13: ＋ says it was pressed on that place's page", async () => {
+    const where = await whereNow();
+    assert.equal(captureHrefFor(where ?? {}), `/add?place=${PLACE}&at=page`);
+    rememberWherePick({ kind: "place", id: "p1", name: "P", at: Date.now() });
+    path = "/";
+    assert.equal(captureHrefFor((await whereNow()) ?? {}), "/add?place=p1");
+    forgetWhere();
+  });
+
   test("a place that isn't there, and other routes, are no place", async () => {
     gone = true;
     assert.equal((await whereNow())?.place, undefined);
@@ -83,6 +97,20 @@ describe("the place of a place's page (V1-9)", () => {
     assert.equal(placeIdFromPath("/places/new"), undefined);
     assert.equal(placeIdFromPath("/places"), undefined);
     assert.equal(placeIdFromPath(null), undefined);
+  });
+});
+
+describe("the cellar of a cellar's page (A1)", () => {
+  afterEach(() => {
+    path = `/places/${PLACE}`;
+  });
+  test("every bottle and Drink soon are no cellar", async () => {
+    for (const page of ["all", "drink-soon", "add"]) {
+      path = `/cellars/${page}`;
+      assert.equal((await whereNow())?.cellarId, undefined, page);
+    }
+    path = "/cellars/c1/items";
+    assert.equal((await whereNow())?.cellarId, "c1");
   });
 });
 

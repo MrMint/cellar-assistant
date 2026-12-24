@@ -42,6 +42,13 @@
  * `services/actors/src/actors/cellar-actor.ts`'s module doc for the long form.
  */
 import type { ActorDescriptor } from "./actors.ts";
+import type {
+  AddManyInput,
+  BatchBottleResult,
+  MoveManyInput,
+  StampedBottlesInput,
+  UndoManyInput,
+} from "./batches.ts";
 import type { Ctx } from "./ctx.ts";
 import type { PermissionType } from "./enums.ts";
 import type { ItemRef, ItemType } from "./items.ts";
@@ -98,6 +105,8 @@ export type CellarDto = {
    * `CellarDashboardDto.openCount`, without the dashboard's check-in read.
    */
   readonly openCount: number;
+  /** qa2 PR 2: `openCount` by type; its `total` is `openCount`. */
+  readonly openCounts: ItemTypeCountsDto;
   /**
    * H5-186: where the cellar is, a `places.id`; the point is read from the
    * place. `null` when unset, when the viewer may not see that place, and for
@@ -441,6 +450,20 @@ export type CellarItemGroupsArgs = {
 };
 
 /**
+ * qa2 PR 2: `CellarItemGroupsArgs` across every cellar the viewer created or
+ * co-owns, always grouped, one group per drink per cellar.
+ */
+export type ViewerItemGroupsArgs = Omit<CellarItemGroupsArgs, "group">;
+
+export type ViewerItemGroupDto = {
+  readonly cellarId: string;
+  readonly group: CellarItemGroupDto;
+};
+
+export type ViewerItemGroupPage = Page<ViewerItemGroupDto> &
+  Pick<CellarItemGroupPage, "bottleCount" | "meaning">;
+
+/**
  * X04 / D3: the cellar page's dashboard, computed over the cached bottles
  * plus one read of their logs. Every count is bottles (D13).
  */
@@ -617,12 +640,22 @@ export type ImportRowInput = {
   /** The kind the file named; `null` searches all six. */
   readonly itemType?: ItemType | null;
   readonly vintage?: number | null;
+  /**
+   * H-179: the file says it has no year ("NV"), which a blank doesn't. Never
+   * with a `vintage`.
+   */
+  readonly nonVintage?: boolean;
   readonly quantity?: number | null;
+  /**
+   * R-336: the maker the file named, empty for a blank cell. Left out, the
+   * file has no makers to go by and none are compared.
+   */
+  readonly maker?: string | null;
 };
 
 /**
- * `MATCH`: one catalogue item is this row (its name, and its vintage where
- * the kind has one). `CHECK`: look-alikes, none sure. `NEW`: nothing alike.
+ * `MATCH`: one catalogue item is this row (its name, its vintage where the
+ * kind has one, and its maker where the file has makers). `CHECK`: look-alikes, none sure. `NEW`: nothing alike.
  */
 export const IMPORT_MATCH_STATUSES = ["MATCH", "NEW", "CHECK"] as const;
 export type ImportMatchStatus = (typeof IMPORT_MATCH_STATUSES)[number];
@@ -633,6 +666,8 @@ export type ImportCandidateDto = {
   readonly itemType: ItemType;
   /** The item's vintage year, when it has one. */
   readonly vintage: number | null;
+  /** The item's own maker, when it has one. */
+  readonly maker?: string | null;
   /** 0..1, best first. */
   readonly score: number;
 };
@@ -642,11 +677,16 @@ export type ImportMatchDto = {
   readonly status: ImportMatchStatus;
   /** At most {@link IMPORT_CANDIDATES_MAX}, best first; a `MATCH` is the first. */
   readonly candidates: readonly ImportCandidateDto[];
-  /** VF-5: for a `MATCH`, that item's unfinished bottles in this cellar. */
+  /**
+   * VF-5, LB22: the unfinished bottles in this cellar of the row's name, kind
+   * and year, a `MATCH` or not, but those a plainly different maker made. For
+   * a row sent with no `maker` at all (1.12.0): the `MATCH`'s own bottles.
+   */
   readonly inCellar?: number;
   /**
    * VF-5: for a row that is not a `MATCH`, whether a draft of the caller's
-   * own with this name and year is already in To finish.
+   * own with this name and year is already in To finish, but one that names
+   * a plainly different maker. With no `maker` sent, whoever made it.
    */
   readonly draftWaiting?: boolean;
 };
@@ -908,7 +948,7 @@ export type StarterCellarInput = {
 };
 
 /**
- * Only the outbox calls these — never a resolver. `context.actor(…)` in
+ * Only the outbox and a job actor call these — never a resolver. `context.actor(…)` in
  * `services/api` is typed over {@link CellarActorInterface} alone, so a
  * resolver cannot name them, and the actor host's allowlist admits them only
  * because they are declared below.
@@ -922,6 +962,36 @@ export type InternalCellarActorInterface = {
    * create a cellar for one user at an address chosen for another.
    */
   createStarter(ctx: Ctx, input: StarterCellarInput): Promise<void>;
+
+  /*
+   * qa2 PR 2, for `BottleBatchJobActor`: at most `BATCH_PAGE_BOTTLES` bottles,
+   * one transaction and one reload each. For `system` or `actorUserId`
+   * themselves (LB19), and either way `actorUserId` must own this cellar
+   * (and, for a move, the other one); not yours and not there are both
+   * `NOT_FOUND`. A bottle is written only if its `updated_at` is still the
+   * stamp given; one that already carries this `batchId` was written by an
+   * earlier try and answers as it did then.
+   */
+
+  /** All or none. */
+  addMany(ctx: Ctx, input: AddManyInput): Promise<readonly BatchBottleResult[]>;
+  moveMany(
+    ctx: Ctx,
+    input: MoveManyInput,
+  ): Promise<readonly BatchBottleResult[]>;
+  finishMany(
+    ctx: Ctx,
+    input: StampedBottlesInput,
+  ): Promise<readonly BatchBottleResult[]>;
+  putBackMany(
+    ctx: Ctx,
+    input: StampedBottlesInput,
+  ): Promise<readonly BatchBottleResult[]>;
+  /** `UNDONE` or `STAYED` for each. */
+  undoMany(
+    ctx: Ctx,
+    input: UndoManyInput,
+  ): Promise<readonly BatchBottleResult[]>;
 };
 
 export const CellarActorDescriptor: ActorDescriptor<
@@ -966,6 +1036,11 @@ export const CellarActorDescriptor: ActorDescriptor<
   },
   internalMethods: {
     createStarter: {},
+    addMany: {},
+    moveMany: {},
+    finishMany: {},
+    putBackMany: {},
+    undoMany: {},
   },
 };
 

@@ -49,6 +49,9 @@ async function openLabelCamera(page: Page): Promise<void> {
     .toBeGreaterThan(0);
 }
 
+/** As soon as a quick person taps what has just appeared. */
+const QUICK_TAP_MS = 350;
+
 const library = (page: Page) =>
   page
     .getByRole("button", {
@@ -65,6 +68,10 @@ async function expectLibraryFallback(page: Page, timeout: number) {
     page.getByRole("progressbar"),
     "the camera spinner is still up next to the fallback",
   ).toHaveCount(0);
+  // "Use a photo" may stand where "Allow camera" was tapped a moment ago, and
+  // the second half of a double tap there opens nothing. A person reads the
+  // word first: this is the quick end of that, not a wait for the app (R-561).
+  await page.waitForTimeout(QUICK_TAP_MS);
   const chooser = page.waitForEvent("filechooser", { timeout: 5_000 });
   await library(page).tap();
   const picked = await chooser;

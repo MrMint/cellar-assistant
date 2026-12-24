@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { EmptyState } from "@/components/app/EmptyState";
 import {
   ChevronLeft,
@@ -20,6 +28,8 @@ import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { pressFeedback } from "@/components/app/overlays/press";
 import { PlaceRow } from "@/components/app/parts/PlaceRow";
 import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { restoreWhenTall } from "@/components/app/scroll-restore";
+import { useUpClick } from "@/components/app/useBack";
 import { useNavigate } from "@/components/app/useNavigate";
 import { useConnectionLost } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
@@ -28,7 +38,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useUnits } from "@/components/user/units";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
-import { inViewCountText, inViewRestWords } from "../core/in-view-count";
+import {
+  inViewCountText,
+  inViewRestWords,
+  offlineRestWords,
+} from "../core/in-view-count";
 import { MapOfflineEmpty } from "../core/MapOfflineEmpty";
 import { MapOptions } from "../core/MapOptions";
 import { ListNameFailed, RetryListName } from "../core/MapPlaces";
@@ -46,10 +60,13 @@ import { placeGlyph } from "../core/place-glyph";
 import { placePageHref } from "../hooks/map-url";
 import type { MapList } from "../hooks/useMapList";
 import type { MapTheme } from "../maplibre/palette";
+import { readDeskReturn, writeDeskReturn } from "../state/map-return";
 import type { PlaceResult, UserLocation } from "../types";
 import { keepPlaces, keptPlaces } from "./kept-places";
 import { MapSortPopover } from "./MapSortPopover";
 import {
+  isPicking,
+  type MapDesk,
   type MapView,
   refusePick,
   sortFor,
@@ -80,6 +97,10 @@ export const MAP_PANEL_KEYS: KeyGroup = {
     { keys: "T", does: "List or table" },
     { keys: "S", does: "Sort" },
     { keys: "X", does: "Pick for a plan (⌘-click too)" },
+    // R-487: the renderer handles zoom and L; A is below.
+    { keys: "+ −", does: "Zoom in, out" },
+    { keys: "L", does: "Go to my location" },
+    { keys: "A", does: "Add a place here" },
   ],
 };
 
@@ -125,6 +146,8 @@ export function MapPanel({
   const desk = useMapDesk();
   const navigate = useNavigate();
   const listMap = list.bar !== null;
+  const listHref = `/tier-lists/${list.bar?.id ?? ""}`;
+  const toList = useUpClick(listHref);
   const searching = list.query !== "";
   const table = desk.view === "table" && !listMap;
 
@@ -151,8 +174,8 @@ export function MapPanel({
   // or two.
   const offline = useConnectionLost();
   const keptKey = list.listId ?? "";
-  if (!offline && !searching) keepPlaces(keptKey, sorted);
-  const kept = keptPlaces(keptKey);
+  if (!offline && !searching) keepPlaces(keptKey, sorted, list.inView);
+  const { places: kept, count: keptCount } = keptPlaces(keptKey);
   const fromCache = offline && !searching && kept.length > 0;
   const rows: readonly PlaceResult[] = fromCache ? kept : sorted;
   // F-180: until the map has opened on its first view, nothing about this
@@ -269,6 +292,11 @@ export function MapPanel({
     if (hidden || id === null) return false;
     pick(id);
   });
+  // R-487: the same Add here dialog as its button; the key saves nothing.
+  useAppKey("a", () => {
+    if (hidden) return false;
+    onAddPlace();
+  });
   // Esc: the pane is a layer (its own Esc); then the picks; then the
   // selection, as the list selection's own Esc would.
   useAppKey("Escape", () => {
@@ -293,6 +321,7 @@ export function MapPanel({
   // FR-3 (W-D4): the next "In view" page when the column is scrolled near
   // its end; no cap at 500 rows while the server names a next page.
   const scroller = useRef<HTMLDivElement | null>(null);
+  useDeskReturn(desk, scroller);
   const endMark = useEndReached<HTMLDivElement>(
     !hidden && !searching && !fromCache && list.hasMore && !list.loadingMore
       ? list.loadMore
@@ -304,12 +333,17 @@ export function MapPanel({
   // W2-D3 (FR-3): once the list holds every row it will, its foot counts
   // the places in view it does not list ("more than" past the cap).
   const rest =
-    searching || fromCache || loading || list.failed || list.hasMore
+    searching || loading || list.failed
       ? null
-      : inViewRestWords(list.inView, rows.length);
+      : fromCache
+        ? offlineRestWords(keptCount, rows.length)
+        : list.hasMore
+          ? null
+          : inViewRestWords(list.inView, rows.length);
 
-  const picking = desk.picks.length > 0 || desk.pickMode;
-  const count = fromCache ? rows.length : list.inView;
+  // R-476: offline the count stays what it was online.
+  const picking = isPicking(desk);
+  const count = fromCache ? keptCount : list.inView;
   const row = (place: PlaceResult) => {
     const rank = list.ranks.get(place.id) ?? null;
     const props = selection.rowProps(place.id);
@@ -327,6 +361,8 @@ export function MapPanel({
         onMouseLeave={() => desk.setHovered(null)}
         className={cn(
           "group/row relative flex items-center gap-3 px-4",
+          // R-484: the resting pick box has its own room before the picture.
+          !listMap && !picking && "any-pointer-coarse:pl-4 pl-8",
           lit && "bg-raised",
           isOpen && "bg-sel ring-2 ring-ring ring-inset",
         )}
@@ -338,14 +374,14 @@ export function MapPanel({
             aria-label={`Pick ${place.name}`}
             className={cn(
               "z-10",
-              // MAP-21: at rest the box waits in the row's gutter and shows
+              // MAP-21: at rest the box waits in its own room at the row's start and shows
               // under the pointer or the focus, so nothing shifts.
               // VD-10: touch has no pointer to rest on a row, so with it the
               // box always shows, in the row, on a 44 px target.
               "any-pointer-coarse:before:absolute any-pointer-coarse:before:-inset-3.25 any-pointer-coarse:before:content-['']",
               picking
                 ? "relative size-5"
-                : "any-pointer-coarse:pointer-events-auto any-pointer-coarse:relative any-pointer-coarse:top-auto any-pointer-coarse:size-5 any-pointer-coarse:translate-y-0 any-pointer-coarse:opacity-100 absolute top-1/2 left-0 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
+                : "any-pointer-coarse:pointer-events-auto any-pointer-coarse:relative any-pointer-coarse:top-auto any-pointer-coarse:size-5 any-pointer-coarse:translate-y-0 any-pointer-coarse:opacity-100 absolute top-1/2 left-2 size-4 -translate-y-1/2 pointer-events-none bg-background opacity-0 focus-visible:opacity-100 group-hover/row:pointer-events-auto group-hover/row:opacity-100",
             )}
           />
         )}
@@ -574,7 +610,8 @@ export function MapPanel({
           <header className="flex items-center gap-1">
             <Button variant="ghost" size="icon" asChild className="-ml-2">
               <Link
-                href={`/tier-lists/${list.bar.id}`}
+                href={listHref}
+                onClick={toList}
                 aria-label={`Back to ${list.bar.name || "the list"}`}
               >
                 <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
@@ -586,7 +623,7 @@ export function MapPanel({
               ) : list.bar.name === "" ? (
                 <Skeleton className="h-6 w-2/3 rounded-sm" />
               ) : (
-                <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
+                <h2 className="t-title m-0 line-clamp-2 text-ink">
                   {list.bar.name}
                 </h2>
               )}
@@ -607,7 +644,7 @@ export function MapPanel({
           </header>
         ) : (
           <div className="flex items-center gap-2">
-            <h2 className="t-title m-0 flex-1 font-light text-ink">Map</h2>
+            <h2 className="t-title m-0 flex-1 text-ink">Map</h2>
             <SegmentedControl
               aria-label="View"
               size="sm"
@@ -664,12 +701,12 @@ export function MapPanel({
         <OfflineStrip placed className="-mb-3" />
         {!emptyList && !offlineEmpty && (
           <div className="flex min-h-11 items-center gap-3">
-            <h2 className="t-title m-0 font-light text-ink">
+            <h2 className="t-title m-0 text-ink">
               {searching ? "Places" : "In view"}
             </h2>
             {/* DSB-15: a count only once there is one; a zero is a claim. */}
             {!loading && !list.failed && (
-              <span className="t-title tabular font-light text-ink-2">
+              <span className="t-title tabular text-ink-2">
                 {inViewCountText(count)}
                 {(list.bar?.count ?? 0) > 0 ? ` of ${list.bar?.count}` : ""}
               </span>
@@ -715,6 +752,56 @@ export function MapPanel({
 }
 
 const placeId = (place: PlaceResult) => place.id;
+
+/**
+ * R-528: keeps the picks, the plan, the view and the list's place on the
+ * map's history entry, and puts the list back where Back finds it.
+ */
+function useDeskReturn(
+  { picks, placeOf, pickMode, planOpen, view, sort }: MapDesk,
+  scroller: RefObject<HTMLDivElement | null>,
+) {
+  const query = useSearchParams()?.toString() ?? "";
+  const top = useRef(0);
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    top.current = readDeskReturn()?.top ?? 0;
+    if (el === null || top.current === 0) return;
+    return restoreWhenTall(el, top.current);
+  }, [scroller]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: written again when a filter's replace makes the entry's state anew.
+  useEffect(() => {
+    const keep = () =>
+      writeDeskReturn({
+        picks,
+        places: picks.flatMap((id) => placeOf(id) ?? []),
+        pickMode,
+        planOpen,
+        view,
+        sort,
+        top: top.current,
+      });
+    keep();
+    const el = scroller.current;
+    if (el === null) return;
+    let frame = 0;
+    const onScroll = () => {
+      // Hidden under the plan, the list has no place of its own.
+      if (el.clientHeight === 0) return;
+      top.current = Math.round(el.scrollTop);
+      if (frame !== 0) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        keep();
+      });
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(frame);
+    };
+  }, [picks, placeOf, pickMode, planOpen, view, sort, scroller, query]);
+}
 
 function EmptyDisc() {
   return (

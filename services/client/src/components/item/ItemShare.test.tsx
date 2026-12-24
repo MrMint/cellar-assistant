@@ -15,8 +15,14 @@ GlobalRegistrator.register({ url: "http://localhost/" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
+const { SharedItemQuery } = await import("@/components/share/queries");
+/** What the share page answers; undefined until it has. */
+let page: unknown;
+
 mock.module("urql", () => ({
-  useQuery: () => [{ fetching: false, data: undefined }],
+  useQuery: ({ query }: { query: unknown }) => [
+    { fetching: false, data: query === SharedItemQuery ? page : undefined },
+  ],
 }));
 mock.module("@/components/app/ResponsiveDialog", () => ({
   ResponsiveDialog: ({
@@ -36,6 +42,7 @@ let host: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
+  page = undefined;
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -59,6 +66,27 @@ const rows = () =>
   [...host.querySelectorAll("li button")].map((b) => b.textContent?.trim());
 
 describe("item share sheet (FI2-6)", () => {
+  const picture = () =>
+    host.querySelector('[data-slot="share-card-picture"]') ?? undefined;
+
+  test("R-492: the preview has the share page's own photo, else the kind's glyph", async () => {
+    await act(async () => root.render(sheet));
+    assert.ok(picture()?.querySelector("svg"), "the kind tile");
+    page = {
+      sharedItem: {
+        __typename: "SharedItem",
+        imageUrl: "https://files.test/a.jpg",
+        imagePlaceholder: null,
+      },
+    };
+    await act(async () => root.render(<div key="again">{sheet}</div>));
+    assert.match(
+      picture()?.querySelector("img")?.getAttribute("src") ?? "",
+      /a\.jpg/,
+    );
+    assert.equal(picture()?.querySelector("svg"), null);
+  });
+
   test("Show code: the code on its framed card, outlined on the light theme", async () => {
     await act(async () => root.render(sheet));
     const show = [...host.querySelectorAll("button")].find(

@@ -8,9 +8,11 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
 } from "react";
+import { flushSync } from "react-dom";
 import {
   type FieldPath,
   type SubmitHandler,
@@ -22,16 +24,21 @@ import {
   AIDraftField,
   type DraftConfidence,
 } from "@/components/app/AIDraftField";
+import { CountRow } from "@/components/app/CountRow";
 import { Info } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
+import { afterHistorySettles } from "@/components/app/overlays/layers";
 import { BrandPicker } from "@/components/brand/BrandPicker";
-import { CountField } from "@/components/capture/import/CountField";
+import { ResolveOnboardingCandidateMutation } from "@/components/capture/queries";
+import type { IsThisRead } from "@/components/capture/which-one/is-this";
+import {
+  sayUnsaved,
+  type TypedDetails,
+} from "@/components/capture/which-one/unsaved";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { goesAlong } from "@/components/drafts/needs";
-import {
-  containerCountLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
+import { ConfirmNeedsDetailsDraftMutation } from "@/components/drafts/queries";
+import { addCountWords, unitNoun } from "@/components/item/add-to-cellar";
 import { requiredSummary } from "@/components/item/form-errors";
 import type { ItemFormValues } from "@/components/item/ItemForm";
 import { ItemFormField } from "@/components/item/ItemFormField";
@@ -56,8 +63,9 @@ import {
   flattenFormValues,
   isDrafted,
 } from "@/lib/forms/ai-draft";
+import { dur } from "@/lib/motion";
 import { cn } from "@/lib/utils";
-import { createOnboardedItem } from "./actors/createItem";
+import { addTypedBottles, createOnboardedItem } from "./actors/createItem";
 import type { ClosedDraft } from "./actors/types";
 import {
   type ExistingItem,
@@ -67,7 +75,15 @@ import {
 } from "./adapter";
 import { sayTyping } from "./address-barcode";
 import {
+  type CatalogCandidate,
+  readVintage,
+  sameVintage,
+} from "./catalog-match";
+import type { AddedToCellar } from "./draft-batch";
+import {
   AlreadyAddedError,
+  BarcodeUnsaved,
+  CellarRefused,
   DraftClosedError,
   type Looked,
   throwIfClosed,
@@ -82,8 +98,11 @@ import {
   saveOnboardingDraft,
 } from "./draft-save";
 import { guessedLineOf } from "./guessed-line";
+import type { Adding, AddOutcome } from "./left-add";
 import { SaveDraftMutation } from "./queries";
 import { TypeAheadRow } from "./TypeAheadRow";
+import { type TypedAct, TypedMatchSheet } from "./TypedMatchSheet";
+import { findTyped } from "./typed-match";
 import type { ChosenDraft } from "./undo-file";
 import { useAlreadyAdded } from "./use-already-added";
 import { useDraftWrite } from "./useDraftWrite";
@@ -91,7 +110,19 @@ import { useDraftWrite } from "./useDraftWrite";
 const NO_IDS: readonly string[] = [];
 
 /** What the page does with a half-filled form before it leaves it. */
+/** C10: what the form says the drink is, once it holds enough to say so. */
+export type HeldDrink = Pick<OnboardingDefaults, "values" | "brandName"> & {
+  details: Pick<
+    ReturnType<typeof draftInputFrom>,
+    "fields" | "confirmedFields" | "vintageAnswer"
+  >;
+};
+
+const nameKey = (name: string): string => name.trim().toLowerCase();
+
 export type HalfTyped = {
+  /** The session it fills in. */
+  id: string;
   /** The person changed something that is saved nowhere yet. */
   typed: boolean;
   /**
@@ -103,6 +134,10 @@ export type HalfTyped = {
   signedOut: () => boolean;
   /** Left without it: what this tab kept of it goes. */
   forget: () => void;
+  /** The Barcode field, once it isn't what the form opened with. */
+  code: () => string | undefined;
+  /** What was typed or changed here, by form path. */
+  details: () => TypedDetails;
   /** VH-1: what it holds now, for the Undo of an add made from it. */
   chosen: () => ChosenDraft;
   /**
@@ -119,7 +154,13 @@ export type HalfTyped = {
     newKind?: ApiItemType;
     /** Its kind or its cellar changed. */
     moved: boolean;
+    /** R-423: the form only comes back to its own draft: nothing is said. */
+    own?: boolean;
   }) => boolean;
+  /** R-423: what it holds is what was last sent to be saved. */
+  asSent: () => boolean;
+  /** R-423: an untouched form again. */
+  clear: () => void;
   /** It is being added or saved. */
   busy: boolean;
   /** An add from here went through, or lost its answer. */
@@ -128,6 +169,10 @@ export type HalfTyped = {
 
 type KeptBottle = {
   over: string;
+  /** R-423: the session it was typed in, which may be a draft by now. */
+  onboardingId?: string;
+  /** All of it was sent to be saved. */
+  sent?: boolean;
   type: ApiItemType;
   fields: Readonly<Record<string, string>>;
   /** The barcode field, as typed. */
@@ -139,6 +184,20 @@ type KeptBottle = {
 };
 
 const isText = (value: unknown): value is string => typeof value === "string";
+
+/** R-423: a form's text as one string, whatever order its fields came in. */
+const holdingOf = (
+  type: ApiItemType,
+  fields: Readonly<Record<string, string>>,
+  quantity: number,
+): string =>
+  JSON.stringify([
+    type,
+    quantity,
+    Object.entries(fields)
+      .filter(([, value]) => value.trim() !== "")
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  ]);
 
 /** Stored text, read back as a bottle; null when it isn't one. */
 const readKeptBottle = (kept: unknown): KeptBottle | null => {
@@ -160,6 +219,10 @@ const readKeptBottle = (kept: unknown): KeptBottle | null => {
     typedCode: bottle.typedCode,
     quantity: bottle.quantity,
     touched: bottle.touched.filter(isText),
+    ...(isText(bottle.onboardingId)
+      ? { onboardingId: bottle.onboardingId }
+      : {}),
+    sent: bottle.sent === true,
     ...(isText(bottle.cellarId) || bottle.cellarId === null
       ? { cellarId: bottle.cellarId }
       : {}),
@@ -179,6 +242,8 @@ type OnboardingItemFormProps = {
   sessionItemType?: ApiItemType;
   /** R-33: change the kind, while it is the person's to pick. */
   onKind?: (type: ApiItemType) => void;
+  /** R-456: an Add is on its way, or (null) is over. */
+  onAdding?: (adding: Adding | null) => void;
   /** START-1: what leaving now would lose, and how to keep it. */
   halfTypedRef?: Ref<HalfTyped>;
   itemOnboardingId: string;
@@ -204,7 +269,17 @@ type OnboardingItemFormProps = {
   refill?: { id: string; defaults: OnboardingDefaults };
   /** The code the session was opened with — the scanner's, if it saw one. */
   sessionBarcode?: string;
-  onCreated: (createdId: string, name: string) => void;
+  /**
+   * `filed`: the bottles that went in with it, when it goes in a cellar. Only
+   * then can the drink's id be missing: it couldn't be read.
+   */
+  onCreated: (
+    createdId: string | undefined,
+    name: string,
+    filed?: AddedToCellar,
+  ) => void;
+  /** R-47: the cellar takes no bottle of theirs, and another can be picked. */
+  onCellarRefused?: () => void;
   /** Where the bottle is aimed: `saveDraft`'s cellar (null: just the catalog). */
   cellarId?: string | null;
   /** VH-11: with no cellar, the person chose that. */
@@ -213,15 +288,28 @@ type OnboardingItemFormProps = {
   cellarPicked?: boolean;
   /** The cellar a kept draft was picked for, put back with its text. */
   onKeptCellar?: (cellarId: string | null) => void;
+  /**
+   * R-423: what comes back was typed in this session: it goes on with it, so
+   * a draft it became is not added a second time. Null: with a new one.
+   */
+  onGoOn?: (onboardingId: string | null) => void;
+  /** R-423: a save is on its way, whose answer this page may not see. */
+  onSaving?: () => void;
   /** VN-1: reads the draft again before it is added or kept. */
   lookAgain?: () => Promise<Looked>;
   /** A look-alike's Add is reading it again. */
   checking?: boolean;
   /** VE-9: the draft was finished or deleted elsewhere: it has no form. */
   onClosed?: (closed: ClosedDraft) => void;
-  /** H-77: a resumed draft's count. Absent: one bottle, and no field. */
-  quantity?: number;
-  onQuantity?: (quantity: number) => void;
+  /** H-77: how many go in, and how many a draft kept for later is for. */
+  quantity: number;
+  onQuantity: (quantity: number) => void;
+  /** An account's draft opened again, not one this visit started. */
+  resumed?: boolean;
+  /** Check in, over the count row: its sheet, and nothing added. Saved. */
+  onCheckIn?: (held: HeldDrink) => void;
+  /** At a place Check in is the solid one. */
+  checkInLeads?: boolean;
   /** "Finish later" saved the draft (MC-drafts). */
   onSavedForLater?: (status: string) => void;
   /**
@@ -235,6 +323,8 @@ type OnboardingItemFormProps = {
    * offered under Name with "Add". Without it, no row.
    */
   onUseTypedMatch?: (match: ExistingItem) => void;
+  /** LB29: a check-in of that item, where the form offers one of its own. */
+  onCheckInTypedMatch?: (match: CatalogCandidate) => void;
   /** The bottle goes into a cellar (the row says "Add", else "Use"). */
   inCellar?: boolean;
   /** Items the person declined: the row never offers them again. */
@@ -274,14 +364,14 @@ const lostTo = (was: ApiItemType, now: ApiItemType, path: string): boolean =>
  * description as before, a Barcode field last, "Add", and the same
  * "Something went wrong please try again..." root error.
  *
- * The save is `createOnboardedItem` (confirm → wait for the row → typed
- * barcode), and a column the database requires is checked first so the
+ * The save is `addTypedBottles`, or `createOnboardedItem` with no cellar, and a column the database requires is checked first so the
  * message names it instead of the outbox swallowing it.
  */
 export const OnboardingItemForm = ({
   type,
   sessionItemType = type,
   onKind,
+  onAdding,
   halfTypedRef,
   itemOnboardingId,
   openSession,
@@ -291,10 +381,13 @@ export const OnboardingItemForm = ({
   refill,
   sessionBarcode,
   onCreated,
+  onCellarRefused,
   cellarId = null,
   noCellar = false,
   cellarPicked = false,
   onKeptCellar,
+  onGoOn,
+  onSaving,
   lookAgain,
   checking = false,
   onClosed,
@@ -302,14 +395,20 @@ export const OnboardingItemForm = ({
   declinedMatch,
   onUseDeclined,
   onUseTypedMatch,
+  onCheckInTypedMatch,
   inCellar = false,
   quantity,
+  resumed = false,
+  onCheckIn,
+  checkInLeads = false,
   onQuantity,
   declinedItemIds = NO_IDS,
 }: OnboardingItemFormProps) => {
   const client = useClient();
   const alreadyAdded = useAlreadyAdded();
   const executeSaveDraft = useDraftWrite(SaveDraftMutation);
+  const confirmDraft = useDraftWrite(ConfirmNeedsDetailsDraftMutation);
+  const resolveCandidate = useDraftWrite(ResolveOnboardingCandidateMutation);
   // DECISIONS 34 (3): a beer is never asked for a vintage.
   const layout = formLayout(type, "create").filter(
     (entry) => entry.kind !== "attribute" || asksVintage(type, entry.field.key),
@@ -321,6 +420,7 @@ export const OnboardingItemForm = ({
   /** The number Add refused, said under the field until it changes (R-243). */
   const [badBarcode, setBadBarcode] = useState<string | null>(null);
   const toBarcode = useRef(false);
+  const submitting = useRef(false);
 
   const {
     control,
@@ -414,6 +514,14 @@ export const OnboardingItemForm = ({
     ...flattenFormValues(current),
     brandName,
   };
+  /** R-557: what the read didn't say, typed now or before the draft was kept. */
+  const typedOver = Object.keys(flat).filter((path) => {
+    const value = (flat[path] ?? "").trim();
+    return (
+      value !== "" &&
+      (value !== (baseline[path] ?? "").trim() || settled.includes(path))
+    );
+  });
   const openFloor = openFloorPaths(layout, flat, guessed, touched);
   const formRef = useRef<HTMLFormElement>(null);
   const jumpToOpen = () => {
@@ -443,6 +551,10 @@ export const OnboardingItemForm = ({
   useEffect(() => {
     sessionType.current = sessionItemType;
   }, [sessionItemType]);
+  // LB29: what "Is this it?" was answered "Not this" to, by id and name.
+  const [turnedDown, setTurnedDown] = useState<
+    readonly { readonly id: string; readonly name: string }[]
+  >([]);
   const held = () => ({
     type,
     onboardingId: itemOnboardingId,
@@ -452,10 +564,24 @@ export const OnboardingItemForm = ({
     brandName,
     guessed,
     touched,
+    typed: typedOver,
     quantity,
+    // R-468: said of a drink of this name; another name is another drink's.
+    noneOfThese:
+      declinedItemIds.length > 0 ||
+      turnedDown.some(({ name }) => name === nameKey(getValues().name)),
   });
+  /** R-423: what was last sent to be saved, its answer seen or not. */
+  const holding = holdingOf(type, flat, quantity);
+  const [sent, setSent] = useState<string | null>(null);
+  const saving = () => {
+    // Kept before the save goes: the page may be gone before its answer.
+    flushSync(() => setSent(holding));
+    onSaving?.();
+  };
   const saveDraft = async () => {
     await openSession?.();
+    saving();
     const saved = await saveOnboardingDraft({
       save: (variables) => executeSaveDraft(variables),
       onConflict: () => throwIfClosed(client, itemOnboardingId),
@@ -483,6 +609,17 @@ export const OnboardingItemForm = ({
   };
 
   const [savingLater, setSavingLater] = useState(false);
+  /** The count row's number box is empty: the add waits for one. */
+  const [noNumber, setNoNumber] = useState(false);
+  const [typingIn, setTypingIn] = useState<"in" | "left">();
+  const inField = typingIn !== undefined;
+  // R-608: a tap leaves the field before it lands, so what stepped aside for
+  // the keyboard stays aside until it has.
+  useEffect(() => {
+    if (typingIn !== "left") return;
+    const landed = setTimeout(() => setTypingIn(undefined), dur.medium * 1000);
+    return () => clearTimeout(landed);
+  }, [typingIn]);
   const signedOut = useRef(false);
   /** VE-9, VH-4: it ended elsewhere: its own screen says so, not the form. */
   const leaveClosed = (cause: unknown): boolean => {
@@ -494,15 +631,20 @@ export const OnboardingItemForm = ({
     onClosed(cause.closed);
     return true;
   };
-  /** The draft's status once kept, or null when it wasn't (and it says so). */
-  const keepDraft = async (): Promise<string | null | "closed"> => {
+  /**
+   * The draft's status once kept, or null when it wasn't (and it says so).
+   * `leaving`: the page goes as soon as it is.
+   */
+  const keepDraft = async (
+    leaving = false,
+  ): Promise<string | null | "closed"> => {
     if (!holds()) return null;
     setSavingLater(true);
     signedOut.current = false;
-    if (quantity === undefined) sayTyping(true);
+    if (!resumed) sayTyping(true, { leaving });
     try {
       const { status } = await saveDraft();
-      sayTyping(false);
+      sayTyping(false, { leaving });
       forget();
       return status;
     } catch (cause) {
@@ -511,7 +653,7 @@ export const OnboardingItemForm = ({
       const message =
         cause instanceof Error ? cause.message : "The draft wasn't saved.";
       signedOut.current = message === SIGNED_OUT_MESSAGE;
-      if (!signedOut.current) sayTyping(false);
+      if (!signedOut.current) sayTyping(false, { leaving });
       notify(message, { tone: "error", ...signInAgain(message) });
       return null;
     } finally {
@@ -604,16 +746,28 @@ export const OnboardingItemForm = ({
   }, [type, getValues, setValue]);
   // L7: a reload opens the form on what was typed. `over` is what it was
   // typed over: a draft saved since, or read differently, opens as it is.
-  const over = JSON.stringify([opened.current, openedQuantity.current ?? 1]);
+  const blank = useRef({
+    fields: opened.current,
+    quantity: openedQuantity.current,
+  });
+  /** R-423: back on the session it was typed in, whatever that is by now. */
+  const [wentOn, setWentOn] = useState(false);
+  const over = JSON.stringify(
+    wentOn
+      ? [blank.current.fields, blank.current.quantity]
+      : [opened.current, openedQuantity.current],
+  );
+  const asSent = holding === sent || (wentOn && !halfTyped);
   const { restored, forget } = useKeptDraft(
     `add:${keptAs}`,
-    halfTyped
+    halfTyped || wentOn
       ? ({
           over,
+          ...(resumed ? {} : { onboardingId: itemOnboardingId, sent: asSent }),
           type,
           fields: flat,
           typedCode: barcode,
-          quantity: quantity ?? 1,
+          quantity,
           touched: Array.from(touched),
           ...(cellarPicked ? { cellarId } : {}),
         } satisfies KeptBottle)
@@ -621,6 +775,18 @@ export const OnboardingItemForm = ({
     (kept) => {
       const bottle = readKeptBottle(kept);
       if (kept !== null && bottle?.over !== over) return false;
+      if (!resumed && bottle?.onboardingId !== undefined) {
+        setWentOn(true);
+        if (bottle.sent === true) {
+          setSent(holdingOf(bottle.type, bottle.fields, bottle.quantity));
+        }
+        onGoOn?.(bottle.onboardingId);
+      } else if (kept === null && (wentOn || sent !== null)) {
+        // Somebody else's form: not the last person's draft.
+        setWentOn(false);
+        setSent(null);
+        onGoOn?.(null);
+      }
       const fields = bottle?.fields ?? opened.current;
       // R-33: the kind it was typed as comes back too, with that kind's
       // details, which this form's layout doesn't have yet.
@@ -653,7 +819,7 @@ export const OnboardingItemForm = ({
       setBarcode(bottle?.typedCode ?? sessionBarcode ?? "");
       setTouched(new Set(bottle?.touched ?? settled));
       const count = bottle?.quantity ?? openedQuantity.current;
-      if (count !== undefined && count !== quantity) onQuantity?.(count);
+      if (count !== quantity) onQuantity(count);
       if (bottle?.cellarId !== undefined && !cellarPicked) {
         onKeptCellar?.(bottle.cellarId);
       }
@@ -667,7 +833,13 @@ export const OnboardingItemForm = ({
     otherKind,
     newKind,
     moved,
+    own = false,
   }) => {
+    // Nothing was typed since it was sent, so what it holds now is newer.
+    if (own && asSent) {
+      opened.current = { ...opened.current, ...flat };
+      openedQuantity.current = quantity;
+    }
     const next: Record<string, string> = {
       ...flattenFormValues(defaults.values),
       brandName: defaults.brandName,
@@ -705,7 +877,7 @@ export const OnboardingItemForm = ({
       (count !== undefined &&
         count !== openedQuantity.current &&
         count !== quantity);
-    if (changed) setElsewhere(true);
+    if (changed && !own) setElsewhere(true);
     const writes: Record<string, string> = {};
     for (const path of followed) {
       const value = next[path] ?? "";
@@ -738,7 +910,7 @@ export const OnboardingItemForm = ({
         ]),
     );
     if (count === undefined) return changed;
-    if (quantity === openedQuantity.current) onQuantity?.(count);
+    if (quantity === openedQuantity.current) onQuantity(count);
     openedQuantity.current = count;
     return changed;
   };
@@ -748,32 +920,66 @@ export const OnboardingItemForm = ({
   // VE-9: a confirm from here that went through or lost its answer.
   const finish = useRef({ ours: false });
   const busy = isSubmitting || savingLater || checking;
+  const typedDetails = (): TypedDetails =>
+    Object.fromEntries(
+      Object.entries(flat).filter(
+        ([path, value]) =>
+          touched.has(path) || value.trim() !== (baseline[path] ?? "").trim(),
+      ),
+    );
   useImperativeHandle(halfTypedRef, () => ({
+    id: itemOnboardingId,
     typed: halfTyped,
     keep: async () => {
       if ((await look()) === "closed") return "closed";
-      const status = await latestKeep.current();
+      const status = await latestKeep.current(true);
       return status === "closed" ? status : status !== null;
     },
     signedOut: () => signedOut.current,
     forget,
+    code: () =>
+      barcode.trim() === (sessionBarcode ?? "").trim()
+        ? undefined
+        : barcode.trim(),
+    details: typedDetails,
     chosen: () => ({ input: draftInputFrom(held()), typed: halfTyped }),
     follow,
+    asSent: () => asSent,
+    clear: () => {
+      const { fields, quantity: count } = blank.current;
+      opened.current = fields;
+      openedQuantity.current = count;
+      for (const entry of layout) {
+        const path = entryPath(entry);
+        setValue(path as FieldPath<ItemFormValues>, fields[path] ?? "");
+      }
+      setBrandName(fields.brandName ?? "");
+      setBarcode(sessionBarcode ?? "");
+      setTouched(new Set(settled));
+      setBaseline(fields);
+      setElsewhere(false);
+      setSent(null);
+      setWentOn(false);
+      clearErrors();
+      onQuantity(count);
+      forget();
+    },
     busy,
     ours: () => finish.current.ours,
   }));
 
-  const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
+  /** Whether it can be finished as it stands; says why when it can't. */
+  const ready = async (values: ItemFormValues): Promise<boolean> => {
     if (openFloor.length > 0) {
       jumpToOpen();
-      return;
+      return false;
     }
     const blocker = saveBlocker(type, values);
     if (blocker !== null) {
       setError("root", { type: "custom", message: blocker });
-      return;
+      return false;
     }
-    if (!holds()) return;
+    if (!holds()) return false;
     // R-243: what this drink came with is saved already; one typed here isn't.
     if (
       barcode.trim() !== (sessionBarcode ?? "").trim() &&
@@ -782,17 +988,125 @@ export const OnboardingItemForm = ({
       feedback("refuse");
       setBadBarcode(barcode);
       toBarcode.current = true;
-      return;
+      return false;
     }
     const looked = await look();
     if (looked !== "go") {
       feedback("refuse");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  // LB29: before a second drink of a name the catalog has once, "Is this it?".
+  const [asked, setAsked] = useState<{
+    match: CatalogCandidate;
+    act: TypedAct;
+    read: IsThisRead;
+    another: boolean;
+  } | null>(null);
+  const notIt = useMemo(
+    () => [...declinedItemIds, ...turnedDown.map(({ id }) => id)],
+    [declinedItemIds, turnedDown],
+  );
+  /** Said to be another year of it: as typed, this once. */
+  const asTyped = useRef(false);
+  const isAsked = async (
+    values: ItemFormValues,
+    act: TypedAct,
+  ): Promise<boolean> => {
+    const settledAs = asTyped.current;
+    asTyped.current = false;
+    const pick = act === "add" ? onUseTypedMatch : onCheckInTypedMatch;
+    if (settledAs || pick === undefined || brandName.trim() !== "") {
+      return false;
+    }
+    const match = await findTyped(client, type, values);
+    if (match === null || notIt.includes(match.item.itemId)) return false;
+    const year = readVintage(type, values);
+    setAsked({
+      match,
+      act,
+      another: year !== undefined && !sameVintage(type, year, match.item),
+      read: {
+        name: values.name.trim(),
+        itemType: type,
+        ...(year === undefined ? {} : { year }),
+      },
+    });
+    return true;
+  };
+  /** The sheet goes, off the history too, before what it was asked for. */
+  const answer = (then: () => void) => {
+    setAsked(null);
+    afterHistorySettles(then);
+  };
+
+  const onSubmit: SubmitHandler<ItemFormValues> = async (values) => {
+    let settle: (outcome: AddOutcome) => void = () => {};
+    onAdding?.({
+      onboardingId: itemOnboardingId,
+      itemType: type,
+      name: values.name.trim(),
+      quantity: cellarId === null ? null : quantity,
+      cellarId,
+      chosen: { input: draftInputFrom(held()), typed: halfTyped },
+      outcome: new Promise((resolve) => {
+        settle = resolve;
+      }),
+    });
+    const outcome = await add(values);
+    onAdding?.(null);
+    settle(outcome);
+  };
+  const add = async (values: ItemFormValues): Promise<AddOutcome> => {
+    const stopped: AddOutcome = {
+      how: "stopped",
+      keep: async () => {
+        const status = await latestKeep.current(true);
+        return status === "closed" ? status : status !== null;
+      },
+    };
+    if (!(await ready(values))) return stopped;
+    if (await isAsked(values, "add")) return stopped;
+    let saved = false;
     setElsewhere(false);
-    if (quantity === undefined) sayTyping(true);
+    if (!resumed) sayTyping(true);
     try {
       await openSession?.();
+      saving();
+      if (cellarId !== null) {
+        const added = await addTypedBottles({
+          urqlClient: client,
+          save: (variables) => executeSaveDraft(variables),
+          confirm: (variables) => confirmDraft(variables),
+          draft: { ...held(), cellarId, values },
+          barcode,
+          sessionBarcode,
+          typedDetails: typedDetails(),
+          ...(declinedItemIds.length === 0
+            ? {}
+            : { decline: (variables) => resolveCandidate(variables) }),
+          finish: finish.current,
+          onSaved: () => {
+            saved = true;
+            sessionType.current = type;
+            // To finish has it now, or the cellar will: a copy kept here would
+            // come back as a drink still to add.
+            forget();
+          },
+        });
+        sayTyping(false);
+        forget();
+        sayUnsaved(added.itemType, added.unsaved);
+        onCreated(added.itemId, values.name.trim(), added);
+        return {
+          how: "added",
+          itemId: added.itemId,
+          itemType: added.itemType,
+          filed: added,
+        };
+      }
       if (sessionType.current !== type) await saveDraft();
       const itemId = await createOnboardedItem({
         urqlClient: client,
@@ -802,21 +1116,36 @@ export const OnboardingItemForm = ({
         brandName,
         barcode,
         sessionBarcode,
-        confirmedFields: confirmedFieldsFrom(guessed, touched),
+        confirmedFields: confirmedFieldsFrom(
+          guessed,
+          touched,
+          values.name,
+          typedOver,
+        ),
         quantity,
-        noCellar: cellarId === null && noCellar,
+        noCellar,
         finish: finish.current,
       });
       sayTyping(false);
       forget();
       onCreated(itemId, values.name.trim());
+      return { how: "added", itemId, itemType: type };
     } catch (cause) {
-      if (leaveClosed(cause)) return;
+      if (leaveClosed(cause)) {
+        return { how: "over", words: (cause as Error).message };
+      }
       if (cause instanceof AlreadyAddedError) {
         sayTyping(false);
         feedback("refuse");
         alreadyAdded.say(cause);
-        return;
+        return { how: "said" };
+      }
+      // The draft is open still: another cellar is picked here.
+      if (cause instanceof CellarRefused && onCellarRefused !== undefined) {
+        sayTyping(false);
+        feedback("refuse");
+        onCellarRefused();
+        return { how: "failed", words: cause.message, saved };
       }
       const message =
         cause instanceof Error
@@ -824,7 +1153,33 @@ export const OnboardingItemForm = ({
           : "That didn't go through. Try again in a moment.";
       if (message !== SIGNED_OUT_MESSAGE) sayTyping(false);
       setError("root", { type: "custom", message });
+      return cause instanceof BarcodeUnsaved
+        ? {
+            how: "added",
+            itemId: cause.added.itemId,
+            itemType: cause.added.itemType,
+            filed: cause.added,
+            noBarcode: true,
+          }
+        : { how: "failed", words: message, saved };
     }
+  };
+
+  // Kept first: closing the check-in's sheet loses nothing typed here.
+  const checkIn: SubmitHandler<ItemFormValues> = async (values) => {
+    if (!(await ready(values))) return;
+    if (await isAsked(values, "checkIn")) return;
+    const status = await keepDraft();
+    if (status === null || status === "closed") return;
+    const { fields, confirmedFields, vintageAnswer } = draftInputFrom({
+      ...held(),
+      touched: new Set([...Array.from(touched), "name"]),
+    });
+    onCheckIn?.({
+      values: getValues(),
+      brandName,
+      details: { fields, confirmedFields, vintageAnswer },
+    });
   };
 
   // N03: validation stopped the submit — say which fields, beside the button,
@@ -856,9 +1211,7 @@ export const OnboardingItemForm = ({
       ? want
         ? "Add to Want to try"
         : "Add to catalog"
-      : (quantity ?? 1) > 1
-        ? `Add ${containerCountLabel(type, quantity ?? 1)}`
-        : `Add a ${typeWords(type).container}`;
+      : addCountWords(type, noNumber ? null : quantity);
   // START-10: with nothing read, an empty floor field is "Needed", not
   // something to check, and the primary keeps its verb.
   const typed = Array.from(drafted).every((path) => settled.includes(path));
@@ -905,9 +1258,28 @@ export const OnboardingItemForm = ({
         // The kept copy is what comes back, not the browser's own refill.
         autoComplete="off"
         noValidate
-        onSubmit={handleSubmit(onSubmit, onInvalid)}
+        onSubmit={(event) => {
+          event.preventDefault();
+          // A second tap can come before the first is drawn.
+          if (submitting.current) return;
+          submitting.current = true;
+          void handleSubmit(
+            onSubmit,
+            onInvalid,
+          )(event).finally(() => {
+            submitting.current = false;
+          });
+        }}
       >
-        <div className="flex flex-col gap-6 pb-4">
+        <div
+          className="flex flex-col gap-6 pb-4"
+          onFocusCapture={(event) => {
+            const typing = event.target.matches("input, textarea");
+            // A picker's own search box goes without a blur.
+            setTypingIn((was) => (typing ? "in" : was && "left"));
+          }}
+          onBlurCapture={() => setTypingIn((was) => was && "left")}
+        >
           {restored && <p className="t-cap m-0 text-ink-2">Your draft</p>}
           {toCheck.length > 0 && guessedLine !== "" && (
             <div className="flex items-center gap-3 rounded-lg bg-raised p-3">
@@ -974,9 +1346,13 @@ export const OnboardingItemForm = ({
                     name={current.name ?? ""}
                     inCellar={inCellar}
                     quantity={quantity}
-                    excludeItemIds={declinedItemIds}
+                    excludeItemIds={notIt}
                     disabled={busy}
                     onAdd={onUseTypedMatch}
+                    {...(onCheckIn === undefined ||
+                    onCheckInTypedMatch === undefined
+                      ? {}
+                      : { onCheckIn: onCheckInTypedMatch })}
                   />
                 )}
                 {entry.kind === "description" &&
@@ -995,14 +1371,6 @@ export const OnboardingItemForm = ({
                   )}
               </Fragment>
             ))}
-            {inCellar && quantity !== undefined && onQuantity !== undefined && (
-              <CountField
-                label={typeWords(type).containers}
-                count={quantity}
-                disabled={busy}
-                onCount={onQuantity}
-              />
-            )}
             {/* F-186: flush with the other fields (no left inset). */}
             <Field
               data-field="barcode"
@@ -1038,8 +1406,15 @@ export const OnboardingItemForm = ({
             stuck, it sits on the scroller's foot, not the main's 16 px
             padding above it (a sticky box keeps clear of its scroller's
             padding), so no field shows under it. */}
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: it only keeps the focus where it is; its buttons do the work. */}
         <div
           data-slot="draft-footer"
+          // A press here must not take the focus out of a field first: the
+          // count row would come back under the finger, move the button up,
+          // and the tap would land on nothing.
+          onMouseDown={(event) => {
+            if (inField) event.preventDefault();
+          }}
           className="sticky -bottom-4 z-10 -mx-4 flex flex-wrap items-center gap-2 border-hair border-t bg-background px-4 py-3"
         >
           {elsewhere && (
@@ -1063,6 +1438,46 @@ export const OnboardingItemForm = ({
               )}
             </p>
           )}
+          {!(duplicate && (differing === null || !differs)) && (
+            <div className="flex w-full gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="flex-1"
+                disabled={busy}
+                aria-busy={savingLater || undefined}
+                onClick={finishLater}
+              >
+                {savingLater && <Spinner aria-hidden />}
+                Finish later
+              </Button>
+              {onCheckIn !== undefined && (
+                <Button
+                  type="button"
+                  variant={checkInLeads ? "default" : "outline"}
+                  className="flex-1"
+                  disabled={busy || openFloor.length > 0}
+                  onClick={() => void handleSubmit(checkIn, onInvalid)()}
+                >
+                  Check in
+                </Button>
+              )}
+            </div>
+          )}
+          {inCellar && (
+            // With the keyboard up the row steps aside; the button under it
+            // still says the number.
+            <CountRow
+              value={noNumber ? null : quantity}
+              onChange={(next) => {
+                setNoNumber(next === null);
+                if (next !== null) onQuantity(next);
+              }}
+              noun={unitNoun(type)}
+              busy={busy}
+              className={cn("w-full", inField && "pointer-coarse:hidden")}
+            />
+          )}
           {duplicate && differing === null ? (
             <>
               <Button
@@ -1076,7 +1491,7 @@ export const OnboardingItemForm = ({
               <Button
                 type="button"
                 className="flex-1"
-                disabled={busy}
+                disabled={busy || (inCellar && noNumber)}
                 onClick={onUseDeclined}
               >
                 Add that one instead
@@ -1103,38 +1518,57 @@ export const OnboardingItemForm = ({
               </Button>
             </>
           ) : (
-            <>
-              <Button
-                type="button"
-                variant="quiet-muted"
-                disabled={busy}
-                aria-busy={savingLater || undefined}
-                onClick={finishLater}
-              >
-                {savingLater && <Spinner aria-hidden />}
-                Finish later
-              </Button>
-              <Button
-                type={openFloor.length > 0 ? "button" : "submit"}
-                className={cn("flex-1", openFloor.length > 0 && "opacity-40")}
-                aria-disabled={openFloor.length > 0 || undefined}
-                silent={openFloor.length > 0}
-                disabled={busy}
-                aria-busy={isSubmitting || undefined}
-                onClick={openFloor.length > 0 ? jumpToOpen : undefined}
-              >
-                {isSubmitting && <Spinner aria-hidden />}
-                {verb}
-                {toCheck.length > 0 && (
-                  <span className="t-cap rounded-sm bg-background/20 px-1.5 py-0.5">
-                    {toCheckLabel(toCheck.length)}
-                  </span>
-                )}
-              </Button>
-            </>
+            <Button
+              variant={checkInLeads && onCheckIn ? "outline" : "default"}
+              type={openFloor.length > 0 ? "button" : "submit"}
+              className={cn("flex-1", openFloor.length > 0 && "opacity-40")}
+              aria-disabled={openFloor.length > 0 || undefined}
+              silent={openFloor.length > 0}
+              disabled={busy || (inCellar && noNumber)}
+              aria-busy={isSubmitting || undefined}
+              onClick={openFloor.length > 0 ? jumpToOpen : undefined}
+            >
+              {isSubmitting && <Spinner aria-hidden />}
+              {verb}
+              {toCheck.length > 0 && (
+                <span className="t-cap rounded-sm bg-background/20 px-1.5 py-0.5">
+                  {toCheckLabel(toCheck.length)}
+                </span>
+              )}
+            </Button>
           )}
         </div>
       </form>
+      {asked !== null && (
+        <TypedMatchSheet
+          {...asked}
+          quantity={quantity}
+          inCellar={inCellar}
+          want={want}
+          onClose={() => setAsked(null)}
+          onNotThis={() => {
+            setTurnedDown((all) => [
+              ...all,
+              { id: asked.match.item.itemId, name: nameKey(asked.read.name) },
+            ]);
+            setAsked(null);
+          }}
+          onAsTyped={() =>
+            answer(() => {
+              asTyped.current = true;
+              const go = asked.act === "add" ? onSubmit : checkIn;
+              void handleSubmit(go, onInvalid)();
+            })
+          }
+          onPick={() =>
+            answer(() =>
+              (asked.act === "add" ? onUseTypedMatch : onCheckInTypedMatch)?.(
+                asked.match,
+              ),
+            )
+          }
+        />
+      )}
     </div>
   );
 };

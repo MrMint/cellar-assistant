@@ -68,6 +68,7 @@ const run = ({
   duplicateChecked = undefined as boolean | undefined,
   typed = false,
   extractionError = undefined as AiOutcome | undefined,
+  refusedItemIds = undefined as readonly string[] | undefined,
 }) => {
   const filed: InsertCellarItemInput[] = [];
   const closed: CloseOnboardingInput[] = [];
@@ -111,6 +112,7 @@ const run = ({
           read.push(input);
           return {
             defaults: labelRead,
+            wasRead: !typed && extractionError === undefined,
             itemOnboardingId: resumeId ?? "onb",
             confidence,
             ...(labelSent === undefined ? {} : { labelSent }),
@@ -125,13 +127,17 @@ const run = ({
             ...(topCandidate === undefined ? {} : { topCandidate }),
             ...(duplicateChecked === undefined ? {} : { duplicateChecked }),
             ...(extractionError === undefined ? {} : { extractionError }),
+            ...(refusedItemIds === undefined ? {} : { refusedItemIds }),
           };
         },
       ),
       searchCatalog: fromPromise(
         async ({ input }: { input: SearchCatalogInput }) => {
           searched.push(input);
-          return match;
+          return match !== null &&
+            input.excludeItemIds?.includes(match.item.itemId)
+            ? null
+            : match;
         },
       ),
       insertCellarItem: fromPromise(
@@ -324,6 +330,52 @@ describe("same name, other vintage (F-8, FR-1, N46 3)", () => {
   });
 });
 
+describe("a match the server is sure of, and the lookup here didn't file (R-510)", () => {
+  const sure = {
+    candidateCount: 1,
+    topCandidate: { name: "Château Margaux", confidence: 0.98, year: "2015" },
+    duplicateChecked: true,
+  };
+  const outcome = async (options: Parameters<typeof run>[0]) => {
+    const { actor } = run(options);
+    const state = await waitFor(
+      actor,
+      (s) =>
+        ["nearMatch", "asked", "quickReview"].includes(String(s.value)) ||
+        s.matches("form"),
+    );
+    return String(state.value);
+  };
+
+  test("a photo's asks on the strip: never New", async () => {
+    assert.equal(await outcome(sure), "nearMatch");
+  });
+
+  test("a reopened draft's asks over the page: never the bare form", async () => {
+    assert.equal(await outcome({ ...sure, resumeId: "draft-1" }), "asked");
+  });
+
+  test("R-566: a draft whose match was turned down opens the form, not the same ask", async () => {
+    const { actor } = run({
+      match: exact,
+      resumeId: "draft-1",
+      refusedItemIds: ["known"],
+    });
+    const { value, context } = await waitFor(
+      actor,
+      (s) => s.matches("form") || s.matches("quickReview"),
+    );
+    assert.notEqual(value, "quickReview");
+    assert.equal(context.catalogMatch, undefined);
+  });
+
+  test("one it isn't sure of still opens the form", async () => {
+    const topCandidate = { ...sure.topCandidate, confidence: 0.6 };
+    const { actor } = run({ ...sure, topCandidate, resumeId: "draft-1" });
+    assert.ok((await waitFor(actor, (s) => s.matches("form"))) !== undefined);
+  });
+});
+
 describe("Is this it? only on the check's word (F-9, FR-2)", () => {
   const lookAlike = { name: "Château Palmer", confidence: 0.95 };
   const outcome = async (duplicateChecked?: boolean) => {
@@ -378,6 +430,23 @@ describe("a typed draft's kind is the person's to choose (F-4)", () => {
     actor.send({ type: "SET_TYPE", itemType: "BEER" });
     assert.equal(actor.getSnapshot().context.itemType, "BEER");
     assert.ok(actor.getSnapshot().matches("form"));
+  });
+
+  test("R-454: so is a photo's that couldn't be read", async () => {
+    const { actor } = run({
+      confidence: 0,
+      resumeId: "onb-failed",
+      labelSent: true,
+      storedFrontLabel: "stored-front",
+      extractionError: {
+        kind: "nothing-read",
+        title: "Too blurry to read",
+      } as AiOutcome,
+    });
+    const state = await settled(actor);
+    assert.ok(state.matches("form"));
+    actor.send({ type: "SET_TYPE", itemType: "BEER" });
+    assert.equal(actor.getSnapshot().context.itemType, "BEER");
   });
 
   test("a label read keeps the kind it was read as", async () => {
@@ -759,12 +828,46 @@ describe("snap-once (X05): the photo search rides beside the read (G32, D12)", (
   });
 
   test("the display photo is the front label (N21), attached from its upload (X06)", async () => {
-    const { actor, filed } = run({ confidence: 0.5 });
+    const { actor, filed, photographed } = run({ confidence: 0.5 });
     await settled(actor);
-    actor.send({ type: "CREATED", itemId: "new", name: "New wine" });
+    actor.send({
+      type: "CREATED",
+      itemId: "new",
+      name: "New wine",
+      filed: { cellarItemIds: ["b1"], count: 1 },
+    });
     await waitFor(actor, (s) => s.value === "finalPrompt");
-    assert.equal(filed[0]?.displayImage, "data:image/jpeg;base64,AA==");
-    assert.equal(filed[0]?.displayImageFileId, "front");
+    assert.deepEqual(filed, [], "the bottle is in already");
+    assert.equal(photographed[0]?.displayImageFileId, "front");
+  });
+
+  test("R-397: added as a batch, the server put its label on; nothing is sent", async () => {
+    const { actor, filed, photographed } = run({ confidence: 0.5 });
+    await settled(actor);
+    actor.send({
+      type: "CREATED",
+      itemId: "new",
+      name: "New wine",
+      filed: { batchId: "batch-1", cellarItemIds: ["b1", "b2"], count: 2 },
+    });
+    const { context } = await waitFor(actor, (s) => s.value === "finalPrompt");
+    assert.deepEqual([filed, photographed], [[], []]);
+    assert.equal(context.batchId, "batch-1");
+    assert.equal(context.filedCount, 2);
+    assert.equal(context.cellarItemId, "b1");
+  });
+
+  test("R-397: bottles still owed, their drink not read: View finds it by its draft", async () => {
+    const { actor, pushed } = run({ confidence: 0.5 });
+    await settled(actor);
+    actor.send({
+      type: "CREATED",
+      name: "New wine",
+      filed: { batchId: "batch-1", cellarItemIds: ["b1"], count: 1 },
+    });
+    const { context } = await waitFor(actor, (s) => s.value === "finalPrompt");
+    actor.send({ type: "DONE" });
+    assert.equal(pushed[0], `/add?draft=${context.itemOnboardingId}`);
   });
 
   test("a catalogued pick with no cellar attaches the label's file too", async () => {
@@ -867,7 +970,11 @@ describe("the real ending (N21's success sheet)", () => {
   test("View bottle shows the bottle's page and uncorks nothing (START-13)", async () => {
     const { actor, pushed } = run({ confidence: 0.5 });
     await settled(actor);
-    actor.send({ type: "CREATED", itemId: "new" });
+    actor.send({
+      type: "CREATED",
+      itemId: "new",
+      filed: { cellarItemIds: ["b1"], count: 1 },
+    });
     const filed = await waitFor(actor, (s) => s.value === "finalPrompt");
     actor.send({ type: "DONE" });
     assert.equal(
@@ -905,10 +1012,15 @@ describe("the real ending (N21's success sheet)", () => {
 
 describe("defaults the person can change (X05)", () => {
   test("the cellar can change until the bottle is filed", async () => {
-    const { actor, filed } = run({ confidence: 0.5, inCellar: false });
+    const { actor, filed } = run({
+      confidence: 0.5,
+      inCellar: false,
+      imageMatches: [wineMatch("w1")],
+    });
     await settled(actor);
+    await waitFor(actor, (s) => s.context.imageMatches.length > 0);
     actor.send({ type: "SET_CELLAR", cellarId: "home" });
-    actor.send({ type: "CREATED", itemId: "new" });
+    actor.send({ type: "USE_IMAGE_MATCH", item: wineMatch("w1") });
     await waitFor(actor, (s) => s.value === "finalPrompt");
     assert.equal(filed[0]?.cellarId, "home");
   });
@@ -1026,7 +1138,7 @@ describe("background continuation (X05): a resumed draft", () => {
   });
 
   test("after a full reload, the session's label file is its photo (X06)", async () => {
-    const { actor, filed, imageSearched, uploaded } = run({
+    const { actor, photographed, imageSearched, uploaded } = run({
       confidence: 0.5,
       resumeId: "onb-left",
       labelSent: true,
@@ -1038,10 +1150,14 @@ describe("background continuation (X05): a resumed draft", () => {
     assert.equal(state.context.displayImageFileId, "stored-front");
     await waitFor(actor, () => imageSearched.length > 0);
     assert.equal(imageSearched[0]?.imageFileId, "stored-front");
-    actor.send({ type: "CREATED", itemId: "new" });
+    actor.send({
+      type: "CREATED",
+      itemId: "new",
+      filed: { cellarItemIds: ["b1"], count: 1 },
+    });
     await waitFor(actor, (s) => s.value === "finalPrompt");
-    assert.equal(filed[0]?.displayImageFileId, "stored-front");
-    assert.equal(filed[0]?.displayImage, undefined);
+    assert.equal(photographed[0]?.displayImageFileId, "stored-front");
+    assert.equal(photographed[0]?.displayImage, undefined);
   });
 
   test("a resume that still holds its capture keeps it as the display photo", async () => {

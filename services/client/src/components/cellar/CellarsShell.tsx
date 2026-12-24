@@ -66,7 +66,7 @@ export function CellarsSearchDoor() {
 
 export function CellarsShell() {
   return (
-    <LoadingShell label="your cellars" className="flex flex-col gap-4">
+    <LoadingShell label="your cellars" className="flex flex-col gap-4 md:px-4">
       <CellarsDesktopHeader current="cellars" actions={<NewCellarLink />} />
       <div className="flex min-h-11 items-center gap-3 md:hidden">
         <p className="t-large m-0 min-w-0 flex-1 whitespace-nowrap text-ink">
@@ -77,6 +77,16 @@ export function CellarsShell() {
       <CellarSegments current="cellars" className="md:hidden" />
       <CellarsSearchDoor />
       <ShellBlocks className="flex flex-col gap-4">
+        <div
+          data-slot="all-bottles-skeleton"
+          className="flex min-h-[72px] items-center gap-3 rounded-lg bg-card px-3 py-2"
+        >
+          <Skeleton className="size-[54px] shrink-0 rounded-sm" />
+          <div className="flex min-w-0 flex-1 flex-col gap-2">
+            <Skeleton className="h-3.5 w-24" />
+            <Skeleton className="h-2.5 w-36" />
+          </div>
+        </div>
         <div data-slot="drink-soon-skeleton" className="flex flex-col gap-3">
           <div className="flex min-h-11 items-end pt-2">
             <Skeleton className="h-4 w-[84px]" />

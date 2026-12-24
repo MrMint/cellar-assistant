@@ -6,8 +6,10 @@
 import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
+import { draftFinishBatchId } from "@cellar-assistant/contracts/batches";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "./batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/add" });
 (
@@ -34,7 +36,14 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const toasts: { title: string; undo?: () => void; actionLabel?: string }[] = [];
+const toasts: {
+  title: string;
+  id?: string | number;
+  description?: string;
+  undo?: () => void;
+  actionLabel?: string;
+  keepOnAction?: boolean;
+}[] = [];
 const notifyModule = await import("@/components/app/notify");
 mock.module("@/components/app/notify", () => ({
   ...notifyModule,
@@ -77,6 +86,8 @@ type Sent = { operationName: string; variables: Record<string, unknown> };
 const sent: Sent[] = [];
 let read: Record<string, unknown> = {};
 let saveRefused = false;
+/** What each save waits for. */
+let savesWait: Promise<void> | undefined;
 /** The session ended: every save is refused as a signed-out one. */
 let signedOut = false;
 /** The bottles in the cellar, by id: the same id twice is one bottle. */
@@ -90,6 +101,10 @@ let addAnswersLost = false;
 let shelfDown = false;
 /** The finish goes through, but its answer is lost on the way back. */
 let confirmAnswerLost = false;
+/** The drafts a finish closed. */
+const finished = new Set<unknown>();
+/** What the server holds of one draft, over what every one answers. */
+const drafts = new Map<unknown, Record<string, unknown>>();
 /** The add with this number is refused, once. */
 let addFailsAt = 0;
 /** How many of the added bottles were opened before Undo. */
@@ -144,6 +159,8 @@ const session = (id: unknown) => ({
   duplicateChecked: false,
   candidates: { __typename: "C", edges: [] },
   ...read,
+  ...drafts.get(id),
+  ...(finished.has(id) ? { status: "CONFIRMED" } : {}),
 });
 const lookAlike = (i: number, name: string) => ({
   __typename: "Wine",
@@ -155,7 +172,99 @@ const lookAlike = (i: number, name: string) => ({
   myBottles: { __typename: "M", edges: [] },
   images: { __typename: "I", edges: [] },
 });
+/** Adds go in as batches: the shelf's side of one. */
+const batches = batchServer({
+  put: (id, item) => {
+    shelf.add(id);
+    shelfItems.set(id, item);
+  },
+  take: (ids) => ids.slice(openedSince).filter((id) => shelf.delete(id)),
+  refuses: (cellarId) => cellarId === refusedCellarId,
+  drafts: {
+    // As the last save left it.
+    claim: (id) => {
+      const { quantity = 1, cellarId } = (sent.findLast(
+        (s) => s.operationName === "SaveOnboardingDraft",
+      )?.variables.input ?? {}) as { quantity?: number; cellarId?: string };
+      if (cellarId === undefined) return null;
+      const reopens = Number(read.reopenCount ?? 0);
+      if (shelf.has(draftBottleId(id, reopens, 0))) return null;
+      finished.add(id);
+      return {
+        cellarId,
+        item: { id: "w1", type: "WINE" },
+        bottleIds: Array.from({ length: quantity }, (_, n) =>
+          draftBottleId(id, reopens, n),
+        ),
+      };
+    },
+    reopen: (id) => {
+      finished.delete(id);
+      read = {
+        ...read,
+        status: "NEEDS_DETAILS",
+        reopenCount: Number(read.reopenCount ?? 0) + 1,
+      };
+    },
+  },
+});
+/** The batch a draft is added as. */
+const batchOf = (draftId: string, reopenCount = 0, nth = 0) =>
+  (nth === 0
+    ? batches.batches.get(draftFinishBatchId(draftId, reopenCount))
+    : undefined) ??
+  batches.batches.get(draftBottleId(draftId, reopenCount, 127 - nth));
+/** What is in is what the draft's own batch put there, and nothing else. */
+const assertOnlyBatch = (draftId: string, bottles: number, reopenCount = 0) => {
+  assert.equal(shelf.size, bottles);
+  assert.deepEqual(
+    [...shelf].sort(),
+    batchOf(draftId, reopenCount)
+      ?.entries.filter(({ status }) => status === "DONE")
+      .map(({ id }) => id)
+      .sort(),
+  );
+};
+/** The batches an Undo asked to take back. */
+const undone = () =>
+  sent
+    .filter((s) => s.operationName === "UndoBatch")
+    .map((s) => s.variables.id);
+/** What each add of bottles asked for. */
+/** The drafts finished with their bottles in one go. */
+const finishesSent = () =>
+  sent
+    .filter((s) => s.operationName === "ConfirmDrafts")
+    .map((s) => {
+      const { only, expectedBottles } = s.variables.input as {
+        only: [string];
+        expectedBottles: number;
+      };
+      return { id: only[0], quantity: expectedBottles };
+    });
+/** The cellars bottles went into, an add at a time. */
+const filedInto = () =>
+  [...batches.batches.values()].map(({ cellarId }) => cellarId);
+const addsSent = () =>
+  sent
+    .filter((s) => s.operationName === "AddBottles")
+    .map(
+      (s) =>
+        s.variables.input as {
+          batchId: string;
+          cellarId: string;
+          quantity: number;
+          item: { id: string };
+        },
+    );
 const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
+  ...batches.answers,
+  AddBottles: (v) => {
+    adds += 1;
+    if (adds === addFailsAt) return { answer: notFound };
+    const answer = batches.answers.AddBottles(v);
+    return addAnswersLost ? {} : answer;
+  },
   CreateUploadTarget: () => ({
     createUploadTarget: {
       __typename: "UploadTarget",
@@ -188,15 +297,23 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   }),
   // R-6: the server files an Add new just after it answers.
   ConfirmNeedsDetailsDraft: (v) => ({
-    confirmItemOnboarding: {
-      __typename: "ConfirmedItemOnboarding",
-      onboardingId: v.onboardingId,
-      itemType: "WINE",
-      itemId: "wine-1",
-      cellarItemId: "ci-new",
-      cellarItemIds: ["ci-new"],
-    },
+    confirmItemOnboarding: shelf.has(
+      draftBottleId(String(v.onboardingId), Number(read.reopenCount ?? 0)),
+    )
+      ? { ...notFound, __typename: "ConflictError", code: "CONFLICT" }
+      : {
+          __typename: "ConfirmedItemOnboarding",
+          onboardingId: v.onboardingId,
+          itemType: "WINE",
+          itemId: "wine-1",
+          cellarItemId: "ci-new",
+          cellarItemIds: ["ci-new"],
+        },
   }),
+  ConfirmDrafts: (v) => {
+    const answer = batches.answers.ConfirmDrafts(v);
+    return confirmAnswerLost ? {} : answer;
+  },
   RemoveItemFromCellar: () => ({
     removeItemFromCellar: {
       ...notFound,
@@ -329,19 +446,6 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
           recipe: null,
         },
   }),
-  AddItemToCellarFromItem: (v) => {
-    adds += 1;
-    if (adds === addFailsAt) return { addItemToCellar: notFound };
-    const { cellarItemId, item } = v.input as {
-      cellarItemId: string;
-      item: { id: string; type: string };
-    };
-    if (v.cellarId === refusedCellarId) return { addItemToCellar: notFound };
-    shelf.add(cellarItemId);
-    shelfItems.set(cellarItemId, item);
-    if (addAnswersLost) return {};
-    return { addItemToCellar: { __typename: "CellarItem", id: cellarItemId } };
-  },
   TakeBackCellarItems: (v) => {
     const asked = v.cellarItemIds as string[];
     const ids = asked.slice(openedSince);
@@ -365,9 +469,16 @@ const answers: Record<string, (v: Record<string, unknown>) => unknown> = {
   SaveOnboardingDraft: (v) => ({
     saveDraft: signedOut
       ? { ...notFound, reason: "SIGNED_OUT" }
-      : read.status === "CONFIRMED" || read.status === "MATCHED"
+      : ["CONFIRMED", "MATCHED"].includes(
+            String(
+              session((v.input as { onboardingId?: string }).onboardingId)
+                .status,
+            ),
+          )
         ? { ...notFound, __typename: "ConflictError", code: "CONFLICT" }
-        : saveRefused
+        : saveRefused ||
+            (refusedCellarId !== "" &&
+              (v.input as { cellarId?: string }).cellarId === refusedCellarId)
           ? {
               __typename: "NotFoundError",
               code: "NOT_FOUND",
@@ -396,6 +507,7 @@ globalThis.fetch = (async (url: unknown, init?: { body?: unknown }) => {
     "";
   const variables = body.variables ?? {};
   sent.push({ operationName, variables });
+  if (operationName === "SaveOnboardingDraft") await savesWait;
   // `None of these`, taken: the look-alikes go.
   if (/resolveItemOnboardingCandidate/.test(body.query ?? "")) {
     read = { ...read, candidates: { __typename: "C", edges: [] } };
@@ -425,6 +537,7 @@ const { CaptureScope } = await import("@/components/capture/CaptureChrome");
 const { captureDrafts } = await import("@/components/capture/drafts");
 const { readDefaults } = await import("./actors/fetchDefaults");
 const { resetLayers } = await import("@/components/app/overlays/layers");
+const { holdPhoneAdd } = await import("@/components/capture/add/cold-add");
 
 let container: HTMLElement;
 let root: ReturnType<typeof createRoot>;
@@ -496,14 +609,18 @@ beforeEach(() => {
   read = {};
   readFails = null;
   saveRefused = false;
+  savesWait = undefined;
   signedOut = false;
   refusedCellarId = "";
   wantRefused = false;
   shelf.clear();
   shelfItems.clear();
+  batches.reset();
   adds = 0;
   addAnswersLost = false;
   confirmAnswerLost = false;
+  finished.clear();
+  drafts.clear();
   shelfDown = false;
   addFailsAt = 0;
   openedSince = 0;
@@ -551,6 +668,86 @@ describe("Close over a typed bottle (START-1)", () => {
     assert.equal(count("DiscardNeedsDetailsDraft"), 1);
   });
 
+  let answerSave = () => {};
+  const slowly = () => {
+    savesWait = new Promise((resolve) => {
+      answerSave = resolve;
+    });
+  };
+  const keptSaid = () =>
+    toasts.filter((t) => t.title === "Kept in To finish").length;
+
+  test("R-556: X again while it is kept leaves now, and only once", async () => {
+    await openForm();
+    await typeName("Half a name");
+    slowly();
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 0);
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 1);
+    await click(button(/Close/), "Close");
+    answerSave();
+    await flush();
+    await click(button(/Close/), "Close");
+    assert.equal(closed, 1);
+    assert.equal(count("SaveOnboardingDraft"), 1);
+    assert.equal(keptSaid(), 1);
+  });
+
+  test("R-556: X, then Back while it is kept: it is kept, and nothing goes back again", async () => {
+    const page = (mode: "visible" | "hidden") =>
+      render(
+        <Activity mode={mode}>
+          <ItemOnboarding type="WINE" chooseType leading={close} />
+        </Activity>,
+      );
+    await page("visible");
+    await click(button(/Type it/), "Type it");
+    await typeName("Half a name");
+    slowly();
+    await click(button(/Close/), "Close");
+    await page("hidden");
+    answerSave();
+    await flush();
+    assert.equal(closed, 0);
+    assert.equal(count("SaveOnboardingDraft"), 1);
+    assert.equal(keptSaid(), 1);
+    // The next visit is a new bottle, not the one kept.
+    await page("visible");
+    assert.notEqual(nameInput()?.value, "Half a name");
+  });
+
+  test("X never has the router write /add again: it would undo the leaving (R-509)", async () => {
+    // Next's own entries carry `__NA`, and it draws any write that doesn't.
+    window.history.replaceState({ __NA: true }, "", "/add?mode=bottle");
+    const real = window.history.replaceState;
+    const drawn: unknown[] = [];
+    const addresses: string[] = [];
+    window.history.replaceState = (state, unused, url) => {
+      if (state?.__NA !== true) drawn.push(url);
+      addresses.push(String(url));
+      real.call(window.history, state, unused, url);
+    };
+    try {
+      await openForm();
+      await typeName("Half a name");
+      await click(button(/Close/), "Close");
+      assert.equal(closed, 1);
+      assert.deepEqual(drawn, []);
+      assert.deepEqual(addresses, [
+        "/add?mode=bottle&typing=1",
+        "/add?mode=bottle",
+      ]);
+      assert.deepEqual(
+        toasts.map((t) => t.title),
+        ["Kept in To finish"],
+      );
+    } finally {
+      window.history.replaceState = real;
+      real.call(window.history, null, "", "/add");
+    }
+  });
+
   test("it can't be kept: the form stays with what was typed; the next X leaves", async () => {
     await openForm();
     await typeName("Half a name");
@@ -560,6 +757,62 @@ describe("Close over a typed bottle (START-1)", () => {
     assert.equal(nameInput()?.value, "Half a name");
     await click(button(/Close/), "Close");
     assert.equal(closed, 1);
+  });
+});
+
+/** A finger's tap, at one place. */
+const pressAt = async (el: Element | null | undefined, x = 280, y = 700) => {
+  assert.ok(el);
+  await act(async () => {
+    el.dispatchEvent(
+      new MouseEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        clientX: x,
+        clientY: y,
+        detail: 1,
+      }),
+    );
+  });
+};
+
+describe("a second tap where the sheet stood (R-455)", () => {
+  test("it opens nothing on the strip; one a moment later does", async () => {
+    read = {
+      detectedItemType: "WINE",
+      defaults: { name: "Margaux", wine: { style: "RED" } },
+      duplicateChecked: true,
+      candidates: {
+        __typename: "C",
+        edges: ["Margaux 2015", "Margaux 2016"].map((name, i) => ({
+          __typename: "E",
+          node: { __typename: "N", confidence: 0.5, item: lookAlike(i, name) },
+        })),
+      },
+    };
+    await render(
+      <ItemOnboarding
+        type="WINE"
+        chooseType
+        leading={close}
+        readNow={{ photo: "data:image/jpeg;base64,/9j/AA==", itemType: "WINE" }}
+      />,
+    );
+    await flush();
+    await click(button(/Which one|Choose/), "Which one?");
+    const sheet = () => document.querySelector('[role="dialog"]');
+    await pressAt(button(/^Add, Margaux 2015/));
+    await flush();
+    await flush();
+    const body = document.querySelector('[data-slot="capture-strip"] button');
+    assert.equal(sheet(), null, "the ask is answered");
+    await pressAt(body);
+    assert.equal(sheet(), null, "nothing opened");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 900));
+    });
+    await pressAt(body);
+    assert.ok(sheet(), "it opens once it can be seen");
   });
 });
 
@@ -627,6 +880,447 @@ const shoot = (photo: string, extra: object = {}) =>
       {...extra}
     />,
   );
+
+describe("R-452: left before the label photo is up", () => {
+  const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const titles = () => toasts.map((toast) => toast.title);
+  const settle = async (until: () => boolean) => {
+    for (let n = 0; n < 80 && !until(); n += 1) {
+      await flush();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    assert.ok(until(), `${titles().join(" / ")}`);
+  };
+  /** Shoots, holds the upload, and closes; the return lets it end. */
+  const leave = async (fails = 0, routing = false) => {
+    read = {
+      itemType: "WINE",
+      detectedItemType: "WINE",
+      defaults: { name: "Ridge Geyserville" },
+      confidence: 0.6,
+      frontLabelImageId: "file-label",
+    };
+    const real = globalThis.fetch;
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let failing = fails;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      const url = String(args[0] instanceof Request ? args[0].url : args[0]);
+      if (url.includes("/upload/")) {
+        await held;
+        if (failing > 0) {
+          failing -= 1;
+          throw new TypeError("Failed to fetch");
+        }
+      }
+      return real(...args);
+    }) as typeof fetch;
+    if (routing) {
+      await render(
+        <ItemOnboarding type="BEER" chooseType leading={close} routing />,
+      );
+      const library =
+        document.querySelector<HTMLInputElement>('input[type="file"]');
+      assert.ok(library, "the camera's picker");
+      Object.defineProperty(library, "files", {
+        configurable: true,
+        value: [new File(["x"], "one.jpg", { type: "image/jpeg" })],
+      });
+      await act(async () => {
+        library.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await flush();
+    } else {
+      await shoot(PHOTO);
+      await flush();
+      assert.match(shownText(), /Saving the photo/);
+      assert.doesNotMatch(shownText(), /Photo saved/);
+    }
+    await click(button(/Close/), "Close");
+    await act(async () => root.unmount());
+    root = createRoot(container);
+    return {
+      release,
+      restore: () => {
+        globalThis.fetch = real;
+      },
+    };
+  };
+  const asks = () => {
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+
+  test("it goes up anyway, once, and is kept: said only when it is", async () => {
+    const { release, restore } = await leave();
+    assert.deepEqual(titles(), ["Saving the photo"]);
+    assert.ok(asks(), "closing the page itself asks");
+    release();
+    await settle(() => titles().includes("Kept in To finish"));
+    restore();
+    const ops = sent.map((one) => one.operationName);
+    assert.equal(ops.filter((name) => /Upload/.test(name ?? "")).length, 1);
+    assert.equal(ops.filter((name) => name === "OnboardingStart").length, 1);
+    assert.equal(ops.at(-1), "SaveOnboardingDraft");
+    assert.equal(asks(), false);
+  });
+
+  for (const strip of [false, true]) {
+    test(`R-513: marked until it is up, ${strip ? "from the strip" : "from the camera"}`, async () => {
+      const marks = () =>
+        Object.keys(localStorage).filter((key) => key.startsWith("ca.photo."));
+      Object.defineProperty(navigator, "locks", {
+        configurable: true,
+        value: {
+          request: async (_: string, run: () => Promise<void>) => run(),
+        },
+      });
+      viewer = "ana";
+      try {
+        const { release, restore } = await leave(0, strip);
+        assert.equal(marks().length, 1);
+        assert.match(marks()[0] ?? "", /:ana:/);
+        release();
+        await settle(() => titles().includes("Kept in To finish"));
+        restore();
+        assert.deepEqual(marks(), []);
+      } finally {
+        viewer = null;
+        Reflect.deleteProperty(navigator, "locks");
+      }
+    });
+  }
+
+  test("so is one still with the photo router, in the kind it says", async () => {
+    answers.ClassifyCapturePhoto = () => ({
+      classifyCapturePhoto: {
+        __typename: "CapturePhotoClassification",
+        kind: "LABEL",
+        itemType: "WINE",
+      },
+    });
+    const { release, restore } = await leave(0, true);
+    assert.deepEqual(titles(), ["Saving the photo"]);
+    release();
+    await settle(() => titles().includes("Kept in To finish"));
+    restore();
+    delete answers.ClassifyCapturePhoto;
+    const starts = sent.filter(
+      (one) => one.operationName === "OnboardingStart",
+    );
+    assert.equal(starts.length, 1);
+    const input = starts[0]?.variables.input as Record<string, unknown>;
+    assert.equal(input.itemType, "WINE");
+    assert.equal(input.routedItemType, "WINE");
+  });
+
+  test("it can't go up: says so, and Try again keeps it", async () => {
+    const { release, restore } = await leave(1);
+    release();
+    await settle(() => titles().at(-1) === "The photo wasn’t saved");
+    assert.equal(
+      sent.some((one) => one.operationName === "OnboardingStart"),
+      false,
+    );
+    assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    // R-590: what it says next comes under the same id.
+    assert.equal(toasts.at(-1)?.keepOnAction, true);
+    await act(async () => toasts.at(-1)?.undo?.());
+    await settle(() => titles().at(-1) === "Kept in To finish");
+    restore();
+  });
+});
+
+describe("LB36: left while the label is being read", () => {
+  const PHOTO = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const KEPT = ["Reading the label", "Kept in To finish"];
+  const titles = () => toasts.map((toast) => toast.title);
+  const real = globalThis.fetch;
+  /** What is asked of the server, held while its gate is shut. */
+  const gates = new Map<string, Promise<void>>();
+  const asked: { name: string; keepalive: boolean }[] = [];
+  const hold = (operation: string) => {
+    let open = () => {};
+    gates.set(
+      operation,
+      new Promise((resolve) => {
+        open = resolve;
+      }),
+    );
+    return () => {
+      gates.delete(operation);
+      open();
+    };
+  };
+  const saves = () =>
+    sent
+      .filter((s) => /^(SaveOnboardingDraft|KeepRead)$/.test(s.operationName))
+      .map((s) => s.variables);
+  const starts = () =>
+    sent
+      .filter((s) => s.operationName === "OnboardingStart")
+      .map((s) => s.variables);
+  const startsAsked = () =>
+    asked.filter((one) => one.name === "OnboardingStart").length;
+  const settle = async (until: () => boolean) => {
+    for (let n = 0; n < 80 && !until(); n += 1) {
+      await flush();
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      });
+    }
+    assert.ok(
+      until(),
+      `${titles().join(" / ")} | ${asked.map((one) => one.name).join(" ")}`,
+    );
+  };
+  const leave = async () => {
+    await act(async () => root.unmount());
+    root = createRoot(container);
+  };
+  const show = (state: "hidden" | "visible") => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: state,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const matches = () => ({
+    itemSearch: {
+      __typename: "ItemSearchConnection",
+      edges: [
+        {
+          node: {
+            __typename: "ItemSearchResult",
+            distance: null,
+            item: { ...lookAlike(1, "Ridge Geyserville"), vintage: "2019" },
+          },
+        },
+      ],
+    },
+  });
+
+  beforeEach(() => {
+    asked.length = 0;
+    gates.clear();
+    read = {
+      itemType: "WINE",
+      detectedItemType: "WINE",
+      defaults: { name: "Ridge Geyserville", vintage: "2019" },
+      confidence: 0.95,
+      frontLabelImageId: "file-label",
+    };
+    answers.KeepRead = (v) => ({
+      startItemOnboarding: session(v.onboardingId),
+      saveDraft: session(v.onboardingId),
+    });
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      const body = String(args[1]?.body ?? "");
+      const name = /(?:mutation|query)\s+(\w+)/.exec(body)?.[1] ?? "";
+      asked.push({ name, keepalive: args[1]?.keepalive === true });
+      await gates.get(name);
+      return real(...args);
+    }) as typeof fetch;
+  });
+  afterEach(() => {
+    show("visible");
+    Reflect.deleteProperty(document, "visibilityState");
+    globalThis.fetch = real;
+    delete answers.KeepRead;
+    delete answers.OnboardingCatalogMatches;
+  });
+
+  for (const how of ["the X", "Back or a link"] as const) {
+    test(`by ${how}: read once, kept once, and said when it is`, async () => {
+      const answer = hold("OnboardingStart");
+      await shoot(PHOTO);
+      await settle(() => startsAsked() === 1);
+      if (how === "the X") await click(button(/Close/), "Close");
+      await leave();
+      await settle(() => titles().length === 1);
+      assert.deepEqual(titles(), KEPT.slice(0, 1));
+      assert.equal(saves().length, 0);
+      answer();
+      await settle(() => titles().length === 2);
+      assert.deepEqual(titles(), KEPT);
+      assert.equal(toasts.at(-1)?.actionLabel, "View");
+      assert.equal(starts().length, 1);
+      // Nothing but whose it is: the server says what it became.
+      assert.deepEqual(saves(), [{ input: { onboardingId: readId() } }]);
+      assert.equal(discarded().length, 0);
+      assert.equal(shelf.size, 0);
+    });
+  }
+
+  test("a read that fails is kept too", async () => {
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    await leave();
+    readFails = "NOTHING_READ";
+    answer();
+    await settle(() => titles().length === 2);
+    assert.deepEqual(titles(), KEPT);
+    assert.equal(saves().length, 1);
+  });
+
+  test("so is one the reader broke off: the server has it", async () => {
+    const start = answers.OnboardingStart;
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    await leave();
+    // No data: how a reader's own failure comes back.
+    answers.OnboardingStart = () => ({});
+    answer();
+    await settle(() => titles().length === 2);
+    if (start !== undefined) answers.OnboardingStart = start;
+    assert.deepEqual(titles(), KEPT);
+  });
+
+  test("the page goes to another address, which breaks the read off first: kept", async () => {
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    down = true;
+    answer();
+    // The browser fails the request, and a little later says the page goes.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    window.dispatchEvent(new Event("pagehide"));
+    for (let n = 0; n < 200; n += 1) await Promise.resolve();
+    down = false;
+    assert.deepEqual(
+      asked.filter((one) => one.name === "KeepRead"),
+      [{ name: "KeepRead", keepalive: true }],
+    );
+    await flush();
+  });
+
+  test("left as the read ends: one draft, and no bottle", async () => {
+    answers.OnboardingCatalogMatches = matches;
+    const looked = hold("OnboardingCatalogMatches");
+    await shoot(PHOTO, { cellars: TWO_CELLARS, cellarId: HOME });
+    await settle(() =>
+      asked.some((one) => one.name === "OnboardingCatalogMatches"),
+    );
+    await leave();
+    looked();
+    await settle(() => titles().at(-1) === "Kept in To finish");
+    assert.equal(new Set(starts().map((v) => v.onboardingId)).size, 1);
+    assert.deepEqual(saves(), [{ input: { onboardingId: readId() } }]);
+    assert.equal(shelf.size, 0);
+  });
+
+  test("left once the page has gone on with it: leaving adds nothing", async () => {
+    read = { ...read, confidence: 0.6 };
+    await shoot(PHOTO);
+    await settle(() => saves().length === 1);
+    await flush();
+    await leave();
+    await flush();
+    assert.deepEqual(titles(), []);
+    assert.equal(saves().length, 1);
+  });
+
+  test("it can't be kept: says so, and Try again keeps the same draft", async () => {
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    await leave();
+    signedOut = true;
+    answer();
+    await settle(() => titles().at(-1) === "The photo wasn’t saved");
+    signedOut = false;
+    await act(async () => toasts.at(-1)?.undo?.());
+    await settle(() => titles().at(-1) === "Kept in To finish");
+    assert.equal(new Set(starts().map((v) => v.onboardingId)).size, 1);
+  });
+
+  for (const how of ["hidden", "closed"] as const) {
+    test(`the page is ${how}: kept once, by a request that outlives it`, async () => {
+      const answer = hold("OnboardingStart");
+      await shoot(PHOTO);
+      await settle(() => startsAsked() === 1);
+      if (how === "hidden") show("hidden");
+      window.dispatchEvent(new Event("pagehide"));
+      await flush();
+      const kept = asked.filter((one) => one.name === "KeepRead");
+      assert.deepEqual(kept, [{ name: "KeepRead", keepalive: true }]);
+      answer();
+      await settle(() => starts().length === 1);
+      const [start] = starts();
+      // The page may go on with it too: that is the same draft.
+      assert.deepEqual(saves().slice(0, 1), [
+        {
+          onboardingId: start?.onboardingId,
+          start: start?.input,
+          save: { onboardingId: start?.onboardingId },
+        },
+      ]);
+    });
+  }
+
+  test("the page goes, and the read moves to another kind: one draft", async () => {
+    read = { ...read, detectedItemType: "BEER", defaults: null };
+    const answer = hold("OnboardingStart");
+    await shoot(PHOTO);
+    await settle(() => startsAsked() === 1);
+    window.dispatchEvent(new Event("pagehide"));
+    answer();
+    await settle(() => discarded().length === 1);
+    const [first, second] = starts().map((v) => v.onboardingId);
+    assert.notEqual(first, second);
+    assert.deepEqual(discarded(), [first]);
+  });
+
+  test("left as a sure match goes in: its bottle is said, and no draft kept", async () => {
+    answers.OnboardingCatalogMatches = matches;
+    const added = hold("AddBottles");
+    await shoot(PHOTO, { cellars: TWO_CELLARS, cellarId: HOME });
+    await settle(() => asked.some((one) => one.name === "AddBottles"));
+    await leave();
+    added();
+    await settle(() => titles().some((title) => /Added/.test(title)));
+    assert.equal(shelf.size, 1);
+    assert.equal(saves().length, 0);
+    assert.equal(count("CloseItemOnboarding"), 1);
+    // It had no code, so there is nothing to put on the drink.
+    assert.equal(count("EnsureBarcode"), 0);
+  });
+
+  test("R-504: left as a sure match goes in, its code goes on the drink or is said", async () => {
+    answers.OnboardingCatalogMatches = matches;
+    const now = answers.DraftNow;
+    answers.DraftNow = (v) => ({
+      itemOnboarding: {
+        ...session(v.onboardingId),
+        barcode: "4006381333931",
+        barcodeType: "ean_13",
+      },
+    });
+    try {
+      const added = hold("AddBottles");
+      await shoot(PHOTO, { cellars: TWO_CELLARS, cellarId: HOME });
+      await settle(() => asked.some((one) => one.name === "AddBottles"));
+      await leave();
+      assert.equal(count("EnsureBarcode"), 0, "not before it is in");
+      added();
+      await settle(() =>
+        titles().some((title) => /barcode wasn’t saved/.test(title)),
+      );
+      assert.equal(count("EnsureBarcode"), 1);
+      assert.equal(count("CloseItemOnboarding"), 1);
+      assert.equal(shelf.size, 1);
+    } finally {
+      if (now !== undefined) answers.DraftNow = now;
+    }
+  });
+});
 
 describe("Don't add to a cellar holds on every way in (WM-2)", () => {
   const CELLARS = [{ id: "home", name: "Home Cellar" }];
@@ -722,12 +1416,15 @@ describe("a menu shot in Label mode (VF-9)", () => {
   });
 });
 
+/** The rail once there is one; before that, the strip's own line. */
+const OPEN_PHOTOS = /^Your photos, |Too blurry to read/;
+
 describe("Retake on the strip (VF-8)", () => {
   test("the failed photo goes once the new one is sent, and Undo leaves it gone", async () => {
     readFails = "NOTHING_READ";
     await shoot(SHOT, { cellarId: "home" });
     const failedId = readId();
-    await click(button(/^Photos, /), "Photos");
+    await click(button(OPEN_PHOTOS), "Photos");
     await click(button(/Retake/), "Retake");
     assert.deepEqual(discarded(), [], "it waits for the new shot");
     readFails = null;
@@ -1083,11 +1780,8 @@ describe("Undo on the strip", () => {
     await snapped(0.95, "WINE");
     await click(button(/Add new/), "Add new");
     await click(button(/Undo/), "Undo");
-    const back = sent.find((s) => s.operationName === "TakeBackCellarItems");
-    assert.deepEqual(back?.variables, {
-      cellarId: "home",
-      cellarItemIds: ["ci-new"],
-    });
+    assert.deepEqual(undone(), [draftBottleId(String(session1()), 0, 106)]);
+    assert.equal(shelf.size, 0);
     assert.ok(toasts.every((t) => !/cellar_item/.test(t.title)));
     assert.deepEqual(reopened(), [session1()]);
   });
@@ -1102,15 +1796,14 @@ describe("Undo on the strip", () => {
     };
     await click(button(/Finish/), "Finish");
     assert.ok(nameInput(), `the form: ${document.body.textContent}`);
-    await click(button(/Add a bottle/), "Add");
+    await click(button(/Add a beer/), "Add");
     assert.equal(shelf.size, 1);
-    const [bottle] = shelf;
+    assertOnlyBatch(String(session1()), 1);
     await click(button(/Undo/), "Undo");
-    assert.deepEqual(
-      sent.find((s) => s.operationName === "TakeBackCellarItems")?.variables,
-      { cellarId: "home", cellarItemIds: [bottle] },
-    );
-    assert.deepEqual(reopened(), [session1()]);
+    assert.deepEqual(undone(), [draftFinishBatchId(String(session1()), 0)]);
+    assert.equal(shelf.size, 0);
+    // Its Undo gave the draft back with the bottle.
+    assert.ok(!finished.has(session1()));
     assert.ok(toasts.some((t) => /back on To finish/.test(t.title)));
   });
 });
@@ -1250,26 +1943,17 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
   };
   const ids = (id: string, n: number) =>
     Array.from({ length: n }, (_, i) => draftBottleId(id, 0, i));
-  const filedInto = () =>
-    sent
-      .filter((s) => s.operationName === "AddItemToCellarFromItem")
-      .map((s) => s.variables.cellarId);
 
   test("item saved, bottle lost: reopened, it says so and adds it with the draft's id", async () => {
     const id = newDraft();
-    draft();
-    await render(page(id));
-    addFailsAt = 1;
-    await click(button(/Add a (beer|bottle|can)/), "Add");
-    assert.equal(shelf.size, 0);
     draft({ status: "CONFIRMED" });
-    await reload(id);
+    await render(page(id));
     assert.equal(nameInput(), null);
     assert.match(said(), /Case Lager is saved, but its \w+ isn’t in any/);
     assert.doesNotMatch(said(), /nothing left to add/);
     assert.ok(button(/Add to Home Cellar/), said());
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.deepEqual([...shelf], ids(id, 1));
+    assertOnlyBatch(id, 1);
     assert.match(said(), /nothing left to add/);
     assert.ok(toasts.some((t) => t.title === "Added to Home Cellar"));
   });
@@ -1286,7 +1970,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
         toasts.at(-1)?.title,
         "2 bottles of Tempier were already added",
       );
-      assert.equal(count("AddItemToCellarFromItem"), 0);
+      assert.equal(count("AddBottles"), 0);
       assert.ok(!toasts.some((t) => /^Added/.test(t.title)));
       assert.equal(nameInput()?.value, "Case Lager", "the draft, still open");
       await act(async () => toasts.at(-1)?.undo?.());
@@ -1294,7 +1978,10 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
       assert.equal(shelf.size, 0);
       assert.equal(toasts.at(-1)?.title, "Took back 2.");
       await click(button(/\|(Add 2 |Add to catalog)/), "Add");
-      assert.match(said(), /Case Lager is (in Home Cellar|ready to rate)/);
+      assert.match(
+        said(),
+        where === "no cellar" ? /Added to the catalog/ : /2 beers added/,
+      );
       assert.equal(shelf.size, where === "no cellar" ? 0 : 2);
     });
   }
@@ -1303,10 +1990,8 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     const id = newDraft();
     draft();
     await render(page(id));
-    addAnswersLost = true;
+    confirmAnswerLost = true;
     await click(button(/Add a (beer|bottle|can)/), "Add");
-    assert.match(said(), /Couldn’t reach the server/);
-    draft({ status: "CONFIRMED" });
     await reload(id);
     assert.match(said(), /nothing left to add/);
     assert.equal(button(/\|Add /), undefined);
@@ -1319,7 +2004,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     addAnswersLost = true;
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.deepEqual([...shelf], ids(id, 1));
+    assertOnlyBatch(id, 1);
     assert.match(said(), /nothing left to add/);
   });
 
@@ -1329,7 +2014,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     for (const one of ids(id, 1)) shelf.add(one);
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.equal(count("AddItemToCellarFromItem"), 0);
+    assert.equal(count("AddBottles"), 0);
     assert.match(said(), /nothing left to add/);
   });
 
@@ -1342,7 +2027,7 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     assert.match(said(), /2 of its 3 \w+ are in a cellar\. 1 isn’t yet/);
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
-    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(count("AddBottles"), 1);
     assert.equal(shelf.size, 3);
     // The landed one names the item: nothing is confirmed again.
     assert.equal(count("ConfirmItemOnboarding"), 0);
@@ -1391,7 +2076,10 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await click(button(/\|Add a (beer|bottle|can)/), "Add");
     assert.equal(shelf.size, 0);
     assert.match(said(), /You can’t add to that cellar/);
-    assert.deepEqual(filedInto(), ["cabin"]);
+    assert.deepEqual(
+      addsSent().map(({ cellarId }) => cellarId),
+      ["cabin"],
+    );
   });
 
   test("the form says so before Add, and its picker is there", async () => {
@@ -1409,12 +2097,15 @@ describe("a draft whose item was saved and its bottle wasn't (R-47)", () => {
     await render(page(id));
     refusedCellarId = "home";
     await click(button(/Add a (beer|bottle|can)/), "Add");
-    assert.match(said(), /You can’t add to that cellar/);
+    assert.match(said(), /You can’t add to Home Cellar/);
     assert.equal(shelf.size, 0);
-    // VH-12: the button names the one other cellar, so it adds there.
-    await click(button(/Add to Cabin/), "Cabin");
-    assert.deepEqual([...shelf], ids(id, 1));
-    assert.deepEqual(filedInto(), ["home", "cabin"]);
+    // The drink isn't made: the form is there still, with what it held.
+    assert.equal(count("ConfirmDrafts"), 0);
+    assert.equal(nameInput()?.value, "Case Lager");
+    await pick(/Cabin/);
+    await click(button(/Add a (beer|bottle|can)/), "Add");
+    assertOnlyBatch(id, 1);
+    assert.deepEqual(filedInto(), ["cabin"]);
   });
 });
 
@@ -1438,11 +2129,15 @@ describe("the only cellar refuses the bottle (VH-7)", () => {
     );
     refusedCellarId = "home";
     await click(button(/Add a (beer|bottle|can)/), "Add");
-    assert.match(document.body.textContent ?? "", /You can’t add to that/);
-    await click(button(/Don.t add to a cellar/), "none");
+    assert.match(
+      document.body.textContent ?? "",
+      /You can’t add to Home Cellar/,
+    );
+    await pick(/Don.t add/);
+    await click(button(/\|(Add|Save) to catalog/), "Add");
     assert.equal(button(/Try again/), undefined);
     assert.doesNotMatch(document.body.textContent ?? "", /You can’t add/);
-    assert.equal(count("AddItemToCellarFromItem"), 1);
+    assert.equal(filedInto().length, 0);
     assert.equal(shelf.size, 0);
     // WN-5: Undo keeps the pick, not the cellar that refused.
     await click(button(/Undo/), "Undo");
@@ -1599,7 +2294,10 @@ describe("Add from Want to try (H-47)", () => {
     );
     assert.equal(count("SetWantToTry"), 0, "nothing before the save");
     await click(button(/^\|(Looks right|Confirm)/) ?? nameInput(), "confirm");
-    await click(button(want ? /Add to Want to try/ : /Add a bottle/), "Add");
+    await click(
+      button(want ? /Add to Want to try/ : /Add a (beer|bottle)/),
+      "Add",
+    );
   };
   const wants = () => sent.filter((s) => s.operationName === "SetWantToTry");
 
@@ -1667,6 +2365,7 @@ describe("a barcode Search didn't know (H-78)", () => {
       itemType: "BEER",
       defaults: { name: "Spotted Cow", beer: { style: "ALE" } },
     };
+    const letGo = holdPhoneAdd();
     await render(add);
     await click(button(/Type it/), "Type it");
     await typeName("Spotted Cow Ale");
@@ -1681,7 +2380,79 @@ describe("a barcode Search didn't know (H-78)", () => {
     await click(button(/Type it/), "Type it");
     assert.deepEqual(starts(), [CODE, null]);
     assert.equal(barcodeField(), "");
+    letGo();
   });
+
+  for (const [why, came] of [
+    [
+      "too blurry to read",
+      () => {
+        readFails = "NOTHING_READ";
+      },
+    ],
+    [
+      "New on the strip",
+      () => {
+        read = {
+          status: "EXTRACTED",
+          confidence: 0.97,
+          detectedItemType: "BEER",
+          duplicateChecked: true,
+          defaults: { name: "Spotted Cow", beer: { style: "ALE" } },
+        };
+      },
+    ],
+  ] as const) {
+    for (const drops of [true, false]) {
+      test(`R-618: after a photo ${why}, the next visit with the same code has it${drops ? "" : ", its address unchanged between"}`, async () => {
+        const page = (shown: boolean, barcode?: string) => (
+          <Activity mode={shown ? "visible" : "hidden"}>
+            <ItemOnboarding
+              type="BEER"
+              chooseType
+              leading={close}
+              {...(barcode === undefined ? {} : { barcode })}
+            />
+          </Activity>
+        );
+        const photograph = async () => {
+          const input =
+            document.querySelector<HTMLInputElement>('input[type="file"]');
+          assert.ok(input);
+          Object.defineProperty(input, "files", {
+            configurable: true,
+            value: [new File(["x"], "label.jpg", { type: "image/jpeg" })],
+          });
+          await act(async () => {
+            input.dispatchEvent(new Event("change", { bubbles: true }));
+          });
+          await flush();
+        };
+        const letGo = holdPhoneAdd();
+        at(`?mode=bottle&barcode=${CODE}`);
+        came();
+        await render(page(true, CODE));
+        await photograph();
+        assert.deepEqual(starts(), [CODE]);
+        assert.doesNotMatch(
+          document.body.textContent ?? "",
+          /barcode is saved with it/,
+          "spent for this visit",
+        );
+        if (drops) await render(page(true));
+        await render(page(false, drops ? undefined : CODE));
+        at(`?mode=bottle&barcode=${CODE}`);
+        await render(page(true, CODE));
+        assert.match(
+          document.body.textContent ?? "",
+          /barcode is saved with it/,
+        );
+        await photograph();
+        assert.deepEqual(starts(), [CODE, CODE]);
+        letGo();
+      });
+    }
+  }
 });
 
 describe("a draft with a count, finished from Edit details (H-77)", () => {
@@ -1708,7 +2479,9 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.ok(nameInput(), `the form: ${document.body.textContent}`);
   };
   const countInput = () =>
-    document.querySelector<HTMLInputElement>('input[type="number"][max="99"]');
+    document.querySelector<HTMLInputElement>(
+      'input[aria-label="Type a number"]',
+    );
   const setCount = async (value: string) => {
     const input = countInput();
     assert.ok(input);
@@ -1721,14 +2494,11 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     });
     await flush();
   };
-  const confirmed = () =>
-    sent.find((s) => s.operationName === "ConfirmItemOnboarding")?.variables
-      .input as { quantity?: number; cellarId?: null };
 
   test("a draft of 3 shows it, and a double tap lands 3 once", async () => {
     await open(3);
     assert.equal(countInput()?.value, "3");
-    const add = button(/Add 3 bottles/);
+    const add = button(/Add 3 beers/);
     assert.ok(add);
     await act(async () => {
       add.click();
@@ -1736,43 +2506,348 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     });
     await flush();
     assert.equal(shelf.size, 3);
-    assert.equal(confirmed().quantity, 3);
-    assert.equal(confirmed().cellarId, null);
-    assert.match(document.body.textContent ?? "", /\+3 bottles/);
+    assert.deepEqual(
+      finishesSent().map(({ quantity }) => quantity),
+      [3],
+    );
+    // R-397: nothing more was asked for than the one finish.
+    assert.equal(count("AddBottles"), 0);
+    assert.equal(count("ItemSummary"), 0);
+    assert.match(document.body.textContent ?? "", /3 beers added/);
   });
 
   test("R-249: Snap another leaves the draft's address only once the sheet is off the history", async () => {
     await open(3);
-    await click(button(/Add 3 bottles/), "Add");
+    await click(button(/Add 3 beers/), "Add");
     assert.deepEqual(replaced, []);
     await click(button(/Snap another|Add something else/), "another");
     assert.deepEqual(replaced, [{ href: "/add", onSheet: false }]);
   });
 
+  /** Typed, and the page closed as soon as `after` was answered. */
+  const closedAfter = async (after: string) => {
+    read = { itemType: "BEER" };
+    const page = () => (
+      <ItemOnboarding type="BEER" cellarId={CELLAR} leading={close} />
+    );
+    read = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      defaults: { name: "", beer: { style: "LAGER" } },
+    };
+    await render(page());
+    await click(button(/Type it/), "Type it");
+    await typeName("One Lager Ale");
+    await setCount("3");
+    const real = globalThis.fetch;
+    let gone = false;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      if (gone) return new Promise(() => {});
+      const answer = await real(...args);
+      if (String(args[1]?.body).includes(after)) gone = true;
+      return gone ? new Promise(() => {}) : answer;
+    }) as typeof fetch;
+    try {
+      await click(button(/Add 3 beers/), "Add");
+      assert.ok(gone, `${after} was sent`);
+      await act(async () => root.unmount());
+    } finally {
+      globalThis.fetch = real;
+    }
+    root = createRoot(container);
+    return page;
+  };
+
+  test("R-397: closed once the finish was sent: three are in, and the form is empty again", async () => {
+    viewer = "me";
+    const page = await closedAfter("ConfirmDrafts");
+    assert.equal(shelf.size, 3);
+    await render(page());
+    await click(button(/Type it/), "Type it");
+    assert.equal(nameInput()?.value, "", "nothing left to add twice");
+  });
+
+  test("R-397: closed before that: none are in, and the draft waits with its number and cellar", async () => {
+    await closedAfter("SaveOnboardingDraft");
+    assert.equal(shelf.size, 0);
+    assert.equal(savedName(), "One Lager Ale");
+    assert.equal(lastSave()?.quantity, 3);
+    assert.equal(lastSave()?.cellarId, CELLAR);
+  });
+
+  describe("R-456: left while it is being added", () => {
+    /** A request naming `operation` is held until the returned call; then answered. */
+    const hold = (operation: string, { fails = false } = {}) => {
+      const real = globalThis.fetch;
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+        if (String(args[1]?.body).includes(operation)) {
+          await held;
+          if (fails) throw new TypeError("Failed to fetch");
+        }
+        return real(...args);
+      }) as typeof fetch;
+      return async () => {
+        release();
+        const before = toasts.length;
+        for (let n = 0; n < 60 && toasts.length === before; n += 1) {
+          await flush();
+          await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          });
+        }
+        globalThis.fetch = real;
+      };
+    };
+    const addSix = async (operation: string, how?: { fails?: boolean }) => {
+      viewer = "me";
+      read = {
+        itemType: "BEER",
+        detectedItemType: "BEER",
+        defaults: { name: "", beer: { style: "LAGER" } },
+      };
+      const page = () => (
+        <ItemOnboarding type="BEER" cellarId={CELLAR} leading={close} />
+      );
+      await render(page());
+      await click(button(/Type it/), "Type it");
+      await typeName("One Lager Ale");
+      await setCount("6");
+      const release = hold(operation, how);
+      await click(button(/Add 6 beers/), "Add");
+      await click(button(/Close/), "Close");
+      assert.equal(closed, 1, "it closes at once");
+      await act(async () => root.unmount());
+      return { release, page };
+    };
+    const titles = () => toasts.map((toast) => toast.title);
+
+    for (const operation of [
+      "DraftNow",
+      "SaveOnboardingDraft",
+      "ConfirmDraf",
+    ]) {
+      test(`${operation} on its way: says it is adding, then that they are in, and Undo takes them out`, async () => {
+        const { release } = await addSix(operation);
+        assert.deepEqual(titles(), ["Adding 6 bottles"]);
+        assert.equal(toasts[0]?.undo, undefined, "nothing to discard");
+        await release();
+        assert.equal(shelf.size, 6);
+        assert.deepEqual(titles(), [
+          "Adding 6 bottles",
+          "Added 6 bottles of One Lager Ale",
+        ]);
+        assert.equal(toasts[1]?.id, toasts[0]?.id);
+        await act(async () => toasts[1]?.undo?.());
+        await flush();
+        assert.equal(shelf.size, 0);
+        assert.deepEqual(replaced, [], "they stay where they are");
+        root = createRoot(container);
+      });
+    }
+
+    test("it didn't go in: says so, and that the draft is in To finish", async () => {
+      const { release } = await addSix("ConfirmDraf", { fails: true });
+      await release();
+      assert.equal(shelf.size, 0);
+      const last = toasts.at(-1);
+      assert.match(last?.title ?? "", /reach the server/);
+      assert.equal(last?.description, "It’s in To finish.");
+      assert.equal(last?.actionLabel, "Open it");
+      root = createRoot(container);
+    });
+
+    test("it wasn't even saved: what was typed is on Add still", async () => {
+      const { release, page } = await addSix("SaveOnboardingDraft", {
+        fails: true,
+      });
+      await release();
+      assert.equal(
+        toasts.at(-1)?.description,
+        "What you typed is still on Add.",
+      );
+      root = createRoot(container);
+      await render(page());
+      await click(button(/Type it/), "Type it");
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      assert.equal(countInput()?.value, "6");
+    });
+  });
+
+  describe("R-423: left before the save was answered, the form is that draft", () => {
+    /** Left so, with the draft as the server has it. */
+    const left = async (over: Record<string, unknown> = {}) => {
+      viewer = "me";
+      const page = await closedAfter("SaveOnboardingDraft");
+      const id = String(lastSave()?.onboardingId);
+      drafts.set(id, {
+        status: "NEEDS_DETAILS",
+        cellarId: CELLAR,
+        quantity: 3,
+        draftFields: { name: "One Lager Ale", attributes: { style: "LAGER" } },
+        confirmedFields: ["name"],
+        updatedAt: "2030-01-02T00:00:00Z",
+        ...over,
+      });
+      const again = async () => {
+        await render(page());
+        await click(button(/Type it/), "Type it");
+      };
+      return { id, page, again };
+    };
+
+    test("added from the form, it is that draft which is finished", async () => {
+      const { id, again } = await left();
+      await again();
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      assert.equal(countInput()?.value, "3");
+      assert.doesNotMatch(shownText(), /changed somewhere else/);
+      await click(button(/Add 3 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 3 }]);
+      assertOnlyBatch(id, 3);
+    });
+
+    test("added from To finish first, the form no longer offers it", async () => {
+      const { id, again } = await left();
+      finished.add(id);
+      await again();
+      assert.equal(nameInput()?.value, "");
+      assert.equal(countInput()?.value, "1");
+      await typeName("Another Ale");
+      await click(button(/Add( a)? beer|Add 1/), "Add");
+      const [{ id: next } = { id: "" }] = finishesSent();
+      assert.notEqual(next, id, "the next drink is its own");
+      assertOnlyBatch(next, 1);
+    });
+
+    test("deleted there, neither", async () => {
+      const { again } = await left({ status: "DISCARDED" });
+      await again();
+      assert.equal(nameInput()?.value, "");
+    });
+
+    test("added from To finish while the form stood: Add adds nothing", async () => {
+      const { id, again } = await left();
+      await again();
+      finished.add(id);
+      for (const n of [0, 1, 2]) shelf.add(draftBottleId(id, 0, n));
+      await click(button(/Add 3 beers/), "Add");
+      assert.equal(shelf.size, 3);
+      assert.deepEqual(finishesSent(), []);
+      assert.match(shownText(), /finished/);
+    });
+
+    test("changed on To finish since, it is as that left it", async () => {
+      const { id, again } = await left({
+        quantity: 5,
+        draftFields: { name: "Two Lager Ale", attributes: { style: "LAGER" } },
+      });
+      await again();
+      assert.equal(nameInput()?.value, "Two Lager Ale");
+      await click(button(/Add 5 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 5 }]);
+    });
+
+    test("the save never landed: what was typed is still there", async () => {
+      const { id, again } = await left({
+        status: "COMPLETED",
+        cellarId: null,
+        quantity: 1,
+        draftFields: null,
+      });
+      await again();
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      await click(button(/Add 3 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 3 }]);
+    });
+
+    test("a second reload brings it back too, still as that draft", async () => {
+      const { id, again } = await left();
+      await again();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await again();
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      await click(button(/Add 3 beers/), "Add");
+      assert.deepEqual(finishesSent(), [{ id, quantity: 3 }]);
+    });
+
+    test("only hidden, and added from To finish meanwhile: shown again it is empty", async () => {
+      const { id, page } = await left();
+      const shown = (yes: boolean) =>
+        render(<Activity mode={yes ? "visible" : "hidden"}>{page()}</Activity>);
+      await shown(true);
+      await click(button(/Type it/), "Type it");
+      assert.equal(nameInput()?.value, "One Lager Ale");
+      await shown(false);
+      finished.add(id);
+      await shown(true);
+      assert.equal(nameInput()?.value ?? "", "");
+    });
+  });
+
   test("changed to 2, it lands 2", async () => {
     await open(3);
     await setCount("2");
-    await click(button(/Add 2 bottles/), "Add");
+    await click(button(/Add 2 beers/), "Add");
     assert.equal(shelf.size, 2);
-    assert.equal(confirmed().quantity, 2);
+    assert.deepEqual(
+      finishesSent().map(({ quantity }) => quantity),
+      [2],
+    );
   });
 
   test("one add refused: Try again lands the rest, never a fourth", async () => {
     await open(3);
-    addFailsAt = 2;
-    await click(button(/Add 3 bottles/), "Add");
-    assert.ok(shelf.size < 3);
-    await click(button(/Try again|Retry/), "Try again");
+    saveRefused = true;
+    await click(button(/Add 3 beers/), "Add");
+    assert.equal(shelf.size, 0);
+    saveRefused = false;
+    await click(button(/Add 3 beers/), "Add");
     assert.equal(shelf.size, 3);
+  });
+
+  test("two of three landed: the third is asked for again, never a fourth", async () => {
+    await open(3);
+    batches.fail(1);
+    const server = answers.ResumeBatch;
+    answers.ResumeBatch = (v) => {
+      assert.equal(shelf.size, 2);
+      batches.fail(0);
+      return server?.(v);
+    };
+    try {
+      await click(button(/Add 3 beers/), "Add");
+      assert.equal(shelf.size, 3);
+      assert.equal(finishesSent().length, 1);
+      assert.match(document.body.textContent ?? "", /3 beers added/);
+    } finally {
+      if (server !== undefined) answers.ResumeBatch = server;
+    }
+  });
+
+  test("two of three landed and the third never does: it says two, and Make it 3 is there", async () => {
+    await open(3);
+    batches.fail(1);
+    await click(button(/Add 3 beers/), "Add");
+    assert.equal(shelf.size, 2);
+    assert.match(document.body.textContent ?? "", /2 beers added/);
+    batches.fail(0);
+    await click(button(/Make it 3/), "Make it 3");
+    assert.equal(shelf.size, 3);
+    assert.match(document.body.textContent ?? "", /3 beers added/);
   });
 
   test("Undo takes every one back, and the draft returns", async () => {
     await open(3);
-    await click(button(/Add 3 bottles/), "Add");
+    await click(button(/Add 3 beers/), "Add");
     await click(button(/Undo/), "Undo");
     assert.equal(shelf.size, 0);
-    assert.equal(count("TakeBackCellarItems"), 1);
-    assert.equal(count("ReopenDraft"), 1);
+    assert.equal(count("UndoBatch"), 1);
+    assert.equal(finished.size, 0);
   });
 
   test("a changed count alone is kept by X", async () => {
@@ -1784,7 +2859,7 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
     assert.equal((kept.variables.input as { quantity?: number }).quantity, 5);
   });
 
-  test("a new item has no count and lands 1", async () => {
+  test("a new item starts at 1 and lands 1", async () => {
     read = {
       itemType: "BEER",
       detectedItemType: "BEER",
@@ -1794,11 +2869,14 @@ describe("a draft with a count, finished from Edit details (H-77)", () => {
       <ItemOnboarding type="BEER" cellarId={CELLAR} leading={close} />,
     );
     await click(button(/Type it/), "Type it");
-    assert.equal(countInput(), null);
+    assert.equal(countInput()?.value, "1");
     await typeName("One Lager Ale");
-    await click(button(/Add a bottle/), "Add");
+    await click(button(/Add a beer/), "Add");
     assert.equal(shelf.size, 1);
-    assert.equal(confirmed().quantity, undefined);
+    assert.deepEqual(
+      finishesSent().map(({ quantity }) => quantity),
+      [1],
+    );
   });
 });
 
@@ -1836,8 +2914,9 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     document.querySelector<HTMLInputElement>(`[name="attributes.${name}"]`)
       ?.value;
   const countShown = () =>
-    document.querySelector<HTMLInputElement>('input[type="number"][max="99"]')
-      ?.value;
+    document.querySelector<HTMLInputElement>(
+      'input[aria-label="Type a number"]',
+    )?.value;
 
   test("R-97: No vintage and the region it was kept with are there", async () => {
     read = saved();
@@ -1863,7 +2942,7 @@ describe("a draft put away and opened again (R-94, R-95, R-97)", () => {
     await render(page(id, false));
     read = saved({ quantity: 2, reopenCount: 1 });
     await render(page(id));
-    assert.doesNotMatch(document.body.textContent ?? "", /\+3 bottles/);
+    assert.doesNotMatch(document.body.textContent ?? "", /3 bottles added/);
     assert.equal(nameInput()?.value, "Demo Cava");
     assert.equal(countShown(), "2");
   });
@@ -1940,7 +3019,7 @@ const savedName = () =>
   (lastSave()?.fields as { name?: string } | undefined)?.name;
 const setNumber = async (value: string) => {
   const input = document.querySelector<HTMLInputElement>(
-    'input[type="number"][max="99"]',
+    'input[aria-label="Type a number"]',
   );
   assert.ok(input, "the count");
   await act(async () => {
@@ -2029,9 +3108,19 @@ const typeIn = async (field: string, value: string) => {
   });
   await flush();
 };
+/** The look-alike's own Add, on the card above the form's. */
+const matchAdd = (n: number) => {
+  const card = [...document.querySelectorAll("h2")].find(
+    (h) => h.textContent === "Is it this one?",
+  )?.parentElement;
+  const words = n === 1 ? "Add a beer" : `Add ${n} beers`;
+  return [...(card?.querySelectorAll("button") ?? [])].find(
+    (b) => b.textContent === words,
+  );
+};
 /** Typed, and the look-alike beside it is there. */
-const typeLookAlike = async () => {
-  await typeName("Case Lager Dark");
+const typeLookAlike = async (name = "Case Lager Dark") => {
+  await typeName(name);
   await act(async () => {
     await new Promise((r) => setTimeout(r, 600));
   });
@@ -2050,45 +3139,54 @@ describe("a draft finished in another browser while its form is open (VH-3)", ()
       shelf.add(draftBottleId(id, 0));
       await click(button(/Add (a|3) (beer|bottle|can)/), "Add");
       assert.deepEqual([...shelf], [draftBottleId(id, 0)], "A's bottle only");
-      assert.equal(count("AddItemToCellarFromItem"), 0);
+      assert.equal(count("AddBottles"), 0);
       assert.match(shownText(), /already finished/);
       assert.equal(button(/Undo/), undefined);
       assert.equal(count("ReopenDraft"), 0);
     });
   }
 
+  /** The finish lands, and neither it nor its batch answers. */
+  const looksLost = () => {
+    confirmAnswerLost = true;
+    answers.BottleBatch = () => ({});
+    answers.ResumeBatch = () => ({});
+  };
+  const foundAgain = () => {
+    confirmAnswerLost = false;
+    answers.BottleBatch = batches.answers.BottleBatch;
+    answers.ResumeBatch = batches.answers.ResumeBatch;
+  };
+  afterEach(foundAgain);
+
   test("a retry of this form's own lost answer is an add, with a changed count", async () => {
     const id = newDraft();
     read = lager({ quantity: 3 });
     await openDraft(id);
-    confirmAnswerLost = true;
+    looksLost();
     await click(button(/Add 3 /), "Add");
-    assert.equal(shelf.size, 0);
-    confirmAnswerLost = false;
+    assert.equal(shelf.size, 3);
+    foundAgain();
     await setNumber("2");
     await click(button(/Add 2 /), "Add");
-    assert.deepEqual(
-      [...shelf].sort(),
-      [draftBottleId(id, 0, 0), draftBottleId(id, 0, 1)].sort(),
-    );
-    assert.match(shownText(), /\+2 /);
-    // VH-5: Undo brings back the count it was added with, not the first try's.
+    // What the first try put in, said as it is: Make it 2 is on the sheet.
+    assertOnlyBatch(id, 3);
+    assert.match(shownText(), /3 beers added/);
     await click(button(/Undo/), "Undo");
     assert.equal(shelf.size, 0);
-    assert.equal(lastSave()?.onboardingId, id);
-    assert.equal(lastSave()?.quantity, 2);
   });
 
   test("VH-4: Finish later after a lost answer says it is finished, and leaves the form", async () => {
     const id = newDraft();
     read = lager();
     await openDraft(id);
-    confirmAnswerLost = true;
+    looksLost();
     await click(button(/Add a (beer|bottle|can)/), "Add");
     assert.ok(nameInput(), "the form, to try again");
+    foundAgain();
     await click(button(/Finish later/), "Finish later");
     assert.equal(nameInput(), null);
-    assert.match(shownText(), /isn’t in any of your cellars/);
+    assert.match(shownText(), /already finished|nothing left to add/);
     assert.doesNotMatch(shownText(), /wasn’t saved|wasn't saved/);
     await click(button(/Close/), "Close");
     assert.equal(closed, 1);
@@ -2143,7 +3241,7 @@ describe("Undo of a look-alike's Add on the form (VH-1)", () => {
         await new Promise((r) => setTimeout(r, 600));
       });
       await flush();
-      await click(button(/\+4 bottles/), "the look-alike's Add");
+      await click(matchAdd(4), "the look-alike's Add");
       assert.equal(shelf.size, 4);
       assert.equal(count("ConfirmItemOnboarding"), 0);
       await click(button(/Undo/), "Undo");
@@ -2154,7 +3252,8 @@ describe("Undo of a look-alike's Add on the form (VH-1)", () => {
         name: string;
         description: string;
       };
-      assert.equal(fields.name, "Case Lager Dark");
+      // LB55: the name is the drink's it was added as.
+      assert.equal(fields.name, "Case Lager");
       assert.equal(fields.description, "Dark and dry");
     } finally {
       delete answers.OnboardingCatalogMatches;
@@ -2174,7 +3273,7 @@ describe("Don't add to a cellar, kept on the draft (VH-11, n-drafts-client-3)", 
       if (how === "add") {
         await click(button(/\|(Add to catalog|Save to catalog)/), "Add");
         assert.equal(shelf.size, 0);
-        assert.equal(count("AddItemToCellarFromItem"), 0);
+        assert.equal(count("AddBottles"), 0);
         const input = sent.find(
           (s) => s.operationName === "ConfirmItemOnboarding",
         )?.variables.input as Record<string, unknown>;
@@ -2191,12 +3290,7 @@ describe("Don't add to a cellar, kept on the draft (VH-11, n-drafts-client-3)", 
     read = lager({ cellarId: null, noCellar: false });
     await openDraft(newDraft());
     await click(button(/Add a (beer|bottle|can)/), "Add");
-    assert.deepEqual(
-      sent
-        .filter((s) => s.operationName === "AddItemToCellarFromItem")
-        .map((s) => s.variables.cellarId),
-      [HOME],
-    );
+    assert.deepEqual(filedInto(), [HOME]);
   });
 });
 
@@ -2297,7 +3391,7 @@ describe("Retake left without a shot (p-camera-2)", () => {
     readFails = "NOTHING_READ";
     await pageWith(true);
     const id = readId();
-    await click(button(/^Photos, /), "Photos");
+    await click(button(OPEN_PHOTOS), "Photos");
     await click(button(/Retake/), "Retake");
     readFails = null;
     read = { defaults: { name: "Other", wine: { style: "RED" } } };
@@ -2311,7 +3405,7 @@ describe("Retake left without a shot (p-camera-2)", () => {
     await pickPhoto();
     for (
       let i = 0;
-      i < 20 && !/Photos, 2/.test(document.body.innerHTML);
+      i < 20 && !/Your photos, 2/.test(document.body.innerHTML);
       i += 1
     ) {
       await flush();
@@ -2319,7 +3413,7 @@ describe("Retake left without a shot (p-camera-2)", () => {
     const second = readId();
     assert.notEqual(second, first);
     const retakeLeft = async (left: number) => {
-      await click(button(/^Photos, /), "Photos");
+      await click(button(OPEN_PHOTOS), "Photos");
       const all = [
         ...document.querySelectorAll<HTMLButtonElement>("button"),
       ].filter((b) => /Retake/.test(b.textContent ?? ""));
@@ -2521,6 +3615,7 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
       itemType: "WINE",
       cellarId: CELLAR,
       quantity: 3,
+      toFinishReason: "WHICH_ONE",
       draftFields: { name: "Case Red" },
       confirmedFields: ["name"],
       vintageAnswer: "UNANSWERED",
@@ -2551,7 +3646,9 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     return id;
   };
   const undo = async () => {
-    const added = toasts.find((t) => t.title === "Added Vigneto Rosso");
+    const added = toasts.find(
+      (t) => t.title === "Added 3 bottles of Vigneto Rosso",
+    );
     assert.ok(added?.undo, JSON.stringify(toasts));
     await act(async () => added.undo?.());
     await flush();
@@ -2578,8 +3675,8 @@ describe("a counted draft reopened to Which one? (H-86)", () => {
     const save = sent.find((s) => s.operationName === "SaveOnboardingDraft");
     const input = save?.variables.input as Record<string, unknown>;
     assert.equal(input.quantity, 2);
-    assert.deepEqual(input.fields, { name: "Case Red" });
-    assert.ok(toasts.some((t) => /Took back 2\. 1 has been/.test(t.title)));
+    assert.deepEqual(input.fields, { name: "Case Red", noneOfThese: false });
+    assert.ok(toasts.some((t) => /Took back 2\. 1 was opened/.test(t.title)));
   });
 });
 
@@ -2636,8 +3733,17 @@ describe("a draft opened by an address that names no kind (VM-1)", () => {
   });
 
   test("details its kind can't hold are refused in plain words, and stay (R-191)", async () => {
-    const confirm = answers.ConfirmItemOnboarding;
-    answers.ConfirmItemOnboarding = () => ({
+    const { ConfirmNeedsDetailsDraft: confirm, ConfirmDrafts: finish } =
+      answers;
+    answers.ConfirmDrafts = () => ({
+      answer: {
+        ...notFound,
+        __typename: "ConflictError",
+        code: "CONFLICT",
+        reason: "READY_CHANGED",
+      },
+    });
+    answers.ConfirmNeedsDetailsDraft = () => ({
       confirmItemOnboarding: {
         ...notFound,
         __typename: "ValidationError",
@@ -2655,7 +3761,8 @@ describe("a draft opened by an address that names no kind (VM-1)", () => {
       assert.equal(nameInput()?.value, "Case Lager");
       assert.equal(shelf.size, 0);
     } finally {
-      if (confirm !== undefined) answers.ConfirmItemOnboarding = confirm;
+      if (confirm !== undefined) answers.ConfirmNeedsDetailsDraft = confirm;
+      if (finish !== undefined) answers.ConfirmDrafts = finish;
     }
   });
 
@@ -2695,7 +3802,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       updatedAt: "2030-01-02T00:00:00Z",
       ...over,
     });
-  const files = () => count("ConfirmItemOnboarding") + shelf.size;
+  const files = () => finishesSent().length + shelf.size;
 
   test("it follows when the window gets focus again", async () => {
     read = lager();
@@ -2730,16 +3837,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     assert.equal(nameInput()?.value, "Theirs");
     await click(button(/Add 5 /), "Add again");
     assert.equal(shelf.size, 5);
-    assert.deepEqual(
-      [
-        ...new Set(
-          sent
-            .filter((s) => s.operationName === "AddItemToCellarFromItem")
-            .map((s) => s.variables.cellarId),
-        ),
-      ],
-      ["attic"],
-    );
+    assert.deepEqual(filedInto(), ["attic"]);
   });
 
   for (const brandName of ["Their Brewery", null]) {
@@ -2814,10 +3912,10 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       await openDraft(newDraft());
       await typeLookAlike();
       read = changed();
-      await click(button(/\+1 bottle/), "the look-alike's Add");
+      await click(matchAdd(1), "the look-alike's Add");
       assert.equal(shelf.size, 0);
       assert.match(shownText(), ELSEWHERE);
-      await click(button(/\+5 bottles/), "again");
+      await click(matchAdd(5), "again");
       assert.equal(shelf.size, 5);
     } finally {
       delete answers.OnboardingCatalogMatches;
@@ -2832,10 +3930,19 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       answer = resolve;
     });
     try {
-      read = lager();
+      // With a maker the form doesn't ask about the look-alike (LB29).
+      read = lager({
+        draftFields: {
+          name: "Case Lager",
+          brandName: "Demo Brewery",
+          attributes: { style: "LAGER" },
+        },
+      });
       await openDraft(newDraft());
-      const add = button(/^\|Add a (beer|bottle|can)$/);
-      const card = button(/^\|\+1 bottle$/);
+      const add = [
+        ...document.querySelectorAll<HTMLButtonElement>("button"),
+      ].findLast((b) => b.textContent === "Add a beer");
+      const card = matchAdd(1);
       assert.ok(add && card, shownText());
       globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
         if (String(args[1]?.body).includes("DraftNow")) await held;
@@ -2845,14 +3952,8 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
       await click(card, "the card");
       answer();
       await flush();
-      assert.equal(count("ConfirmItemOnboarding"), 1);
-      assert.deepEqual(
-        sent
-          .filter((s) => s.operationName === "AddItemToCellarFromItem")
-          .map((s) => (s.variables.input as { item: { id: string } }).item.id),
-        ["beer-1"],
-        "the form's drink, not the card's",
-      );
+      assert.equal(finishesSent().length, 1, "the form's drink");
+      assert.equal(count("AddBottles"), 0, "not the card's");
     } finally {
       globalThis.fetch = real;
       delete answers.OnboardingCatalogMatches;
@@ -2899,12 +4000,7 @@ describe("a draft changed somewhere else while its form is open (VN-1)", () => {
     read = lager({ updatedAt: "2030-01-02T00:00:00Z", cellarId: null });
     await focusWindow();
     await click(button(/Add a (beer|bottle|can)/), "Add");
-    assert.deepEqual(
-      sent
-        .filter((s) => s.operationName === "AddItemToCellarFromItem")
-        .map((s) => s.variables.cellarId),
-      [HOME],
-    );
+    assert.deepEqual(filedInto(), [HOME]);
   });
 
   for (const typed of [false, true]) {
@@ -3019,9 +4115,7 @@ describe("a label left reading that turned out another kind (R-248)", () => {
     await click(button(/Add a (beer|bottle|can)/), "Add");
     assert.doesNotMatch(shownText(), ELSEWHERE);
     assert.deepEqual(
-      sent
-        .filter((s) => s.operationName === "ConfirmItemOnboarding")
-        .map((s) => s.variables.onboardingId),
+      finishesSent().map(({ id }) => id),
       [secondId],
     );
     assert.equal(shelf.size, 1);
@@ -3133,8 +4227,8 @@ describe("a back label read into a stored draft (R-280)", () => {
     });
     for (let i = 0; i < 4; i += 1) await flush();
   };
-  const withBack = async () => {
-    read = stored();
+  const withBack = async (over: object = {}) => {
+    read = stored(over);
     await openDraft(id);
     await shoot();
     assert.equal(backs.length, 1, shownText());
@@ -3151,37 +4245,19 @@ describe("a back label read into a stored draft (R-280)", () => {
     assert.equal(maker(), "Kept Brewery");
     assert.ok(button(/Add 3 /), shownText());
   };
-  const confirms = () =>
-    sent
-      .filter((s) => s.operationName === "ConfirmItemOnboarding")
-      .map((s) => s.variables);
   const addsAll = async (n: number, cellar: string) => {
     await looksRight();
     await click(button(new RegExp(`Add ${n} `)), "Add");
     assert.equal(shelf.size, n, shownText());
-    assert.equal(confirms().length, 1);
-    assert.equal(confirms()[0]?.onboardingId, backs.at(-1));
-    assert.equal(
-      (confirms()[0]?.input as { quantity: number } | undefined)?.quantity,
-      n,
-    );
-    assert.deepEqual(
-      [
-        ...new Set(
-          sent
-            .filter((s) => s.operationName === "AddItemToCellarFromItem")
-            .map((s) => s.variables.cellarId),
-        ),
-      ],
-      [cellar],
-    );
+    assert.deepEqual(finishesSent(), [{ id: backs.at(-1), quantity: n }]);
+    assert.deepEqual(filedInto(), [cellar]);
   };
 
   test("one tap adds the draft's count, in its cellar, as it was kept", async () => {
     await withBack();
     await addsAll(3, "attic");
     assert.equal(
-      (confirms()[0]?.input as { brandName?: string } | undefined)?.brandName,
+      (lastSave()?.fields as { brandName?: string } | undefined)?.brandName,
       "Kept Brewery",
     );
   });
@@ -3215,9 +4291,10 @@ describe("a back label read into a stored draft (R-280)", () => {
   test("a look-alike's Add adds the draft's count at the first tap", async () => {
     knownLager();
     try {
-      await withBack();
+      // A surer read of a counted draft asks "In Attic already?" instead.
+      await withBack({ confidence: 0.5 });
       await typeLookAlike();
-      await click(button(/\+3 bottles/), "the look-alike's Add");
+      await click(matchAdd(3), "the look-alike's Add");
       assert.equal(shelf.size, 3);
       assert.doesNotMatch(shownText(), ELSEWHERE);
     } finally {
@@ -3253,7 +4330,7 @@ describe("a back label read into a stored draft (R-280)", () => {
     await focusWindow();
     intact();
     await click(button(/Add 3 /), "Add");
-    assert.equal(confirms()[0]?.onboardingId, id);
+    assert.equal(finishesSent()[0]?.id, id);
     assert.equal(shelf.size, 3);
   });
 
@@ -3275,7 +4352,7 @@ describe("a back label read into a stored draft (R-280)", () => {
     read = elsewhere({ cellarId: HOME });
     await click(button(/Add 3 /), "Add");
     assert.match(shownText(), ELSEWHERE);
-    assert.equal(confirms().length + shelf.size, 0);
+    assert.equal(finishesSent().length + shelf.size, 0);
     await addsAll(5, HOME);
   });
 
@@ -3317,7 +4394,7 @@ describe("a back label read into a stored draft (R-280)", () => {
     assert.ok(button(/Add 5 /), shownText());
     await looksRight();
     await click(button(/Add 5 /), "Add");
-    assert.equal(confirms()[0]?.onboardingId, backs[0]);
+    assert.equal(finishesSent()[0]?.id, backs[0]);
   });
 
   for (const [status, says] of [
@@ -3336,7 +4413,7 @@ describe("a back label read into a stored draft (R-280)", () => {
         await click(button(tap), String(tap));
         assert.match(shownText(), says);
         assert.equal(nameInput(), null);
-        assert.equal(confirms().length, 0);
+        assert.equal(finishesSent().length, 0);
         assert.equal(shelf.size, there);
         assert.equal(count("SaveOnboardingDraft"), 0);
       });
@@ -3345,6 +4422,19 @@ describe("a back label read into a stored draft (R-280)", () => {
 });
 
 describe("a stored draft whose label can't be read (R-248)", () => {
+  test("R-454: its kind can be changed on the form, and is saved", async () => {
+    read = lager({ itemType: "WINE", draftFields: null, defaults: null });
+    readFails = "NOTHING_READ";
+    await openDraft(newDraft());
+    const kind = [
+      ...document.querySelectorAll<HTMLElement>('[data-slot="type-option"]'),
+    ].find((o) => o.textContent?.includes("Beer"));
+    await click(kind, `Beer: ${shownText()}`);
+    await typeName("Mine");
+    await click(button(/Finish later/), "Finish later");
+    assert.equal(lastSave()?.itemType, "BEER");
+  });
+
   test("it opens in its own cellar, and Finish later saves at the first tap", async () => {
     read = lager({ cellarId: "attic", draftFields: null });
     readFails = "NOTHING_READ";
@@ -3393,6 +4483,43 @@ describe("a draft deleted somewhere else (VN-2)", () => {
   });
 });
 
+test("R-622: Undo on the sheet leaves by the way every add does, off the sheet's own entry", async () => {
+  read = lager();
+  await openDraft(newDraft());
+  await click(button(/\|Add a beer/), "Add");
+  assert.match(shownText(), /added/);
+  replaced.length = 0;
+  await click(button(/Undo/), "Undo");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 60));
+  });
+  assert.deepEqual(
+    replaced.map(({ href, onSheet }) => [href.split("?")[0], onSheet]),
+    [["/to-finish", false]],
+  );
+});
+
+test("R-625: Finish later goes back to To finish when it was opened there", async () => {
+  const { recordNavigation } = await import("@/components/app/nav-history");
+  for (const [from, to] of [
+    ["/to-finish", "/to-finish"],
+    ["/friends", `/cellars/${HOME}/items`],
+  ] as const) {
+    window.sessionStorage.clear();
+    replaced.length = 0;
+    recordNavigation(from);
+    recordNavigation("/add");
+    read = lager();
+    await openDraft(newDraft());
+    await click(button(/Finish later/), "Finish later");
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 60));
+    });
+    assert.equal(replaced.at(-1)?.href, to);
+    await render(null);
+  }
+});
+
 describe("a drink added with no bottle (VN-3)", () => {
   test("Undo brings its draft back as the form held it", async () => {
     const id = newDraft();
@@ -3403,6 +4530,7 @@ describe("a drink added with no bottle (VN-3)", () => {
     assert.match(shownText(), /Added to the catalog/);
     await click(button(/Undo/), "Undo");
     assert.equal(count("TakeBackCellarItems"), 0);
+    assert.equal(count("UndoBatch"), 0);
     assert.equal(count("ReopenDraft"), 1);
     assert.equal(lastSave()?.onboardingId, id);
     assert.equal(lastSave()?.cellarId, null);
@@ -3455,4 +4583,535 @@ describe("Undo on the strip of a draft finished there (s-addform-2)", () => {
     assert.equal(count("ReopenDraft"), 1);
     assert.equal(savedName(), "Sotol Reserve");
   });
+});
+
+describe("an add and its Undo, each telling what is so", () => {
+  test("YA-3: a leftover's bottles were in already: none is claimed, and no Undo takes them", async () => {
+    knownLager();
+    try {
+      const id = newDraft();
+      read = lager({ quantity: 3 });
+      for (const n of [0, 1, 2]) {
+        const bottle = draftBottleId(id, 0, n);
+        shelf.add(bottle);
+        shelfItems.set(bottle, { id: "w7", type: "BEER" });
+      }
+      await openDraft(id);
+      await typeLookAlike();
+      await click(matchAdd(3), "the look-alike's Add");
+      assert.equal(shelf.size, 3);
+      assert.match(shownText(), /Already added/);
+      assert.match(shownText(), /Nothing more was added/);
+      assert.doesNotMatch(shownText(), /beers? added/);
+      assert.equal(count("AddBottles"), 0);
+      assert.equal(button(/Undo/), undefined);
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+  });
+
+  test("XA-5: the reopen's answer lost: Undo again puts the draft back, and asks for no bottle twice", async () => {
+    const reopen = answers.ReopenDraft;
+    assert.ok(reopen);
+    try {
+      read = lager({ quantity: 2 });
+      await openDraft(newDraft());
+      await click(button(/\|Add 2 /), "Add");
+      answers.ReopenDraft = () => ({});
+      await click(button(/Undo/), "Undo");
+      assert.match(toasts.at(-1)?.title ?? "", /are out, but .* Try again/);
+      answers.ReopenDraft = reopen;
+      await click(button(/Undo/), "Undo again");
+      assert.equal(count("UndoBatch"), 1);
+      assert.equal(count("ReopenDraft"), 2);
+      assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
+      assert.equal(shelf.size, 0);
+    } finally {
+      answers.ReopenDraft = reopen;
+    }
+  });
+
+  const visit = (
+    <ItemOnboarding
+      type="BEER"
+      typeExplicit
+      chooseType
+      leading={close}
+      cellars={[{ id: HOME, name: "Home" }]}
+    />
+  );
+  const typed = async () => {
+    await click(button(/Type it/), "Type it");
+    await typeName("Harbour Porter");
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.equal(shelf.size, 1);
+  };
+
+  test("XA-6: a typed drink goes back on To finish with its words", async () => {
+    await render(visit);
+    await typed();
+    await click(button(/Undo/), "Undo");
+    assert.equal(shelf.size, 0);
+    assert.equal(count("ReopenDraft"), 1);
+    assert.equal(savedName(), "Harbour Porter");
+    assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
+  });
+
+  for (const leave of ["View bottle", "a link"]) {
+    test(`XB-5: Back to a page left by ${leave} after an add is a clean one, not the +1 sheet`, async () => {
+      const page = (shown: boolean) => (
+        <Activity mode={shown ? "visible" : "hidden"}>{visit}</Activity>
+      );
+      await render(page(true));
+      await typed();
+      assert.ok(button(/Undo/));
+      if (leave !== "a link") {
+        await click(button(/View (beer|bottle|can)/), leave);
+      }
+      await render(page(false));
+      await render(page(true));
+      assert.equal(button(/Undo/), undefined);
+      assert.doesNotMatch(shownText(), /Harbour Porter/);
+      assert.ok(button(/Type it/), "a new visit");
+      assert.equal(shelf.size, 1);
+    });
+  }
+});
+
+describe("the visit's cellar (R-302)", () => {
+  const CELLARS = [
+    { id: HOME, name: "Home Cellar" },
+    { id: "cabin", name: "Cabin" },
+  ];
+  const visit = (over: object = {}) => (
+    <ItemOnboarding
+      type="BEER"
+      typeExplicit
+      chooseType
+      leading={close}
+      cellars={CELLARS}
+      {...over}
+    />
+  );
+  const typeOne = async (name: string, add = /\|Add a (beer|bottle|can)/) => {
+    await click(button(/Type it/), "Type it");
+    await typeName(name);
+    await click(button(add), "Add");
+  };
+
+  test("typed, then Add something else: all three go where it was picked", async () => {
+    await render(visit());
+    await pick(/Cabin/);
+    for (const name of ["One", "Two", "Three"]) {
+      await typeOne(name);
+      await click(button(/Add something else/), "Add something else");
+    }
+    assert.deepEqual(filedInto(), ["cabin", "cabin", "cabin"]);
+  });
+
+  test("Don't add to a cellar holds as long", async () => {
+    await render(visit());
+    await pick(/Don.t add/);
+    for (const name of ["One", "Two", "Three"]) {
+      await typeOne(name, /\|(Add|Save) to catalog/);
+      await click(button(/Add something else/), "Add something else");
+    }
+    assert.deepEqual(filedInto(), []);
+    assert.equal(count("ConfirmItemOnboarding"), 3);
+  });
+
+  test("a photo after a photo: all three go where it was picked", async () => {
+    await render(visit({ type: "WINE", typeExplicit: false }));
+    await pick(/Cabin/);
+    read = {
+      status: "EXTRACTED",
+      confidence: 0.97,
+      detectedItemType: "WINE",
+      duplicateChecked: true,
+      frontLabelImageId: "file-label",
+      defaults: {
+        name: "Ridge Lytton Springs",
+        vintage: "2019",
+        wine: { vintage: "2019", style: "RED" },
+      },
+    };
+    answers.OnboardingCatalogMatches = () => ({
+      itemSearch: {
+        __typename: "ItemSearchConnection",
+        edges: [
+          {
+            node: {
+              __typename: "ItemSearchResult",
+              distance: null,
+              item: {
+                ...lookAlike(1, "Ridge Lytton Springs"),
+                vintage: "2019",
+              },
+            },
+          },
+        ],
+      },
+    });
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        const library =
+          document.querySelector<HTMLInputElement>('input[type="file"]');
+        assert.ok(library, "the camera's picker");
+        Object.defineProperty(library, "files", {
+          configurable: true,
+          value: [new File(["x"], "a.jpg", { type: "image/jpeg" })],
+        });
+        await act(async () => {
+          library.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        for (let k = 0; k < 6; k += 1) await flush();
+      }
+    } finally {
+      delete answers.OnboardingCatalogMatches;
+    }
+    assert.deepEqual(filedInto(), ["cabin", "cabin", "cabin"]);
+  });
+
+  test("the visit really over, the next starts where the page says", async () => {
+    const page = (shown: boolean) => (
+      <Activity mode={shown ? "visible" : "hidden"}>{visit()}</Activity>
+    );
+    await render(page(true));
+    await pick(/Cabin/);
+    await typeOne("One");
+    await render(page(false));
+    await render(page(true));
+    await typeOne("Two");
+    assert.deepEqual(filedInto(), ["cabin", HOME]);
+  });
+});
+
+describe("a back label moves its draft's time (R-306)", () => {
+  const { OnboardingStart: start, DraftNow: now } = answers;
+  let id = "";
+  /** What another browser saves while the back label is being read. */
+  let meanwhile: object = {};
+  beforeEach(() => {
+    id = newDraft();
+    meanwhile = {};
+    answers.OnboardingStart = (v) => {
+      const { backLabelImageId } = v.input as { backLabelImageId?: string };
+      if (backLabelImageId) {
+        read = {
+          ...read,
+          backLabelImageId,
+          defaults: { name: "Lager off the back", beer: { style: "LAGER" } },
+          // The row's trigger.
+          updatedAt: "2030-01-03T00:00:00Z",
+          ...meanwhile,
+        };
+      }
+      return { startItemOnboarding: session(id) };
+    };
+    answers.DraftNow = () => ({ itemOnboarding: session(id) });
+    read = lager({
+      quantity: 3,
+      cellarId: "attic",
+      frontLabelImageId: "file-front",
+    });
+  });
+  afterEach(() => {
+    if (start !== undefined) answers.OnboardingStart = start;
+    if (now !== undefined) answers.DraftNow = now;
+  });
+  const shootBack = async () => {
+    await click(button(/Add back label/), "Add back label");
+    const library =
+      document.querySelector<HTMLInputElement>('input[type="file"]');
+    assert.ok(library, "the camera's picker");
+    Object.defineProperty(library, "files", {
+      configurable: true,
+      value: [new File(["x"], "back.jpg", { type: "image/jpeg" })],
+    });
+    await act(async () => {
+      library.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (let i = 0; i < 4; i += 1) await flush();
+  };
+  const looksRight = async () => {
+    const tick = button(/Looks right/);
+    if (tick !== undefined) await click(tick, "Looks right");
+  };
+
+  test("one tap adds it", async () => {
+    await openDraft(id);
+    await shootBack();
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 3);
+  });
+
+  test("typed on first: Finish later saves it at the first tap", async () => {
+    await openDraft(id);
+    await typeName("Mine");
+    await shootBack();
+    await click(button(/Finish later/), "Finish later");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(savedName(), "Mine");
+  });
+
+  test("a read never saved, the two labels' read says less: one tap adds it", async () => {
+    read = {
+      itemType: "BEER",
+      detectedItemType: "BEER",
+      status: "COMPLETED",
+      cellarId: "attic",
+      frontLabelImageId: "file-front",
+      defaults: {
+        name: "Case Lager",
+        description: "Front words",
+        beer: { style: "LAGER" },
+      },
+    };
+    await openDraft(id);
+    await shootBack();
+    await looksRight();
+    await click(button(/\|Add a (beer|bottle|can)/), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 1, shownText());
+  });
+
+  test("a description typed, then the back label's: one tap adds the typed one", async () => {
+    meanwhile = {
+      defaults: {
+        name: "Lager off the back",
+        description: "From the back",
+        beer: { style: "LAGER" },
+      },
+    };
+    await openDraft(id);
+    await typeIn('[name="description"]', "My own words");
+    await shootBack();
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.doesNotMatch(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 3);
+  });
+
+  for (const [when, change] of [
+    [
+      "before the back label",
+      () => {
+        read = { ...read, quantity: 5, updatedAt: "2030-01-02T00:00:00Z" };
+      },
+    ],
+    [
+      "while it is read",
+      () => {
+        meanwhile = { quantity: 5 };
+      },
+    ],
+  ] as const) {
+    test(`saved elsewhere ${when}: said once, then added as it is now`, async () => {
+      await openDraft(id);
+      change();
+      await shootBack();
+      await looksRight();
+      await click(button(/Add 3 /), "Add");
+      assert.match(shownText(), ELSEWHERE);
+      assert.equal(shelf.size, 0);
+      await looksRight();
+      await click(button(/Add 5 /), "Add again");
+      assert.equal(shelf.size, 5);
+    });
+  }
+
+  test("saved elsewhere after it: said once", async () => {
+    await openDraft(id);
+    await shootBack();
+    read = { ...read, quantity: 5, updatedAt: "2030-01-04T00:00:00Z" };
+    await looksRight();
+    await click(button(/Add 3 /), "Add");
+    assert.match(shownText(), ELSEWHERE);
+    assert.equal(shelf.size, 0);
+  });
+});
+
+describe("add, Undo, add, Undo, with answers lost (R-307, R-308)", () => {
+  const usual = { ...answers };
+  let lost = "";
+  const once = (what: string) => {
+    if (lost !== what) return false;
+    lost = "";
+    return true;
+  };
+  const conflict = {
+    ...notFound,
+    __typename: "ConflictError",
+    code: "CONFLICT",
+  };
+  /** The server's own rules for a session and its bottles. */
+  beforeEach(() => {
+    lost = "";
+    answers.ConfirmItemOnboarding = (v) => {
+      const answer = usual.ConfirmItemOnboarding?.(v);
+      read = { ...read, status: "CONFIRMED" };
+      return answer;
+    };
+    answers.CloseItemOnboarding = (v) => {
+      if (once("close")) return {};
+      read = { ...read, status: "MATCHED" };
+      return { closeItemOnboarding: session(v.onboardingId) };
+    };
+    answers.UndoBatch = (v) => {
+      const answer = usual.UndoBatch?.(v);
+      return once("take-back") ? {} : answer;
+    };
+    answers.ReopenDraft = (v) => {
+      const status = read.status ?? "COMPLETED";
+      if (status === "COMPLETED") return { reopenDraft: conflict };
+      if (status !== "NEEDS_DETAILS") {
+        read = {
+          ...read,
+          status: "NEEDS_DETAILS",
+          reopenCount: Number(read.reopenCount ?? 0) + 1,
+        };
+      }
+      if (once("reopen")) return {};
+      return { reopenDraft: session(v.onboardingId) };
+    };
+  });
+  afterEach(() => {
+    delete answers.CloseItemOnboarding;
+    delete answers.OnboardingCatalogMatches;
+    Object.assign(answers, usual);
+  });
+  const undoAll = async () => {
+    await click(button(/Undo/), "Undo");
+    for (
+      let i = 0;
+      i < 3 && toasts.at(-1)?.actionLabel === "Try again";
+      i += 1
+    ) {
+      const said = toasts.length;
+      await act(async () => toasts.at(-1)?.undo?.());
+      // The take-back asks again for a while before it calls a bottle gone.
+      for (let t = 0; t < 100 && toasts.length === said; t += 1) await flush();
+    }
+  };
+  const page = (shown: boolean, resumeId?: string) => (
+    <Activity mode={shown ? "visible" : "hidden"}>
+      <ItemOnboarding
+        type="BEER"
+        typeExplicit
+        chooseType
+        leading={close}
+        cellars={TWO_CELLARS}
+        {...(resumeId === undefined ? {} : { resumeId })}
+      />
+    </Activity>
+  );
+
+  test("R-316: a second tap on an Undo that worked asks for nothing and says nothing", async () => {
+    const id = newDraft();
+    read = lager({ quantity: 2 });
+    await render(page(true, id));
+    await click(button(/Add 2 /), "Add");
+    assert.equal(shelf.size, 2);
+    let asked = 0;
+    const server = answers.UndoBatch;
+    answers.UndoBatch = (v) => {
+      asked += 1;
+      return server?.(v);
+    };
+    // The first tap's answer is lost: its Undo is not over, so a tap goes on.
+    lost = "reopen";
+    await click(button(/Undo/), "Undo");
+    assert.equal(toasts.at(-1)?.actionLabel, "Try again");
+    await click(button(/Undo/), "Undo again");
+    assert.match(toasts.at(-1)?.title ?? "", /back on To finish/);
+    assert.equal(asked, 1);
+    const said = toasts.length;
+    // To finish is still loading: the sheet and its Undo are up.
+    const undo = button(/Undo/);
+    if (undo !== undefined) await click(undo, "Undo, once more");
+    await act(() => new Promise((resolve) => setTimeout(resolve, 3000)));
+    assert.equal(asked, 1);
+    assert.equal(toasts.length, said, toasts.at(-1)?.title);
+    assert.equal(read.status, "NEEDS_DETAILS");
+  });
+
+  for (const loses of ["nothing", "close", "take-back", "reopen"]) {
+    for (const [what, resumed, alike] of [
+      ["a draft's look-alike", true, true],
+      ["a draft", true, false],
+      ["a typed drink", false, false],
+      ["a typed look-alike", false, true],
+    ] as const) {
+      test(`${what}, ${loses} lost: each Undo takes its own bottles out`, async () => {
+        const id = resumed ? newDraft() : undefined;
+        const n = resumed ? 2 : 1;
+        if (resumed) read = lager({ quantity: n });
+        if (alike) knownLager();
+        for (const round of [1, 2]) {
+          if (!resumed) read = {};
+          await render(page(true, id));
+          if (resumed && alike) {
+            await typeLookAlike();
+            lost = loses;
+            await click(matchAdd(2), "Add");
+          } else if (resumed) {
+            lost = loses;
+            await click(button(/Add 2 /), "Add");
+          } else {
+            await click(button(/Type it/), `Type it, round ${round}`);
+            if (alike) await typeLookAlike("Case Lager");
+            else await typeName("Harbour Porter");
+            lost = loses;
+            await click(
+              button(alike ? /(^|\|)Add$/ : /\|Add a (beer|bottle|can)/),
+              "Add",
+            );
+          }
+          assert.equal(shelf.size, n, `in, round ${round}: ${shownText()}`);
+          await undoAll();
+          assert.equal(shelf.size, 0, `out, round ${round}`);
+          assert.equal(toasts.at(-1)?.actionLabel, undefined);
+          // A look-alike's session whose close was lost was never a draft.
+          const never = !resumed && alike && loses === "close";
+          assert.match(
+            toasts.at(-1)?.title ?? "",
+            never ? /^Taken back out$/ : /back on To finish/,
+          );
+          assert.equal(
+            read.status ?? "COMPLETED",
+            never ? "COMPLETED" : "NEEDS_DETAILS",
+          );
+          if (never) assert.ok(button(/Type it/), "the camera is next");
+          await render(page(false, id));
+        }
+      });
+    }
+  }
+});
+
+test("R-557: details typed where the label said nothing are kept as the person's", async () => {
+  const id = newDraft();
+  // A label that gave a name only.
+  read = lager({
+    draftFields: { name: "Case Lager" },
+    confirmedFields: [],
+    defaults: { name: "Case Lager" },
+  });
+  await openDraft(id);
+  await typeIn('[name="description"]', "Gift from a friend");
+  await click(button(/Finish later/), "Finish later");
+  assert.deepEqual(lastSave()?.confirmedFields, ["description"]);
+  // Opened and kept again, they still are.
+  read = lager({
+    draftFields: lastSave()?.fields,
+    confirmedFields: ["description"],
+    defaults: { name: "Case Lager" },
+  });
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await openDraft(id);
+  await click(button(/Finish later/), "Finish later");
+  assert.deepEqual(lastSave()?.confirmedFields, ["description"]);
 });

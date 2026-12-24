@@ -21,6 +21,7 @@ import {
   IMPORT_CANDIDATES_MAX,
   IMPORT_QUANTITY_MAX,
   IMPORT_ROWS_MAX,
+  type ImportBottleRow,
   type ImportCandidateDto,
   type ImportCellarItemsResultDto,
   type ImportedRowDto,
@@ -30,12 +31,19 @@ import {
   ITEM_TYPES,
   type ItemType,
   isItemType,
+  type MakerMatch,
+  makerMatch,
   NON_VINTAGE,
   NotFoundError,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { cellarItems, itemOnboardings } from "@cellar-assistant/db";
-import { and, eq, inArray, sql } from "@cellar-assistant/db/orm";
+import {
+  brands,
+  cellarItems,
+  itemBrands,
+  itemOnboardings,
+} from "@cellar-assistant/db";
+import { and, asc, desc, eq, inArray, sql } from "@cellar-assistant/db/orm";
 import {
   type LookAlikeRow,
   lookAlikeRows,
@@ -57,6 +65,11 @@ export const IMPORT_NAME_MAX = 500;
  * row's own vintage reads first (F-4), so the cut never drops the asked one.
  */
 const LOOK_ALIKES_READ = 24;
+/**
+ * The lookup has no such order for "NV", so a row that says it reads enough to
+ * hold every year of one name.
+ */
+const LOOK_ALIKES_READ_NV = 240;
 
 const ITEM_NAMESPACE = "CellarActor.importItems:cellar-item";
 const DRAFT_NAMESPACE = "CellarActor.importItems:draft";
@@ -141,6 +154,18 @@ const vintageYearOf = (
   return value;
 };
 
+const requireOneYear = (
+  vintage: number | null,
+  nonVintage: boolean,
+  rowIndex: number,
+): void => {
+  if (nonVintage && vintage !== null) {
+    throw new ValidationError(
+      `row ${rowIndex}: a year is a vintage or nonVintage, not both`,
+    );
+  }
+};
+
 const itemTypeOf = (value: unknown, rowIndex: number): ItemType => {
   if (typeof value !== "string" || !isItemType(value)) {
     throw new ValidationError(
@@ -161,49 +186,82 @@ const candidateOf = (row: LookAlikeRow): ImportCandidateDto => {
     name: row.name,
     itemType: row.item_type as ItemType,
     vintage: year === undefined || year === NON_VINTAGE ? null : Number(year),
+    ...(row.brand ? { maker: row.brand } : {}),
     score: Math.min(1, Math.max(0, Number(row.score))),
   };
 };
 
 /**
+ * Whether a drink is of the year a row asks for: a number, `NON_VINTAGE` where
+ * the file says there is none, or `null` where it says nothing.
+ */
+const yearAgrees = (
+  type: ItemType,
+  vintage: number | typeof NON_VINTAGE | null,
+  theirs: string | null | undefined,
+): boolean => {
+  const key = VINTAGE_READ_KEY[type];
+  // A beer, spirit or sake keeps no NV of its own: its blank is one.
+  if (vintage === NON_VINTAGE) return yearText(vintageOf(theirs)) === "";
+  return (
+    key === null ||
+    sameVintage(
+      type,
+      { [key]: vintage === null ? undefined : String(vintage) },
+      theirs,
+    )
+  );
+};
+
+/** The likelier maker first. */
+const MAKER_ORDER: Readonly<Record<MakerMatch, number>> = {
+  SAME: 0,
+  UNKNOWN: 1,
+  OTHER: 2,
+};
+
+/**
  * One row's verdict from its look-alikes. The vintage rule applies only when
- * the file gave a vintage: a sheet with no vintage column is not evidence the
- * bottle is the NV one. `MATCH` is MC-whichone's sure path — exactly one
+ * the file gave a vintage, or said there is none (`NON_VINTAGE`, which agrees
+ * with any drink that has no year): a sheet with no vintage column is not
+ * evidence the bottle is the NV one. `MATCH` is MC-whichone's sure path — exactly one
  * look-alike has the row's name (case and spacing aside), and its vintage
  * agrees by capture's `sameVintage` — and it leads the candidates. A row
  * with no vintage is therefore never `MATCH` to a wine, nor to a dated beer,
- * spirit or sake (F-1). Any other look-alike is `CHECK`; none is `NEW`.
+ * spirit or sake (F-1). Given a `maker` (R-336), "" for a blank one, only a
+ * drink of the same maker is sure (`makerMatch`), or one with none where the
+ * row has none; one by a plainly different maker is another drink, and no
+ * look-alike at all (R-395), but for a draft that asks (`otherMakers`): the
+ * row may have named it. Any other look-alike is `CHECK`; none is `NEW`.
  */
 export const verdictOf = (
   rowIndex: number,
   name: string,
-  vintage: number | null,
+  vintage: number | typeof NON_VINTAGE | null,
   rows: readonly LookAlikeRow[],
+  maker?: string | null,
+  otherMakers = false,
 ): ImportMatchDto => {
-  const agrees = (row: LookAlikeRow): boolean => {
-    const type = row.item_type as ItemType;
-    const key = VINTAGE_READ_KEY[type];
-    return (
-      key === null ||
-      sameVintage(
-        type,
-        { [key]: vintage === null ? undefined : String(vintage) },
-        row.vintage,
-      )
-    );
-  };
+  const byMaker = (row: LookAlikeRow): MakerMatch =>
+    maker === undefined ? "SAME" : makerMatch(maker, row.brand);
+  const agrees = (row: LookAlikeRow): boolean =>
+    yearAgrees(row.item_type as ItemType, vintage, row.vintage);
   const kept = rows
     .filter((row) => isItemType(row.item_type))
+    .filter((row) => otherMakers || byMaker(row) !== "OTHER")
     .filter((row) => vintage === null || agrees(row))
     .sort(
       (a, b) =>
         Number(b.score) - Number(a.score) ||
+        MAKER_ORDER[byMaker(a)] - MAKER_ORDER[byMaker(b)] ||
         a.name.localeCompare(b.name) ||
         a.item_id.localeCompare(b.item_id),
     );
   if (kept.length === 0) return { rowIndex, status: "NEW", candidates: [] };
   const wanted = normalisedName(name);
-  const exact = kept.filter((row) => normalisedName(row.name) === wanted);
+  const exact = kept.filter(
+    (row) => normalisedName(row.name) === wanted && byMaker(row) === "SAME",
+  );
   const [only] = exact;
   if (exact.length === 1 && only !== undefined && agrees(only)) {
     const rest = kept.filter((row) => row !== only);
@@ -230,18 +288,31 @@ export const verdictOf = (
 export const matchImportRows = async (
   tx: DbOrTx,
   rows: readonly ImportRowInput[],
+  { otherMakers = false }: { readonly otherMakers?: boolean } = {},
 ): Promise<readonly ImportMatchDto[]> => {
   requireRowCount(rows);
   requireRowIndexes(rows);
-  const parsed = rows.map((row) => ({
-    rowIndex: row.rowIndex,
-    name: nameOf(row.name, row.rowIndex),
-    types:
-      row.itemType === undefined || row.itemType === null
-        ? ITEM_TYPES
-        : [itemTypeOf(row.itemType, row.rowIndex)],
-    vintage: vintageYearOf(row.vintage, row.rowIndex),
-  }));
+  const parsed = rows.map((row) => {
+    const vintage = vintageYearOf(row.vintage, row.rowIndex);
+    const nonVintage = row.nonVintage === true;
+    requireOneYear(vintage, nonVintage, row.rowIndex);
+    const year: number | typeof NON_VINTAGE | null = nonVintage
+      ? NON_VINTAGE
+      : vintage;
+    return {
+      rowIndex: row.rowIndex,
+      name: nameOf(row.name, row.rowIndex),
+      types:
+        row.itemType === undefined || row.itemType === null
+          ? ITEM_TYPES
+          : [itemTypeOf(row.itemType, row.rowIndex)],
+      vintage: year,
+      maker:
+        row.maker === undefined || row.maker === null
+          ? row.maker
+          : nameOf(row.maker, row.rowIndex, "maker"),
+    };
+  });
   const looked = new Map<string, readonly LookAlikeRow[]>();
   const out: ImportMatchDto[] = [];
   for (const row of parsed) {
@@ -252,21 +323,70 @@ export const matchImportRows = async (
     const key = `${row.types.join(",")}\0${row.vintage ?? ""}\0${normalisedName(row.name)}`;
     let found = looked.get(key);
     if (found === undefined) {
-      found = await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ, {
-        vintage: row.vintage,
-      });
+      found =
+        row.vintage === NON_VINTAGE
+          ? await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ_NV)
+          : await lookAlikeRows(tx, row.name, row.types, LOOK_ALIKES_READ, {
+              vintage: row.vintage,
+            });
       looked.set(key, found);
     }
-    out.push(verdictOf(row.rowIndex, row.name, row.vintage, found));
+    out.push(
+      verdictOf(
+        row.rowIndex,
+        row.name,
+        row.vintage,
+        found,
+        row.maker,
+        otherMakers,
+      ),
+    );
   }
   return out;
 };
 
+/** A drink with unfinished bottles in the cellar. */
+type HeldDrink = Pick<
+  LookAlikeRow,
+  "item_type" | "item_id" | "name" | "vintage" | "brand"
+> & { readonly bottles: number };
+
+const heldDrinks = async (
+  tx: DbOrTx,
+  cellarId: string,
+): Promise<readonly HeldDrink[]> => {
+  const arms = ITEM_TYPES.map((type) => {
+    const item = ARCS.cellarItems.column(type, "ci");
+    return sql`
+      select ${type}::text as item_type, t.id::text as item_id, t.name,
+             ${VINTAGE_READ_KEY[type] === null ? sql`null::text` : sql`t.vintage::text`} as vintage,
+             (select b.name from public.item_brands ib
+              join public.brands b on b.id = ib.brand_id
+              where ${ARCS.itemBrands.column(type, "ib")} = t.id
+              order by ib.is_primary desc, b.name asc limit 1) as brand,
+             held.bottles
+      from (
+        select ${item} as id, count(*)::int as bottles
+        from public.cellar_items ci
+        where ci.cellar_id = ${cellarId}::uuid and ci.empty_at is null
+          and ${item} is not null
+        group by 1
+      ) held
+      join ${ITEM_TABLES[type]} t on t.id = held.id`;
+  });
+  return (await tx.execute<HeldDrink>(sql.join(arms, sql` union all `))).rows;
+};
+
 /**
- * VF-5: each verdict with what is already there. For a `MATCH`, the item's
- * unfinished bottles in this cellar; for any other row, whether one of
- * `userId`'s own drafts in To finish has its name and year. Never a
- * co-owner's draft: drafts are their owner's alone.
+ * VF-5: each verdict with what is already there, sure of its drink or not
+ * (LB22): the unfinished bottles in this cellar of the row's name and year,
+ * but those a plainly different maker made; and for a row that is no `MATCH`,
+ * whether one of `userId`'s own drafts in To finish is such a drink. Never a
+ * co-owner's draft: drafts are their owner's alone. A row with no name waits
+ * already when a nameless draft of an import has all it does have (R-394).
+ *
+ * A row sent with no `maker` at all is answered as 1.12.0 is (LB18): only the
+ * bottles of a `MATCH`, and a draft whoever made it.
  */
 export const withWhatIsHere = async (
   tx: DbOrTx,
@@ -275,34 +395,20 @@ export const withWhatIsHere = async (
   rows: readonly ImportRowInput[],
   matches: readonly ImportMatchDto[],
 ): Promise<readonly ImportMatchDto[]> => {
-  const ITEMS = ARCS.cellarItems;
-  const columns = ITEM_TYPES.map((type) => ITEMS.columns[type]);
-  const held = await tx
-    .select({
-      ...Object.fromEntries(
-        ITEM_TYPES.map((type) => [ITEMS.properties[type], ITEMS.columns[type]]),
-      ),
-      bottles: sql<number>`count(*)::int`,
-    })
-    .from(cellarItems)
-    .where(
-      and(
-        eq(cellarItems.cellarId, cellarId),
-        sql`${cellarItems.emptyAt} is null`,
-      ),
-    )
-    .groupBy(...columns);
-  const bottlesOf = new Map<string, number>();
-  for (const row of held) {
-    const ref = ITEMS.refOf(row);
-    if (ref !== null) bottlesOf.set(ref.id.toLowerCase(), Number(row.bottles));
+  const held = new Map<string, HeldDrink[]>();
+  for (const drink of await heldDrinks(tx, cellarId)) {
+    const name = normalisedName(drink.name);
+    held.set(name, [...(held.get(name) ?? []), drink]);
   }
 
   const drafts = await tx
     .select({
       name: itemOnboardings.displayName,
+      maker: itemOnboardings.displayMaker,
       itemType: itemOnboardings.itemType,
       fields: itemOnboardings.draftFields,
+      source: itemOnboardings.source,
+      quantity: itemOnboardings.quantity,
     })
     .from(itemOnboardings)
     .where(
@@ -311,38 +417,70 @@ export const withWhatIsHere = async (
         eq(itemOnboardings.status, "NEEDS_DETAILS"),
       ),
     );
-  // Each draft's years by its name; `null` is a kind that keeps no year.
-  const waiting = new Map<string, Set<string | null>>();
+  // By name; a year of `null` is a kind that keeps none.
+  const waiting = new Map<
+    string,
+    {
+      readonly year: string | null;
+      readonly maker: string | null;
+      readonly itemType: ItemType;
+      readonly quantity: number;
+    }[]
+  >();
   for (const draft of drafts) {
-    if (draft.name === null || !isItemType(draft.itemType)) continue;
+    if (!isItemType(draft.itemType)) continue;
+    const name = normalisedName(draft.name ?? "");
+    if (name === "" && draft.source !== "import") continue;
     const key = VINTAGE_READ_KEY[draft.itemType];
-    const { attributes } = (draft.fields ?? {}) as {
+    const { attributes, brandName } = (draft.fields ?? {}) as {
       attributes?: Record<string, unknown> | null;
+      brandName?: string | null;
     };
-    const name = normalisedName(draft.name);
-    const years = waiting.get(name) ?? new Set();
-    years.add(key === null ? null : yearText(vintageOf(attributes?.[key])));
-    waiting.set(name, years);
+    waiting.set(name, [
+      ...(waiting.get(name) ?? []),
+      {
+        year: key === null ? null : yearText(vintageOf(attributes?.[key])),
+        maker: brandName ?? draft.maker,
+        itemType: draft.itemType,
+        quantity: draft.quantity,
+      },
+    ]);
   }
 
   const byIndex = new Map(rows.map((row) => [row.rowIndex, row]));
   return matches.map((match) => {
-    const [first] = match.candidates;
-    if (match.status === "MATCH" && first !== undefined) {
-      return {
-        ...match,
-        inCellar: bottlesOf.get(first.itemId.toLowerCase()) ?? 0,
-        draftWaiting: false,
-      };
-    }
     const row = byIndex.get(match.rowIndex);
-    const years = waiting.get(normalisedName(row?.name ?? ""));
+    const name = normalisedName(row?.name ?? "");
+    const sure = match.status === "MATCH" ? match.candidates[0]?.itemId : null;
+    const maker = row?.maker;
+    const mayBeBy = (theirs: string | null | undefined): boolean =>
+      maker === undefined || makerMatch(maker, theirs) !== "OTHER";
+    const asked = row?.nonVintage === true ? NON_VINTAGE : row?.vintage;
+    const isIt = ({ item_type, item_id, vintage, brand }: HeldDrink) => {
+      const type = item_type as ItemType;
+      return maker === undefined
+        ? item_id === sure
+        : (row?.itemType ?? type) === type &&
+            yearAgrees(type, asked ?? null, vintage) &&
+            mayBeBy(brand);
+    };
+    const year = yearText(row?.vintage?.toString());
     return {
       ...match,
-      inCellar: 0,
+      inCellar: (held.get(name) ?? [])
+        .filter(isIt)
+        .reduce((sum, { bottles }) => sum + Number(bottles), 0),
       draftWaiting:
-        years !== undefined &&
-        (years.has(null) || years.has(yearText(row?.vintage?.toString()))),
+        match.status !== "MATCH" &&
+        (waiting.get(name) ?? []).some(
+          (draft) =>
+            (draft.year === null || draft.year === year) &&
+            (name === ""
+              ? makerMatch(maker, draft.maker) === "SAME" &&
+                (row?.itemType ?? draft.itemType) === draft.itemType &&
+                (row?.quantity ?? draft.quantity) === draft.quantity
+              : mayBeBy(draft.maker)),
+        ),
     };
   });
 };
@@ -365,6 +503,55 @@ type ParsedWriteRow = {
   // V2-1: a draft's kind may be nobody's yet.
   | { readonly itemId: null; readonly itemType: ItemType | null }
 );
+
+/** A row of a batch, checked and with its spacing tidied (`parseBatchRow`). */
+export type ParsedBatchRow = Required<ImportBottleRow>;
+
+/**
+ * One row of an `IMPORT` batch. Only what no reader of a file could mean is
+ * refused here, naming the row, and refuses its call: what the row lacks to go
+ * in is its draft's to ask for, a name and a kind included (D13).
+ */
+export const parseBatchRow = (row: ImportBottleRow): ParsedBatchRow => {
+  const words = (value: unknown, field: "name" | "maker"): string | null =>
+    value === undefined || value === null
+      ? null
+      : nameOf(value, row.rowIndex, field) || null;
+  const base = {
+    ...row,
+    name: words(row.name, "name"),
+    maker: words(row.maker, "maker"),
+  };
+  // The old path's checks of the rest; a name it does ask for.
+  const { itemId, itemType, vintage, quantity } = parseWriteRow({
+    ...base,
+    name: base.name ?? "-",
+  });
+  const nonVintage = row.nonVintage === true;
+  requireOneYear(vintage, nonVintage, row.rowIndex);
+  const style = row.style?.trim() || null;
+  return {
+    rowIndex: row.rowIndex,
+    itemId,
+    itemType,
+    name: base.name,
+    maker: base.maker,
+    vintage,
+    nonVintage,
+    style,
+    quantity,
+    askWhichOne: row.askWhichOne === true,
+  };
+};
+
+/** One call's rows, each `rowIndex` once. */
+export const parseBatchRows = (
+  rows: readonly ImportBottleRow[],
+): readonly ParsedBatchRow[] => {
+  requireRowCount(rows);
+  requireRowIndexes(rows);
+  return rows.map(parseBatchRow);
+};
 
 const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
   const name = nameOf(row.name, row.rowIndex);
@@ -414,18 +601,22 @@ const parseWriteRow = (row: ImportWriteRow): ParsedWriteRow => {
   };
 };
 
-/** Every matched row's item exists, as the kind the row says. */
-const requireItemsExist = async (
+/** The items the matched rows name that aren't there, as the kind they say. */
+export const missingImportItems = async (
   tx: DbOrTx,
-  rows: readonly ParsedWriteRow[],
-): Promise<void> => {
+  rows: readonly {
+    readonly itemId: string | null;
+    readonly itemType: ItemType | null;
+  }[],
+): Promise<readonly { readonly type: ItemType; readonly id: string }[]> => {
   const byType = new Map<ItemType, Set<string>>();
   for (const row of rows) {
-    if (row.itemId === null) continue;
+    if (row.itemId === null || row.itemType === null) continue;
     const ids = byType.get(row.itemType) ?? new Set<string>();
     ids.add(row.itemId);
     byType.set(row.itemType, ids);
   }
+  const missing: { type: ItemType; id: string }[] = [];
   for (const [type, ids] of byType) {
     const table = ITEM_TABLES[type];
     const found = await tx
@@ -434,10 +625,64 @@ const requireItemsExist = async (
       .where(inArray(table.id, [...ids]));
     const have = new Set(found.map((row) => String(row.id).toLowerCase()));
     for (const id of ids) {
-      if (!have.has(id)) {
-        throw new NotFoundError(`${type.toLowerCase()} ${id} not found`);
-      }
+      if (!have.has(id)) missing.push({ type, id });
     }
+  }
+  return missing;
+};
+
+/**
+ * R-336: the rows whose item is another maker's than the one the row names,
+ * by `rowIndex`. A client matched them on name and year, and nobody looked.
+ */
+export const rowsOfOtherMakers = async (
+  tx: DbOrTx,
+  rows: readonly ParsedBatchRow[],
+): Promise<ReadonlySet<number>> => {
+  const BRANDED = ARCS.itemBrands;
+  const asked = rows.flatMap((row) =>
+    row.itemId === null || row.itemType === null || row.maker === null
+      ? []
+      : [{ ...row, item: { type: row.itemType, id: row.itemId } }],
+  );
+  const makers = new Map<string, string>();
+  for (const type of ITEM_TYPES) {
+    const ids = asked.flatMap(({ item }) =>
+      item.type === type ? [item.id] : [],
+    );
+    if (ids.length === 0) continue;
+    const column = BRANDED.columns[type];
+    const found = await tx
+      .select({ id: column, name: brands.name })
+      .from(itemBrands)
+      .innerJoin(brands, eq(brands.id, itemBrands.brandId))
+      .where(inArray(column, [...new Set(ids)]))
+      // The one a look-alike is shown by: the primary, else the first by name.
+      .orderBy(desc(itemBrands.isPrimary), asc(brands.name));
+    for (const { id, name } of found) {
+      const key = `${type}:${String(id).toLowerCase()}`;
+      if (!makers.has(key)) makers.set(key, name);
+    }
+  }
+  return new Set(
+    asked.flatMap(({ rowIndex, maker, item }) =>
+      makerMatch(maker, makers.get(`${item.type}:${item.id}`)) === "SAME"
+        ? []
+        : [rowIndex],
+    ),
+  );
+};
+
+/** Every matched row's item exists, as the kind the row says. */
+const requireItemsExist = async (
+  tx: DbOrTx,
+  rows: readonly ParsedWriteRow[],
+): Promise<void> => {
+  const [first] = await missingImportItems(tx, rows);
+  if (first !== undefined) {
+    throw new NotFoundError(
+      `${first.type.toLowerCase()} ${first.id} not found`,
+    );
   }
 };
 

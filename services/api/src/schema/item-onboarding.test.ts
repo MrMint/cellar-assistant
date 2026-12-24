@@ -359,6 +359,63 @@ describe("toFinish / toFinishCount (MC-tofinish)", () => {
   });
 });
 
+describe("ItemOnboarding.need (qa2 PR 2)", () => {
+  const need = async (rows: readonly object[]) => {
+    const { invoke } = stubSidecar({
+      "DraftsCollectionActor.toFinish": () => rows,
+    });
+    const result = await run(
+      `{ toFinish(first: 5) { ... on ToFinishConnection {
+           edges { node { need } } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    const list = result.data?.toFinish as
+      { edges: { node: { need: string | null } }[] } | undefined;
+    return list?.edges.map(({ node }) => node.need);
+  };
+
+  it("is the row's own answer where it carries one, else the draft's", async () => {
+    const row = {
+      ...draft,
+      reason: "UNFINISHED",
+      draftFields: JSON.stringify({}),
+      displayName: null,
+    };
+    expect(
+      await need([row, { ...row, need: "NO_CELLAR" }, { ...row, need: null }]),
+    ).toEqual(["NO_NAME", "NO_CELLAR", null]);
+  });
+});
+
+describe("ItemOnboarding.matchCount (YC-15)", () => {
+  it("is how many it may be, and null when it asks neither", async () => {
+    const candidate = (id: string) => ({ type: "WINE", id, confidence: 0.6 });
+    const row = (ids: readonly string[]) => ({
+      ...draft,
+      source: "import",
+      reason: "UNFINISHED",
+      defaults: JSON.stringify({ catalogCandidates: ids.map(candidate) }),
+    });
+    const { invoke } = stubSidecar({
+      "DraftsCollectionActor.toFinish": () => [
+        row([CELLAR_ID]),
+        row([CELLAR_ID, STRANGER_ID]),
+        row([]),
+      ],
+    });
+    const result = await run(
+      `{ toFinish(first: 5) { ... on ToFinishConnection {
+           edges { node { matchCount } } } } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.toFinish).toEqual({
+      edges: [1, 2, null].map((matchCount) => ({ node: { matchCount } })),
+    });
+  });
+});
+
 describe("toFinishMenuMatches (L73)", () => {
   it("asks the viewer's own DraftsCollectionActor and answers one row per scan", async () => {
     const { invoke, calls } = stubSidecar({
@@ -911,6 +968,65 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     }
   }`;
 
+  it("says which drinks were turned down, beside the read and not in it (R-566)", async () => {
+    const { invoke } = stubSidecar({
+      "ItemOnboardingActor.get": () => ({
+        ...whichOne,
+        defaults: JSON.stringify({
+          name: "Demo Rioja",
+          catalogCandidates: [],
+          refusedItemIds: [A],
+        }),
+      }),
+    });
+    const result = await run(
+      `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+           ... on ItemOnboarding { defaults refusedItemIds }
+         } }`,
+      testContext(invoke, viewer),
+    );
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.itemOnboarding).toEqual({
+      defaults: { name: "Demo Rioja" },
+      refusedItemIds: [A],
+    });
+  });
+
+  it("R-570: says whether the kind only fills the column", async () => {
+    const kindUnknown = async (over: object) => {
+      const { invoke } = stubSidecar({
+        "ItemOnboardingActor.get": () => ({
+          ...whichOne,
+          status: "NEEDS_DETAILS",
+          detectedItemType: null,
+          defaults: null,
+          ...over,
+        }),
+      });
+      const result = await run(
+        `{ itemOnboarding(id: "${ONBOARDING_ID}") {
+             ... on ItemOnboarding { kindUnknown }
+           } }`,
+        testContext(invoke, viewer),
+      );
+      expect(result.errors).toBeUndefined();
+      return result.data?.itemOnboarding;
+    };
+    expect(await kindUnknown({})).toEqual({ kindUnknown: false });
+    expect(
+      await kindUnknown({ defaults: JSON.stringify({ unknownKind: true }) }),
+    ).toEqual({ kindUnknown: true });
+    expect(
+      await kindUnknown({ defaults: JSON.stringify({ name: "Alpha" }) }),
+    ).toEqual({ kindUnknown: true });
+    expect(
+      await kindUnknown({
+        defaults: JSON.stringify({ name: "Alpha" }),
+        detectedItemType: "WINE",
+      }),
+    ).toEqual({ kindUnknown: false });
+  });
+
   it("lists the candidates the viewer can load, best first, and strips them from defaults", async () => {
     const { invoke } = stubSidecar({
       "ItemOnboardingActor.get": () => whichOne,
@@ -1007,7 +1123,8 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
     expect(save?.actorId).toBe(ONBOARDING_ID);
     expect(save?.args[1]).toEqual({
       cellarId: CELLAR_ID,
-      fields: { name: "Demo Rioja" },
+      // R-605: said, or the actor drops the match and refuses nothing.
+      fields: { name: "Demo Rioja", noneOfThese: true },
       confirmedFields: ["name"],
       vintageAnswer: "NON_VINTAGE",
     });
@@ -1051,6 +1168,7 @@ describe("ItemOnboarding.candidates and resolveItemOnboardingCandidate (MC-which
         country: "SPAIN",
         description: "Dry red.",
         attributes: { vintage: "2019-01-01", style: "RED" },
+        noneOfThese: true,
       },
       confirmedFields: [],
       vintageAnswer: "VINTAGE",

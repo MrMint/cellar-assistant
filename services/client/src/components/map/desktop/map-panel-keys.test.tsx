@@ -53,7 +53,7 @@ mock.module("@/lib/feedback", () => ({
 const { act } = await import("react");
 const { createRoot } = await import("react-dom/client");
 const { handleAppKey } = await import("@/components/app/overlays/app-keys");
-const { MapPanel } = await import("./MapPanel");
+const { MAP_PANEL_KEYS, MapPanel } = await import("./MapPanel");
 const { MapDeskProvider, useMapDesk, PICK_REFUSED, refusePick } =
   await import("./map-desk");
 type MapDesk = ReturnType<typeof useMapDesk>;
@@ -113,6 +113,7 @@ const desk = (): MapDesk => {
   return deskNow;
 };
 
+let onAdd: () => void = noop;
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
@@ -130,7 +131,7 @@ const mount = async (
           theme="light"
           onThemeChange={noop}
           onOpen={noop}
-          onAddPlace={noop}
+          onAddPlace={() => onAdd()}
         />
       </MapDeskProvider>,
     );
@@ -275,5 +276,42 @@ describe('"/" on /map (F-132)', () => {
     await mount(two);
     const field = container.querySelector("[data-app-search] input");
     assert.equal(field?.getAttribute("aria-label"), "Search places");
+  });
+});
+
+describe("the map's keys are listed, and A adds a place (R-487)", () => {
+  test("the sheet's On Map group lists zoom, my location and Add a place here", () => {
+    const rows = MAP_PANEL_KEYS.rows.map((row) => `${row.keys}: ${row.does}`);
+    assert.deepEqual(rows.slice(-3), [
+      "+ −: Zoom in, out",
+      "L: Go to my location",
+      "A: Add a place here",
+    ]);
+  });
+
+  test("A does what Add a place does, once, and not under Plan", async () => {
+    let asked = 0;
+    onAdd = () => {
+      asked += 1;
+    };
+    await mount(two);
+    assert.equal(await press("a"), true);
+    assert.equal(asked, 1);
+    await act(async () => desk().setPlanOpen(true));
+    assert.equal(await press("a"), false);
+    assert.equal(asked, 1);
+    onAdd = noop;
+  });
+});
+
+describe("two pins clicked quickly (R-614)", () => {
+  test("both are picked, before the first is drawn", async () => {
+    await mount(two);
+    const { togglePick } = desk();
+    await act(async () => {
+      togglePick("a");
+      togglePick("b");
+    });
+    assert.deepEqual(desk().picks, ["a", "b"]);
   });
 });

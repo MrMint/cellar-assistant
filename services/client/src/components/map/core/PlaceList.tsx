@@ -262,7 +262,7 @@ function Heading({
   const H = level === 2 ? "h2" : "h3";
   return (
     <div className="flex min-h-11 items-center gap-2">
-      <H className="t-title m-0 font-light text-ink">{title}</H>
+      <H className="t-title m-0 text-ink">{title}</H>
       <span className="t-cap tabular text-ink-2">{inViewCountText(count)}</span>
       {action !== undefined && <span className="ml-auto">{action}</span>}
     </div>
@@ -567,10 +567,12 @@ export function PlaceList({
       )}
       {clustered > 0 && (
         // F-68 (FI3-13): the line stays whole at the foot of the dock's
-        // scroll, over the cut row, never sliced at the dock's edge.
+        // scroll, never sliced at the dock's edge. R-490: it is the dock's
+        // full-width foot, over the scroller's own padding (px-4 pb-4), so
+        // no row shows beside or under it.
         <p
           data-slot="map-list-clustered"
-          className="t-cap sticky bottom-0 m-0 border-hair border-t bg-surface-1 py-2 text-ink-2"
+          className="t-cap sticky -bottom-4 -mx-4 mt-0 -mb-4 border-rule border-t bg-surface-1 px-4 py-3 text-ink-2"
         >
           {clusteredWords(clustered, places.length, pointsOnly)}
         </p>

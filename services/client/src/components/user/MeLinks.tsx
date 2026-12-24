@@ -52,7 +52,7 @@ export function MeHeader({
         className="bg-sel font-light"
       />
       <div className="flex min-w-0 flex-col">
-        <Name className="t-screen m-0 truncate text-ink lg:text-[34px] lg:leading-[38px] lg:tracking-[-0.022em]">
+        <Name className="t-screen m-0 truncate text-ink lg:t-large">
           {name}
         </Name>
         {name !== email && (

@@ -103,8 +103,9 @@ describe("the map's bottom cards beside the place pane (F-247)", () => {
       </MapBottomStack>,
     );
     // The pane is 440 (w-110): the visible map's centre is half of it right.
-    assert.match(html, /left-\[calc\(50%\+220px\)\]/);
-    assert.match(html, /calc\(100%-472px\)/);
+    assert.match(html, /calc\(50%\+220px\)/);
+    // 440, and the 16 left and 72 right of the card (R-530).
+    assert.match(html, /calc\(100%-528px\)/);
     assert.doesNotMatch(
       renderToStaticMarkup(
         <MapBottomStack>
@@ -113,5 +114,36 @@ describe("the map's bottom cards beside the place pane (F-247)", () => {
       ),
       /220px/,
     );
+  });
+
+  test("where the pane leaves no room, only the location card waits (R-555)", () => {
+    const html = renderToStaticMarkup(
+      <MapBottomStack paneOpen error={<p>blocked</p>}>
+        <p>location</p>
+      </MapBottomStack>,
+    );
+    const [, stack = ""] = /^<div[^>]*class="([^"]*)"/.exec(html) ?? [];
+    assert.doesNotMatch(stack, /hidden/);
+    // Over the pane (14), whole beside the map's controls.
+    assert.match(stack, /max-\[1250px\]:z-\[15\]/);
+    assert.match(
+      html,
+      /<p>blocked<\/p><div class="[^"]*max-\[1250px\]:hidden[^"]*"><p>location/,
+    );
+  });
+
+  test("stay clear of the map's controls, and hold the toast above (R-530, R-532)", () => {
+    const html = renderToStaticMarkup(
+      <MapBottomStack>
+        <p>card</p>
+      </MapBottomStack>,
+    );
+    // The zoom and locate are 44 wide, 16 from the right.
+    assert.match(
+      html,
+      /left-\[min\(50%,calc\(100%-72px-var\(--card\)\/2\)\)\]/,
+    );
+    assert.match(html, /\bw-\(--card\)/);
+    assert.match(html, /data-bottom-bar/);
   });
 });

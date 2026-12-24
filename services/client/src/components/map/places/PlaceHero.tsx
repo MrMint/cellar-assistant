@@ -118,13 +118,14 @@ export function PlaceKindGlyph({
 /**
  * The pin on the hero's map (R8 L3-10): your rank tag (glyph and "#12" in
  * its band) when the place is ranked, else a 36 px ringed disc with the
- * kind's glyph — the Map board's marks.
+ * kind's glyph — the Map board's marks. R-482: by kind, so a shop is the
+ * bag, as on the map.
  */
 function HeroPin({
-  tone,
+  category,
   rank,
 }: {
-  tone: PlaceTone;
+  category: string | null | undefined;
   rank: { rank: number; band: Band } | null;
 }) {
   if (rank !== null) {
@@ -137,7 +138,7 @@ function HeroPin({
         )}
       >
         <span className="flex size-7 items-center justify-center rounded-full bg-background text-ink">
-          {TONE_GLYPH[tone]("size-4")}
+          <PlaceKindGlyph category={category} className="size-4" />
         </span>
         <span className="t-head tabular">#{rank.rank}</span>
       </span>
@@ -148,7 +149,7 @@ function HeroPin({
       data-slot="place-hero-pin"
       className="flex size-11 items-center justify-center rounded-full bg-background text-ink shadow-md ring-[3px] ring-ink"
     >
-      {TONE_GLYPH[tone]("size-5")}
+      <PlaceKindGlyph category={category} />
     </span>
   );
 }
@@ -295,7 +296,7 @@ export function PlaceHero({
         // The board's hero is 248 tall (Places-Place R8), not the 300 photo,
         // and the name is 34/38 300, as on the item page (Refined).
         className={cn(
-          "[&>div:first-child]:h-[248px] [&_h1]:font-light [&_h1]:text-[34px] [&_h1]:leading-[38px]",
+          "[&>div:first-child]:h-[248px] [&_h1]:t-large",
           className,
         )}
         title={name}
@@ -344,7 +345,7 @@ export function PlaceHero({
                 data-slot="place-hero-glyph"
                 className="pointer-events-none absolute inset-0 flex items-center justify-center pb-6"
               >
-                <HeroPin tone={tone} rank={rank} />
+                <HeroPin category={category} rank={rank} />
               </div>
             </>
           )

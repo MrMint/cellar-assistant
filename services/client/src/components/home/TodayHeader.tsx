@@ -33,11 +33,11 @@ export function TodayHeader({
 }: {
   /** The session's name; the shell's, once it is here, is newer (PEOPLE-3). */
   displayName?: string;
-  /** The count as the desktop header's meta line: inline, no block of its own. */
+  /** The count in the desktop header: right after the greeting (R-578). */
   desktopLine?: ReactNode;
   /** The loading shell's header: the field drawn but not yet a link. */
   still?: boolean;
-  /** "240 items" or "No items yet" — streamed in by the page. */
+  /** The "240 bottles" door or "No bottles yet", streamed in by the page. */
   collectionLine?: ReactNode;
 }) {
   const viewer = useShellViewer();
@@ -51,7 +51,7 @@ export function TodayHeader({
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
             <GreetingHeading displayName={displayName} />
-            <div className="flex min-h-5 items-center">{collectionLine}</div>
+            <div className="flex min-h-9 items-center">{collectionLine}</div>
           </div>
           {/* Me on a phone (RA-18 (1), L41): the header's right end. The
               desktop rail carries it from `md` up. */}
@@ -64,7 +64,14 @@ export function TodayHeader({
           replaces the pill. */}
       <DesktopHeaderContent
         title={<GreetingWords displayName={displayName} />}
-        meta={desktopLine ?? undefined}
+        beside={
+          // R-578: a 36 px door under the title left it no room above.
+          desktopLine && (
+            <div className="t-cap shrink-0 whitespace-nowrap text-ink-2">
+              {desktopLine}
+            </div>
+          )
+        }
       />
     </>
   );

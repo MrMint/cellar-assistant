@@ -31,6 +31,16 @@ const stripSpy = spyOn(strip, "AddPlaceMapStrip").mockImplementation(((props: {
 }) as never);
 after(() => stripSpy.mockRestore());
 
+const toasts = await import("@/components/app/notify");
+const said: { message: unknown; description: unknown }[] = [];
+const notifySpy = spyOn(toasts, "notify").mockImplementation(((
+  message: unknown,
+  options?: { description?: unknown },
+) => {
+  said.push({ message, description: options?.description });
+}) as never);
+after(() => notifySpy.mockRestore());
+
 const { createRoot } = await import("react-dom/client");
 const { Client, Provider, fetchExchange } = await import("urql");
 const { AppRouterContext } =
@@ -67,7 +77,15 @@ const answer = (async (_url: unknown, init?: RequestInit) => {
                   ],
           },
         }
-      : {};
+      : body.operationName === "MapCreatePlace"
+        ? {
+            createPlace: {
+              __typename: "CreatePlacePayload",
+              place: { __typename: "Place", id: "n1", reviewStatus: "PENDING" },
+              nearbyDuplicates: { __typename: "C", edges: [] },
+            },
+          }
+        : {};
   return new Response(JSON.stringify({ data }), {
     headers: { "content-type": "application/json" },
   });
@@ -214,3 +232,48 @@ test("MAP-35: the phone's sheet keeps Add here pinned, with room under it", asyn
   assert.match(foot?.className ?? "", /(^| )sticky bottom-0/);
   assert.match(foot?.className ?? "", / pb-4/);
 });
+
+for (const [where, wide, line] of [
+  [
+    "a phone, where the form doesn't",
+    false,
+    "Only you see it until it’s checked.",
+  ],
+  ["a desktop, where the form has it", true, undefined],
+] as const) {
+  test(`R-563: the toast says who sees a new place on ${where}: ${line !== undefined}`, async () => {
+    const real = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: wide,
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as never;
+    said.length = 0;
+    try {
+      const opened: string[] = [];
+      await open({
+        initialName: "Quiet Corner",
+        sheet: {
+          onCancel: () => {},
+          onOpenPlace: (id: string) => opened.push(id),
+          kept: { current: null },
+        },
+      });
+      await confirmNew();
+      [...document.querySelectorAll("button")]
+        .find((b) => b.textContent === "Wine")
+        ?.click();
+      await wait(30);
+      document
+        .querySelector<HTMLButtonElement>('button[type="submit"]')
+        ?.click();
+      await waitFor(() => said.length > 0, "the toast");
+      assert.deepEqual(said, [
+        { message: "Saved Quiet Corner", description: line },
+      ]);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+}

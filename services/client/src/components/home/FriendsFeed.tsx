@@ -5,6 +5,7 @@ import {
   type MouseEvent,
   type ReactNode,
   type Ref,
+  type RefObject,
   useCallback,
   useEffect,
   useMemo,
@@ -50,6 +51,7 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { WantToTryButton } from "@/components/want-to-try/WantToTryButton";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
+import { useReread } from "@/hooks/useReread";
 import type { ApiFailure, ApiResult } from "@/lib/api/result";
 import { now as clockNow } from "@/lib/clock";
 import { feedback, HapticOverlay } from "@/lib/feedback";
@@ -227,11 +229,14 @@ const useFeed = ({
   initialCursor,
   initialHasMore,
   initialArgs,
+  follow,
 }: {
   initialNodes: readonly FeedNode[];
   initialCursor: string | null;
   initialHasMore: boolean;
   initialArgs: FeedArgs;
+  /** A newer first page of `initialArgs`, once there is one to take (R-408). */
+  follow?: Seed;
 }) =>
   usePagedConnection({
     query: HomeFriendsFeedQuery,
@@ -256,13 +261,118 @@ const useFeed = ({
         },
       };
     },
-    initial: {
+    initial: follow ?? {
       rows: initialNodes,
       endCursor: initialCursor,
       hasNextPage: initialHasMore,
     },
     initialArgs,
+    followInitial: follow !== undefined,
   });
+
+type Seed = Page<FeedNode>;
+
+/** As the server reads Home's first page. */
+const HOME_FIRST_PAGE = { first: FEED_PAGE_SIZE, after: null };
+/** The feed is asked for again at most this often. */
+const CHECK_MS = 5000;
+
+/**
+ * R-522: Home stays mounted behind the other pages, and open behind other
+ * apps, so what was done on another device isn't in it. Its first page is read
+ * again when it is shown again and when the app comes back to the front. It
+ * answers the newest one there is; the same rows are the same object, so
+ * nothing on screen moves for them.
+ */
+const useCheckedSeed = (page: Seed): Seed => {
+  const reread = useReread(HomeFriendsFeedQuery, HOME_FIRST_PAGE);
+  const [read, setRead] = useState<{ over: Seed; seed: Seed } | null>(null);
+  const newest = read !== null && read.over === page ? read.seed : page;
+  const latest = useRef({ page, newest });
+  latest.current = { page, newest };
+  const shown = useRef(false);
+  const checked = useRef(Number.NEGATIVE_INFINITY);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      if (document.visibilityState === "hidden" || timer !== undefined) return;
+      timer = setTimeout(
+        () => {
+          timer = undefined;
+          checked.current = performance.now();
+          const over = latest.current.page;
+          void reread().then((data) => {
+            const feed = data?.me?.friendsFeed;
+            // A read of the page that came meanwhile is newer.
+            if (feed === undefined || latest.current.page !== over) return;
+            const seed: Seed = {
+              rows: feed.edges.map((edge) => edge.node),
+              endCursor: feed.pageInfo.endCursor ?? null,
+              hasNextPage: feed.pageInfo.hasNextPage,
+            };
+            if (
+              JSON.stringify(seed.rows) !==
+              JSON.stringify(latest.current.newest.rows)
+            )
+              setRead({ over, seed });
+          });
+        },
+        Math.max(0, checked.current + CHECK_MS - performance.now()),
+      );
+    };
+    // Its effects run again each time it is shown; the first time, the page
+    // has just been read.
+    if (shown.current) check();
+    shown.current = true;
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("focus", check);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("focus", check);
+    };
+  }, [reread]);
+  return newest;
+};
+
+/**
+ * R-408: the server's newest first page, as the page is read again after
+ * something was done. Not while the person has scrolled into the list: its
+ * rows would move under them, so it waits until its head is back in sight.
+ */
+const useNewestSeed = (
+  rows: readonly FeedNode[],
+  endCursor: string | null,
+  hasNextPage: boolean,
+): { seed: Seed; head: RefObject<HTMLElement | null> } => {
+  const page = useMemo<Seed>(
+    () => ({ rows, endCursor, hasNextPage }),
+    [rows, endCursor, hasNextPage],
+  );
+  const newest = useCheckedSeed(page);
+  const [seed, setSeed] = useState(newest);
+  const head = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (seed === newest) return;
+    const take = () => {
+      if ((head.current?.getBoundingClientRect().top ?? 0) < 0) return false;
+      setSeed(newest);
+      return true;
+    };
+    if (take()) return;
+    const scrolled = () => {
+      if (take()) stop();
+    };
+    const stop = () => window.removeEventListener("scroll", scrolled, true);
+    // Captured: whichever element scrolls.
+    window.addEventListener("scroll", scrolled, {
+      capture: true,
+      passive: true,
+    });
+    return stop;
+  }, [seed, newest]);
+  return { seed, head };
+};
 
 /**
  * The whose chips (O-5, L47): All, You, Friends, 44 tall, one picked. Home
@@ -310,6 +420,16 @@ function AuthorChips({
 }
 
 /**
+ * What Home asks for under each whose chip. One object each, not one a render:
+ * a refresh keeps the pages read for the same arguments (R-429).
+ */
+const HOME_ARGS: Record<AuthorChip, FeedArgs> = {
+  All: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
+  You: { authors: AUTHORS_OF_CHIP.You, kinds: [] },
+  Friends: { authors: AUTHORS_OF_CHIP.Friends, kinds: [] },
+};
+
+/**
  * Home's Activity (J-7; Landing "end", HOM-67, RA-19(2)): the same events as
  * `/activity`'s All, the viewer's and their friends', newest first, the
  * first {@link HOME_FEED_ROWS} rows and See all. Home keeps the whose chips
@@ -334,16 +454,36 @@ export function FriendsFeed({
   friendCount: number | null;
   viewerId: string;
 }) {
+  const [author, setAuthor] = useState<AuthorChip>("All");
+  const { seed, head } = useNewestSeed(
+    initialNodes,
+    initialCursor,
+    initialHasMore,
+  );
+  // Only what came while everyone was shown: going back to All reads anew.
+  const [follow, setFollow] = useState(seed);
   const feed = useFeed({
     initialNodes,
     initialCursor,
     initialHasMore,
-    initialArgs: { authors: AUTHORS_OF_CHIP.All, kinds: [] },
+    initialArgs: HOME_ARGS.All,
+    follow,
   });
-  const [author, setAuthor] = useState<AuthorChip>("All");
   const now = useMountedNow();
   const rows = useRows(feed.rows, viewerId, now, feed.hasNextPage);
   const refill = useFill(feed, rows.length, HOME_FEED_ROWS);
+  // The server's page is everyone's: a narrower one is read again itself.
+  const { reset } = feed;
+  const seen = useRef(seed);
+  useEffect(() => {
+    if (seen.current === seed) return;
+    seen.current = seed;
+    refill();
+    if (author === "All") setFollow(seed);
+    else {
+      void reset(HOME_ARGS[author], { fresh: true });
+    }
+  }, [seed, author, refill, reset]);
   const resetting = feed.status === "resetting";
   const desktop = useDesktop();
   const navigate = useNavigate();
@@ -396,10 +536,7 @@ export function FriendsFeed({
 
   const read = (next: AuthorChip) => {
     refill();
-    return feed.reset(
-      { authors: AUTHORS_OF_CHIP[next], kinds: [] },
-      FEED_RESET,
-    );
+    return feed.reset(HOME_ARGS[next], FEED_RESET);
   };
   const changeAuthor = (next: AuthorChip) => {
     setAuthor(next);
@@ -407,7 +544,11 @@ export function FriendsFeed({
   };
 
   return (
-    <section aria-labelledby="friends-heading" className="flex flex-col gap-2">
+    <section
+      ref={head}
+      aria-labelledby="friends-heading"
+      className="flex flex-col gap-2"
+    >
       <SectionHead
         id="friends-heading"
         title="Activity"

@@ -17,6 +17,8 @@ import {
   parseDrankAt,
 } from "@cellar-assistant/contracts/check-ins";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import type { CheckInNewDrinkInput } from "@/lib/api/batch";
+import { now as clockNow } from "@/lib/clock";
 
 export { MAX_CHECK_IN_NOTE_LENGTH, MAX_CHECK_IN_TAGS };
 
@@ -30,6 +32,34 @@ export type LogSubject = {
     readonly cellarItemId: string;
   } | null;
 };
+
+/**
+ * C10: a drink the catalog lacks, from the draft its photo made. The check-in
+ * makes the catalog entry too; there is no item to rate until then.
+ */
+export type LogDraftSubject = {
+  readonly draftId: string;
+  readonly name: string;
+  readonly itemType: ApiItemType;
+  /** What its read or its form says it is; absent, as the draft has it. */
+  readonly details?: Pick<
+    CheckInNewDrinkInput,
+    "fields" | "confirmedFields" | "vintageAnswer"
+  >;
+};
+
+/** A photo younger than this is of a drink you have "Now". */
+const NOW_MS = 60 * 60 * 1000;
+
+/** When a photo's drink was had: null is "Now". */
+export const whenOf = (takenAt: string | null | undefined): string | null =>
+  takenAt != null && clockNow() - Date.parse(takenAt) >= NOW_MS
+    ? takenAt
+    : null;
+
+export const isDraftSubject = (
+  subject: LogSubject | LogDraftSubject,
+): subject is LogDraftSubject => "draftId" in subject;
 
 export type DraftPlace = { readonly id: string; readonly name: string };
 
@@ -202,11 +232,18 @@ export type LogDrinkVariables = {
 export const logInput = (
   subject: LogSubject,
   draft: LogDraft,
-): LogDrinkVariables => {
+): LogDrinkVariables => ({
+  item: { type: subject.itemType, id: subject.itemId },
+  ...(subject.bottle ? { bottle: { ...subject.bottle } } : {}),
+  ...logFields(draft),
+});
+
+/** What was said of the drink, without the drink: a new one has no item yet. */
+export const logFields = (
+  draft: LogDraft,
+): Omit<LogDrinkVariables, "item" | "bottle"> => {
   const note = draft.note.trim();
   return {
-    item: { type: subject.itemType, id: subject.itemId },
-    ...(subject.bottle ? { bottle: { ...subject.bottle } } : {}),
     ...(draft.score === null ? {} : { score: draft.score }),
     ...(note === "" ? {} : { note }),
     ...(draft.tags.length === 0 ? {} : { tags: [...draft.tags] }),
@@ -268,6 +305,51 @@ export const companionsChanged = (
   const was = new Set(before);
   const now = new Set(after);
   return was.size !== now.size || after.some((id) => !was.has(id));
+};
+
+/**
+ * What a check-in sent again still has to say of the row it finds `stored`:
+ * what was changed since the last try, and what a try before it said that
+ * isn't there yet. A field that says what none of our tries did was changed
+ * elsewhere, and stays (R-387). `sent`: what each try said, oldest first.
+ */
+export const retryInput = (
+  sent: readonly LogDraft[],
+  stored: LogDraft,
+  after: LogDraft,
+  now: () => string,
+): { patch: UpdateDrinkLogVariables; restaffed: boolean } => {
+  const last = sent.at(-1) ?? stored;
+  const since = updateInput(last, after);
+  const theirs = sent.map((each) => updateInput(each, stored));
+  // A try at "Now" has the server's time, which no draft names.
+  const atNow = sent.some(({ drankAt }) => drankAt === null);
+  const patch = Object.fromEntries(
+    Object.entries(updateInput(stored, after)).filter(
+      ([field]) =>
+        field in since ||
+        (field === "drankAt" && atNow) ||
+        theirs.some((each) => !(field in each)),
+    ),
+  ) as UpdateDrinkLogVariables;
+  // "Now" is no time to `updateInput`, but over an earlier one it is.
+  if (
+    after.drankAt === null &&
+    (last.drankAt !== null ||
+      sent.some(({ drankAt }) => drankAt === stored.drankAt))
+  ) {
+    patch.drankAt = now();
+  }
+  const { companionIds } = stored;
+  return {
+    patch,
+    restaffed:
+      companionsChanged(companionIds, after.companionIds) &&
+      (companionsChanged(last.companionIds, after.companionIds) ||
+        sent.some(
+          (each) => !companionsChanged(each.companionIds, companionIds),
+        )),
+  };
 };
 
 /* -------------------------------------------------------------------------- */
@@ -339,7 +421,7 @@ export const whenLabel = (
   const at = new Date(drankAt);
   if (Number.isNaN(at.getTime())) return "Now";
   const time = new Intl.DateTimeFormat(locale, {
-    hour: "2-digit",
+    hour: "numeric",
     minute: "2-digit",
   }).format(at);
   if (sameDay(at, now)) return `Today, ${time}`;

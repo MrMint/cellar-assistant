@@ -1,6 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Ref,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useClient, useMutation, useQuery } from "urql";
 import { Check, ErrorIcon, ICON_STROKE } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
@@ -17,16 +26,11 @@ import { gaugeCells } from "@/components/cellar/bottle-state";
 import { ApiError } from "@/components/cellar-api/ApiError";
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import {
-  type LogDrinkMode,
-  LogDrinkSheet,
-} from "@/components/drink-log/LogDrinkSheet";
-import { draftFromEntry } from "@/components/drink-log/log-draft";
-import {
   DeleteDrinkLogMutation,
   DrinkLogEntryFragment,
   LogDrinkMutation,
 } from "@/components/drink-log/queries";
-import { useDrinkLogFeedback } from "@/components/drink-log/useDrinkLogFeedback";
+import { useServerAnswer } from "@/components/item/parts/server-answer";
 import { historyStepFailure } from "@/components/tier-list/history";
 import {
   RemoveItemFromTierListMutation,
@@ -95,6 +99,7 @@ import {
   PourFollowUpQuery,
   PourTierListBandQuery,
 } from "./queries";
+import { RatePourProvider, useSayPoured } from "./rate-pour";
 
 export type PourBottle = {
   readonly cellarId: string;
@@ -118,6 +123,24 @@ export type PourSubject = {
   readonly itemType: ApiItemType;
   readonly itemId: string;
   readonly itemName: string;
+};
+
+export type PourSheetHandle = {
+  /**
+   * R-409: the bottle Finished took is back, so its "How was it?" closes.
+   * Stars picked and not saved keep it open: they are the drink's.
+   */
+  putBack: (cellarItemId: string) => void;
+};
+
+type PourSheetProps = {
+  ref?: Ref<PourSheetHandle>;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  bottle: PourBottle;
+  subject: PourSubject;
+  /** After any write: re-read the page. */
+  onChanged?: () => void;
 };
 
 type Step = "pour" | "rate" | "band";
@@ -153,22 +176,35 @@ const mintId = (): string => crypto.randomUUID();
  * Retrying after a failure is safe: the log's id is minted once per opening,
  * so a second "Pour" is the same log (§8.4) and then the level it missed.
  */
-export function PourSheet({
+export function PourSheet(props: PourSheetProps) {
+  return (
+    <RatePourProvider>
+      <Pouring {...props} />
+    </RatePourProvider>
+  );
+}
+
+function Pouring({
+  ref,
   open,
   onOpenChange,
   bottle,
   subject,
   onChanged,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  bottle: PourBottle;
-  subject: PourSubject;
-  /** After any write: re-read the page. */
-  onChanged?: () => void;
-}) {
+}: PourSheetProps) {
   const type = subject.itemType;
   const startStep: Step = bottle.start ?? "pour";
+  const unsaved = useRef(false);
+  useImperativeHandle(
+    ref,
+    () => ({
+      putBack: (id) => {
+        if (startStep !== "rate" || id !== bottle.cellarItemId) return;
+        if (!unsaved.current) onOpenChange(false);
+      },
+    }),
+    [startStep, bottle.cellarItemId, onOpenChange],
+  );
 
   // What the bottle was when the sheet opened: what the level starts from.
   const [before, setBefore] = useState<BottleBefore>({
@@ -284,25 +320,7 @@ export function PourSheet({
   const [, logDrink] = useMutation(LogDrinkMutation);
   const [, deleteDrinkLog] = useMutation(DeleteDrinkLogMutation);
 
-  // The pour's check-in, opened to rate from its toast (ITEM-11).
-  const [rating, setRating] = useState<LogDrinkMode | null>(null);
-  const [ratingOpen, setRatingOpen] = useState(false);
-  const onRatedPour = useDrinkLogFeedback({
-    itemName: subject.itemName,
-    onChanged,
-  });
-  // Keyed: the popover's return and the sheet's both hold it, so one that is
-  // open keeps what is typed as the width crosses md (R-252).
-  const ratePour = rating !== null && (
-    <LogDrinkSheet
-      key="rate"
-      open={ratingOpen}
-      onOpenChange={setRatingOpen}
-      subject={subject}
-      mode={rating}
-      onSaved={onRatedPour}
-    />
-  );
+  const sayPoured = useSayPoured();
 
   const undoPour = useCallback(
     async (
@@ -397,46 +415,57 @@ export function PourSheet({
           Date.parse(openAt) === Date.parse(at),
       };
     } else description = levelStayed(saved.error);
-    notify(message, {
-      tone: "success",
-      description,
-      undo: () => void undoPour(id, undone),
-      // ITEM-11: the pour's own entry, so rating the glass is not a second.
-      secondAction: {
-        label: "Rate it",
-        ariaLabel: `Rate it: ${subject.itemName}`,
-        onClick: () => {
-          setRating({
-            kind: "edit",
-            entryId: id,
-            initial: draftFromEntry({
-              score: null,
-              note: null,
-              tags: [],
-              place: null,
-              photo: null,
-              createdAt: at,
-              companionIds: [],
-            }),
-            canEditCompanions: true,
-          });
-          setRatingOpen(true);
-        },
+    // ITEM-11: the pour's own entry, so rating the glass is not a second.
+    sayPoured(
+      message,
+      {
+        tone: "success",
+        description,
+        undo: () => void undoPour(id, undone),
       },
-    });
+      { entryId: id, at, subject, onChanged },
+    );
   };
 
   // After the last pour: your rating and the lists it is on.
   const followUpFor = { type: subject.itemType, itemId: subject.itemId };
+  const asking = open && (step === "rate" || step === "band");
   const [followUp] = useQuery({
     query: PourFollowUpQuery,
     variables: followUpFor,
     requestPolicy: "network-only",
-    pause: !open || (step !== "rate" && step !== "band"),
+    pause: !asking,
   });
+  // H-171: `useQuery` keeps its last answer through a close and a change of
+  // drink, so each opening waits for the server's. A read after that one (the
+  // rating just saved) replaces it in place.
+  const [asked, setAsked] = useState({
+    asking: false,
+    answered: false,
+    opening: 0,
+  });
+  const heard = useServerAnswer(PourFollowUpQuery, followUpFor, {
+    showing: `${subject.itemType}:${subject.itemId}:${asked.opening}`,
+    pause: !asking,
+    requestPolicy: "network-only",
+  });
+  if (asking !== asked.asking) {
+    setAsked({
+      asking,
+      answered: !asking && asked.answered,
+      opening: asked.opening + (asking ? 1 : 0),
+    });
+  } else if (
+    asking &&
+    !asked.answered &&
+    !followUp.fetching &&
+    heard !== null
+  ) {
+    setAsked({ ...asked, answered: true });
+  }
   const rereadFollowUp = useReread(PourFollowUpQuery, followUpFor);
   const followed = unwrapResult(followUp.data?.item, "QueryItemSuccess");
-  const followItem = followed.ok ? followed.data.data : null;
+  const followItem = asked.answered && followed.ok ? followed.data.data : null;
   const kept = followItem?.myReview?.score ?? null;
   const placements = ownPlacements(
     followItem?.tierListEntries.edges.map((edge) => edge.node) ?? [],
@@ -483,59 +512,54 @@ export function PourSheet({
 
   if (popover) {
     return (
-      <>
-        {ratePour}
-        <Popover
-          open={open}
-          onOpenChange={(next) => {
-            if (busy) return;
-            onOpenChange(next);
+      <Popover
+        open={open}
+        onOpenChange={(next) => {
+          if (busy) return;
+          onOpenChange(next);
+        }}
+      >
+        <PopoverAnchor virtualRef={anchorRef} />
+        <PopoverContent
+          align="end"
+          sideOffset={8}
+          aria-label={verb}
+          data-slot="pour-popover"
+          collisionPadding={8}
+          // A short window has room on neither side: the panel takes what
+          // there is and scrolls.
+          className="flex max-h-(--radix-popover-content-available-height) w-70 flex-col gap-3 overflow-y-auto p-4"
+          onCloseAutoFocus={(event) => {
+            // No trigger of its own: focus goes back to the Pour… button.
+            event.preventDefault();
+            anchorRef.current?.focus();
           }}
         >
-          <PopoverAnchor virtualRef={anchorRef} />
-          <PopoverContent
-            align="end"
-            sideOffset={8}
-            aria-label={verb}
-            data-slot="pour-popover"
-            collisionPadding={8}
-            // A short window has room on neither side: the panel takes what
-            // there is and scrolls.
-            className="flex max-h-(--radix-popover-content-available-height) w-70 flex-col gap-3 overflow-y-auto p-4"
-            onCloseAutoFocus={(event) => {
-              // No trigger of its own: focus goes back to the Pour… button.
-              event.preventDefault();
-              anchorRef.current?.focus();
-            }}
+          <p className="m-0 flex flex-col" aria-live="polite">
+            <span className="t-title tabular text-ink">{level}%</span>
+            <span className="t-cap text-ink-2">{levelLine}</span>
+          </p>
+          <PourCells from={from} level={level} />
+          <GlassPresets
+            type={type}
+            from={from}
+            level={level}
+            onPick={pick}
+            compact
+          />
+          {levelError}
+          <Button
+            className="w-full"
+            disabled={stuck}
+            aria-busy={busy || undefined}
+            onClick={() => void pour()}
+            data-slot="pour-submit"
           >
-            <p className="m-0 flex flex-col" aria-live="polite">
-              <span className="t-title tabular font-light text-ink">
-                {level}%
-              </span>
-              <span className="t-cap text-ink-2">{levelLine}</span>
-            </p>
-            <PourCells from={from} level={level} />
-            <GlassPresets
-              type={type}
-              from={from}
-              level={level}
-              onPick={pick}
-              compact
-            />
-            {levelError}
-            <Button
-              className="w-full"
-              disabled={stuck}
-              aria-busy={busy || undefined}
-              onClick={() => void pour()}
-              data-slot="pour-submit"
-            >
-              {busy && <Spinner aria-hidden />}
-              {submitLabel}
-            </Button>
-          </PopoverContent>
-        </Popover>
-      </>
+            {busy && <Spinner aria-hidden />}
+            {submitLabel}
+          </Button>
+        </PopoverContent>
+      </Popover>
     );
   }
 
@@ -603,11 +627,13 @@ export function PourSheet({
         {open && step === "rate" && (
           <RateStep
             subject={subject}
-            loading={followUp.fetching && followUp.data === undefined}
+            loading={!asked.answered}
             reviewId={followItem?.myReview?.id ?? null}
             kept={kept}
             onRated={() => {
               void rereadFollowUp();
+              // R-447: the page under it shows the rating.
+              onChanged?.();
               if (placements.length > 0) setStep("band");
               else onOpenChange(false);
             }}
@@ -616,17 +642,17 @@ export function PourSheet({
               else onOpenChange(false);
             }}
             onSkip={() => onOpenChange(false)}
+            unsaved={unsaved}
           />
         )}
       </ResponsiveDialog>
-
-      {ratePour}
 
       {step === "band" && (
         <BandStep
           open={open}
           placements={placements}
           subject={subject}
+          onChanged={() => onChanged?.()}
           onDone={() => onOpenChange(false)}
         />
       )}
@@ -797,6 +823,7 @@ function RateStep({
   onRated,
   onKeep,
   onSkip,
+  unsaved,
 }: {
   subject: PourSubject;
   loading: boolean;
@@ -805,12 +832,20 @@ function RateStep({
   onRated: () => void;
   onKeep: () => void;
   onSkip: () => void;
+  /** Told whether stars are picked that no Save has taken. */
+  unsaved: RefObject<boolean>;
 }) {
   const [score, setScore] = useState<number | null>(null);
   const [error, setError] = useState<ApiFailure | null>(null);
   const [saving, setSaving] = useState(false);
   const shown = score ?? kept;
   const changed = score !== null && score !== kept;
+  useEffect(() => {
+    unsaved.current = changed;
+    return () => {
+      unsaved.current = false;
+    };
+  }, [changed, unsaved]);
 
   const [, addReview] = useMutation(AddItemReviewMutation);
   const [, updateReview] = useMutation(UpdateItemReviewMutation);
@@ -897,11 +932,13 @@ function BandStep({
   open,
   placements,
   subject,
+  onChanged,
   onDone,
 }: {
   open: boolean;
   placements: readonly ListPlacement[];
   subject: PourSubject;
+  onChanged: () => void;
   onDone: () => void;
 }) {
   const [index, setIndex] = useState(0);
@@ -918,6 +955,7 @@ function BandStep({
       open={open}
       placement={placement}
       subject={subject}
+      onChanged={onChanged}
       onClose={next}
     />
   );
@@ -927,11 +965,14 @@ function ListBand({
   open,
   placement,
   subject,
+  onChanged,
   onClose,
 }: {
   open: boolean;
   placement: ListPlacement;
   subject: PourSubject;
+  /** Its place on the list moved, went or came back. */
+  onChanged: () => void;
   onClose: () => void;
 }) {
   const [{ data, error: readError, fetching }] = useQuery({
@@ -1004,6 +1045,7 @@ function ListBand({
                 tone: "error",
                 description: historyStepFailure("undo", undone.error),
               });
+            else onChanged();
           })();
         };
 
@@ -1029,6 +1071,7 @@ function ListBand({
       });
       return;
     }
+    onChanged();
     const landed = rankAfterMove(items, placement.entryId, to);
     notify(`Moved to ${bandName(to)} · #${landed} · ${subject.itemName}`, {
       tone: "success",
@@ -1055,6 +1098,7 @@ function ListBand({
       });
       return;
     }
+    onChanged();
     // BandSheet has already closed itself (and moved on to the next list).
     notify(`Removed from ${placement.name}`, {
       undo: undoFor(removed.data.seq, "removal"),

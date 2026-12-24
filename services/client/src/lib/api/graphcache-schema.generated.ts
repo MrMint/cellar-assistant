@@ -264,6 +264,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "AddBottlesResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "AddItemReviewResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -796,6 +808,142 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "BatchCellar",
+        fields: [
+          {
+            name: "bottles",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          { name: "cellar", type: { kind: "OBJECT", name: "Cellar" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "BatchCellarConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "BatchCellarEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "BatchCellarEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchCellar" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "BatchEntry",
+        fields: [
+          {
+            name: "bottles",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },
+          { name: "code", type: { kind: "ENUM", name: "BatchEntryCode" } },
+          { name: "draftId", type: { kind: "SCALAR", name: "ID" } },
+          {
+            name: "id",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          { name: "rowIndex", type: { kind: "SCALAR", name: "Int" } },
+          {
+            name: "status",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "BatchEntryStatus" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "BatchEntryConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "BatchEntryEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "BatchEntryEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchEntry" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "Beer",
         fields: [
           {
@@ -897,6 +1045,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -978,6 +1133,123 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "vintage", type: { kind: "SCALAR", name: "Date" } },
         ],
         interfaces: [{ kind: "INTERFACE", name: "Item" }],
+      },
+      {
+        kind: "OBJECT",
+        name: "BottleBatch",
+        fields: [
+          {
+            name: "action",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "BatchAction" },
+            },
+          },
+          {
+            name: "bottleIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
+          {
+            name: "bottlesDone",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "bottlesFailed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "bottlesSkipped",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "bottlesStayed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "bottlesTotal",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "bottlesUndone",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "cellars",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchCellarConnection" },
+            },
+          },
+          { name: "checkInId", type: { kind: "SCALAR", name: "ID" } },
+          {
+            name: "createdAt",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "DateTime" },
+            },
+          },
+          {
+            name: "draftsMade",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "draftsStayed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "draftsToFinish",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "drinksDone",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "drinksTotal",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "entries",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchEntryConnection" },
+            },
+          },
+          { name: "finishedAt", type: { kind: "SCALAR", name: "DateTime" } },
+          {
+            name: "id",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "locationsCleared",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "status",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "BatchStatus" },
+            },
+          },
+          {
+            name: "stayedDraftCellars",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchCellarConnection" },
+            },
+          },
+          { name: "undoableUntil", type: { kind: "SCALAR", name: "DateTime" } },
+        ],
+        interfaces: [],
       },
       {
         kind: "OBJECT",
@@ -1526,6 +1798,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "openCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "openCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ItemTypeCounts" },
+            },
           },
           { name: "place", type: { kind: "OBJECT", name: "Place" } },
           {
@@ -2192,6 +2471,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "CheckInNewDrinkResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "CheckInResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -2211,6 +2502,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ConflictError" },
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "ClearTonightSkipsResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "TonightSkips" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
@@ -2334,6 +2637,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
+            },
+          },
+          {
             name: "myBottles",
             type: {
               kind: "NON_NULL",
@@ -2432,8 +2742,31 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "ItemTypeCounts" },
             },
           },
+          {
+            name: "openCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "openCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ItemTypeCounts" },
+            },
+          },
         ],
         interfaces: [],
+      },
+      {
+        kind: "UNION",
+        name: "ConfirmDraftsResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
       },
       {
         kind: "UNION",
@@ -2459,6 +2792,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           { name: "barcode", type: { kind: "SCALAR", name: "String" } },
+          { name: "batchId", type: { kind: "SCALAR", name: "ID" } },
           { name: "brandId", type: { kind: "SCALAR", name: "ID" } },
           { name: "cellarItemId", type: { kind: "SCALAR", name: "ID" } },
           {
@@ -2944,6 +3278,73 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "DraftNeedCount",
+        fields: [
+          {
+            name: "count",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "need",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "DraftNeed" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "DraftNeedCountConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "DraftNeedCountEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "DraftNeedCountEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "DraftNeedCount" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "DrinkSoonBottle",
         fields: [
           {
@@ -3019,6 +3420,116 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "OBJECT", name: "DrinkSoonBottle" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "DrinkTonight",
+        fields: [
+          {
+            name: "picks",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "DrinkTonightPickConnection" },
+            },
+          },
+          {
+            name: "skipped",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "DrinkTonightPick",
+        fields: [
+          {
+            name: "bottle",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "CellarItem" },
+            },
+          },
+          {
+            name: "cellar",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "Cellar" },
+            },
+          },
+          { name: "gotOn", type: { kind: "SCALAR", name: "Date" } },
+          { name: "openDays", type: { kind: "SCALAR", name: "Int" } },
+          { name: "openLifeFromDays", type: { kind: "SCALAR", name: "Int" } },
+          { name: "openLifeUntilDays", type: { kind: "SCALAR", name: "Int" } },
+          { name: "rating", type: { kind: "SCALAR", name: "Float" } },
+          {
+            name: "reason",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "DrinkTonightReason" },
+            },
+          },
+          {
+            name: "sameHere",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          { name: "typicalFor", type: { kind: "SCALAR", name: "String" } },
+          { name: "until", type: { kind: "SCALAR", name: "Date" } },
+          {
+            name: "untilSource",
+            type: { kind: "ENUM", name: "DrinkWindowSource" },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "DrinkTonightPickConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "DrinkTonightPickEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "DrinkTonightPickEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "DrinkTonightPick" },
             },
           },
         ],
@@ -3302,6 +3813,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { name: "verifiedAt", type: { kind: "SCALAR", name: "DateTime" } },
         ],
         interfaces: [],
+      },
+      {
+        kind: "UNION",
+        name: "FinishBottlesResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
       },
       {
         kind: "OBJECT",
@@ -4140,6 +4663,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
         interfaces: [],
       },
       {
+        kind: "UNION",
+        name: "ImportBottlesResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
         kind: "OBJECT",
         name: "ImportCandidate",
         fields: [
@@ -4154,6 +4689,7 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "ENUM", name: "ItemType" },
             },
           },
+          { name: "maker", type: { kind: "SCALAR", name: "String" } },
           {
             name: "name",
             type: {
@@ -4548,6 +5084,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -5216,17 +5759,41 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "kindUnknown",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          { name: "matchCount", type: { kind: "SCALAR", name: "Int" } },
+          { name: "need", type: { kind: "ENUM", name: "DraftNeed" } },
+          {
             name: "noCellar",
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
             },
           },
+          { name: "photoTakenAt", type: { kind: "SCALAR", name: "DateTime" } },
+          { name: "place", type: { kind: "OBJECT", name: "Place" } },
           {
             name: "quantity",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           { name: "readFailure", type: { kind: "ENUM", name: "ReadFailure" } },
+          {
+            name: "refusedItemIds",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "SCALAR", name: "ID" },
+                },
+              },
+            },
+          },
           {
             name: "reopenCount",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
@@ -6416,6 +6983,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
         interfaces: [],
       },
       {
+        kind: "UNION",
+        name: "MoveBottlesResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
         kind: "OBJECT",
         name: "Mutation",
         fields: [
@@ -6445,6 +7024,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "ActOnMenuScanSuggestionResult" },
+            },
+          },
+          {
+            name: "addBottles",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "AddBottlesResult" },
             },
           },
           {
@@ -6518,10 +7104,24 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "checkInNewDrink",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "CheckInNewDrinkResult" },
+            },
+          },
+          {
             name: "classifyCapturePhoto",
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "ClassifyCapturePhotoResult" },
+            },
+          },
+          {
+            name: "clearTonightSkips",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "ClearTonightSkipsResult" },
             },
           },
           {
@@ -6536,6 +7136,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "CloseItemOnboardingResult" },
+            },
+          },
+          {
+            name: "confirmDrafts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "ConfirmDraftsResult" },
             },
           },
           {
@@ -6728,6 +7335,20 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "finishBottles",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "FinishBottlesResult" },
+            },
+          },
+          {
+            name: "importBottles",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "ImportBottlesResult" },
+            },
+          },
+          {
             name: "importCellarItems",
             type: {
               kind: "NON_NULL",
@@ -6777,6 +7398,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "moveBottles",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "MoveBottlesResult" },
+            },
+          },
+          {
             name: "openCellarItem",
             type: {
               kind: "NON_NULL",
@@ -6795,6 +7423,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "PingResult" },
+            },
+          },
+          {
+            name: "putBackBottles",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "PutBackBottlesResult" },
             },
           },
           {
@@ -6955,6 +7590,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "resumeBatch",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "ResumeBatchResult" },
+            },
+          },
+          {
             name: "rewriteTierListInsights",
             type: {
               kind: "NON_NULL",
@@ -6990,6 +7632,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "setBatchBottleCount",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "SetBatchBottleCountResult" },
+            },
+          },
+          {
             name: "setBrandParent",
             type: {
               kind: "NON_NULL",
@@ -7015,6 +7664,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "SetDefaultCellarPrivacyResult" },
+            },
+          },
+          {
+            name: "setDrafts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "SetDraftsResult" },
             },
           },
           {
@@ -7060,6 +7716,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "skipTonight",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "SkipTonightResult" },
+            },
+          },
+          {
             name: "startItemOnboarding",
             type: {
               kind: "NON_NULL",
@@ -7078,6 +7741,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "StartRecipeTextJobResult" },
+            },
+          },
+          {
+            name: "stopBatch",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "StopBatchResult" },
             },
           },
           {
@@ -7123,6 +7793,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "undoBatch",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "UndoBatchResult" },
+            },
+          },
+          {
             name: "undoTierListEdit",
             type: {
               kind: "NON_NULL",
@@ -7134,6 +7811,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "UnlinkItemBrandResult" },
+            },
+          },
+          {
+            name: "unskipTonight",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "UNION", name: "UnskipTonightResult" },
             },
           },
           {
@@ -7281,6 +7965,74 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
           },
           { name: "first", type: { kind: "OBJECT", name: "UserProfile" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCount",
+        fields: [
+          {
+            name: "cellarId",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
+          },
+          {
+            name: "open",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "sealed",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCountConnection",
+        fields: [
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "MyBottleCountEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "MyBottleCountEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCount" },
+            },
+          },
         ],
         interfaces: [],
       },
@@ -8708,6 +9460,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
         interfaces: [],
       },
       {
+        kind: "UNION",
+        name: "PutBackBottlesResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
         kind: "OBJECT",
         name: "Query",
         fields: [
@@ -8724,6 +9488,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "QueryBarcodeResult" },
             },
+          },
+          {
+            name: "bottleBatch",
+            type: { kind: "OBJECT", name: "BottleBatch" },
           },
           {
             name: "brand",
@@ -9153,6 +9921,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "UNION", name: "QueryToFinishMenuMatchesResult" },
+            },
+          },
+          {
+            name: "toFinishSummary",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ToFinishSummary" },
             },
           },
           {
@@ -11680,6 +12455,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
         ],
       },
       {
+        kind: "UNION",
+        name: "ResumeBatchResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
         kind: "OBJECT",
         name: "ReverseGeocodeResult",
         fields: [
@@ -11802,6 +12589,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -12026,6 +12820,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "SetBatchBottleCountResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "SetBrandParentResult",
         possibleTypes: [
           { kind: "OBJECT", name: "Brand" },
@@ -12084,6 +12890,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "UserSettings" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "SetDraftsResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
@@ -12633,6 +13451,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
         interfaces: [],
       },
       {
+        kind: "UNION",
+        name: "SkipTonightResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "TonightSkips" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
         kind: "OBJECT",
         name: "Spirit",
         fields: [
@@ -12728,6 +13558,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -12853,6 +13690,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           { kind: "OBJECT", name: "ForbiddenError" },
           { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "RecipePhotoJob" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
+        name: "StopBatchResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
           { kind: "OBJECT", name: "ValidationError" },
         ],
       },
@@ -13605,6 +14454,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {
@@ -14458,6 +15314,54 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "OBJECT",
+        name: "ToFinishSummary",
+        fields: [
+          {
+            name: "cellars",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "BatchCellarConnection" },
+            },
+          },
+          {
+            name: "needs",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "DraftNeedCountConnection" },
+            },
+          },
+          {
+            name: "newDrinks",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "readyBottles",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "readyDrinks",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "total",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "TonightSkips",
+        fields: [
+          {
+            name: "skipped",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
         name: "TypeFlavourLean",
         fields: [
           {
@@ -14536,6 +15440,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
       },
       {
         kind: "UNION",
+        name: "UndoBatchResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BottleBatch" },
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
+      },
+      {
+        kind: "UNION",
         name: "UndoTierListEditResult",
         possibleTypes: [
           { kind: "OBJECT", name: "BudgetExceededError" },
@@ -14568,6 +15484,18 @@ export const graphcacheSchema: MinifiedIntrospection = {
           },
         ],
         interfaces: [],
+      },
+      {
+        kind: "UNION",
+        name: "UnskipTonightResult",
+        possibleTypes: [
+          { kind: "OBJECT", name: "BudgetExceededError" },
+          { kind: "OBJECT", name: "ConflictError" },
+          { kind: "OBJECT", name: "ForbiddenError" },
+          { kind: "OBJECT", name: "NotFoundError" },
+          { kind: "OBJECT", name: "TonightSkips" },
+          { kind: "OBJECT", name: "ValidationError" },
+        ],
       },
       {
         kind: "UNION",
@@ -15013,6 +15941,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
               ofType: { kind: "OBJECT", name: "DrinkSoonConnection" },
             },
           },
+          {
+            name: "drinkTonight",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "DrinkTonight" },
+            },
+          },
           { name: "email", type: { kind: "SCALAR", name: "String" } },
           {
             name: "emailVerified",
@@ -15050,6 +15985,14 @@ export const graphcacheSchema: MinifiedIntrospection = {
             name: "id",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "ID" } },
           },
+          {
+            name: "itemGroups",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ViewerItemGroupConnection" },
+            },
+          },
+          { name: "lastBatch", type: { kind: "OBJECT", name: "BottleBatch" } },
           {
             name: "lovedCounts",
             type: {
@@ -15100,6 +16043,10 @@ export const graphcacheSchema: MinifiedIntrospection = {
             },
           },
           {
+            name: "stoppedBatch",
+            type: { kind: "OBJECT", name: "BottleBatch" },
+          },
+          {
             name: "tierListTemplates",
             type: {
               kind: "NON_NULL",
@@ -15143,6 +16090,87 @@ export const graphcacheSchema: MinifiedIntrospection = {
           {
             name: "tierLists",
             type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ViewerItemGroup",
+        fields: [
+          {
+            name: "cellar",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "Cellar" },
+            },
+          },
+          {
+            name: "group",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "CellarItemGroup" },
+            },
+          },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ViewerItemGroupConnection",
+        fields: [
+          {
+            name: "bottleCount",
+            type: { kind: "NON_NULL", ofType: { kind: "SCALAR", name: "Int" } },
+          },
+          {
+            name: "edges",
+            type: {
+              kind: "NON_NULL",
+              ofType: {
+                kind: "LIST",
+                ofType: {
+                  kind: "NON_NULL",
+                  ofType: { kind: "OBJECT", name: "ViewerItemGroupEdge" },
+                },
+              },
+            },
+          },
+          {
+            name: "meaning",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "ENUM", name: "CellarSearchMeaning" },
+            },
+          },
+          {
+            name: "pageInfo",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "PageInfo" },
+            },
+          },
+          { name: "totalCount", type: { kind: "SCALAR", name: "Int" } },
+        ],
+        interfaces: [],
+      },
+      {
+        kind: "OBJECT",
+        name: "ViewerItemGroupEdge",
+        fields: [
+          {
+            name: "cursor",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "SCALAR", name: "String" },
+            },
+          },
+          {
+            name: "node",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "ViewerItemGroup" },
+            },
           },
         ],
         interfaces: [],
@@ -15376,6 +16404,13 @@ export const graphcacheSchema: MinifiedIntrospection = {
             type: {
               kind: "NON_NULL",
               ofType: { kind: "SCALAR", name: "Boolean" },
+            },
+          },
+          {
+            name: "myBottleCounts",
+            type: {
+              kind: "NON_NULL",
+              ofType: { kind: "OBJECT", name: "MyBottleCountConnection" },
             },
           },
           {

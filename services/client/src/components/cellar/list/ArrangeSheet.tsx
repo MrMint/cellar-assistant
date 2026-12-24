@@ -12,7 +12,12 @@ import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import { CELLAR_STATUSES, type CellarStatus } from "../cellarItemsQuery";
-import { ARRANGEMENTS, type Arrangement, arrangementOf } from "./model";
+import {
+  ARRANGEMENTS,
+  type Arrangement,
+  arrangementOf,
+  formatCount,
+} from "./model";
 
 export type ArrangeSheetProps = {
   arrangement: Arrangement;
@@ -26,6 +31,8 @@ export type ArrangeSheetProps = {
   searching: boolean;
   /** Arrangements this shelf has nothing for (no location, no drink-by). */
   without?: readonly Arrangement[];
+  /** The words of the way to jump: "Jump to a letter", "… a cellar". */
+  jumpLabel?: string;
   /** The table column that orders the rows instead (DESK-41). */
   sortedBy?: string;
   /** Controlled open (the desktop shelf's S key); uncontrolled when absent. */
@@ -52,6 +59,7 @@ export function ArrangeSheet({
   onJump,
   searching,
   without = [],
+  jumpLabel = "Jump to a letter",
   sortedBy,
   open: given,
   onOpenChange,
@@ -124,7 +132,7 @@ export function ArrangeSheet({
         onJump();
       }}
     >
-      Jump to a letter
+      {jumpLabel}
     </Button>
   );
   const showStatus = (next: CellarStatus) => {
@@ -145,7 +153,7 @@ export function ArrangeSheet({
                 type="button"
                 role="menuitemradio"
                 aria-checked={on}
-                aria-label={`${entry.label}, ${statusCounts[entry.value]}`}
+                aria-label={`${entry.label}, ${formatCount(statusCounts[entry.value])}`}
                 onClick={() => showStatus(entry.value)}
                 className={cn(
                   "t-body flex min-h-12 w-full items-center justify-between gap-3 rounded-md px-2 text-left outline-none transition-colors duration-(--ca-dur-micro) ease-standard focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:bg-raised [@media(hover:hover)]:hover:bg-raised",
@@ -155,7 +163,7 @@ export function ArrangeSheet({
                 {entry.label}
                 <span className="flex items-center gap-3">
                   <span className="t-cap tabular text-ink-2">
-                    {statusCounts[entry.value]}
+                    {formatCount(statusCounts[entry.value])}
                   </span>
                   <RadioMark on={on} />
                 </span>
@@ -207,7 +215,7 @@ export function ArrangeSheet({
               data-slot="cellar-arrange-title"
               className="flex items-center justify-between gap-2 pt-3"
             >
-              <p aria-hidden className="t-title font-light">
+              <p aria-hidden className="t-title">
                 Arrange
               </p>
               {jumpButton}

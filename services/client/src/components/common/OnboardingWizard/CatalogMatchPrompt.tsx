@@ -6,7 +6,7 @@ type CatalogMatchPromptProps = {
   match: CatalogMatch;
   /** In a cellar the tap files a bottle; elsewhere it opens the item. */
   inCellar: boolean;
-  /** What the tap files: "1 bottle", "3 bottles". */
+  /** The button in a cellar: "Add a bottle", "Add 3 bottles". */
   adds: string;
   disabled?: boolean;
   onUse: () => void;
@@ -14,7 +14,7 @@ type CatalogMatchPromptProps = {
 };
 
 /**
- * N19: "Is it this one? +1 bottle", above the form when the label names an
+ * N19: "Is it this one? Add a bottle", above the form when the label names an
  * item the catalogue already holds at the same vintage. One tap files another
  * bottle of it; "No, it's new" goes back to the form, and the item is not
  * offered again in this wizard.
@@ -37,7 +37,7 @@ export const CatalogMatchPrompt = ({
       </div>
       <div className="flex flex-row flex-wrap gap-2">
         <Button disabled={disabled} onClick={onUse}>
-          {inCellar ? `+${adds}` : "Use this item"}
+          {inCellar ? adds : "Use this item"}
         </Button>
         <Button variant="ghost" onClick={onDismiss}>
           No, it&apos;s new

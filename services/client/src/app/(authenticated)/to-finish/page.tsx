@@ -12,7 +12,8 @@ export const metadata: Metadata = { title: "To finish" };
  * row and a cellar's `ToFinishRow` link here; `/needs-details` redirects here.
  * The rows' "Today" / "Yesterday" are the viewer's own days, read in the
  * browser after mount (C-2). Pending menu matches list beside the drafts on
- * the every-cellar view (L73).
+ * the every-cellar view (L73), and what is ready goes in from one panel there
+ * (Finish-many).
  */
 export default async function ToFinishPage({
   searchParams,
@@ -36,6 +37,7 @@ export default async function ToFinishPage({
       endCursor={loaded.endCursor}
       failed={loaded.failed}
       menuMatches={loaded.menuMatches}
+      many={loaded.many}
     />
   );
 }

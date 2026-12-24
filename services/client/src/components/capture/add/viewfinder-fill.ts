@@ -2,15 +2,16 @@
 
 import { type RefObject, useLayoutEffect, useState } from "react";
 
-/** Below this, the picture keeps its 3:4 frame instead (a short window). */
-const MIN_FILL_PX = 320;
+/** The picture is never smaller than this: the strip on it has three rows. */
+const MIN_FILL_PX = 180;
 
 /**
  * FI1-3(d): the height that runs the viewfinder down to the modes, so the
  * dock sits at the screen's foot with no band under it (Capture-Camera
  * `.vf{flex:1}`). `top` is the viewfinder's top on the page, `below` what
  * the camera draws under it (modes and shoot row), `viewport` the window.
- * Null when there is no room to fill: the frame keeps its aspect.
+ * R-464: on a short window or at large text the picture gives way, and the
+ * shutter stays on the screen.
  */
 export const fillHeight = ({
   viewport,
@@ -20,10 +21,7 @@ export const fillHeight = ({
   viewport: number;
   top: number;
   below: number;
-}): number | null => {
-  const height = Math.floor(viewport - top - below);
-  return height >= MIN_FILL_PX ? height : null;
-};
+}): number => Math.max(MIN_FILL_PX, Math.floor(viewport - top - below));
 
 /**
  * Measures `fillHeight` for a full-screen camera (`enabled`: a camera on a

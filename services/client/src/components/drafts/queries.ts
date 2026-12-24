@@ -29,21 +29,44 @@ export const NeedsDetailsDraftFragment = graphql(`
     imageUrl
     updatedAt
     toFinishReason
+    need
+    kindUnknown
+    matchCount
     readFailure
+    confidence
     quantity
+    photoTakenAt
+    place {
+      __typename
+      id
+      name
+      displayName
+      primaryCategory
+    }
   }
 `);
 
 /**
- * A page of drafts (newest first) and the count across every kind. `first` is
+ * A page of drafts (newest first) and the count across every kind. `needs`
+ * narrows the page to a chip's; the count stays the whole. `first` is
  * at most 100 (the API's page cap); one page of one flat connection costs
  * 100 rows, well under the 10,000-row limit (`queries-cost.test.ts`).
  */
 export const NeedsDetailsQuery = graphql(
   `
-  query NeedsDetails($cellarId: ID, $first: Int!, $after: String) {
+  query NeedsDetails(
+    $cellarId: ID
+    $needs: [DraftNeed!]
+    $first: Int!
+    $after: String
+  ) {
     toFinishCount(cellarId: $cellarId)
-    toFinish(cellarId: $cellarId, first: $first, after: $after) {
+    toFinish(
+      cellarId: $cellarId
+      needs: $needs
+      first: $first
+      after: $after
+    ) {
       __typename
       ... on ToFinishConnection {
         pageInfo {
@@ -158,6 +181,7 @@ export const ConfirmNeedsDetailsDraftMutation = graphql(
         cellarItemId
         cellarItemIds
         alreadyFinished
+        batchId
       }
       ...ActorErrorFields
     }
@@ -178,6 +202,27 @@ export const DiscardNeedsDetailsDraftMutation = graphql(
       ... on ItemOnboarding {
         id
         status
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
+/** A draft Undo left filed, so "See them" can name it and open its drink. */
+export const StayedDraftQuery = graphql(
+  `
+  query StayedDraft($onboardingId: ID!) {
+    itemOnboarding(id: $onboardingId) {
+      __typename
+      ... on ItemOnboarding {
+        id
+        itemType
+        itemId
+        displayName
+        cellarId
+        imageUrl
       }
       ...ActorErrorFields
     }

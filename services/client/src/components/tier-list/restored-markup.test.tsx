@@ -157,7 +157,7 @@ describe("TierListView (rows and scrubber)", () => {
       "Mediocre",
       "Bad",
     ]) {
-      assert.match(html, new RegExp(`<h3[^>]*font-light[^>]*>${label}</h3>`));
+      assert.match(html, new RegExp(`<h3[^>]*t-title[^>]*>${label}</h3>`));
     }
     assert.match(html, />Nothing in Very good yet</);
     // A band's region is named by the band alone (the board outline).

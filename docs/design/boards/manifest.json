@@ -4561,6 +4561,1610 @@
       "viewport": "desktop",
       "fixture": "full",
       "owner": "captureui"
+    },
+    {
+      "board": "All-bottles",
+      "step": "list",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "open",
+      "route": "/cellars/all?open=1",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "open-kind",
+      "route": "/cellars/all?open=1",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Wine"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "none-open",
+      "route": "/cellars/all?open=1",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "arrange",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Arrange"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "by-cellar",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Arrange", "tap Cellar"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "rows",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap Rows"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "scrolled",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Wine", "scroll ~Clos Delorme"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "narrow",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 360
+      },
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "no-match",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["fill Search all bottles = guinness"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "empty",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "two-cellars-empty",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "loading",
+      "route": null,
+      "why": "the server draws the page with its bottles, so no request of the browser's can be held or failed",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "error",
+      "route": null,
+      "why": "the server draws the page with its bottles, so no request of the browser's can be held or failed",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "door-cellars",
+      "route": "/cellars",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "door-home",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"],
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "desktop",
+      "route": "/cellars/all",
+      "viewport": "desktop",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 1440
+      },
+      "owner": "across"
+    },
+    {
+      "board": "All-bottles",
+      "step": "desktop-pane",
+      "route": "/cellars/all",
+      "viewport": "desktop",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 1440
+      },
+      "setup": ["tap ~Billecart-Salmon Brut Rosé"],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "three",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "tap ~Drink tonight"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "home",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "home-one",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "tonight-one",
+      "prop": "state",
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "home-skipped",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "tonight-all-skipped",
+      "prop": "state",
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "at-cellar",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "cellars-at-places",
+      "prop": "state",
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge",
+        "tap ~Drink tonight"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "swapped",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "storage ca-where-last-cellar = {cellar:me/Home Cellar}",
+        "tap ~Drink tonight",
+        "tap ~Not tonight"
+      ],
+      "writes": true,
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "two",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "tonight-skips",
+      "prop": "state",
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge",
+        "tap ~Drink tonight"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "done",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "tonight-all-skipped",
+      "prop": "state",
+      "setup": [
+        "cookie user_location = 43.0921,-89.4631",
+        "tap Not here?",
+        "tap ~Lake House Fridge",
+        "tap ~Drink tonight"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "nothing-fits",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "tonight-nothing",
+      "prop": "state",
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"],
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "new-cellar",
+      "route": "/",
+      "viewport": "phone",
+      "fixture": "first-run",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "loading",
+      "route": null,
+      "why": "the server draws the page with its bottles, so no request of the browser's can be held or failed",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Drink-tonight",
+      "step": "desktop",
+      "route": "/",
+      "viewport": "desktop",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 1440
+      },
+      "setup": ["storage ca-where-last-cellar = {cellar:me/Home Cellar}"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "way-in",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "way-in-cellar",
+      "route": "/cellars/{cellar:me/Coffee & Tea Drawer}",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "menu",
+      "route": "/cellars/{cellar:me/Coffee & Tea Drawer}",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~More"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "hold",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer", "hold ~ÆRØ India Pale Ale"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "none",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer", "tap Select"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "some",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~3 Floyds Zombie Dust",
+        "tap ~ÆRØ India Pale Ale",
+        "tap ~Bellegems Bruin"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "all",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer", "tap Select", "tap ~Select all"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "other-kind",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer", "tap Select", "tap ~Select all", "tap ~Wine"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "scrolled",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~3 Floyds Zombie Dust",
+        "tap ~ÆRØ India Pale Ale",
+        "tap ~Bellegems Bruin",
+        "tap ~Cut Bank Hefeweizen",
+        "scroll ~Corn Moon Wit"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "rows",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap Rows",
+        "tap ~Beer",
+        "tap Select",
+        "tap ~3 Floyds Zombie Dust",
+        "tap ~ÆRØ India Pale Ale",
+        "tap ~Bellegems Bruin"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "narrow",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "props": {
+        "width": 360
+      },
+      "setup": ["tap ~Beer", "tap Select", "tap ~Select all"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "move-to",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": ["tap ~Beer", "tap Select", "tap ~Select all", "tap ~Move"],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "moving",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "api hold writes",
+        "tap ~Lake House Fridge"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "moved",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "tap ~Lake House Fridge",
+        "until ~Moved",
+        "scroll ~Moved"
+      ],
+      "writes": true,
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "stopped",
+      "route": null,
+      "why": "the bar is the visit's own that pressed Stop, and where a Stop lands in a move is chance; a batch stopped before is Finish-many's line",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "part-failed",
+      "route": null,
+      "why": "the bar is the visit's own, and no fixture makes a bottle refuse its move; a batch that failed before is Finish-many's line",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "undone",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap ~Beer",
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "tap ~Lake House Fridge",
+        "until ~Moved",
+        "tap Undo",
+        "until ~back where they were",
+        "scroll ~back where they were"
+      ],
+      "writes": true,
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "moved-racks",
+      "route": "/cellars/{cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap Select",
+        "tap ~Select all",
+        "tap ~Move",
+        "tap ~Basement Racks",
+        "until ~Moved",
+        "scroll ~Moved"
+      ],
+      "writes": true,
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "one-cellar",
+      "route": "/cellars/{cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap Select",
+        "tap ~Billecart-Salmon Brut Rosé",
+        "tap ~Catena Zapata Malbec Argentino",
+        "tap ~Château Guiraud Sauternes",
+        "tap ~Draught Pils"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "to-list",
+      "route": "/cellars/{cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap Select",
+        "tap ~Billecart-Salmon Brut Rosé",
+        "tap ~Catena Zapata Malbec Argentino",
+        "tap ~Château Guiraud Sauternes",
+        "tap ~Draught Pils",
+        "tap Add to list"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "finished",
+      "route": "/cellars/{cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap Select",
+        "tap ~Billecart-Salmon Brut Rosé",
+        "tap ~Catena Zapata Malbec Argentino",
+        "tap ~Château Guiraud Sauternes",
+        "tap ~Draught Pils",
+        "tap ~Finish",
+        "until ~Finished 4",
+        "scroll ~Finished 4"
+      ],
+      "writes": true,
+      "owner": "across"
+    },
+    {
+      "board": "Select-phone",
+      "step": "finished-view",
+      "route": "/cellars/all",
+      "viewport": "phone",
+      "fixture": "full",
+      "prop": "state",
+      "setup": [
+        "tap ~Arrange:",
+        "tap Finished",
+        "tap Select",
+        "tap ~Norton Reserva Malbec",
+        "tap ~Bodega Arrieta Ladera Norte",
+        "tap ~Tin Roof Hefeweizen",
+        "tap ~Old Lockworks 8 Year Old"
+      ],
+      "owner": "across"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": ["ai scenario sure-beer", "tap Take photo", "wait 6000"],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "how-many",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "several",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "typing",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap ~Type a number",
+        "fill How many = 24"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "typing-empty",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap ~Type a number",
+        "press Backspace"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "most",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap ~Type a number",
+        "fill How many = 99",
+        "press Enter"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "adding",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers",
+        "api hold writes",
+        "tap ~Make it 6"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "failed",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers",
+        "network offline",
+        "tap ~Make it 6"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "added",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "ai scenario haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap One more",
+        "tap ~Make it 2",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap One more",
+        "tap One more",
+        "tap ~Make it 3",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers",
+        "tap ~Make it 6",
+        "wait 1500"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "fewer",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "ai scenario haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap One more",
+        "tap ~Make it 2",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap One more",
+        "tap One more",
+        "tap ~Make it 3",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers",
+        "tap ~Make it 6",
+        "wait 1500",
+        "tap ~Change how many",
+        "tap One fewer",
+        "tap One fewer"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "photos",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "ai scenario haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap One more",
+        "tap ~Make it 2",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap One more",
+        "tap One more",
+        "tap ~Make it 3",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Change how many",
+        "tap 6 beers",
+        "tap ~Make it 6",
+        "wait 1500",
+        "tap ~Your photos"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "which-one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario needs-you",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish",
+        "tap 6 bottles"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "known",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure",
+        "tap Take photo",
+        "wait 6000",
+        "tap One more",
+        "tap One more"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "type-it",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "tap Type it",
+        "tap Spirit",
+        "fill /^Name/ = Corralejo",
+        "wait 1500",
+        "press Escape",
+        "tap 6 bottles"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "form",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
+        "press Escape",
+        "tap 6 beers"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "form-place",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "tap Type it",
+        "tap Beer",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
+        "press Escape"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "form-added",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
+        "press Escape",
+        "tap 6 beers",
+        "tap Add 6 beers",
+        "wait 1500"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "item",
+      "route": "/wines/{item:Norton Reserva Malbec}",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "tap ~More actions",
+        "tap /^Add (another|to cellar)/",
+        "tap 12 bottles"
+      ]
+    },
+    {
+      "board": "Capture-Quantity",
+      "step": "no-cellar",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "first-run",
+      "setup": [
+        "tap Type it",
+        "tap Beer",
+        "fill /^Name/ = Boon Oude Geuze Mariage Parfait",
+        "press Escape"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "to-finish",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "choosing",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["tap Choose"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "adding",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["api hold", "tap /^Add 402/"],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "back",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "batch-running",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "stopped",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "batch-stopped",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "part-failed",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "batch-part-failed",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "done",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["tap /^Add 402/", "wait 45000", "scroll ~402 bottles added"],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "later",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "batch-done",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "landed",
+      "route": "/cellars/{cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "batch-done",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "undone",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "batch-done",
+      "setup": ["tap ~Undo", "wait 45000", "scroll ~398 bottles taken out"],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "no-year",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["tap ~No year"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "year-pick",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["tap ~No year", "tap Year for all"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "picked",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["tap ~No year", "tap Year for all", "tap ~No vintage"],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "none-ready",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-none-ready",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "offline",
+      "route": "/to-finish",
+      "viewport": "phone",
+      "fixture": "to-finish-many",
+      "setup": ["network offline"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": ["choose cellar-200.csv"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-have",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": ["choose cellar-200.csv", "tap ~You have"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-not-ready",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": ["choose cellar-200.csv", "tap ~Not ready"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "kind-pick",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": ["choose cellar-200.csv", "tap ~Not ready", "tap ~Kind for all"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-columns",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": ["choose cellar-200.csv", "tap ~Columns"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-adding",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": [
+        "choose cellar-200.csv",
+        "tap /^Add 3\\d\\d /",
+        "until /^Adding \\d+ of/",
+        "scroll /^Adding \\d+ of/"
+      ],
+      "owner": "qa2",
+      "writes": true
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-part",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "batch-import-part",
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "import-done",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "phone",
+      "fixture": "import-many",
+      "setup": [
+        "choose cellar-200.csv",
+        "tap /^Add 3\\d\\d /",
+        "wait 45000",
+        "scroll ~bottles added"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "desk-to-finish",
+      "route": "/to-finish",
+      "viewport": "desktop",
+      "fixture": "to-finish-many",
+      "props": {
+        "width": 1440
+      },
+      "owner": "qa2"
+    },
+    {
+      "board": "Finish-many",
+      "step": "desk-import",
+      "route": "/add/import?mode=import&cellar={cellar:me/Home Cellar}",
+      "viewport": "desktop",
+      "fixture": "import-many",
+      "props": {
+        "width": 1440
+      },
+      "setup": ["choose cellar-200.csv"],
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "home",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": ["ai scenario sure-beer", "tap Take photo", "wait 6000"],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "home-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "home-done",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "next-door",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "cellars-at-places",
+      "setup": [
+        "geolocation 43.0762,-89.3849",
+        "ai scenario home-haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "unsaved",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0749,-89.3816",
+        "ai scenario sure-weizen",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "unsaved-where",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0749,-89.3816",
+        "ai scenario sure-weizen",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Where",
+        "wait 2000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "saving",
+      "route": null,
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "failed",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "hold ~4 stars",
+        "fill Tasting note = Grapefruit, dry finish",
+        "wait 5000",
+        "offline",
+        "tap Check in"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place-done",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "hold ~4 stars",
+        "fill Tasting note = Grapefruit, dry finish",
+        "tap Check in",
+        "wait 1500"
+      ],
+      "writes": true
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "waiting",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario bar-haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "photos",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario bar-haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Your photos"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "done-waiting",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario bar-haul",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "tap Check in",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000",
+        "tap Take photo",
+        "wait 6000",
+        "tap Done"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "place-added",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario bar-two",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Add Ron Zacapa",
+        "wait 1500",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "which-one",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario needs-you",
+        "tap Take photo",
+        "wait 6000",
+        "tap Finish"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "new",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario add-new",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "new-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario add-new",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "no-cellar",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "tap ~Add to",
+        "tap ~add to a cellar",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000"
+      ],
+      "writes": true,
+      "owner": "qa2"
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "offline",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "owner": "qa2",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "network offline",
+        "tap Take photo",
+        "wait 1000"
+      ]
+    },
+    {
+      "board": "Check-in-from-add",
+      "step": "offline-sheet",
+      "route": "/add",
+      "viewport": "phone",
+      "fixture": "full",
+      "setup": [
+        "geolocation 43.0731,-89.391",
+        "ai scenario sure-beer",
+        "tap Take photo",
+        "wait 6000",
+        "tap ~Check in",
+        "hold ~4 stars",
+        "fill Tasting note = Grapefruit, dry finish",
+        "network offline"
+      ],
+      "writes": true,
+      "owner": "qa2"
     }
   ]
 }

@@ -2,17 +2,19 @@
 
 import {
   type ReactNode,
-  useCallback,
   useEffect,
   useRef,
   useState,
   useTransition,
 } from "react";
-import { useMutation } from "urql";
+import { useMutation, useQuery } from "urql";
 import { ChevronRight, Home, Pour } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
-import { afterHistorySettles } from "@/components/app/overlays/layers";
+import {
+  afterHistorySettles,
+  onPageEntry,
+} from "@/components/app/overlays/layers";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
 import { LEVEL_FILL } from "@/components/cellar/BottleCard";
@@ -29,7 +31,9 @@ import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import { dateFactOptions, Timestamp } from "@/components/common/Timestamp";
 import { typeWords } from "@/components/drink-log/type-words";
 import { NOT_YET_LEVEL, putBackMessage } from "@/components/pour/pour-plan";
+import { useKeepUp } from "@/components/pour/rate-pour";
 import { Button } from "@/components/ui/button";
+import { useReread } from "@/hooks/useReread";
 import {
   CellarItemRowFragment,
   EmptyCellarItemMutation,
@@ -42,17 +46,17 @@ import { gesture } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { AddToCellarSheet } from "./AddToCellarActions";
 import { bottleHref } from "./adapter";
-import { useFinishToast } from "./FinishBottleDialogs";
+import { FinishedBottle, type FinishHearers } from "./FinishedBottle";
 import { openedByFinishing } from "./finish-bottle";
+import { MyBottleCountsQuery } from "./fragments";
 import { type FreshnessItem, localDay, windowLine } from "./freshness";
 import { HeldBackNote } from "./HeldBackNote";
 import { useItemActions } from "./ItemActions";
-import type { YourBottle } from "./item-page-model";
+import { countedBlock, type YourBottle } from "./item-page-model";
 import { LoadingButton } from "./LoadingButton";
 import { finishBottle, openBottle } from "./parts/item-writes";
 import { useRefreshAfterWrite } from "./parts/pane-refresh";
 import { ThisBottleDialog } from "./ThisBottleDialog";
-import { useFinishBottle } from "./useFinishBottle";
 
 export type YourBottlesProps = {
   itemId: string;
@@ -92,6 +96,9 @@ export type YourBottlesProps = {
   /** FRESH-12: the bookmark, beside Add, while you hold none of it. */
   wantToTry?: ReactNode;
 };
+
+const asksToPour = (): boolean =>
+  new URLSearchParams(window.location.search).get("act") === "pour";
 
 /** A bottle's level as a small upright bottle — dashed once it is finished.
  * The visitor's bottle card draws it; the block draws `LevelCells`. */
@@ -330,59 +337,23 @@ function BottleRowButton({
 
 /**
  * "Finished it?" in the block (ITM-28, FI2-7). Not yet keeps a drop, with
- * Undo; Finished empties it with N13a's Undo toast and then opens the Pour
- * sheet on "How was it?" (Cellars-Pour `rate`). It stays mounted once the
- * question is answered: the toast and its Undo are its own (R-277).
+ * Undo; Finished is `FinishedBottle`'s.
  */
 function FinishAsk({
-  bottle,
-  asking,
-  gone,
+  busy,
   onNotYet,
-  onFinished,
+  onFinish,
 }: {
-  bottle: BlockBottle;
-  asking: boolean;
-  /** The page has it as finished. */
-  gone: boolean;
+  busy: boolean;
   onNotYet: () => void;
-  onFinished: () => void;
+  onFinish: () => void;
 }) {
-  const finish = useFinishBottle({
-    cellarId: bottle.cellarId,
-    cellarItemId: bottle.id,
-  });
-  useFinishToast(finish, bottle.cellarName ?? undefined);
-  const phase = finish.state.phase;
-  const busy = phase === "finishing";
-  const told = useRef(phase);
-  useEffect(() => {
-    const was = told.current;
-    told.current = phase;
-    if (phase === "finished" && was === "finishing") onFinished();
-  }, [phase, onFinished]);
-  // Put back some other way: this Undo would now change it again.
-  const { dismiss } = finish;
-  const wasGone = useRef(gone);
-  useEffect(() => {
-    if (wasGone.current && !gone && phase === "finished") dismiss();
-    wasGone.current = gone;
-  }, [gone, phase, dismiss]);
-  if (!asking) return null;
   return (
     <div data-slot="finish-ask" className="grid grid-cols-2 gap-3">
       <Button variant="outline" disabled={busy} onClick={onNotYet}>
         Not yet
       </Button>
-      <LoadingButton
-        loading={busy}
-        onClick={() =>
-          finish.finishNow({
-            percentageRemaining: bottle.percentageRemaining,
-            openAt: bottle.openAt,
-          })
-        }
-      >
+      <LoadingButton loading={busy} onClick={onFinish}>
         {busy ? "Finishing" : "Finished"}
       </LoadingButton>
     </div>
@@ -446,23 +417,47 @@ export function YourBottles({
   const words = typeWords(itemType);
   // Not yet holds for the bottle it was said of, until another leads.
   const leadId = bottleBlock(itemType, bottles).lead?.id ?? null;
-  const block = bottleBlock(itemType, bottles, {
+  const read = bottleBlock(itemType, bottles, {
     notYet: notYetId !== null && notYetId === leadId,
     visiting,
   });
+  // R-399: the rows stop at a page; what is said of all of them doesn't.
+  const partial = (total ?? 0) > bottles.length;
+  const countOfItem = { itemId, type: itemType };
+  const recount = useReread(MyBottleCountsQuery, countOfItem);
+  const [{ data: counted }] = useQuery({
+    query: MyBottleCountsQuery,
+    variables: countOfItem,
+    pause: !partial,
+    requestPolicy: "cache-and-network",
+  });
+  // Opened, finished, moved or added since: they are counted again.
+  const drawn = `${total} ${bottles.map(({ id, cellarId: at, openAt, emptyAt }) => `${id} ${at} ${openAt} ${emptyAt}`).join()}`;
+  const countedFor = useRef(drawn);
+  useEffect(() => {
+    if (countedFor.current === drawn) return;
+    countedFor.current = drawn;
+    if (partial) void recount();
+  }, [drawn, partial, recount]);
+  const counts =
+    counted?.item?.__typename === "QueryItemSuccess"
+      ? (counted.item.data?.myBottleCounts.edges.map(({ node }) => node) ??
+        null)
+      : null;
+  const block = partial
+    ? countedBlock(
+        read,
+        counts,
+        noun,
+        new Map(addableCellars.map(({ id, name }) => [id, name])),
+      )
+    : read;
+  const heldNow =
+    partial && counts !== null
+      ? counts.reduce((sum, count) => sum + count.sealed + count.open, 0)
+      : bottles.filter((bottle) => bottle.emptyAt === null).length;
   const lead = block.lead;
   const asking = block.asking ? lead : null;
-  const [asked, setAsked] = useState<{
-    itemId: string;
-    bottles: readonly BlockBottle[];
-  }>({ itemId, bottles: [] });
-  if (asked.itemId !== itemId) setAsked({ itemId, bottles: [] });
-  else if (
-    asking !== null &&
-    !asked.bottles.some((bottle) => bottle.id === asking.id)
-  ) {
-    setAsked({ itemId, bottles: [...asked.bottles, asking] });
-  }
   const hasOpen = block.rows.some((row) => row.kind === "open");
   const byId = new Map(bottles.map((bottle) => [bottle.id, bottle]));
   const severalCellars =
@@ -522,6 +517,12 @@ export function YourBottles({
     });
     setPuttingBackId(null);
     if (!saved.ok) {
+      // XC-1: someone put it back first; the block reads it as it is now.
+      if (saved.error.code === "CONFLICT") {
+        changed();
+        notify("Already put back", { description: saved.error.message });
+        return;
+      }
       failed(`Couldn’t put this ${noun.one} back`, saved.error.message);
       return;
     }
@@ -589,18 +590,42 @@ export function YourBottles({
     notify("Kept · a drop left", { undo: () => void undoNotYet() });
   };
 
-  /** Finished in the block: on to "How was it?" in the Pour sheet. */
-  const leadForRate = lead;
-  const onFinished = useCallback(() => {
-    if (leadForRate === null) return;
-    actions?.pour({
-      cellarId: leadForRate.cellarId,
-      cellarItemId: leadForRate.id,
-      openAt: leadForRate.openAt,
-      percentageRemaining: 0,
-      start: "rate",
-    });
-  }, [actions, leadForRate]);
+  /** Finished in the block: it goes on outside it, whatever becomes of it. */
+  const keepUp = useKeepUp();
+  const [finishes, setFinishes] = useState<
+    readonly { readonly key: string; readonly bottle: BlockBottle }[]
+  >([]);
+  const [finishingAsked, setFinishingAsked] = useState(false);
+  const hearers = useRef<FinishHearers>({ onOver: () => {}, changed });
+  hearers.current = {
+    changed,
+    onOver: (failure) => {
+      setFinishingAsked(false);
+      if (failure !== null) failed(`Couldn’t finish this ${noun.one}`, failure);
+    },
+  };
+  const goneIds = finishes
+    .filter(({ bottle }) => (byId.get(bottle.id)?.emptyAt ?? null) !== null)
+    .map(({ key }) => key)
+    .join();
+  useEffect(() => {
+    const gone = new Set(goneIds.split(","));
+    for (const { key, bottle } of finishes) {
+      keepUp?.(
+        key,
+        <FinishedBottle
+          bottle={bottle}
+          subject={{ itemType, itemId, itemName }}
+          gone={gone.has(key)}
+          hearers={hearers}
+        />,
+      );
+    }
+  }, [keepUp, finishes, goneIds, itemType, itemId, itemName]);
+  const onAskedFinish = (bottle: BlockBottle) => {
+    setFinishingAsked(true);
+    setFinishes((now) => [...now, { key: crypto.randomUUID(), bottle }]);
+  };
 
   /** Finish on an open beer: one write, no check-in, with Undo (ITEM-6). */
   const onFinish = async (bottle: BlockBottle) => {
@@ -661,9 +686,52 @@ export function YourBottles({
     });
   };
 
+  // T1: Drink tonight's link (`?act=pour`, `drinkHref`) names the bottle in the
+  // address. An open one has Pour up; any other act is brought into view and
+  // focused, and waits for the tap, for it would write. The address then
+  // drops the request, so a reload or Back doesn't ask again.
+  const actButton = useRef<HTMLButtonElement>(null);
+  const section = useRef<HTMLElement>(null);
+  const asksFor = block.rows.find((row) =>
+    row.bottles.some((bottle) => bottle.id === selectedId),
+  );
+  const startAct = () => {
+    const asked = asksFor?.bottles.find((bottle) => bottle.id === selectedId);
+    if (asksFor?.act === "pour" && asked !== undefined) {
+      pour(asked, actButton.current);
+      return;
+    }
+    (actButton.current ?? section.current)?.scrollIntoView({ block: "center" });
+    actButton.current?.focus({ preventScroll: true });
+  };
+  const start = useRef(startAct);
+  start.current = startAct;
+  useEffect(() => {
+    if (selectedId === null || !asksToPour()) return;
+    onPageEntry(() => {
+      if (!asksToPour()) return;
+      const address = new URL(window.location.href);
+      address.searchParams.delete("act");
+      // A string: the service worker can't clone a URL (V2-8).
+      window.history.replaceState(null, "", address.toString());
+      start.current();
+    });
+  }, [selectedId]);
+
+  const pour = (bottle: BlockBottle, anchor: HTMLElement | null) =>
+    actions?.pour({
+      cellarId: bottle.cellarId,
+      cellarItemId: bottle.id,
+      openAt: bottle.openAt,
+      percentageRemaining: bottle.percentageRemaining,
+      // From md the pour is a popover under this button (DSA-93).
+      ...(anchor === null ? {} : { anchor }),
+    });
+
   const actFor = (row: BlockRow) => {
     const first = row.bottles[0];
     if (first === undefined || row.act === null) return null;
+    const ref = row === asksFor ? actButton : undefined;
     if (row.act === "open") {
       const busy = openingId === first.id;
       return (
@@ -672,6 +740,7 @@ export function YourBottles({
           className="relative z-10 shrink-0"
           loading={busy}
           disabled={openingId !== null}
+          ref={ref}
           data-item-key="p"
           onClick={() => onOpenOne(first)}
         >
@@ -687,6 +756,7 @@ export function YourBottles({
           className="relative z-10 shrink-0"
           loading={busy}
           disabled={finishingId !== null}
+          ref={ref}
           data-item-key="p"
           onClick={() => void onFinish(first)}
         >
@@ -700,17 +770,9 @@ export function YourBottles({
           variant="outline"
           className="relative z-10 shrink-0"
           aria-haspopup="dialog"
+          ref={ref}
           data-item-key="p"
-          onClick={(event) =>
-            actions?.pour({
-              cellarId: first.cellarId,
-              cellarItemId: first.id,
-              openAt: first.openAt,
-              percentageRemaining: first.percentageRemaining,
-              // From md the pour is a popover under this button (DSA-93).
-              anchor: event.currentTarget,
-            })
-          }
+          onClick={(event) => pour(first, event.currentTarget)}
         >
           {words.pour}…
         </Button>
@@ -770,16 +832,13 @@ export function YourBottles({
         {!paired && checkIn}
       </div>
 
-      {asked.bottles.map((bottle) => (
+      {asking !== null && (
         <FinishAsk
-          key={bottle.id}
-          bottle={asking?.id === bottle.id ? asking : bottle}
-          asking={asking?.id === bottle.id}
-          gone={(byId.get(bottle.id)?.emptyAt ?? null) !== null}
-          onNotYet={() => onNotYet(bottle)}
-          onFinished={onFinished}
+          busy={finishingAsked}
+          onNotYet={() => void onNotYet(asking)}
+          onFinish={() => onAskedFinish(asking)}
         />
-      ))}
+      )}
       {block.level !== null && !block.asking && (
         <LevelCells level={block.level} />
       )}
@@ -877,9 +936,11 @@ export function YourBottles({
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="t-body truncate">{cellar.name}</span>
-                    <span className="t-cap tabular text-ink-2">
-                      {cellar.count}
-                    </span>
+                    {cellar.count !== "" && (
+                      <span className="t-cap tabular text-ink-2">
+                        {cellar.count}
+                      </span>
+                    )}
                   </span>
                   <ChevronRight aria-hidden className="size-5 text-ink-3" />
                 </Link>
@@ -899,6 +960,7 @@ export function YourBottles({
 
   return (
     <section
+      ref={section}
       id="your-bottles"
       data-slot="your-bottles"
       aria-label="In your cellar"
@@ -924,11 +986,7 @@ export function YourBottles({
           bottle={sheetFor}
           itemType={itemType}
           cellars={addableCellars}
-          others={
-            bottles.filter(
-              (bottle) => bottle.emptyAt === null && bottle.id !== sheetFor.id,
-            ).length
-          }
+          others={heldNow - (sheetFor.emptyAt === null ? 1 : 0)}
           onSaved={changed}
           onMoved={(to) => {
             // The bottle's URL names its cellar: follow it there, once the

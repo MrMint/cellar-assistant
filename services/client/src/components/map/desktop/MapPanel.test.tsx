@@ -149,6 +149,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
+  window.sessionStorage.clear();
 });
 
 const two = [place("a", "Alpha Café"), place("b", "Bravo Bar")];
@@ -268,6 +269,25 @@ describe("offline (F-188)", () => {
     assert.deepEqual(names(), ["Alpha Café", "Bravo Bar"]);
     assert.match(text(), /Offline\. You can look, but not save/);
     assert.match(text(), /In view\s*2/);
+  });
+
+  test("R-476: the count stays what it was, and one line says how many are listed", async () => {
+    await mount(listOf({ places: two, inView: 130, hasMore: true }));
+    lost = true;
+    await mount(listOf({ places: [] }));
+    assert.match(text(), /In view\s*130/);
+    assert.equal(
+      container.querySelector('[data-slot="map-list-rest"]')?.textContent,
+      "Offline, 2 of 130 are listed.",
+    );
+  });
+
+  test("R-476: with every place listed there is no such line", async () => {
+    await mount(listOf({ places: two }));
+    lost = true;
+    await mount(listOf({ places: [] }));
+    assert.match(text(), /In view\s*2/);
+    assert.equal(container.querySelector('[data-slot="map-list-rest"]'), null);
   });
 
   test("with nothing kept, says it is offline, never no places", async () => {
@@ -413,6 +433,15 @@ describe("picking and sorting are where you can see them (MAP-20, MAP-21)", () =
       assert.ok(classes.includes(`any-pointer-coarse:${name}`), name);
   });
 
+  test("R-484: at rest the box has its own room, clear of the picture", async () => {
+    await mount(listOf({ places: rows }));
+    const box = container.querySelector('[aria-label="Pick Alpha"]');
+    // 8 to 24 px in a row that starts its picture at 32.
+    assert.match(box?.className ?? "", /(^| )left-2( |$)/);
+    assert.match(box?.className ?? "", /(^| )size-4( |$)/);
+    assert.match(box?.closest("li")?.className ?? "", /(^| )pl-8( |$)/);
+  });
+
   test("the table is sorted by its headings alone", async () => {
     await mount(listOf({ places: rows }), { view: "table" });
     assert.ok(container.querySelector('[data-slot="map-table"]'));
@@ -432,4 +461,13 @@ describe("a filtered search on the desktop (MAP-1)", () => {
     assert.match(container.textContent ?? "", /in Coffee/);
     assert.match(container.textContent ?? "", /Clear filter/);
   });
+});
+
+test('R-486: the search field shows the "/" key, only while it is empty', async () => {
+  await mount(listOf({ places: [place("a", "Alpha")] }));
+  const hint = container.querySelector('[data-slot="search-key-hint"]');
+  assert.equal(hint?.textContent, "/");
+  assert.equal(hint?.getAttribute("aria-hidden"), "true");
+  assert.match(hint?.className ?? "", /placeholder-shown/);
+  assert.match(hint?.className ?? "", /pointer-events-none/);
 });

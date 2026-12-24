@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
+import { CountRow } from "@/components/app/CountRow";
 import { FilterChip } from "@/components/app/FilterChip";
 import {
   AI,
@@ -14,7 +15,6 @@ import {
 import { Link } from "@/components/app/Link";
 import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
 import { TypeGlyph } from "@/components/app/TypeChip";
-import { CountField } from "@/components/capture/import/CountField";
 import { KIND_SHEET_ORDER } from "@/components/capture/which-one/KindSheet";
 import {
   type ApiItemType,
@@ -61,12 +61,13 @@ const filled = (value: unknown): boolean =>
  * F-3 (WALK-A-2): whether the label was read, so `Read from the label` is
  * only said when it is true. A photo alone is not a read: a read that failed
  * (the model unreachable, nothing read) leaves a draft with its picture and
- * no fields. A read leaves at least one field. (`ItemOnboarding.defaults`,
- * the model's own proposal, would say it exactly; the draft fragment does not
- * carry it.)
+ * no fields, and R-453: fields typed by hand over it are the person's. A read
+ * that found something says how sure it was (`confidence`).
  */
 export const labelRead = (row: Pick<DraftRow, "draft" | "fields">): boolean =>
-  row.draft.imageId !== null && Object.values(row.fields).some(filled);
+  row.draft.imageId !== null &&
+  row.draft.confidence != null &&
+  Object.values(row.fields).some(filled);
 
 /** A cellar the draft can go into: the `Add to` choice. */
 export type DraftCellar = { readonly id: string; readonly name: string };
@@ -197,6 +198,8 @@ export function FinishOneSheet({
   saving,
   error,
   onAdd,
+  onCheckIn,
+  covered = false,
   onLater,
   onDelete,
   onKind,
@@ -218,6 +221,10 @@ export function FinishOneSheet({
    * draft with no cellar: one of the cellars, or null for none.
    */
   onAdd: (row: DraftRow, edits: Edits, into?: string | null) => void;
+  /** LB31: check it in instead, for one left waiting at a bar. */
+  onCheckIn?: (row: DraftRow, edits: Edits) => void;
+  /** Another sheet is up over this one. */
+  covered?: boolean;
   /** Keep it in To finish. */
   onLater: (row: DraftRow) => void;
   /** Delete this draft (F-65); the list offers Undo. */
@@ -235,6 +242,9 @@ export function FinishOneSheet({
   if (row !== null && row !== shown) setShown(row);
   // `Add to` is up: to move the draft, or because Add had to ask (R-1).
   const [choosing, setChoosing] = useState<"move" | "add" | null>(null);
+  // The draft whose count is blank or 0: Add waits for a number (Q3).
+  const [uncounted, setUncounted] = useState<string | null>(null);
+  if (row === null && uncounted !== null) setUncounted(null);
   const whyId = useId();
   const open = row !== null;
   if (shown === null) return null;
@@ -242,6 +252,9 @@ export function FinishOneSheet({
   const type = shown.draft.itemType;
   const name = shown.fields.name?.trim() ?? "";
   const named = name !== "";
+  // VN-6: going in no cellar, no bottle is filed, so there are none to count.
+  const blank = into !== null && uncounted === shown.draft.id;
+  const off = !named || blank;
   const read = labelRead(shown);
   // HOME-11: the draft's name whenever it has one, as its row says.
   const title = named ? shown.title : newTitle(type);
@@ -251,36 +264,63 @@ export function FinishOneSheet({
   // New cellar's "Add a name first" does; a refusal then says it as an alert.
   const why = error ?? (named ? null : blockedWords(["name"], type));
 
+  const checks = onCheckIn !== undefined && shown.draft.place?.waits === true;
+  // W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). Three don't
+  // fit a phone's row, so it goes under Check in and Add.
+  const laterButton = (
+    <Button
+      variant="outline"
+      className={cn(checks && "w-full")}
+      onClick={() => onLater(shown)}
+      disabled={saving}
+    >
+      Finish later
+    </Button>
+  );
+
   return (
     <>
       <ResponsiveDialog
         open={open}
         onOpenChange={(next) => {
-          if (!next && open && !saving && choosing === null) onLater(shown);
+          if (!next && open && !saving && !covered && choosing === null)
+            onLater(shown);
         }}
         title={title}
         hideTitle
         footer={
-          <div className="flex w-full items-center gap-3">
-            {/* W1-7 (F-7): the kind sheet's Finish later, outlined (FR-1). */}
-            <Button
-              variant="outline"
-              onClick={() => onLater(shown)}
-              disabled={saving}
-            >
-              Finish later
-            </Button>
+          <div className="flex w-full flex-wrap items-center gap-3">
+            {!checks && laterButton}
+            {checks && (
+              <Button
+                variant="outline"
+                className="flex-1"
+                disabled={saving}
+                aria-disabled={!named || undefined}
+                aria-describedby={why === null ? undefined : whyId}
+                onClick={() => {
+                  if (named) onCheckIn?.(shown, addEdits());
+                  else feedback("refuse");
+                }}
+              >
+                Check in
+              </Button>
+            )}
             <Button
               className={cn(
                 "flex-1",
-                !named &&
+                off &&
                   "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
               )}
-              aria-disabled={!named || undefined}
+              aria-disabled={off || undefined}
               aria-describedby={why === null ? undefined : whyId}
               aria-busy={saving || undefined}
               onClick={() => {
                 if (saving) return;
+                if (blank) {
+                  feedback("refuse");
+                  return;
+                }
                 if (
                   into === undefined &&
                   finishPlan(shown.draft, addEdits()).complete
@@ -294,6 +334,7 @@ export function FinishOneSheet({
               {saving ? <Spinner aria-hidden className="size-4" /> : null}
               {saving ? "Adding" : addWords(shown.draft, into)}
             </Button>
+            {checks && laterButton}
           </div>
         }
       >
@@ -311,7 +352,7 @@ export function FinishOneSheet({
               className="size-[72px] rounded-sm"
             />
             <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
-              <p className="t-title m-0 line-clamp-2 wrap-break-word font-light text-ink">
+              <p className="t-title m-0 line-clamp-4 w-full wrap-anywhere text-ink">
                 {title}
               </p>
               <AddToButton
@@ -353,14 +394,16 @@ export function FinishOneSheet({
               ))}
             </div>
           </div>
-          {/* VN-6: no bottle is filed, so there are none to count. */}
           {into !== null && (
-            <CountField
+            <CountRow
               key={shown.draft.id}
-              label={typeWords(type).containers}
-              count={shown.draft.quantity ?? 1}
-              disabled={saving}
-              onCount={(count) => onCount(shown, count)}
+              noun={typeWords(type).containers}
+              value={blank ? null : (shown.draft.quantity ?? 1)}
+              busy={saving}
+              onChange={(count) => {
+                setUncounted(count === null ? shown.draft.id : null);
+                if (count !== null) onCount(shown, count);
+              }}
             />
           )}
           {why !== null && (

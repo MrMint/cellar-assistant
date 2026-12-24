@@ -2,7 +2,7 @@
 
 /**
  * The pinned list pages' parts (Social-Lists `pin-top`, `pin-favorites`,
- * `pin-want`, `pin-empty`; D12, A133): Back and a large title with its count,
+ * `pin-want`, `pin-empty`; D12, A133): Back and the title with its count,
  * Cellars-Shelves' type strip, and Cellars-Shelves' list rows in one inset
  * card. `/rankings`, `/favorites` and `/want-to-try` compose them.
  */
@@ -21,11 +21,10 @@ import { getNextPlaceholder } from "@/utilities";
 import type { PinnedRowModel } from "./pinned-rows";
 
 /**
- * Back (to Lists, where the pins live) on its own row and the 34 px light
- * title under it, AppBar's own `largeTitle` (F-49: a pushed page never draws
- * its own h1 beside Back), with the count under it ("190 rated", "4 items",
- * "9 saved"). The count is left out while unknown, and on an empty page
- * (`pin-empty` draws none).
+ * Back (to Lists, where the pins live) with the title and its count beside it
+ * ("190 rated", "4 items", "9 saved"; R-500), and all three stay at the top
+ * of a phone (R-485). The count is left out while unknown, and on an empty
+ * page (`pin-empty` draws none).
  */
 export function PinnedHeader({
   title,
@@ -35,17 +34,13 @@ export function PinnedHeader({
   count?: string | null;
 }) {
   return (
-    <div data-slot="pinned-title" className="flex min-w-0 flex-col">
-      <AppBar
-        parent="/tier-lists"
-        backLabel="Back to Lists"
-        title={title}
-        largeTitle
-      />
-      {count !== null && count !== undefined && (
-        <p className="t-cap tabular m-0 text-ink-2">{count}</p>
-      )}
-    </div>
+    <AppBar
+      parent="/tier-lists"
+      backLabel="Back to Lists"
+      title={title}
+      meta={count}
+      sticky
+    />
   );
 }
 

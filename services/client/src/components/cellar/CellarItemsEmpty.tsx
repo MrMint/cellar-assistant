@@ -1,3 +1,5 @@
+"use client";
+
 import Image, { type StaticImageData } from "next/image";
 import { EmptyState } from "@/components/app/EmptyState";
 import { Camera } from "@/components/app/icons";
@@ -13,6 +15,7 @@ import tea1 from "@/images/tea1.png";
 import wine1 from "@/images/wine1.png";
 import type { CellarStatus } from "./cellarItemsQuery";
 import { AddHereLink } from "./list/AddHereLink";
+import { useEmptyTitle } from "./list/held-before";
 
 /**
  * The bundled illustrations' home now (design §3.5–3.6, B03): empty states,
@@ -133,6 +136,7 @@ export function CellarItemsEmpty({
   status?: CellarStatus;
 }) {
   const copy = cellarItemsEmptyCopy({ search, types, status, canAdd });
+  const title = useEmptyTitle(copy.title);
   return (
     <EmptyState
       illustration={
@@ -142,7 +146,7 @@ export function CellarItemsEmpty({
           />
         )
       }
-      title={copy.title}
+      title={title}
       description={copy.description}
       action={
         copy.addAction ? (

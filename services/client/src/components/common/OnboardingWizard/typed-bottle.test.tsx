@@ -55,7 +55,17 @@ const answers: Record<string, () => unknown> = {
       ? null
       : { ...session, status: "NEEDS_DETAILS", cellarId: null },
   }),
-  ConfirmItemOnboarding: () => ({ confirmItemOnboarding: confirmAnswer }),
+  // The batch won't have it, so the confirm says why.
+  ConfirmDrafts: () => ({
+    answer: {
+      __typename: "ConflictError",
+      code: "CONFLICT",
+      reason: null,
+      retryAt: null,
+      message: "None of these can be finished.",
+    },
+  }),
+  ConfirmNeedsDetailsDraft: () => ({ confirmItemOnboarding: confirmAnswer }),
   DiscardNeedsDetailsDraft: () => ({ discardDraft: session }),
 };
 /**
@@ -120,10 +130,12 @@ const render = async (node: ReactNode) => {
   );
   await flush();
 };
-const ops = () => sent.map((s) => s.operationName);
+/** What was asked of the server, past the looks at whether a bottle is in. */
+const ops = () =>
+  sent.map((s) => s.operationName).filter((name) => name !== "DraftNow");
 const submit = async () => {
   const add = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
-    (b) => /Add a bottle/.test(b.textContent ?? ""),
+    (b) => /Add a beer/.test(b.textContent ?? ""),
   );
   assert.ok(add, "the primary");
   await act(async () => add.click());
@@ -186,10 +198,16 @@ describe("adding a typed bottle", () => {
         defaultValues={beer()}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     await submit();
-    assert.deepEqual(ops(), ["SaveOnboardingDraft", "ConfirmItemOnboarding"]);
+    assert.deepEqual(ops(), [
+      "SaveOnboardingDraft",
+      "ConfirmDrafts",
+      "ConfirmNeedsDetailsDraft",
+    ]);
     assert.match(JSON.stringify(sent[0]?.variables), /"itemType":"BEER"/);
     // CAPTURE-21: a plain sentence, in the footer by the button.
     const alert = document.querySelector(
@@ -199,7 +217,7 @@ describe("adding a typed bottle", () => {
     assert.doesNotMatch(document.body.textContent ?? "", /NOT NULL/);
   });
 
-  test("the session's own kind needs no save first", async () => {
+  test("R-397: into a cellar the draft holds all of it before it is finished", async () => {
     await render(
       <OnboardingItemForm
         type="BEER"
@@ -207,10 +225,20 @@ describe("adding a typed bottle", () => {
         defaultValues={beer()}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     await submit();
-    assert.deepEqual(ops(), ["ConfirmItemOnboarding"]);
+    assert.deepEqual(ops().slice(0, 2), [
+      "SaveOnboardingDraft",
+      "ConfirmDrafts",
+    ]);
+    const input = sent.find((s) => s.operationName === "SaveOnboardingDraft")
+      ?.variables.input as Record<string, unknown>;
+    assert.equal(input.cellarId, "c1");
+    assert.equal(input.quantity, 1);
+    assert.ok((input.confirmedFields as string[]).includes("name"));
   });
 
   test("RESILIENCE-5, -28: what it can't hold is said on the field, nothing sent", async () => {
@@ -224,6 +252,8 @@ describe("adding a typed bottle", () => {
         )}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     await submit();
@@ -271,6 +301,8 @@ describe("a half-typed bottle (START-1)", () => {
         defaultValues={emptyDefaults()}
         onCreated={() => {}}
         cellarId="c1"
+        quantity={1}
+        onQuantity={() => {}}
       />,
     );
     assert.equal(form.current?.typed, false);

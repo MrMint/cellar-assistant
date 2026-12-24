@@ -171,6 +171,7 @@ export const WhichOneQuery = graphql(
       ... on ItemOnboarding {
         id
         status
+        confidence
         cellarId
         quantity
         itemType
@@ -206,11 +207,12 @@ export const WhichOneQuery = graphql(
                     }
                   }
                 }
-                myBottles(first: 20) {
+                myBottleCounts(first: 100) {
                   edges {
                     node {
-                      id
                       cellarId
+                      sealed
+                      open
                     }
                   }
                 }

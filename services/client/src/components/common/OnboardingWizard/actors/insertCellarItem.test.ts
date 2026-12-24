@@ -3,13 +3,21 @@ import { expect, test } from "bun:test";
 import { draftBottleId } from "@cellar-assistant/contracts/onboarding";
 import { Client, fetchExchange } from "urql";
 import { createActor, toPromise } from "xstate";
+import { batchServer, bottlesIn } from "../batch-server.testing";
 import { DraftNowQuery } from "../queries";
 import { insertCellarItem } from "./insertCellarItem";
 
 const DRAFT = "6f1c4a52-3b0e-4b83-8a57-3f8d0f6c2d01";
 
 test("a read of the draft that hangs doesn't hold up its bottles, and none is filed twice", async () => {
-  const shelf: string[] = [];
+  const shelf = new Map<
+    string,
+    { cellarId: string; item: { id: string; type: string } }
+  >();
+  const batches = batchServer({
+    put: (id, item, cellarId) => shelf.set(id, { cellarId, item }),
+    take: (ids) => ids,
+  });
   let reads = 0;
   const answer = (query: string, variables: Record<string, unknown>) => {
     if (query.includes("query DraftNow")) {
@@ -25,9 +33,11 @@ test("a read of the draft that hangs doesn't hold up its bottles, and none is fi
         },
       };
     }
-    const { cellarItemId } = variables.input as { cellarItemId: string };
-    shelf.push(cellarItemId);
-    return { addItemToCellar: { __typename: "CellarItem", id: cellarItemId } };
+    const name = /(?:query|mutation) (\w+)/.exec(query)?.[1] ?? "";
+    if (name in batches.answers) {
+      return batches.answers[name as keyof typeof batches.answers](variables);
+    }
+    return bottlesIn(shelf, variables);
   };
   const client = new Client({
     url: "http://localhost/api/graphql",
@@ -62,10 +72,16 @@ test("a read of the draft that hangs doesn't hold up its bottles, and none is fi
         } as never,
       }).start(),
     );
-  const ids = [draftBottleId(DRAFT, 0, 0), draftBottleId(DRAFT, 0, 1)];
-  expect((await add()).cellarItemIds).toEqual(ids);
+  const first = await add();
+  expect(first.batchId).toBe(draftBottleId(DRAFT, 0, 127));
+  expect(first.count).toBe(2);
+  expect(first.cellarItemIds).toEqual([...shelf.keys()]);
   // Try again files the same two.
-  expect((await add()).cellarItemIds).toEqual(ids);
-  expect(new Set(shelf).size).toBe(2);
+  expect(await add()).toMatchObject({
+    batchId: first.batchId,
+    count: 2,
+    cellarItemIds: first.cellarItemIds,
+  });
+  expect(shelf.size).toBe(2);
   page.unsubscribe();
 });

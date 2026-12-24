@@ -4,6 +4,7 @@ import type { Barcode } from "@/constants";
 import type { AiOutcome } from "@/lib/ai/outcome";
 import type { DraftMeta } from "@/lib/capture/draft-store";
 import type { OnboardingDefaults } from "../adapter";
+import type { LeftReads } from "../keep-left-read";
 
 /**
  * `82450ad1:…/OnboardingWizard/actors/types.ts`, over the new API. Two
@@ -46,22 +47,40 @@ export type InsertCellarItemInput = {
    * it is rather than uploaded again. Wins over `displayImage`.
    */
   displayImageFileId?: string;
+  /** R-461: the add once it is on its way, for a page left meanwhile. */
+  onAdding?: (adding: Promise<InsertCellarItemResult>) => void;
 };
 
 export type InsertCellarItemResult = {
-  /** The new bottles' ids. */
+  /** The new bottles' ids; empty when they couldn't be read. */
   cellarItemIds: readonly string[];
+  /** Q1: the batch they went in as. */
+  batchId?: string;
+  /** How many there are, as the server says. */
+  count: number;
+  /** YA-3: how many of them an earlier add had put in before this one. */
+  alreadyIn?: number;
 };
 
 export type UploadFilesInput = {
   urqlClient: Client;
   frontLabel?: string;
   backLabel?: string;
+  /** R-452: hears of the upload, so leaving the page can see it through. */
+  onSending?: (sending: Promise<UploadFilesResult>) => void;
 };
 
 export type UploadFilesResult = {
   frontLabelFileId?: string;
   backLabelFileId?: string;
+};
+
+/** C11: where and when a label was shot, kept with its draft. */
+export type ShotFacts = {
+  /** The place ＋ names: its page's, or one the person is surely at. */
+  place?: { readonly id: string; readonly name: string };
+  /** ISO. Absent for a photo picked from the library: not known. */
+  photoTakenAt?: string;
 };
 
 export type FetchDefaultsInput = {
@@ -83,6 +102,7 @@ export type FetchDefaultsInput = {
    * question a second time.
    */
   routedItemType?: ApiItemType | null;
+  shot?: ShotFacts;
   /**
    * X05: track the read in `captureDrafts` under the session id, so it
    * survives leaving the page ("Keep going in the background") and a return
@@ -94,6 +114,8 @@ export type FetchDefaultsInput = {
    * typed (`draftFields`) and the cellar it was aimed at are read back too.
    */
   resumed?: boolean;
+  /** LB36: a page that goes meanwhile leaves the read on To finish. */
+  leftReads?: LeftReads;
   /**
    * VM-1: `itemType` was said (`?type=`, or `What is it?`'s answer), so it is
    * the kind of a draft that has none of its own. Else it is only a guess.
@@ -113,6 +135,10 @@ export type RereadLabelsInput = {
   /** H-43: the re-read is a new session, so it is told the cellar too. */
   cellarId?: string;
   noCellar?: boolean;
+  /** The draft the form holds, and when it was read, if it was. */
+  heldId: string;
+  readAt?: string;
+  shot?: ShotFacts;
 };
 
 export type RereadLabelsResult = DefaultValuesResult & {
@@ -149,6 +175,8 @@ export interface DefaultValuesResult {
    * when it answered (so a resumed draft knows), else from what was sent.
    */
   labelSent?: boolean;
+  /** The label read found something. */
+  wasRead?: boolean;
   /**
    * The front label's file, as the session stored it. A draft resumed after
    * a full reload has lost the capture itself; this is how it gets its photo
@@ -161,6 +189,12 @@ export interface DefaultValuesResult {
   noCellar?: boolean;
   /** R-95: when the resumed draft last changed, as it was read. */
   readAt?: string;
+  /** LB51: the drinks turned down for the resumed draft. */
+  refusedItemIds?: readonly string[];
+  /** R-306: the session as a new read of it answered: `savedAs`, and when. */
+  answered?: { saved: string; updatedAt: string };
+  /** Where and when a resumed draft's photo was taken, as it was saved. */
+  shot?: ShotFacts;
   /** H-77: how many bottles a resumed draft lands as, 1 to 99. */
   quantity?: number;
   /**

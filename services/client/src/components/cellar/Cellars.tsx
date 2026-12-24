@@ -30,6 +30,7 @@ import { NewCellarSheet } from "./CellarForm";
 import { CellarSegments, CellarsDesktopHeader } from "./CellarSegments";
 import { CellarsSearchDoor } from "./CellarsShell";
 import { type CellarIndexCardFragment, GetCellarIndexQuery } from "./fragments";
+import { AllBottlesRow, doorCells } from "./list/AllBottlesRow";
 import { CellarIndexCard } from "./list/CellarIndexCard";
 import {
   CELLARS_SECTION_HEAD,
@@ -52,6 +53,8 @@ export type CellarSectionSeed = {
 interface CellarsProps {
   userId: string;
   sections: Record<SectionKey, CellarSectionSeed>;
+  /** Every bottle's counts, for the way to them; null with one cellar. */
+  allBottles?: { bottles: number; open: number } | null;
   /** The Drink soon panel, read and drawn by the page; none when nothing is due. */
   drinkSoon?: ReactNode;
 }
@@ -114,7 +117,7 @@ function NothingYet({ cards }: { cards: readonly IndexCard[] }) {
       data-slot="cellars-nothing-yet"
       className="flex flex-col items-start gap-3 pt-6 md:pt-12"
     >
-      <p className="t-title m-0 text-ink md:font-light">
+      <p className="t-title m-0 text-ink">
         {finished ? `Nothing left in ${where}` : `Nothing in ${where} yet`}
       </p>
       <Button
@@ -344,15 +347,21 @@ function useIndexKeys(onNew: () => void) {
  * `/cellars` (Cellars-Shelves `index`; Cellars-desktop `index`): on a phone
  * "Cellars" at the tab root's large weight with an outlined New cellar and
  * Me, then the Cellars · Recipes segment; from `md` all of that is the
- * desktop header's. Then Drink soon (the page reads it; drawn only when
+ * desktop header's. Then All bottles (from two cellars up), Drink soon (the page reads it; drawn only when
  * something is due), Yours, From friends and Discover.
  */
-export function Cellars({ userId, sections, drinkSoon }: CellarsProps) {
+export function Cellars({
+  userId,
+  sections,
+  allBottles = null,
+  drinkSoon,
+}: CellarsProps) {
   const [adding, setAdding] = useState(false);
   const openNew = () => setAdding(true);
   useIndexKeys(openNew);
+  const mine = uniqueCellarCards(sections.MINE.page.rows, userId);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4 md:px-4">
       <CellarsDesktopHeader
         current="cellars"
         actions={<NewCellarButton onOpen={openNew} />}
@@ -367,6 +376,13 @@ export function Cellars({ userId, sections, drinkSoon }: CellarsProps) {
       </header>
       <CellarSegments current="cellars" className="md:hidden" />
       <CellarsSearchDoor />
+      {allBottles !== null && (
+        <AllBottlesRow
+          {...allBottles}
+          finished={mine.some((card) => card.finished > 0)}
+          cells={doorCells(mine)}
+        />
+      )}
       {drinkSoon}
       {(["MINE", "FRIENDS", "DISCOVER"] as const).map((section) => (
         <CellarSectionList

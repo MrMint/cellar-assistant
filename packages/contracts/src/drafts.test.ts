@@ -80,6 +80,33 @@ describe("isSureMatch and To finish (FR-3)", () => {
     ).toBe(false);
   });
 
+  it("R-566: a typed or imported draft that turned a drink down, or was filed onto one, stays what it was", () => {
+    const refused = {
+      catalogCandidates: [],
+      duplicateChecked: true,
+      refusedItemIds: ["11111111-1111-4111-8111-111111111111"],
+      codeGivenTo: "11111111-1111-4111-8111-111111111111",
+      filedOnto: "11111111-1111-4111-8111-111111111111",
+    };
+    expect(readDefaultsOf(JSON.stringify(refused))).toBe("{}");
+    const row = { status: "NEEDS_DETAILS", detectedItemType: null } as const;
+    for (const source of ["capture", "import"] as const) {
+      expect(
+        toFinishReasonOf(
+          { ...row, source, defaults: JSON.stringify(refused) },
+          false,
+        ),
+      ).toBe("UNFINISHED");
+    }
+    // A label read that named no kind still asks for one.
+    expect(
+      toFinishReasonOf(
+        { ...row, defaults: defaults({ ...refused, name: "Alpha" }) },
+        false,
+      ),
+    ).toBe("UNKNOWN_KIND");
+  });
+
   it("lists a read left at Is this it? as WHICH_ONE, open or saved", () => {
     const sure = defaults({
       duplicateChecked: true,

@@ -750,7 +750,11 @@ export function CaptureCamera({
         {footer !== undefined && words === null && !off && (
           <div
             data-slot="viewfinder-footer"
-            className="absolute inset-x-3 bottom-3 z-20"
+            className={cn(
+              "absolute inset-x-[12px] bottom-[12px] z-20",
+              // A held shot asks in the same place, and is answered first.
+              shutterCheck.held !== null && "hidden",
+            )}
           >
             {footer}
           </div>
@@ -796,18 +800,21 @@ export function CaptureCamera({
       )}
 
       {modeRow !== undefined && (
-        <div className="flex min-h-12 items-center justify-center px-2 pt-2">
+        <div className="flex min-h-[48px] items-center justify-center px-[8px] pt-[8px]">
           {modeRow}
         </div>
       )}
 
       {/* The shoot row (R8 §5): five fixed slots, Photos · Type it ·
-          shutter · (empty) · Done, so nothing moves between states. */}
+          shutter · (empty) · Done, so nothing moves between states. The
+          slots grow with the text but never past their fifth of the row, or
+          Done would be cut (H-190). It stays one row: a second would push the
+          shutter off the foot of the screen. */}
       <div
         data-slot="shoot-row"
-        className="grid grid-cols-5 items-center justify-items-center px-2 pt-2 pb-4"
+        className="grid grid-cols-5 items-center justify-items-center px-[8px] pt-[8px] pb-[16px]"
       >
-        <div className="flex size-16 items-center justify-center">
+        <div className="flex min-h-[64px] w-16 max-w-full items-center justify-center">
           {library && !off && (
             <DockSlot
               glyph={<PhotoLibrary />}
@@ -817,7 +824,7 @@ export function CaptureCamera({
             />
           )}
         </div>
-        <div className="flex min-h-16 items-center justify-center">
+        <div className="flex min-h-[64px] max-w-full items-center justify-center">
           {leftAction}
         </div>
         {noShutter ? (
@@ -849,8 +856,8 @@ export function CaptureCamera({
             />
           </button>
         )}
-        <div className="size-16" />
-        <div className="flex min-h-16 items-center justify-center">
+        <div className="h-[64px] w-16 max-w-full" />
+        <div className="flex min-h-[64px] max-w-full items-center justify-center">
           {rightAction}
         </div>
       </div>

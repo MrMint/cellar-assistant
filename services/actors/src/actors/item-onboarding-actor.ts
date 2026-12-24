@@ -73,9 +73,16 @@
  * one brand, one cellar item, with no extra bookkeeping table and no
  * `confirmed_item_id` column added to `item_onboardings`.
  */
+
 import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import type {
   ActorCategory,
+  BatchDraftResult,
+  BatchEntryCode,
+  BatchJson,
+  ClaimDraftInput,
+  ClaimDraftResult,
   CloseAsMatchedInput,
   ConfirmItemFieldsInput,
   ConfirmOnboardingInput,
@@ -83,6 +90,8 @@ import type {
   CreateItemInput,
   Ctx,
   DraftImageBatchFilter,
+  DraftPick,
+  InternalItemOnboardingActorInterface,
   ItemDetailSuggestions,
   ItemLabelReading,
   ItemOnboardingActorInterface,
@@ -90,9 +99,12 @@ import type {
   ItemRef,
   ItemType,
   OnboardingStatus,
+  OpenBatchDraftInput,
   OpenDraftInput,
   OpenImportDraftInput,
+  PatchDraftInput,
   ReadTarget,
+  ReopenDraftInput,
   ReprocessResult,
   RereadLabelInput,
   ReturnToCellarInput,
@@ -102,6 +114,7 @@ import type {
   SuggestItemDetailsInput,
   SuggestNewItemDetailsInput,
   TakenBackDraft,
+  UnpatchDraftInput,
   VintageAnswer,
 } from "@cellar-assistant/contracts";
 import {
@@ -117,8 +130,10 @@ import {
   DRAFT_IMAGE_BATCH_MAX_IDS,
   DUPLICATE_CHECKED_KEY,
   DUPLICATE_SURE,
+  draftBatchIds,
   draftBottleId,
   draftImageBatchActorId,
+  EARLIEST_DRANK_AT,
   FINISHES_UNDONE_KEY,
   ForbiddenError,
   finishesUndoneOf,
@@ -128,23 +143,48 @@ import {
   ItemOnboardingActorDescriptor,
   isActorError,
   isItemType,
+  isKindUnknown,
   isOnboardingSource,
   isOnboardingStatus,
   isVintageAnswer,
   itemActorId,
   itemAttributeKeys,
   itemAttributeSpec,
+  MAX_DRANK_AT_SKEW_MS,
+  NotFoundError,
   normalizeBrandName,
   ONBOARDING_CANDIDATES_MAX,
   ONBOARDING_QUANTITY_MAX,
   type OnboardingCandidateDto,
+  REFUSED_ITEMS_KEY,
   type ReferenceKind,
   requireItemAttributes,
   storedCandidatesOf,
+  toFinishReasonOf,
+  UNKNOWN_KIND_KEY,
+  userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
-import { cellarItems, files, itemOnboardings } from "@cellar-assistant/db";
-import { and, eq, inArray, isNotNull, sql } from "@cellar-assistant/db/orm";
+import {
+  DRAFT_KINDS,
+  draftNeedOf,
+} from "@cellar-assistant/contracts/draft-needs";
+import {
+  batchEntries,
+  cellarItems,
+  files,
+  itemOnboardings,
+  jobs,
+} from "@cellar-assistant/db";
+import {
+  and,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  notInArray,
+  sql,
+} from "@cellar-assistant/db/orm";
 import { isOwner } from "@cellar-assistant/policy";
 import type { ActorId, DaprClient } from "@dapr/dapr";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
@@ -164,7 +204,11 @@ import {
   VINTAGE_READ_KEY,
   vintageOf,
 } from "../lib/catalog-look-alikes.ts";
-import { matchImportRows } from "../lib/cellar-import.ts";
+import {
+  matchImportRows,
+  type ParsedBatchRow,
+  parseBatchRow,
+} from "../lib/cellar-import.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
 import { getDuplicateDecider } from "../lib/decisions.ts";
@@ -174,8 +218,13 @@ import {
   requireVerifiedFile,
   type VerifyFile,
 } from "../lib/file-verification.ts";
-import { requireSignedIn, requireSystem } from "../lib/guards.ts";
+import {
+  requireBatchRunner,
+  requireSignedIn,
+  requireSystem,
+} from "../lib/guards.ts";
 import { internal } from "../lib/internal-client.ts";
+import { ARCS } from "../lib/item-arcs.ts";
 import { ITEM_TABLES } from "../lib/item-bindings.ts";
 import type {
   ItemDefaultsProvider,
@@ -197,8 +246,10 @@ import {
   type StableReadWindow,
   stableReadWindow,
 } from "../lib/s3-presign.ts";
+import { placeIsVisible } from "../lib/unshared-places.ts";
 import { isUuid, requireUuid } from "../lib/uuid.ts";
 import { isCellarOwner, loadCellarAccess } from "../lib/visibility.ts";
+import { catalogDrinksOf } from "./drafts-collection-actor.ts";
 import { requireItemLimits } from "./item-actor.ts";
 
 type OnboardingRow = typeof itemOnboardings.$inferSelect;
@@ -442,7 +493,7 @@ const answered = (
  * in delivery, where Postgres refuses a word that isn't in the kind's own list
  * after `confirm` has said it was added (R-191).
  */
-const attributeFits = async (
+export const attributeFits = async (
   db: DbOrTx,
   type: ItemType,
   key: string,
@@ -817,6 +868,22 @@ const readWords = (row: OnboardingRow, key: string): string | null => {
   return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
 };
 
+/** A read nobody saved, as the fields of a draft. */
+const unsavedFields = (row: OnboardingRow) => ({
+  name: readWords(row, "name"),
+  description: readWords(row, "description"),
+  country: readWords(row, "country"),
+  brandName: readWords(row, "brandName"),
+  attributes: isPlainObject(row.defaults) ? row.defaults : {},
+});
+
+/** LB36: a save that names its draft and nothing else. */
+const isBareSave = (input: SaveDraftInput): boolean =>
+  Object.values(input).every((part) => part == null) &&
+  input.cellarId === undefined &&
+  input.placeId === undefined &&
+  input.photoTakenAt === undefined;
+
 /**
  * R-95, R-97: what a finish was given, as `saveDraft` stores it, so Undo
  * (`reopenDraft`) puts back everything the person chose, not what the draft
@@ -892,7 +959,46 @@ export const onboardingRowToDto = (row: OnboardingRow): ItemOnboardingDto => ({
   source: isOnboardingSource(row.source) ? row.source : "capture",
   quantity: row.quantity,
   noCellar: row.cellarId === null && row.noCellar === true,
+  placeId: row.placeId,
+  photoTakenAt: row.photoTakenAt?.toISOString() ?? null,
 });
+
+/**
+ * YA-1: what a new read of a draft leaves alone in `defaults`: the kind the
+ * person chose, the finishes undone and, once the draft was answered or saved,
+ * its look-alikes. An unanswered read's (`COMPLETED`) are the new read's own.
+ */
+const answersKept = ({
+  defaults,
+  status,
+}: OnboardingRow): Record<string, unknown> => {
+  if (!isPlainObject(defaults)) return {};
+  const kept = [
+    CHOSEN_ITEM_TYPE_KEY,
+    FINISHES_UNDONE_KEY,
+    ...(status === "COMPLETED"
+      ? []
+      : [CATALOG_CANDIDATES_KEY, DUPLICATE_CHECKED_KEY, REFUSED_ITEMS_KEY]),
+  ];
+  return Object.fromEntries(
+    kept.filter((key) => key in defaults).map((key) => [key, defaults[key]]),
+  );
+};
+
+/** Whether a label read left anything on this row. */
+const hasRead = ({ defaults }: OnboardingRow): boolean =>
+  isPlainObject(defaults) && Object.keys(defaults).length > 0;
+
+/**
+ * R-303 to R-305: a read that found nothing because the label is of another
+ * kind (F-227), never saved. The label was read again as that kind in a
+ * session of its own, so this one is nobody's draft.
+ */
+const isLeftByKind = (row: OnboardingRow): boolean => {
+  if (row.status !== "COMPLETED" || hasRead(row)) return false;
+  const detected = detectedItemTypeOf(row.rawDefaults);
+  return detected !== null && detected !== row.itemType;
+};
 
 /** VH-11: `no_cellar` as a write leaves it: a named cellar clears it. */
 const noCellarOf = (
@@ -921,12 +1027,405 @@ const quantityOf = (value: number | null | undefined): number | null => {
 };
 
 /* -------------------------------------------------------------------------- */
+/* Batches (qa2 PR 2)                                                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * On every write a person makes to a draft themselves: it is no batch's any
+ * more, so a batch's Undo leaves it. (`updated_at` is the trigger's anyway.)
+ */
+const byHand = () => ({ batchId: null, updatedAt: new Date() });
+
+/** What `patchDraft` may change, as a `SET_DRAFTS` entry keeps it (D15). */
+export const draftBeforeOf = (
+  row: Pick<
+    OnboardingRow,
+    | "itemType"
+    | "cellarId"
+    | "noCellar"
+    | "draftFields"
+    | "confirmedFields"
+    | "vintageAnswer"
+    | "displayName"
+    | "displayMaker"
+    | "defaults"
+  >,
+) => ({
+  itemType: row.itemType,
+  cellarId: row.cellarId,
+  noCellar: row.noCellar,
+  draftFields: row.draftFields,
+  confirmedFields: row.confirmedFields,
+  vintageAnswer: row.vintageAnswer,
+  displayName: row.displayName,
+  displayMaker: row.displayMaker,
+  defaults: row.defaults,
+});
+type DraftBefore = ReturnType<typeof draftBeforeOf> & {
+  /** The batch that wrote it last, whose mark Undo gives back (R-341). */
+  readonly batchId?: string | null;
+};
+
+/** An entry's `before` as {@link draftBeforeOf} wrote it. */
+const storedBefore = (value: BatchJson): DraftBefore => {
+  if (
+    !isPlainObject(value) ||
+    typeof value.itemType !== "string" ||
+    typeof value.vintageAnswer !== "string" ||
+    !Array.isArray(value.confirmedFields)
+  ) {
+    throw new ValidationError("before is not a draft's");
+  }
+  return value as DraftBefore;
+};
+
+/** A write's own `updated_at`, whole: a JS `Date` drops the microseconds. */
+const STAMP = {
+  stamp: sql<string>`${itemOnboardings.updatedAt}::text`,
+} as const;
+
+const refusedClaim = (code: BatchEntryCode): ClaimDraftResult => ({
+  claimed: null,
+  code,
+});
+
+/** Off To finish: finished, matched, or thrown away. */
+export const isClosed = (row: OnboardingRow): boolean =>
+  CLOSED_ONBOARDING_STATUSES.some((status) => status === row.status);
+
+/** A draft whose finish filed something: `reopenDraft` takes that back. */
+const isFiled = (row: OnboardingRow): boolean =>
+  row.status === "CONFIRMED" || row.status === "MATCHED";
+
+/** The drink these bottles are of, when any of them is there. */
+const drinkIn = async (
+  db: DbOrTx,
+  bottleIds: readonly string[],
+): Promise<ItemRef | null> => {
+  if (bottleIds.length === 0) return null;
+  const [filed] = await db
+    .select()
+    .from(cellarItems)
+    .where(inArray(cellarItems.id, [...bottleIds]))
+    .limit(1);
+  return filed === undefined ? null : ARCS.cellarItems.refOf(filed);
+};
+
+/**
+ * What a draft a batch finished was filed as: the drink its bottles are, or,
+ * with none, the one of the catalog it was matched to or the one it made. For
+ * a claim still to land, the one it makes.
+ */
+export const drinkOfDraft = async (
+  db: DbOrTx,
+  draftId: string,
+  bottleIds: readonly string[],
+): Promise<ItemRef> => {
+  const [row] = await db
+    .select()
+    .from(itemOnboardings)
+    .where(eq(itemOnboardings.id, draftId));
+  if (row === undefined) throw new NotFoundError(`draft ${draftId} not found`);
+  const dto = onboardingRowToDto(row);
+  const filed =
+    (await drinkIn(db, bottleIds)) ??
+    (row.status === "MATCHED"
+      ? (await catalogDrinksOf(db, [dto])).get(draftId)
+      : null);
+  return (
+    filed ?? {
+      type: dto.itemType,
+      id: finishItemId(draftId, finishesUndoneOf(row.defaults)),
+    }
+  );
+};
+
+/**
+ * Kept in `item_onboardings.defaults`: the drink this draft's finish gave its
+ * code to. Undo takes the code off that one, and off none that had it before.
+ */
+const CODE_GIVEN_KEY = "codeGivenTo";
+
+export const codeGivenTo = (defaults: unknown): string | null => {
+  const id = (isPlainObject(defaults) ? defaults : {})[CODE_GIVEN_KEY];
+  return typeof id === "string" ? id : null;
+};
+
+/**
+ * R-582, kept beside it: the catalog drink a batch filed this draft onto. A
+ * check-in puts no bottle in a cellar, so nothing else says which it was.
+ */
+const FILED_ONTO_KEY = "filedOnto";
+
+const filedOnto = (defaults: unknown): string | null => {
+  const id = (isPlainObject(defaults) ? defaults : {})[FILED_ONTO_KEY];
+  return typeof id === "string" ? id : null;
+};
+
+const withMatch = (
+  defaults: unknown,
+  itemId: string,
+  givesCode: boolean,
+): Record<string, unknown> => ({
+  ...withoutMatch(defaults),
+  [FILED_ONTO_KEY]: itemId,
+  ...(givesCode ? { [CODE_GIVEN_KEY]: itemId } : {}),
+});
+
+/** The defaults of a match undone: neither key, and `null` with none left. */
+const withoutMatch = (defaults: unknown): Record<string, unknown> | null => {
+  const {
+    [CODE_GIVEN_KEY]: _code,
+    [FILED_ONTO_KEY]: _filed,
+    ...rest
+  } = isPlainObject(defaults) ? defaults : {};
+  return Object.keys(rest).length === 0 ? null : rest;
+};
+
+/** Who made a catalog drink, and the code it has. */
+export const drinkCodeOf = async (db: DbOrTx, { type, id }: ItemRef) => {
+  const table = ITEM_TABLES[type];
+  const [row] = await db
+    .select({ createdById: table.createdById, code: table.barcodeCode })
+    .from(table)
+    .where(eq(table.id, id));
+  return row;
+};
+
+/** Whether the drink is the person's own and has no code yet. */
+const takesCode = async (
+  db: DbOrTx,
+  item: ItemRef,
+  userId: string,
+): Promise<boolean> => {
+  const drink = await drinkCodeOf(db, item);
+  return drink?.createdById === userId && drink.code === null;
+};
+
+/**
+ * An undone finish: the draft as it was finished, its derived ids moved on
+ * (F-209), so finishing it again makes its drink and bottles anew.
+ */
+const unfiled = (row: OnboardingRow) => ({
+  ...(row.status === "CONFIRMED"
+    ? {
+        defaults: {
+          ...(isPlainObject(row.defaults) ? row.defaults : {}),
+          [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
+        },
+      }
+    : { defaults: withoutMatch(row.defaults) }),
+  reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
+});
+
+/* -------------------------------------------------------------------------- */
 /* The actor                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** When a photo was taken: an instant that has been (D18), as `drankAt` is. */
+const photoTimeOf = (value: string | null): Date | null => {
+  if (value === null) return null;
+  const at = new Date(String(value));
+  if (Number.isNaN(at.getTime())) {
+    throw new ValidationError("photoTakenAt must be an ISO-8601 instant");
+  }
+  if (
+    at.getTime() > Date.now() + MAX_DRANK_AT_SKEW_MS ||
+    at.getTime() < Date.parse(EARLIEST_DRANK_AT)
+  ) {
+    throw new ValidationError("photoTakenAt must be in the past");
+  }
+  return at;
+};
+
+type DraftAnswers = {
+  readonly itemType: ItemType | null;
+  readonly fields: SaveDraftFields;
+  readonly confirmedFields: readonly string[];
+  readonly vintageAnswer: VintageAnswer;
+  /** What it says of the catalog's drinks the draft may be. */
+  readonly match: MatchAnswer;
+};
+
+/**
+ * LB42: only the person answers a match, so a save leaves it as it is.
+ * `none` is their "Not this"; a drink is the one the page told them it is.
+ * `dropped` is 1.12.0's save: no longer asked, and nothing refused (LB54).
+ */
+type MatchAnswer = "kept" | "none" | "dropped" | OnboardingCandidateDto["item"];
+
+/**
+ * It comes among a save's or a check-in's fields, which are JSON:
+ * `noneOfThese` (R-468), or `match` with the drink's kind and id (R-510).
+ * 1.12.0 says neither, and counts on its save dropping what was asked (LB18).
+ */
+const matchAnswerOf = (fields: unknown, stored: unknown): MatchAnswer => {
+  const said = isPlainObject(fields) ? fields : {};
+  if (said.noneOfThese === true) return "none";
+  const [named] =
+    storedCandidatesOf({
+      [CATALOG_CANDIDATES_KEY]: [said.match],
+    }) ?? [];
+  if (named !== undefined) return named.item;
+  return said.noneOfThese === false || storedCandidatesOf(stored) === null
+    ? "kept"
+    : "dropped";
+};
+
+/** A draft's stored lookup, as that answer leaves it. */
+const lookupAs = (match: MatchAnswer, stored: unknown) => {
+  if (match === "kept") return {};
+  if (match === "dropped") return { [CATALOG_CANDIDATES_KEY]: [] };
+  const before = isPlainObject(stored) ? stored[REFUSED_ITEMS_KEY] : undefined;
+  const refused: unknown[] = Array.isArray(before) ? before : [];
+  if (match === "none") {
+    const asked = (storedCandidatesOf(stored) ?? []).map(({ item }) => item.id);
+    return {
+      [CATALOG_CANDIDATES_KEY]: [],
+      [REFUSED_ITEMS_KEY]: [...new Set([...refused, ...asked])],
+    };
+  }
+  return {
+    [CATALOG_CANDIDATES_KEY]: [{ ...match, confidence: 1 }],
+    [DUPLICATE_CHECKED_KEY]: true,
+    [REFUSED_ITEMS_KEY]: refused.filter((id) => id !== match.id),
+  };
+};
+
+/**
+ * What the draft's form says, as the row's columns hold it. Another kind than
+ * the row's takes only the attributes it has. "None of these" makes a stored
+ * lookup `[]` (MC-whichone), and the row stops asking "Which one?"; whatever
+ * else is saved leaves it (LB42). A chosen kind is kept beside the read (C-1,
+ * FR-18).
+ */
+const answeredColumns = async (
+  db: DbOrTx,
+  row: OnboardingRow,
+  { itemType, match, ...said }: DraftAnswers,
+) => {
+  let { fields, vintageAnswer } = said;
+  let confirmedFields = [...said.confirmedFields];
+  const had = fields.attributes;
+  if (itemType !== null && itemType !== row.itemType && had != null) {
+    const attributes = await attributesAs(db, itemType, had);
+    fields = { ...fields, attributes };
+    confirmedFields = confirmedFields.filter(
+      (key) => !(key in had) || key in attributes,
+    );
+    if (vintageAnswer === "VINTAGE" && "vintage" in had) {
+      vintageAnswer = "vintage" in attributes ? "VINTAGE" : "UNANSWERED";
+    }
+  }
+  return {
+    ...(match === "kept" && itemType === null
+      ? {}
+      : {
+          defaults: {
+            ...(isPlainObject(row.defaults) ? row.defaults : {}),
+            ...lookupAs(match, row.defaults),
+            ...(itemType === null ? {} : { [CHOSEN_ITEM_TYPE_KEY]: itemType }),
+          },
+        }),
+    ...(itemType === null ? {} : { itemType }),
+    confirmedFields,
+    vintageAnswer,
+    draftFields: fields,
+    displayName: fields.name ?? null,
+    displayMaker: fields.brandName ?? null,
+  };
+};
+
+/**
+ * `CHECK_IN_NEW` (D16): the draft as its form has it now, in no cellar, and
+ * the columns that says something new about. A form sent is somebody standing
+ * behind the name it holds, and it is there though the photo was never read.
+ */
+export const draftForCheckIn = async (
+  db: DbOrTx,
+  row: OnboardingRow,
+  checkIn: NonNullable<ClaimDraftInput["checkIn"]>,
+): Promise<{
+  readonly row: OnboardingRow;
+  readonly answers: Partial<OnboardingRow>;
+}> => {
+  const { itemType, vintageAnswer } = checkIn;
+  if (itemType !== null && !isItemType(itemType)) {
+    throw new ValidationError(`"${String(itemType)}" is not an item type`);
+  }
+  if (vintageAnswer !== null && !isVintageAnswer(vintageAnswer)) {
+    throw new ValidationError(
+      "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
+    );
+  }
+  const inNone = { ...row, cellarId: null, noCellar: true };
+  if (checkIn.fields === null) {
+    if (
+      itemType !== null ||
+      vintageAnswer !== null ||
+      checkIn.confirmedFields !== null
+    ) {
+      throw new ValidationError(
+        "itemType, confirmedFields and vintageAnswer go with fields",
+      );
+    }
+    return { row: inNone, answers: {} };
+  }
+  const fields = draftFieldsOf(checkIn.fields);
+  const dated = answered(fields.attributes ?? {}).vintage != null;
+  const answers = await answeredColumns(db, row, {
+    itemType,
+    fields,
+    confirmedFields: confirmedFieldsOf([
+      ...(checkIn.confirmedFields ?? row.confirmedFields),
+      "name",
+    ]),
+    vintageAnswer:
+      vintageAnswer ?? (dated ? "VINTAGE" : vintageAnswerOf(row.vintageAnswer)),
+    match: matchAnswerOf(checkIn.fields, row.defaults),
+  });
+  return {
+    row: {
+      ...inNone,
+      ...answers,
+      status: isClosed(row) ? row.status : "NEEDS_DETAILS",
+    },
+    answers,
+  };
+};
+
+/** An import row's answers, as the draft made of it holds them. */
+export const importedAnswers = (row: ParsedBatchRow) => {
+  // The column can't be empty: `UNKNOWN_KIND_KEY` says nobody chose this.
+  const itemType = row.itemType ?? "WINE";
+  const yearKey = VINTAGE_READ_KEY[itemType];
+  const dated = row.vintage !== null && yearKey !== null;
+  const attributes = {
+    ...(dated
+      ? datedAttributes(itemType, { [yearKey]: String(row.vintage) })
+      : {}),
+    ...(row.itemType === null || row.style === null
+      ? {}
+      : { [DRAFT_KINDS[itemType].styleKey]: row.style }),
+  };
+  const vintageAnswer: VintageAnswer = dated
+    ? "VINTAGE"
+    : row.nonVintage && yearKey !== null
+      ? "NON_VINTAGE"
+      : "UNANSWERED";
+  const fields = {
+    name: row.name,
+    description: null,
+    country: null,
+    brandName: row.maker,
+    attributes: Object.keys(attributes).length === 0 ? null : attributes,
+  } satisfies SaveDraftFields;
+  return { itemType, fields, vintageAnswer };
+};
+
 export class ItemOnboardingActor
   extends EntityActorBase<ItemOnboardingAggregate>
-  implements ItemOnboardingActorInterface
+  implements ItemOnboardingActorInterface, InternalItemOnboardingActorInterface
 {
   static readonly category: ActorCategory =
     ItemOnboardingActorDescriptor.category;
@@ -1155,6 +1654,32 @@ export class ItemOnboardingActor
   }
 
   /**
+   * D18: where and when the label was photographed, of the two the input
+   * names. A place its owner can't see is one that isn't there.
+   */
+  async #photoPlaceOf(
+    input: Pick<SaveDraftInput, "placeId" | "photoTakenAt">,
+    userId: string,
+  ): Promise<{ placeId?: string | null; photoTakenAt?: Date | null }> {
+    const placeId =
+      input.placeId == null
+        ? input.placeId
+        : requireUuid(input.placeId, "placeId").toLowerCase();
+    if (
+      placeId != null &&
+      !(await placeIsVisible(this.db, userCtx(userId, "draft"), placeId))
+    ) {
+      throw new NotFoundError(`place ${placeId} not found`);
+    }
+    return {
+      ...(placeId === undefined ? {} : { placeId }),
+      ...(input.photoTakenAt === undefined
+        ? {}
+        : { photoTakenAt: photoTimeOf(input.photoTakenAt) }),
+    };
+  }
+
+  /**
    * E5a (second instance) — `input.itemId` is caller-supplied too.
    *
    * `itemId` is documented as a client-minted idempotency key, and for a fresh
@@ -1207,10 +1732,21 @@ export class ItemOnboardingActor
    * (`item_onboarding_id`). A finish undone leaves its item behind with the
    * same link, so the id `confirm` derives for this finish is looked for
    * first; a caller's own id is told apart only when nothing was undone.
+   *
+   * R-582: or the catalog drink a batch filed it onto, while that is there.
    */
   async #itemMade(row: OnboardingRow): Promise<string | null> {
-    if (row.status !== "CONFIRMED") return null;
     const table = ITEM_TABLES[onboardingRowToDto(row).itemType];
+    if (row.status === "MATCHED") {
+      const id = filedOnto(row.defaults);
+      if (id === null) return null;
+      const [known] = await this.db
+        .select({ id: table.id })
+        .from(table)
+        .where(eq(table.id, id));
+      return known?.id ?? null;
+    }
+    if (row.status !== "CONFIRMED") return null;
     const made = and(
       eq(table.itemOnboardingId, this.key),
       eq(table.createdById, row.userId),
@@ -1257,7 +1793,6 @@ export class ItemOnboardingActor
     if (!isItemType(input.itemType)) {
       throw new ValidationError(`"${input.itemType}" is not an item type`);
     }
-
     const existing = this.aggregate;
     if (existing !== null) {
       await this.requireVisible(ctx, existing);
@@ -1335,26 +1870,9 @@ export class ItemOnboardingActor
       await this.#requireCellarWriteAccess(cellarId, userId);
     }
 
-    if (existing === null) {
-      await this.tx(async (tx) => {
-        await tx
-          .insert(itemOnboardings)
-          .values({
-            id: this.key,
-            userId,
-            cellarId,
-            ...noCellarOf(cellarId, input.noCellar),
-            itemType: input.itemType,
-            status: "START",
-            barcode: input.barcode ?? null,
-            barcodeType: input.barcodeType ?? null,
-            frontLabelImageId,
-            backLabelImageId,
-          })
-          .onConflictDoNothing({ target: itemOnboardings.id });
-      });
-      await this.reload();
-    }
+    // D18: only a new session takes them; a read tried again keeps its own.
+    const taken =
+      existing === null ? await this.#photoPlaceOf(input, userId) : {};
 
     const request: ItemDefaultsRequest = {
       itemType: input.itemType,
@@ -1367,6 +1885,44 @@ export class ItemOnboardingActor
         ? {}
         : { routedItemType: routedItemTypeOf(input.routedItemType) }),
     };
+
+    // YA-1: a back label belongs to the draft its front label is on.
+    if (
+      existing === null &&
+      frontLabelImageId !== null &&
+      backLabelImageId !== null
+    ) {
+      const draft = await this.#draftOfFront(
+        userId,
+        frontLabelImageId,
+        input.itemType,
+      );
+      if (draft !== null) {
+        return await this.#readIntoDraft(ctx, draft, request, backLabelImageId);
+      }
+    }
+
+    if (existing === null) {
+      await this.tx(async (tx) => {
+        await tx
+          .insert(itemOnboardings)
+          .values({
+            id: this.key,
+            userId,
+            cellarId,
+            ...noCellarOf(cellarId, input.noCellar),
+            ...taken,
+            itemType: input.itemType,
+            status: "START",
+            barcode: input.barcode ?? null,
+            barcodeType: input.barcodeType ?? null,
+            frontLabelImageId,
+            backLabelImageId,
+          })
+          .onConflictDoNothing({ target: itemOnboardings.id });
+      });
+      await this.reload();
+    }
 
     // F-65: the read and the duplicate check share `start`'s one budget.
     const readStarted = Date.now();
@@ -1401,33 +1957,12 @@ export class ItemOnboardingActor
       throw error;
     }
 
-    // MC-whichone (H-44): the catalogue's look-alikes, stored with the read,
-    // reranked by the duplicate check outside any transaction.
-    const found = await this.tx((tx) =>
-      findCandidates(
-        tx,
-        result.defaults,
-        result.detectedItemType,
-        input.itemType,
-      ),
+    const defaults = await this.#withLookAlikes(
+      ctx,
+      request,
+      result,
+      readStarted,
     );
-    const defaults =
-      found === null
-        ? result.defaults
-        : withCandidates(
-            result.defaults,
-            await this.#rerank(
-              ctx,
-              frontLabelImageId,
-              result.defaults,
-              result.brandName,
-              found,
-              readStarted +
-                this.#readDeadlineMs("start") +
-                this.#decisionBudgetMs() -
-                Date.now(),
-            ),
-          );
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
@@ -1444,6 +1979,190 @@ export class ItemOnboardingActor
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * MC-whichone (H-44): the catalogue's look-alikes, stored with the read,
+   * reranked by the duplicate check outside any transaction.
+   */
+  async #withLookAlikes(
+    ctx: Ctx,
+    request: ItemDefaultsRequest,
+    result: Awaited<ReturnType<ItemDefaultsProvider>>,
+    readStarted: number,
+  ): Promise<Record<string, unknown>> {
+    const found = await this.tx((tx) =>
+      findCandidates(
+        tx,
+        result.defaults,
+        result.detectedItemType,
+        request.itemType,
+      ),
+    );
+    if (found === null) return result.defaults;
+    return withCandidates(
+      result.defaults,
+      await this.#rerank(
+        ctx,
+        request.frontLabelImageId,
+        result.defaults,
+        result.brandName,
+        found,
+        readStarted +
+          this.#readDeadlineMs("start") +
+          this.#decisionBudgetMs() -
+          Date.now(),
+      ),
+    );
+  }
+
+  /**
+   * YA-1: the owner's draft this front label is on, whichever id the back
+   * label was sent under. A session whose read failed, or found nothing
+   * because the label is of another kind (R-303, the kind moved to a session
+   * of its own), is no draft to add to: a new read replaces it (L26).
+   *
+   * A draft doubled before this rule has several rows. The one the person
+   * sees comes first: open, then set aside, then of the kind asked for, then
+   * with no back label yet.
+   */
+  async #draftOfFront(
+    userId: string,
+    frontLabelImageId: string,
+    itemType: ItemType,
+  ): Promise<OnboardingRow | null> {
+    const rows = await this.db
+      .select()
+      .from(itemOnboardings)
+      .where(
+        and(
+          eq(itemOnboardings.userId, userId),
+          eq(itemOnboardings.frontLabelImageId, frontLabelImageId),
+          notInArray(itemOnboardings.status, ["START", "FAILED"]),
+        ),
+      )
+      .orderBy(
+        sql`${itemOnboardings.status} in ('CONFIRMED', 'MATCHED', 'DISCARDED')`,
+        sql`${itemOnboardings.status} <> 'NEEDS_DETAILS'`,
+        sql`${itemOnboardings.itemType} <> ${itemType}`,
+        sql`${itemOnboardings.backLabelImageId} is not null`,
+        desc(itemOnboardings.updatedAt),
+        desc(itemOnboardings.id),
+      );
+    return rows.find((row) => !isLeftByKind(row)) ?? null;
+  }
+
+  /**
+   * YA-1: read a back label into the draft it was added to. This key stays
+   * without a row, so at no moment do two drafts of the same bottles wait,
+   * whatever the caller does next or never does. The answer is the draft
+   * itself, id included. A failed read leaves it exactly as it was.
+   *
+   * The draft keeps what is the person's: its fields, count, cellar, kind,
+   * an answered "Which one?" and its undone finishes. `updated_at` moves (a
+   * trigger stamps every write), so the form that asked takes the answer's over
+   * and still tells a save made elsewhere by it (R-306).
+   *
+   * The model call runs in this key's turn, so the draft can be added or
+   * saved meanwhile. The write therefore touches only the read's own columns,
+   * only while the draft is open, and the draft's own turns read the row
+   * afresh (`onActorMethodPre`).
+   */
+  async #readIntoDraft(
+    ctx: Ctx,
+    draft: OnboardingRow,
+    request: ItemDefaultsRequest,
+    backLabelImageId: string,
+  ): Promise<ItemOnboardingDto> {
+    // Finished or deleted: answered as it stands, like `start` on its own id.
+    // So is a repeat of a back label it was read with already, in that kind.
+    if (
+      CLOSED_ONBOARDING_STATUSES.some((status) => status === draft.status) ||
+      (draft.backLabelImageId === backLabelImageId &&
+        hasRead(draft) &&
+        (request.itemType === draft.itemType ||
+          request.itemType === detectedItemTypeOf(draft.rawDefaults)))
+    ) {
+      return onboardingRowToDto(draft);
+    }
+    const readStarted = Date.now();
+    let result: Awaited<ReturnType<ItemDefaultsProvider>> | null = null;
+    try {
+      result = await withinDeadline(
+        this.#defaultsProvider(ctx, request),
+        this.#readDeadlineMs("start"),
+        "the label read",
+      );
+    } catch (error) {
+      // No reader set up: the photo is kept, with nothing read from it.
+      if (!isActorError(error) || error.reason !== "AI_UNCONFIGURED") {
+        throw error;
+      }
+    }
+    const read =
+      result !== null && Object.keys(result.defaults).length > 0
+        ? result
+        : null;
+    const detected = result?.detectedItemType ?? null;
+    if (
+      result !== null &&
+      read === null &&
+      detected !== null &&
+      detected !== request.itemType
+    ) {
+      // F-227: read against another kind's words. The caller asks again as
+      // the kind it is, so nothing is stored yet.
+      return {
+        ...onboardingRowToDto(draft),
+        defaults: jsonOrNull(result.defaults),
+        detectedItemType: detected,
+      };
+    }
+    const defaults =
+      read === null
+        ? null
+        : draft.status === "COMPLETED"
+          ? await this.#withLookAlikes(ctx, request, read, readStarted)
+          : read.defaults;
+    const stored = await this.tx(async (tx) => {
+      const [now] = await tx
+        .select()
+        .from(itemOnboardings)
+        .where(eq(itemOnboardings.id, draft.id))
+        .for("update");
+      if (
+        now === undefined ||
+        CLOSED_ONBOARDING_STATUSES.some((status) => status === now.status)
+      ) {
+        return now;
+      }
+      const [written] = await tx
+        .update(itemOnboardings)
+        .set({
+          backLabelImageId,
+          ...(read === null || defaults === null
+            ? {}
+            : {
+                defaults: { ...defaults, ...answersKept(now) },
+                rawDefaults: read.raw,
+                aiModel: read.model,
+                confidence: read.confidence,
+              }),
+        })
+        .where(eq(itemOnboardings.id, draft.id))
+        .returning();
+      return written;
+    });
+    return onboardingRowToDto(stored ?? draft);
+  }
+
+  /**
+   * YA-1: a back label's read is written to this row from another id's turn
+   * (`#readIntoDraft`), so the copy an activation holds may be behind.
+   */
+  override async onActorMethodPre(): Promise<void> {
+    await super.onActorMethodPre();
+    await this.reload();
   }
 
   /**
@@ -1614,11 +2333,13 @@ export class ItemOnboardingActor
    * listed until `confirm`.
    * A closed session — `CONFIRMED`, `MATCHED` — is refused: its bottle is
    * filed already. Writes no outbox row: nothing downstream exists yet.
+   * With no input at all it is {@link #keepRead}.
    */
   async saveDraft(ctx: Ctx, input: SaveDraftInput): Promise<ItemOnboardingDto> {
     const aggregate = this.requireAggregate();
     await this.requireVisible(ctx, aggregate);
     const { row } = aggregate;
+    if (isBareSave(input)) return await this.#keepRead(row);
     if (row.status === "CONFIRMED" || row.status === "MATCHED") {
       throw new ConflictError(
         `onboarding ${this.key} is closed (${row.status}): its bottle is filed already`,
@@ -1665,7 +2386,8 @@ export class ItemOnboardingActor
       ...(quantity === null ? {} : { quantity }),
       ...(asked === undefined ? {} : { cellarId }),
       ...noCellarOf(cellarId, input.noCellar),
-      updatedAt: new Date(),
+      ...(await this.#photoPlaceOf(input, row.userId)),
+      ...byHand(),
     };
     // VM-2: a count or a cellar says nothing of the rest, `Which one?`
     // included, so a page that is behind can't write it over.
@@ -1679,75 +2401,99 @@ export class ItemOnboardingActor
       await this.reload();
       return onboardingRowToDto(this.requireAggregate().row);
     }
-    let { vintageAnswer } = input;
+    const { vintageAnswer } = input;
     if (!isVintageAnswer(vintageAnswer)) {
       throw new ValidationError(
         "vintageAnswer must be VINTAGE, NON_VINTAGE or UNANSWERED",
       );
     }
-    let fields = draftFieldsOf(input.fields);
-    let confirmedFields = confirmedFieldsOf(input.confirmedFields);
-    const had = fields.attributes;
-    if (itemType !== null && itemType !== row.itemType && had != null) {
-      const attributes = await attributesAs(this.db, itemType, had);
-      fields = { ...fields, attributes };
-      confirmedFields = confirmedFields.filter(
-        (key) => !(key in had) || key in attributes,
-      );
-      if (vintageAnswer === "VINTAGE" && "vintage" in had) {
-        vintageAnswer = "vintage" in attributes ? "VINTAGE" : "UNANSWERED";
-      }
-    }
+    const answers = await answeredColumns(this.db, row, {
+      itemType,
+      fields: draftFieldsOf(input.fields),
+      confirmedFields: confirmedFieldsOf(input.confirmedFields),
+      vintageAnswer,
+      match: matchAnswerOf(input.fields, row.defaults),
+    });
     // FR-1: every draft set aside is listed until it is finished or deleted,
     // whatever the floor says. Beer, coffee, sake and tea need only a name to
     // confirm, so a floor check here hid a named one from Needs details; what
     // it still lacks (maker, strength, vintage) is the client's fuller list.
     const status: OnboardingStatus = "NEEDS_DETAILS";
-    // MC-whichone: saving the draft's own fields is describing the bottle
-    // yourself — "None of these" — so a stored lookup becomes `[]` and the
-    // row stops asking "Which one?" (`resolveOnboardingCandidate` with no
-    // item lands here). A row that never had a lookup keeps none.
-    // C-1 (FR-18): a chosen kind is recorded beside the read, so the row
-    // stops asking "What is it?" (`toFinishReasonOf` reads it); the read's
-    // own `raw_defaults` keeps what the model said.
     // F-84 (FR-12): a failed read's reason is its own column, which a saved
-    // draft clears (below); `defaults` never held it.
-    const stored =
-      typeof row.defaults === "object" &&
-      row.defaults !== null &&
-      !Array.isArray(row.defaults)
-        ? (row.defaults as Record<string, unknown>)
-        : {};
-    const answeredNone = storedCandidatesOf(row.defaults) !== null;
-    const defaults =
-      !answeredNone && itemType === null
-        ? {}
-        : {
-            defaults: {
-              ...stored,
-              ...(answeredNone ? { [CATALOG_CANDIDATES_KEY]: [] } : {}),
-              ...(itemType === null
-                ? {}
-                : { [CHOSEN_ITEM_TYPE_KEY]: itemType }),
-            },
-          };
-
+    // draft clears; `defaults` never held it.
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
         .set({
           status,
-          ...defaults,
           readFailure: null,
-          ...(itemType === null ? {} : { itemType }),
+          ...answers,
           ...aim,
-          confirmedFields,
-          vintageAnswer,
-          draftFields: fields,
-          displayName: fields.name ?? null,
-          displayMaker: fields.brandName ?? null,
           imageId: row.frontLabelImageId,
         })
+        .where(eq(itemOnboardings.id, this.key));
+    });
+    await this.reload();
+    return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /**
+   * LB36: the person left while the label was being read, and nobody can say
+   * what came of it: the page may be gone. A read nobody answered becomes a
+   * draft holding what it read, in the kind the label says, none of it
+   * confirmed. One that lists by itself (`Which one?`, a photo that couldn't
+   * be read) or that was saved or closed since stays as it is, and one whose
+   * bottles went in after all is matched, not a draft.
+   */
+  async #keepRead(row: OnboardingRow): Promise<ItemOnboardingDto> {
+    if (isClosed(row)) return onboardingRowToDto(row);
+    const filed = await this.#requireNoBottleYet([]).then(
+      () => false,
+      (error: unknown) => {
+        if (error instanceof ConflictError) return true;
+        throw error;
+      },
+    );
+    if (filed) return await this.#write({ status: "MATCHED", ...byHand() });
+    const dto = onboardingRowToDto(row);
+    if (
+      (row.status !== "COMPLETED" && row.status !== "START") ||
+      toFinishReasonOf(dto, false) !== null
+    ) {
+      return dto;
+    }
+    const itemType: ItemType =
+      detectedItemTypeOf(row.rawDefaults) ??
+      (row.itemType.toUpperCase() as ItemType);
+    const read = unsavedFields(row);
+    const attributes = await attributesAs(this.db, itemType, read.attributes);
+    const year = DRAFT_KINDS[itemType].vintage
+      ? vintageOf(read.attributes.vintage)
+      : undefined;
+    return await this.#write({
+      status: "NEEDS_DETAILS",
+      itemType,
+      draftFields: { ...read, attributes },
+      displayName: read.name,
+      displayMaker: read.brandName,
+      vintageAnswer:
+        year === undefined
+          ? "UNANSWERED"
+          : year === "NV"
+            ? "NON_VINTAGE"
+            : "VINTAGE",
+      imageId: row.frontLabelImageId,
+      ...byHand(),
+    });
+  }
+
+  async #write(
+    columns: Partial<typeof itemOnboardings.$inferInsert>,
+  ): Promise<ItemOnboardingDto> {
+    await this.tx(async (tx) => {
+      await tx
+        .update(itemOnboardings)
+        .set(columns)
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
@@ -1760,9 +2506,18 @@ export class ItemOnboardingActor
    * now would create an item its bottles can't be filed as. Any cellar counts,
    * so the refusal names neither it nor the item. An undone finish moved the
    * ids on (`reopenCount`), so what it left behind doesn't count.
+   *
+   * Nor may they have come as one of the draft's batches (`draftBatchIds`),
+   * whose bottles have ids of their own. A bottle carries its batch only until
+   * the person pours, moves or edits it; the batch's entries go on naming it,
+   * for the week a batch is kept. So it is asked both ways. An add still on
+   * its way counts, and an undone one doesn't: its bottles are gone.
+   *
+   * Not for `closeAsMatched`: an answered `Which one?` adds first and closes
+   * after (L66).
    */
   async #requireNoBottleYet(alsoIds: readonly string[]): Promise<void> {
-    const { reopenCount } = this.requireAggregate().row;
+    const { reopenCount, userId } = this.requireAggregate().row;
     const ids = Array.from({ length: ONBOARDING_QUANTITY_MAX }, (_, n) =>
       draftBottleId(this.key, reopenCount, n),
     );
@@ -1771,11 +2526,40 @@ export class ItemOnboardingActor
       .from(cellarItems)
       .where(inArray(cellarItems.id, [...new Set([...ids, ...alsoIds])]))
       .limit(1);
-    if (filed !== undefined) {
+    if (
+      filed !== undefined ||
+      (await this.#addedAsBatch(userId, draftBatchIds(this.key, reopenCount)))
+    ) {
       throw new ConflictError(
         `onboarding ${this.key} has a bottle filed already`,
       );
     }
+  }
+
+  /** Whether one of these batches of `userId`'s has, or is adding, a bottle. */
+  async #addedAsBatch(
+    userId: string,
+    batchIds: readonly string[],
+  ): Promise<boolean> {
+    const ids = sql`${sql.param([...batchIds])}::uuid[]`;
+    const { rows } = await this.db.execute<{ readonly added: boolean }>(sql`
+      select exists (
+        select 1 from ${cellarItems} c
+        where c.created_by = ${userId} and c.batch_id = any(${ids})
+      ) or exists (
+        select 1 from ${batchEntries} e
+        join ${jobs} j on j.id = e.batch_id
+        where j.id = any(${ids})
+          and j.created_by = ${userId}
+          and (
+            (j.status = 'running' and e.status = 'PENDING')
+            or exists (
+              select 1 from ${cellarItems} c where c.id = any(e.bottle_ids)
+            )
+          )
+      ) as added
+    `);
+    return rows[0]?.added !== false;
   }
 
   /** The stored proposal. Never calls the model — that is `start`'s job. */
@@ -1967,7 +2751,7 @@ export class ItemOnboardingActor
             ? { cellarId: null }
             : {}),
           ...(confirmedFields === null ? {} : { confirmedFields }),
-          updatedAt: new Date(),
+          ...byHand(),
         })
         .where(eq(itemOnboardings.id, this.key));
 
@@ -2068,7 +2852,7 @@ export class ItemOnboardingActor
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
-        .set({ status: "MATCHED", updatedAt: new Date() })
+        .set({ status: "MATCHED", ...byHand() })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
@@ -2115,20 +2899,596 @@ export class ItemOnboardingActor
               [FINISHES_UNDONE_KEY]: finishesUndoneOf(row.defaults) + 1,
             },
           }
-        : {};
+        : row.status === "MATCHED"
+          ? { defaults: withoutMatch(row.defaults) }
+          : {};
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
         .set({
           status: "NEEDS_DETAILS",
           ...defaults,
-          reopenCount: sql`${itemOnboardings.reopenCount} + 1`,
-          updatedAt: new Date(),
+          // YA-4: a deleted draft filed nothing, so its bottles' ids stay: one
+          // of them in a cellar already is still known as this draft's.
+          ...(row.status === "DISCARDED"
+            ? {}
+            : { reopenCount: sql`${itemOnboardings.reopenCount} + 1` }),
+          ...byHand(),
         })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
     return onboardingRowToDto(this.requireAggregate().row);
+  }
+
+  /* -- batches (qa2 PR 2), from `BottleBatchJobActor` ---------------------- */
+
+  /**
+   * D1: closes a ready draft for a batch and answers with everything its
+   * drink and bottles are made from, which the batch then writes itself.
+   * `confirm`'s checks and `confirm`'s ids, without its outbox rows.
+   *
+   * D9: a drink the catalog holds by now is not made twice. The draft closes
+   * `MATCHED` onto it (`exists`), as a person's own "Is it this one?" does.
+   *
+   * The draft's fields stay as they are, so one put back is as it was. For a
+   * check-in it closes with its form's, as `confirm` does (R-97), and keeps
+   * the cellar it was aimed at though it goes in none.
+   */
+  async claimForBatch(
+    ctx: Ctx,
+    input: ClaimDraftInput,
+  ): Promise<ClaimDraftResult> {
+    requireBatchRunner(ctx, input.actorUserId, "claimForBatch");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const held = this.aggregate?.row;
+    if (held === undefined || held.userId !== input.actorUserId) {
+      return refusedClaim("NOT_FOUND");
+    }
+    const repeat = isFiled(held) && held.batchId === batchId;
+    if (!repeat && isClosed(held)) {
+      // R-404: filed by another device or way, or thrown away.
+      return refusedClaim(isFiled(held) ? "ALREADY_THERE" : "NOT_FOUND");
+    }
+    const { row, answers } =
+      input.checkIn == null
+        ? { row: held, answers: {} }
+        : await draftForCheckIn(this.db, held, input.checkIn);
+    if (!repeat) {
+      if (draftNeedOf(onboardingRowToDto(row)) !== null) {
+        return refusedClaim("NOT_READY");
+      }
+      if (row.cellarId !== null) {
+        // The panel's `NO_CELLAR`: a co-owner removed since, say.
+        const cellar = await loadCellarAccess(this.db, row.cellarId);
+        if (cellar === null || !isCellarOwner(cellar, row.userId)) {
+          return refusedClaim("NOT_READY");
+        }
+      }
+    }
+    try {
+      return await this.#claim(ctx, row, batchId, repeat, answers);
+    } catch (error) {
+      // What `confirm` would refuse, for the person to put right.
+      if (isActorError(error) && error.code === "VALIDATION") {
+        return refusedClaim("NOT_READY");
+      }
+      if (isActorError(error) && error.code === "CONFLICT") {
+        return refusedClaim("CHANGED");
+      }
+      throw error;
+    }
+  }
+
+  /** `answers`: what of `row` is new, and stored as the draft closes. */
+  async #claim(
+    ctx: Ctx,
+    row: OnboardingRow,
+    batchId: string,
+    repeat: boolean,
+    answers: Partial<OnboardingRow>,
+  ): Promise<ClaimDraftResult> {
+    const dto = onboardingRowToDto(row);
+    const { itemType } = dto;
+    const fields = isPlainObject(row.draftFields) ? row.draftFields : {};
+    const words = (key: string): string | null => {
+      const value = fields[key];
+      return typeof value === "string" && value.trim() !== ""
+        ? value.trim()
+        : null;
+    };
+    const name = words("name");
+    if (name === null) throw new ValidationError("item name must not be blank");
+    const attributes = {
+      ...answered(
+        datedAttributes(
+          itemType,
+          isPlainObject(fields.attributes) ? fields.attributes : {},
+        ),
+      ),
+      // "No vintage" is an answer, which the wine's row takes as `null` (X19).
+      ...(itemType === "WINE" && row.vintageAnswer === "NON_VINTAGE"
+        ? { vintage: null }
+        : {}),
+    };
+    const country = words("country");
+    const barcode =
+      row.barcode === null
+        ? null
+        : barcodeActorId(row.barcode, row.barcodeType);
+    const create: CreateItemInput = {
+      name,
+      description: words("description"),
+      country,
+      barcodeCode: barcode,
+      itemOnboardingId: this.key,
+      createdById: row.userId,
+      [ITEM_ATTRIBUTE_KEY[itemType]]: attributes,
+    };
+    const bottleIds =
+      row.cellarId === null
+        ? []
+        : Array.from({ length: row.quantity }, (_, n) =>
+            draftBottleId(this.key, row.reopenCount, n),
+          );
+    if (!repeat) {
+      requireItemLimits(itemType, { name, attributes });
+      await requireItemFits(this.db, itemType, country, attributes);
+      requireItemAttributes(itemType, create);
+      await this.#requireNoBottleYet(bottleIds);
+    }
+
+    // A repeat of a claim that made its own drink goes on making that one.
+    const known =
+      repeat && row.status === "CONFIRMED"
+        ? null
+        : ((repeat ? await this.#filedAs(bottleIds) : null) ??
+          (
+            await catalogDrinksOf(
+              this.db,
+              [dto],
+              await this.#madeBy(batchId, itemType),
+            )
+          ).get(this.key) ??
+          null);
+    const status = known === null ? "CONFIRMED" : "MATCHED";
+    const brandName = known === null ? words("brandName") : null;
+    // LB28: a drink of the person's own that has no code takes this one. The
+    // draft says so, which is what lets an Undo take it off again.
+    let giveCode =
+      known !== null &&
+      barcode !== null &&
+      (await takesCode(this.db, known, row.userId));
+    if (barcode !== null && (known === null || giveCode)) {
+      try {
+        await this.#ensureBarcode(ctx, barcode, row.barcodeType);
+      } catch (error) {
+        // A known drink does without the code: its bottles go in.
+        if (known === null || !isActorError(error)) throw error;
+        giveCode = false;
+      }
+    }
+    const given =
+      known !== null
+        ? { defaults: withMatch(row.defaults, known.id, giveCode) }
+        : {};
+    const brandId =
+      brandName === null ? null : (await this.#resolveBrand(ctx, brandName)).id;
+
+    const [written] = await this.tx((tx) =>
+      repeat && status === row.status && !giveCode
+        ? tx
+            .select(STAMP)
+            .from(itemOnboardings)
+            .where(eq(itemOnboardings.id, this.key))
+        : tx
+            .update(itemOnboardings)
+            .set({
+              ...answers,
+              ...given,
+              status,
+              batchId,
+              updatedAt: new Date(),
+            })
+            .where(eq(itemOnboardings.id, this.key))
+            .returning(STAMP),
+    );
+    await this.reload();
+    if (written === undefined) return refusedClaim("NOT_FOUND");
+    return {
+      claimed: {
+        item: known ?? {
+          type: itemType,
+          id: finishItemId(this.key, finishesUndoneOf(row.defaults)),
+        },
+        exists: known !== null,
+        create,
+        brandId,
+        cellarId: row.cellarId,
+        bottleIds,
+        // `confirm`'s: the onboarding flow is the manual add path.
+        bottle: { sourceType: "manual" },
+        labelFileId: row.frontLabelImageId,
+        afterStamp: written.stamp,
+      },
+    };
+  }
+
+  /** The drinks of a kind the batch has made so far, on any page (LB20). */
+  async #madeBy(batchId: string, itemType: ItemType): Promise<string[]> {
+    const { rows } = await this.db.execute<{ readonly id: string }>(sql`
+      select t.id::text as id
+      from ${ITEM_TABLES[itemType]} t
+      join ${itemOnboardings} d on d.id = t.item_onboarding_id
+      where d.batch_id = ${batchId} and d.status = 'CONFIRMED'
+    `);
+    return rows.map(({ id }) => id);
+  }
+
+  /** The drink this draft's bottles were filed as, once they are. */
+  #filedAs(bottleIds: readonly string[]): Promise<ItemRef | null> {
+    return drinkIn(this.db, bottleIds);
+  }
+
+  /**
+   * Undo of a finish this batch made, or of a claim whose bottles could not
+   * go in: the draft is back on To finish as it was. With `discard`, a draft
+   * the batch itself made is deleted instead (as `discardDraft` deletes).
+   *
+   * Told apart by `batch_id`, which every write of the person's own clears,
+   * and not by `afterStamp` where the draft was filed: deleting its cellar
+   * moves `updated_at` too, and says nothing about the finish. A repeat finds
+   * the draft open already.
+   */
+  async reopenFromBatch(
+    ctx: Ctx,
+    input: ReopenDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireBatchRunner(ctx, input.actorUserId, "reopenFromBatch");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return { status: "STAYED", code: "NOT_FOUND", afterStamp: null };
+    }
+    const changed = {
+      status: "STAYED",
+      code: "CHANGED",
+      afterStamp: null,
+    } as const;
+    const target = input.discard ? "DISCARDED" : "NEEDS_DETAILS";
+    if (isClosed(row) ? row.status === target : !input.discard) {
+      return await this.#undone();
+    }
+    if (row.batchId !== batchId || row.status === "DISCARDED") return changed;
+    const [written] = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({
+          status: target,
+          ...(isFiled(row) ? unfiled(row) : {}),
+          batchId: input.keep === true ? batchId : null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            eq(itemOnboardings.batchId, batchId),
+            isFiled(row)
+              ? undefined
+              : sql`${itemOnboardings.updatedAt} = ${input.afterStamp}::timestamptz`,
+          ),
+        )
+        .returning(STAMP),
+    );
+    await this.reload();
+    return written === undefined
+      ? changed
+      : { status: "UNDONE", code: null, afterStamp: written.stamp };
+  }
+
+  async #undone(): Promise<BatchDraftResult> {
+    const [now] = await this.db
+      .select(STAMP)
+      .from(itemOnboardings)
+      .where(eq(itemOnboardings.id, this.key));
+    return { status: "UNDONE", code: null, afterStamp: now?.stamp ?? null };
+  }
+
+  /**
+   * An import's row as a draft (contract doc), whether it goes in next or
+   * stays on To finish: `claimForBatch` says which.
+   *
+   * With `askWhichOne` it keeps the look-alikes the catalog has now, a sure
+   * one too: the person was asked and has not said. Without, `[]`: the preview
+   * found none, or they said it is none of these (LB20).
+   */
+  async openFromBatch(
+    ctx: Ctx,
+    input: OpenBatchDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireBatchRunner(ctx, input.actorUserId, "openFromBatch");
+    requireUuid(this.key, "onboardingId");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const refused = (code: BatchEntryCode): BatchDraftResult => ({
+      status: "FAILED",
+      code,
+      afterStamp: null,
+    });
+    if (this.aggregate === null) {
+      const row = parseBatchRow(input.row);
+      const cellarId = requireUuid(input.cellarId, "cellarId").toLowerCase();
+      const cellar = await loadCellarAccess(this.db, cellarId);
+      if (cellar === null || !isCellarOwner(cellar, input.actorUserId)) {
+        return refused("NOT_FOUND");
+      }
+      if (
+        row.itemType !== null &&
+        row.style !== null &&
+        !(await attributeFits(
+          this.db,
+          row.itemType,
+          DRAFT_KINDS[row.itemType].styleKey,
+          row.style,
+        ))
+      ) {
+        return refused("UNKNOWN_STYLE");
+      }
+      const { itemType, fields, vintageAnswer } = importedAnswers(row);
+      const { name } = fields;
+      await this.tx(async (tx) => {
+        const [match] =
+          row.askWhichOne && name !== null
+            ? await matchImportRows(
+                tx,
+                [
+                  {
+                    rowIndex: 0,
+                    name,
+                    itemType: row.itemType,
+                    vintage: row.vintage,
+                    // Of look-alikes as near, that maker's first.
+                    ...(row.maker === null ? {} : { maker: row.maker }),
+                  },
+                ],
+                // R-336: a row that named another maker's drink asks of it too.
+                { otherMakers: true },
+              )
+            : [];
+        const defaults = {
+          ...(row.itemType === null ? { [UNKNOWN_KIND_KEY]: true } : {}),
+          ...(name === null
+            ? {}
+            : {
+                [CATALOG_CANDIDATES_KEY]: (match?.candidates ?? []).map(
+                  (candidate) => ({
+                    type: candidate.itemType,
+                    id: candidate.itemId,
+                    confidence: candidate.score,
+                  }),
+                ),
+              }),
+        };
+        await tx
+          .insert(itemOnboardings)
+          .values({
+            id: this.key,
+            userId: input.actorUserId,
+            batchId,
+            itemType,
+            status: "NEEDS_DETAILS",
+            source: "import",
+            defaults,
+            cellarId,
+            draftFields: fields,
+            displayName: name,
+            displayMaker: fields.brandName,
+            vintageAnswer,
+            quantity: row.quantity,
+          })
+          .onConflictDoNothing({ target: itemOnboardings.id });
+      });
+      await this.reload();
+    }
+    const { row } = this.requireAggregate();
+    if (row.userId !== input.actorUserId) return refused("NOT_FOUND");
+    return {
+      ...(await this.#undone()),
+      status: "DONE",
+      ...(row.batchId === batchId ? {} : { afterStamp: null }),
+    };
+  }
+
+  /**
+   * `SET_DRAFTS` (D15): one answer to an open draft, merged into what it
+   * holds and confirmed, as if the person had picked it in the draft's own
+   * form. Nothing else moves: `Which one?` and an unconfirmed name still ask.
+   *
+   * A kind is for a draft that has none (F3). One of another kind is skipped,
+   * so a wine that only lacks its style is no beer for being picked with some.
+   */
+  async patchDraft(
+    ctx: Ctx,
+    input: PatchDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireBatchRunner(ctx, input.actorUserId, "patchDraft");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const refused = (code: BatchEntryCode): BatchDraftResult => ({
+      status: "FAILED",
+      code,
+      afterStamp: null,
+    });
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return refused("NOT_FOUND");
+    }
+    if (isClosed(row)) return refused("CHANGED");
+    // A repeat: this batch's own write is still the draft's last.
+    if (row.batchId === batchId) {
+      return { ...(await this.#undone()), status: "DONE" };
+    }
+    const { pick } = input;
+    if ("kind" in pick) {
+      const dto = onboardingRowToDto(row);
+      if (
+        dto.itemType !== pick.kind.itemType &&
+        !isKindUnknown(dto.defaults) &&
+        toFinishReasonOf(dto, false) !== "UNKNOWN_KIND"
+      ) {
+        return { status: "SKIPPED", code: "ALREADY_THERE", afterStamp: null };
+      }
+    }
+    if ("cellarId" in pick) {
+      const cellar = await loadCellarAccess(
+        this.db,
+        requireUuid(pick.cellarId, "cellarId"),
+      );
+      if (cellar === null || !isCellarOwner(cellar, row.userId)) {
+        return refused("NOT_FOUND");
+      }
+    }
+    const patch = await this.#picked(row, pick);
+    if (typeof patch === "string") return refused(patch);
+    const [written] = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({ ...patch, batchId, updatedAt: new Date() })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            sql`${itemOnboardings.updatedAt} = ${input.stamp}::timestamptz`,
+          ),
+        )
+        .returning(STAMP),
+    );
+    await this.reload();
+    return written === undefined
+      ? refused("CHANGED")
+      : { status: "DONE", code: null, afterStamp: written.stamp };
+  }
+
+  /** What `pick` writes, or why the draft can't take it. */
+  async #picked(
+    row: OnboardingRow,
+    pick: DraftPick,
+  ): Promise<Partial<typeof itemOnboardings.$inferInsert> | BatchEntryCode> {
+    if ("cellarId" in pick) return { cellarId: pick.cellarId, noCellar: null };
+
+    const was = onboardingRowToDto(row).itemType;
+    const type = "kind" in pick ? pick.kind.itemType : was;
+    // A read nobody saved keeps what it read, unconfirmed, beside the answer.
+    const read = isPlainObject(row.defaults) ? row.defaults : {};
+    const saved = isPlainObject(row.draftFields)
+      ? row.draftFields
+      : unsavedFields(row);
+    const had = isPlainObject(saved.attributes) ? saved.attributes : {};
+    const attributes =
+      type === was && row.draftFields !== null
+        ? { ...had }
+        : await attributesAs(this.db, type, had);
+    let vintageAnswer = row.vintageAnswer;
+    let confirmed = row.confirmedFields.filter(
+      (key) => !(key in had) || key in attributes,
+    );
+    const answer = async (key: string, value: unknown): Promise<boolean> => {
+      if (!(await attributeFits(this.db, type, key, value))) return false;
+      requireItemLimits(type, { attributes: { [key]: value } });
+      attributes[key] = value;
+      confirmed = confirmedFieldsOf([...confirmed, key]);
+      return true;
+    };
+    if ("kind" in pick) {
+      if (
+        vintageAnswer === "VINTAGE" &&
+        "vintage" in had &&
+        !("vintage" in attributes)
+      ) {
+        vintageAnswer = "UNANSWERED";
+      }
+      const style = pick.kind.style ?? null;
+      if (
+        style !== null &&
+        !(await answer(DRAFT_KINDS[type].styleKey, style))
+      ) {
+        return "UNKNOWN_STYLE";
+      }
+    } else {
+      const key = VINTAGE_READ_KEY[type];
+      // Coffee and tea have no year.
+      if (key === null) return "FAILED";
+      if (pick.year.nonVintage === true) {
+        delete attributes[key];
+        vintageAnswer = "NON_VINTAGE";
+        confirmed = confirmedFieldsOf([...confirmed, key]);
+      } else {
+        const year = datedAttributes(type, { [key]: pick.year.vintage })[key];
+        if (!(await answer(key, year))) return "FAILED";
+        vintageAnswer = "VINTAGE";
+      }
+    }
+    const draftFields = { ...saved, attributes };
+    return {
+      draftFields,
+      confirmedFields: confirmed,
+      vintageAnswer,
+      displayName: row.displayName ?? readWords(row, "name"),
+      displayMaker: row.displayMaker ?? readWords(row, "brandName"),
+      // FR-18: the chosen kind beside the read, so the row stops asking.
+      ...("kind" in pick
+        ? {
+            itemType: type,
+            defaults: { ...read, [CHOSEN_ITEM_TYPE_KEY]: type },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Undo of {@link patchDraft}: only while its write is still the draft's
+   * last. A repeat finds the draft as it was, and says so. An earlier batch
+   * that had written the draft gets its mark back, so its own Undo still can.
+   */
+  async unpatchDraft(
+    ctx: Ctx,
+    input: UnpatchDraftInput,
+  ): Promise<BatchDraftResult> {
+    requireBatchRunner(ctx, input.actorUserId, "unpatchDraft");
+    const batchId = requireUuid(input.batchId, "batchId").toLowerCase();
+    const row = this.aggregate?.row;
+    if (row === undefined || row.userId !== input.actorUserId) {
+      return { status: "STAYED", code: "NOT_FOUND", afterStamp: null };
+    }
+    const before = storedBefore(input.before);
+    // Its old cellar may be deleted by now, which leaves a draft in none.
+    const cellarId =
+      before.cellarId !== null &&
+      (await loadCellarAccess(this.db, before.cellarId)) !== null
+        ? before.cellarId
+        : null;
+    const was = draftBeforeOf({ ...before, cellarId });
+    const mark = before.batchId ?? null;
+    if (
+      (row.batchId === null || row.batchId === mark) &&
+      isDeepStrictEqual(draftBeforeOf(row), was)
+    ) {
+      return await this.#undone();
+    }
+    const [written] = await this.tx((tx) =>
+      tx
+        .update(itemOnboardings)
+        .set({ ...was, batchId: mark, updatedAt: new Date() })
+        .where(
+          and(
+            eq(itemOnboardings.id, this.key),
+            eq(itemOnboardings.batchId, batchId),
+            sql`${itemOnboardings.updatedAt} = ${input.afterStamp}::timestamptz`,
+          ),
+        )
+        .returning(STAMP),
+    );
+    await this.reload();
+    return written === undefined
+      ? { status: "STAYED", code: "CHANGED", afterStamp: null }
+      : { status: "UNDONE", code: null, afterStamp: written.stamp };
   }
 
   /**
@@ -2184,7 +3544,7 @@ export class ItemOnboardingActor
     await this.tx(async (tx) => {
       await tx
         .update(itemOnboardings)
-        .set({ status: "DISCARDED", updatedAt: new Date() })
+        .set({ status: "DISCARDED", ...byHand() })
         .where(eq(itemOnboardings.id, this.key));
     });
     await this.reload();
@@ -2599,6 +3959,9 @@ export class ItemOnboardingActor
         ...result.defaults,
         [CATALOG_CANDIDATES_KEY]: previous[CATALOG_CANDIDATES_KEY],
         [DUPLICATE_CHECKED_KEY]: previous[DUPLICATE_CHECKED_KEY] === true,
+        ...(REFUSED_ITEMS_KEY in previous
+          ? { [REFUSED_ITEMS_KEY]: previous[REFUSED_ITEMS_KEY] }
+          : {}),
       };
     } else if (closed) {
       defaults = result.defaults;

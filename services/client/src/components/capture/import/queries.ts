@@ -26,6 +26,7 @@ export const ImportMatchesQuery = graphql(
                     name
                     itemType
                     vintage
+                    maker
                     score
                   }
                 }

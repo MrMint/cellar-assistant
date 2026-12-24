@@ -15,7 +15,7 @@ import {
   useForm,
   useWatch,
 } from "react-hook-form";
-import { useMutation, useQuery } from "urql";
+import { useMutation } from "urql";
 import { AIDraftField } from "@/components/app/AIDraftField";
 import {
   AI,
@@ -42,6 +42,7 @@ import {
   NON_VINTAGE,
   staticOptionValues,
 } from "@/components/item-api/itemFormRules";
+import { useLeaveOnce } from "@/components/make/leave";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
@@ -54,7 +55,7 @@ import {
   UpdateItemMutation,
 } from "@/lib/api/items";
 import { unwrapResult } from "@/lib/api/result";
-import { useTypedEarly } from "@/lib/drafts/use-kept-draft";
+import { useKeptDraft } from "@/lib/drafts/use-kept-draft";
 import { feedback } from "@/lib/feedback";
 import { isDrafted } from "@/lib/forms/ai-draft";
 import {
@@ -90,8 +91,10 @@ import {
   slotPath,
   yearFromDate,
 } from "./itemFormLayout";
+import { KeptDraftNote } from "./KeptDraftNote";
 import { LoadingButton } from "./LoadingButton";
 import { confirmedFields } from "./parts/item-writes";
+import { useServerAnswer } from "./parts/server-answer";
 import { saveWords } from "./save-words";
 import { shownBrandOf } from "./shown-brand";
 
@@ -195,18 +198,23 @@ const suggestibleKeys = (type: ApiItemType): string[] =>
 export const ItemForm = ({
   id,
   type,
-  defaultValues,
+  defaultValues: current,
   onSavedHref,
   onSaved,
   surface = "page",
-  brand,
+  brand: currentBrand,
   correction,
   unconfirmed,
 }: ItemFormProps) => {
   const router = useRouter();
   const navigate = useNavigate();
+  const leaving = useLeaveOnce(navigate);
   const [, updateItem] = useMutation(UpdateItemMutation);
   const brands = useBrandChange(type, id);
+  // What it opened on, or last saved: a newer read of the item behind the
+  // form is not the person's edit (R-311).
+  const [defaultValues, setDefaultValues] = useState(current);
+  const [brand, setBrand] = useState(currentBrand);
   const withBrand = brand !== undefined;
   // The surface's rows; no Maker row for a caller that does not know the
   // item's brands.
@@ -229,24 +237,24 @@ export const ItemForm = ({
     }
   }
 
+  /** The same as the fields show it: years for dates. */
+  const [opened, setOpened] = useState<ItemFormValues>({
+    ...defaultValues,
+    attributes: { ...defaultValues.attributes, ...yearDefaults },
+  });
   const {
     control,
     handleSubmit,
     getValues,
+    reset,
     setValue,
     setError,
     clearErrors,
     formState: { isSubmitting, errors },
   } = useForm<ItemFormValues>({
-    defaultValues: {
-      ...defaultValues,
-      attributes: { ...defaultValues.attributes, ...yearDefaults },
-    },
+    defaultValues: opened,
   });
   const watched = useWatch({ control });
-  // H-125: what was typed before the page woke up.
-  const formRef = useRef<HTMLFormElement>(null);
-  useTypedEarly(formRef);
 
   /** What a path holds now — the brand lives outside react-hook-form. */
   const valueAt = (path: string): string => {
@@ -269,10 +277,58 @@ export const ItemForm = ({
   const initialAt = (path: string): string => {
     if (path === "brandName") return shownBrand?.name ?? "";
     if (path.startsWith("attributes.")) {
-      const key = path.slice("attributes.".length);
-      return yearDefaults[key] ?? defaultValues.attributes[key] ?? "";
+      return opened.attributes[path.slice("attributes.".length)] ?? "";
     }
-    return defaultValues[path as "name" | "description" | "country"] ?? "";
+    return opened[path as "name" | "description" | "country"] ?? "";
+  };
+
+  // XC-2 (L7): only what was changed is kept, by path, so an item changed
+  // elsewhere meanwhile is not put back by it. The sheet draws fewer fields
+  // than the page, and must not open on one it can't show.
+  const typed = Object.fromEntries(
+    shownPaths
+      .map((path) => [path, valueAt(path)] as const)
+      .filter(([path, value]) => value !== initialAt(path)),
+  );
+  // H-125: it also hears what was typed before the page woke up.
+  const formRef = useRef<HTMLFormElement>(null);
+  const { restored, forget } = useKeptDraft(
+    `item:${surface}:${id}`,
+    Object.keys(typed).length === 0 ? null : typed,
+    (kept, now) => {
+      const fields: Record<string, unknown> = {
+        ...(kept as object | null),
+        ...(now as object | null),
+      };
+      const at = (path: string): string => {
+        const value = fields[path];
+        return typeof value === "string" ? value : initialAt(path);
+      };
+      reset(
+        {
+          name: at("name"),
+          description: at("description"),
+          country: at("country"),
+          attributes: {
+            ...opened.attributes,
+            ...Object.fromEntries(
+              shownPaths
+                .filter((path) => path.startsWith("attributes."))
+                .map((path) => [path.slice("attributes.".length), at(path)]),
+            ),
+          },
+        },
+        { keepDefaultValues: true },
+      );
+      setBrandName(at("brandName"));
+      return kept !== null;
+    },
+    formRef,
+  );
+  const discard = () => {
+    forget();
+    reset(opened, { keepDefaultValues: true });
+    setBrandName(shownBrand?.name ?? "");
   };
   // Confirmed with "Looks right", or edited: either clears the mark for good
   // (editing it back does not bring the mark back).
@@ -514,6 +570,7 @@ export const ItemForm = ({
       unconfirmed ?? [],
       new Set([...Array.from(settled), ...edited]),
     );
+    const leaveSaved = leaving.begin();
     const response = await updateItem({
       itemId: id,
       type,
@@ -547,6 +604,9 @@ export const ItemForm = ({
       });
       return;
     }
+    // Saved is no longer typed, however the server tidied it (R-312).
+    setDefaultValues({ ...values, attributes });
+    setOpened(values);
     if (withBrand) {
       const changed = await brands.change(shownBrand, brandName);
       if (!changed.ok) {
@@ -556,11 +616,18 @@ export const ItemForm = ({
         });
         return;
       }
+      const now = changed.changed ? changed.to : shownBrand;
+      setBrand(now);
+      setBrandName(now?.name ?? "");
     }
+    forget();
     if (onSaved !== undefined) {
       onSaved();
     } else if (onSavedHref !== undefined) {
-      navigate.push(onSavedHref);
+      // Back, not on to the item again: its Back would reopen this form
+      // (R-544). It refreshes the page behind itself.
+      leaveSaved(onSavedHref);
+      return;
     }
     router.refresh();
   };
@@ -635,6 +702,9 @@ export const ItemForm = ({
       >
         <div className="flex flex-col gap-8">
           <div className="flex flex-col gap-4">
+            {restored && (
+              <KeptDraftNote disabled={isSubmitting} onDiscard={discard} />
+            )}
             {rows.map((row) =>
               row.length === 1 ? (
                 <Fragment key={slotPath(row[0])}>{slot(row[0])}</Fragment>
@@ -667,8 +737,12 @@ export const ItemForm = ({
               on the tab bar (FI2-2), not a tab bar's height above it. */}
           <div
             className={cn(
-              "sticky bottom-0 z-10 -mx-4 flex gap-3 px-4 py-3",
-              surface === "page" ? "bg-background" : "bg-surface-1",
+              "sticky z-10 -mx-4 flex gap-3 px-4 py-3",
+              // R-480: a sticky foot stops at the scroller's padding, so on
+              // the page it goes 16 further, onto the tab bar.
+              surface === "page"
+                ? "-bottom-4 -mb-4 bg-background"
+                : "bottom-0 bg-surface-1",
             )}
             data-slot="item-form-footer"
           >
@@ -851,56 +925,58 @@ export function ItemEditSheet({
   itemId: string;
   type: ApiItemType;
 }) {
+  // R-314: each opening, and each item, reads for itself.
+  const [opening, setOpening] = useState({ open, count: 0 });
+  if (opening.open !== open) {
+    setOpening({ open, count: opening.count + (open ? 1 : 0) });
+  }
+  return (
+    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Edit item">
+      <div data-slot="item-edit-sheet">
+        <ItemEditRead
+          key={`${type}:${itemId}:${opening.count}`}
+          open={open}
+          itemId={itemId}
+          type={type}
+          onSaved={() => onOpenChange(false)}
+        />
+      </div>
+    </ResponsiveDialog>
+  );
+}
+
+/**
+ * One opening's read. The form mounts once, on the server's answers to this
+ * opening, and stays: a read after that is not what it opened on.
+ */
+function ItemEditRead({
+  open,
+  itemId,
+  type,
+  onSaved,
+}: {
+  open: boolean;
+  itemId: string;
+  type: ApiItemType;
+  onSaved: () => void;
+}) {
   const variables = { itemId, type };
-  const [summary] = useQuery({
-    query: ItemSummaryQuery,
-    variables,
+  const asked = {
+    showing: `${type}:${itemId}`,
     pause: !open,
-    requestPolicy: "cache-and-network",
-  });
-  const [extras] = useQuery({
-    query: ItemCorrectionQuery,
-    variables,
-    pause: !open,
-  });
-  const [unchecked] = useQuery({
-    query: ItemUncheckedFieldsQuery,
-    variables,
-    pause: !open,
-    requestPolicy: "cache-and-network",
-  });
-  // Each form mount starts from what the item holds when the sheet opens.
-  const [opened, setOpened] = useState(0);
-  useEffect(() => {
-    if (open) setOpened((n) => n + 1);
-  }, [open]);
+    requestPolicy: "network-only",
+  } as const;
+  const summary = useServerAnswer(ItemSummaryQuery, variables, asked);
+  const extras = useServerAnswer(ItemCorrectionQuery, variables, asked);
+  const unchecked = useServerAnswer(ItemUncheckedFieldsQuery, variables, asked);
+  const [form, setForm] = useState<Omit<
+    ItemFormProps,
+    "id" | "type" | "onSaved"
+  > | null>(null);
 
-  const read = unwrapResult(summary.data?.item, "QueryItemSuccess");
-  const waiting =
-    summary.data === undefined ||
-    (extras.fetching && extras.data === undefined) ||
-    (unchecked.fetching && unchecked.data === undefined);
-
-  let body: ReactNode;
-  if (summary.error !== undefined && summary.data === undefined) {
-    body = (
-      <p role="alert" className="t-body pb-4 text-danger">
-        Couldn’t read this item: {summary.error.message}
-      </p>
-    );
-  } else if (waiting) {
-    body = (
-      <p className="t-body inline-flex items-center gap-2 pb-4 text-ink-2">
-        <Spinner aria-hidden /> Reading the details…
-      </p>
-    );
-  } else if (!read.ok) {
-    body = (
-      <p role="alert" className="t-body pb-4 text-danger">
-        {read.error.message}
-      </p>
-    );
-  } else {
+  const waiting = summary === null || extras === null || unchecked === null;
+  const read = unwrapResult(summary?.data?.item, "QueryItemSuccess");
+  if (form === null && !waiting && read.ok) {
     const core = readFragment(ItemCoreFragment, read.data.data);
     const attributes = readFragment(
       ItemAttributesFragment,
@@ -908,45 +984,56 @@ export function ItemEditSheet({
     ) as unknown as Record<string, unknown>;
     // A failed read of the brand or the guesses leaves them out rather than
     // the form: it still edits the item's own columns.
-    const correction = unwrapResult(extras.data?.item, "QueryItemSuccess");
-    const checks = unwrapResult(unchecked.data?.item, "QueryItemSuccess");
+    const correction = unwrapResult(extras?.data?.item, "QueryItemSuccess");
+    const checks = unwrapResult(unchecked?.data?.item, "QueryItemSuccess");
     const tools = correction.ok ? correction.data.data.correction : null;
-    body = (
+    setForm({
+      defaultValues: {
+        name: core.name,
+        description: core.description ?? "",
+        country: core.country ?? "",
+        attributes: attributesFrom(attributes, type),
+      },
+      brand: correction.ok
+        ? shownBrandOf(
+            correction.data.data.brands.edges.map((edge) => edge.node),
+          )
+        : undefined,
+      unconfirmed: checks.ok ? checks.data.data.unconfirmedFields : [],
+      correction:
+        tools === null
+          ? null
+          : {
+              canRereadLabel: tools.canRereadLabel,
+              canSuggestDetails: tools.canSuggestDetails,
+            },
+    });
+  }
+
+  if (form !== null) {
+    return (
       <ItemForm
-        key={opened}
-        id={core.id}
+        id={itemId}
         type={type}
         surface="sheet"
-        defaultValues={{
-          name: core.name,
-          description: core.description ?? "",
-          country: core.country ?? "",
-          attributes: attributesFrom(attributes, type),
-        }}
-        onSaved={() => onOpenChange(false)}
-        brand={
-          correction.ok
-            ? shownBrandOf(
-                correction.data.data.brands.edges.map((edge) => edge.node),
-              )
-            : undefined
-        }
-        unconfirmed={checks.ok ? checks.data.data.unconfirmedFields : []}
-        correction={
-          tools === null
-            ? null
-            : {
-                canRereadLabel: tools.canRereadLabel,
-                canSuggestDetails: tools.canSuggestDetails,
-              }
-        }
+        onSaved={onSaved}
+        {...form}
       />
     );
   }
-
+  if (waiting) {
+    return (
+      <p className="t-body inline-flex items-center gap-2 pb-4 text-ink-2">
+        <Spinner aria-hidden /> Reading the details…
+      </p>
+    );
+  }
+  if (read.ok) return null;
   return (
-    <ResponsiveDialog open={open} onOpenChange={onOpenChange} title="Edit item">
-      <div data-slot="item-edit-sheet">{body}</div>
-    </ResponsiveDialog>
+    <p role="alert" className="t-body pb-4 text-danger">
+      {summary?.error === undefined
+        ? read.error.message
+        : `Couldn’t read this item: ${summary?.error.message}`}
+    </p>
   );
 }

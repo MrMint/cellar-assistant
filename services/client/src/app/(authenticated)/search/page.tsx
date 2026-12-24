@@ -82,7 +82,7 @@ export default async function Search({ searchParams }: SearchPageProps) {
 
   // One frame for every view, so the search box never remounts (N01).
   return (
-    <div className="mx-auto w-full max-w-[1320px] animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
+    <div className="mx-auto w-full max-w-[1320px] md:mx-0 md:px-4 animate-in fade-in-0 duration-(--ca-dur-medium) ease-enter">
       <SearchPageLayout
         urlQuery={query}
         header={

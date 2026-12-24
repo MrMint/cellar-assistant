@@ -253,6 +253,9 @@ describe("parseManifest", () => {
     assert.match(setupProblem("hover") ?? "", /hover names nothing/);
     assert.match(setupProblem("drag some") ?? "", /drag takes a count/);
     assert.match(setupProblem("drag 0") ?? "", /drag takes a count/);
+    assert.equal(setupProblem("choose cellar-200.csv"), null);
+    for (const wrong of ["choose", "choose nope.csv", "choose ../package.json"])
+      assert.match(setupProblem(wrong) ?? "", /choose takes a file/);
     assert.match(
       setupProblem("swipe left") ?? "",
       /swipe is not a setup action/,
@@ -292,6 +295,13 @@ describe("parseManifest", () => {
       problemsOf(manifest(entry({ route: undefined })))[0] ?? "",
       /no route/,
     );
+  });
+
+  it("takes why on a step with no route, and on no other", () => {
+    const why = "caught mid-air";
+    assert.deepEqual(problemsOf(manifest(entry({ route: null, why }))), []);
+    for (const bad of [{ why }, { route: null, why: " " }])
+      assert.match(problemsOf(manifest(entry(bad)))[0] ?? "", /^.*why says/);
   });
 
   it("refuses a step listed twice, and a file that is not a manifest", () => {

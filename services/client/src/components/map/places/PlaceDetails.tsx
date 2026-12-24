@@ -36,7 +36,18 @@ import {
 import { useQuery } from "urql";
 import { AppBar, type AppBarOverflowItem } from "@/components/app/AppBar";
 import { EmptyState } from "@/components/app/EmptyState";
-import { Directions, ICON_STROKE } from "@/components/app/icons";
+import {
+  Camera,
+  Delete,
+  Directions,
+  Edit,
+  ICON_STROKE,
+  Lists,
+  MapIcon,
+  Ranked,
+  RemoveFromList,
+} from "@/components/app/icons";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { ShareSheet } from "@/components/app/overlays/ShareSheet";
 import { Page } from "@/components/app/Page";
 import type { Band } from "@/components/app/parts/Rank";
@@ -349,11 +360,12 @@ export function PlaceDetails({
   const ownHeroPhoto = heroPhoto?.own ?? null;
   const shownPhotos = placeShownPhotos({ googlePhotos, userPhotos });
   const overflow: AppBarOverflowItem[] = [
-    { label: "Add a photo", onSelect: photos.openAdd },
+    { label: "Add a photo", icon: Camera, onSelect: photos.openAdd },
     ...(ownHeroPhoto
       ? [
           {
             label: "Remove your photo",
+            icon: Delete,
             onSelect: () => void photos.remove(ownHeroPhoto),
             destructive: true,
           },
@@ -363,20 +375,27 @@ export function PlaceDetails({
       ? [
           {
             label: "Edit place",
+            icon: Edit,
             onSelect: openEdit,
           },
         ]
-      : [{ label: "Add to a list", onSelect: openList }]),
+      : [{ label: "Add to a list", icon: Lists, onSelect: openList }]),
     {
       label: "Show on the map",
+      icon: MapIcon,
       onSelect: () => navigate.push(`/map?placeId=${placeData.id}`),
     },
     // F-201: the entry Your rank shows, on one of the viewer's own lists.
     ...(tierListEntries.length > 0
       ? [
-          { label: "Change the band", onSelect: () => setEntryMode("band") },
+          {
+            label: "Change the band",
+            icon: Ranked,
+            onSelect: () => setEntryMode("band"),
+          },
           {
             label: "Remove from list",
+            icon: RemoveFromList,
             onSelect: () => void removeFromList(),
             destructive: true,
           },
@@ -388,6 +407,7 @@ export function PlaceDetails({
       ? [
           {
             label: "Delete place",
+            icon: Delete,
             onSelect: () => setDeleteOpen(true),
             destructive: true,
           },
@@ -677,6 +697,9 @@ export function PlaceDetails({
         {!pane && <PlaceAppBar name={placeData.name} overflow={overflow} />}
         <div data-slot="place-head" className="flex flex-col">
           {heroBlock}
+          {/* R-481: under the name, clear of the hero, which is pulled up
+              over the shell's own strip. */}
+          {!pane && <OfflineStrip placed className="pt-3" />}
           {intro}
         </div>
         {reviewCard}

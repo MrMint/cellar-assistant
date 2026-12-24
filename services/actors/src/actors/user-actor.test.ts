@@ -14,10 +14,13 @@
  * database* (A6, `../auth/README.md`) and the harness runs inside one
  * rolled-back transaction on the main one.
  */
+import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type {
   ActorError,
+  BatchAction,
   Ctx,
+  ItemRef,
   Page,
   PageArgs,
 } from "@cellar-assistant/contracts";
@@ -25,6 +28,7 @@ import {
   adminCtx,
   anonymousCtx,
   ConflictError,
+  draftFinishBatchId,
   ForbiddenError,
   NO_AI_CAPABILITIES,
   NotFoundError,
@@ -32,15 +36,20 @@ import {
   pageArgs,
   parseInviteToken,
   systemCtx,
+  tonightEndsAt,
   userCtx,
   ValidationError,
 } from "@cellar-assistant/contracts";
 import {
+  batchEntries,
+  drinkTonightSkips,
   files,
   friendInvites,
   friendRequests,
   friends,
   itemFavorites,
+  itemOnboardings,
+  jobs,
   outbox,
   places,
   recipes,
@@ -54,6 +63,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { setAiCapabilities } from "../lib/ai/capabilities.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import type { ProfileFields, ProfileStore } from "../lib/profile-store.ts";
+import { seedBeer, seedWine } from "../lib/search-testing.ts";
 import {
   activate,
   closeTestDb,
@@ -2990,6 +3000,426 @@ describe.skipIf(skip)(
 );
 
 /* -------------------------------------------------------------------------- */
+/* qa2: Drink tonight's skips, and the last batch                               */
+/* -------------------------------------------------------------------------- */
+
+describe.skipIf(skip)("Drink tonight's skips", () => {
+  const timeZone = "Europe/Paris";
+  const skipRows = async (db: DbOrTx, userId: string) =>
+    await db
+      .select()
+      .from(drinkTonightSkips)
+      .where(eq(drinkTonightSkips.userId, userId));
+
+  it("skips a drink until the next 5 am there, once however often asked", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const other = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const ctx = userCtx(me, "r");
+      const [wine, beer] = [await seedWine(db, me), await seedBeer(db, me)];
+      await db.insert(drinkTonightSkips).values([
+        {
+          userId: me,
+          itemType: "TEA",
+          itemId: randomUUID(),
+          until: new Date(Date.now() - 1_000),
+        },
+        {
+          userId: other,
+          itemType: "TEA",
+          itemId: randomUUID(),
+          until: new Date(Date.now() - 1_000),
+        },
+      ]);
+
+      const before = new Date();
+      expect(await actor.skipTonight(ctx, { item: wine, timeZone })).toBe(1);
+      const [row] = await skipRows(db, me);
+      expect([
+        tonightEndsAt(before, timeZone).getTime(),
+        tonightEndsAt(new Date(), timeZone).getTime(),
+      ]).toContain(row?.until.getTime());
+      // The ended one went; another person's is not this actor's to sweep.
+      expect(await skipRows(db, me)).toHaveLength(1);
+      expect(await skipRows(db, other)).toHaveLength(1);
+
+      const upper = { type: wine.type, id: wine.id.toUpperCase() };
+      expect(await actor.skipTonight(ctx, { item: upper, timeZone })).toBe(1);
+      expect(await actor.skipTonight(ctx, { item: beer, timeZone })).toBe(2);
+
+      expect(await actor.unskipTonight(ctx, wine)).toBe(1);
+      expect(await actor.unskipTonight(ctx, wine)).toBe(1);
+      expect(await actor.clearTonightSkips(ctx)).toBe(0);
+      expect(await actor.clearTonightSkips(ctx)).toBe(0);
+      expect(await skipRows(db, other)).toHaveLength(1);
+    });
+  });
+
+  it("is nobody else's to change, and takes only a drink there is", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const friend = await seedUser(db);
+      await db.insert(friends).values([
+        { userId: me, friendId: friend },
+        { userId: friend, friendId: me },
+      ]);
+      const wine = await seedWine(db, me);
+      const actor = await activate(createActor(UserActor, me, db));
+      await actor.skipTonight(userCtx(me, "r"), { item: wine, timeZone });
+      for (const ctx of [
+        userCtx(friend, "r"),
+        userCtx(await seedUser(db), "r"),
+        anonymousCtx("r"),
+        adminCtx(friend, "r"),
+      ]) {
+        for (const call of [
+          () => actor.skipTonight(ctx, { item: wine, timeZone }),
+          () => actor.unskipTonight(ctx, wine),
+          () => actor.clearTonightSkips(ctx),
+          () => actor.lastBatch(ctx, {}),
+        ]) {
+          await expect(call()).rejects.toBeInstanceOf(ForbiddenError);
+        }
+      }
+      expect(await skipRows(db, me)).toHaveLength(1);
+
+      const ctx = userCtx(me, "r");
+      const call = (item: unknown) =>
+        actor.skipTonight(ctx, { item: item as ItemRef, timeZone });
+      await expect(
+        call({ type: "WINE", id: randomUUID() }),
+      ).rejects.toBeInstanceOf(NotFoundError);
+      await expect(call({ type: "BEER", id: wine.id })).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      for (const bad of [
+        { type: "MEAD", id: wine.id },
+        { type: "WINE", id: "x" },
+        null,
+      ]) {
+        await expect(call(bad)).rejects.toBeInstanceOf(ValidationError);
+      }
+    });
+  });
+});
+
+describe.skipIf(skip)("lastBatch", () => {
+  type Entry = {
+    readonly status: string;
+    readonly code?: string;
+    readonly from?: string;
+    readonly to?: string;
+  };
+  const seedBatch = async (
+    db: DbOrTx,
+    createdBy: string,
+    hoursAgo: number,
+    entries: readonly Entry[],
+    more: {
+      action?: string;
+      status?: string;
+      kind?: string;
+      /** When the run ended, of one an undo has begun on. */
+      ranHoursAgo?: number;
+      id?: string;
+      only?: readonly string[] | null;
+    } = {},
+  ): Promise<string> => {
+    const [job] = await db
+      .insert(jobs)
+      .values({
+        ...(more.id === undefined ? {} : { id: more.id }),
+        kind: more.kind ?? "bottle-batch",
+        status: more.status ?? "completed",
+        payload: {
+          action: more.action ?? "MOVE",
+          ...(more.only === undefined ? {} : { only: more.only }),
+        },
+        createdBy,
+        // `hoursAgo` the run ended; it was begun long before.
+        createdAt: new Date(Date.now() - (hoursAgo + 30) * 3_600_000),
+        finishedAt:
+          more.status === "running" || more.status === "pending"
+            ? null
+            : new Date(Date.now() - hoursAgo * 3_600_000),
+        ...(more.ranHoursAgo === undefined
+          ? {}
+          : {
+              cursor: {
+                batch: 0,
+                value: {
+                  phase: "UNDO",
+                  ranAt: new Date(
+                    Date.now() - more.ranHoursAgo * 3_600_000,
+                  ).toISOString(),
+                },
+              },
+            }),
+      })
+      .returning({ id: jobs.id });
+    if (job === undefined) throw new Error("no job");
+    if (entries.length > 0) {
+      await db.insert(batchEntries).values(
+        entries.map((entry, seq) => ({
+          batchId: job.id,
+          seq,
+          kind: "BOTTLE",
+          status: entry.status,
+          code: entry.code ?? null,
+          fromCellarId: entry.from ?? null,
+          toCellarId: entry.to ?? null,
+        })),
+      );
+    }
+    return job.id;
+  };
+  const done = { status: "DONE" };
+
+  it("names the one left stopped behind it too (LB26)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const both = async () => {
+        const args = { actions: ["CONFIRM_DRAFTS", "IMPORT"] } as const;
+        const ctx = userCtx(me, "r");
+        return [
+          await actor.lastBatch(ctx, args),
+          await actor.lastBatch(ctx, { ...args, stopped: true }),
+        ];
+      };
+      expect(await both()).toEqual([null, null]);
+      const left = [done, { status: "PENDING" }];
+      const stopped = await seedBatch(db, me, 20, left, {
+        action: "IMPORT",
+        status: "cancelled",
+      });
+      expect(await both()).toEqual([stopped, null]);
+      const newer = await seedBatch(db, me, 1, [done], { action: "IMPORT" });
+      expect(await both()).toEqual([newer, stopped]);
+      // Neither one with none left nor one of another kind is it.
+      await seedBatch(db, me, 10, [done], {
+        action: "IMPORT",
+        status: "cancelled",
+      });
+      await seedBatch(db, me, 10, left, { status: "cancelled" });
+      expect(await both()).toEqual([newer, stopped]);
+      // It goes on, and then it is over.
+      const now = (status: string) =>
+        db.update(jobs).set({ status }).where(eq(jobs.id, stopped));
+      await now("running");
+      expect(await both()).toEqual([newer, stopped]);
+      await now("completed");
+      expect(await both()).toEqual([newer, null]);
+
+      // Its drafts, once added some other way, are not left either.
+      const [draft] = await db
+        .insert(itemOnboardings)
+        .values({ userId: me, itemType: "WINE", status: "NEEDS_DETAILS" })
+        .returning({ id: itemOnboardings.id });
+      const drafts = await seedBatch(db, me, 12, [], {
+        action: "CONFIRM_DRAFTS",
+        status: "cancelled",
+      });
+      await db.insert(batchEntries).values({
+        batchId: drafts,
+        seq: 0,
+        kind: "DRAFT",
+        status: "PENDING",
+        subjectId: draft?.id,
+      });
+      expect(await both()).toEqual([newer, drafts]);
+      await db
+        .update(itemOnboardings)
+        .set({ status: "CONFIRMED" })
+        .where(eq(itemOnboardings.id, draft?.id ?? ""));
+      expect(await both()).toEqual([newer, null]);
+    });
+  });
+
+  it("passes over the stopped ones put away, never over the last (LB47)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const behind = (...except: string[]) =>
+        actor.lastBatch(userCtx(me, "r"), { stopped: true, except });
+      const left = [done, { status: "PENDING" }];
+      const cancelled = { action: "IMPORT", status: "cancelled" };
+      const first = await seedBatch(db, me, 20, left, cancelled);
+      const second = await seedBatch(db, me, 10, left, cancelled);
+      expect(await behind()).toBe(first);
+      expect(await behind(second)).toBe(first);
+      const last = await seedBatch(db, me, 1, [done], { action: "IMPORT" });
+      expect(await behind()).toBe(second);
+      expect(await behind(second.toUpperCase())).toBe(first);
+      expect(await behind(last, second)).toBe(first);
+      expect(await behind(second, first)).toBeNull();
+      await expect(behind("home")).rejects.toThrow(ValidationError);
+      await expect(
+        behind(...Array.from({ length: 101 }, () => randomUUID())),
+      ).rejects.toThrow(ValidationError);
+    });
+  });
+
+  it("is my newest of the last day that is running or can be undone", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const other = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const last = () => actor.lastBatch(userCtx(me, "r"), {});
+      expect(await last()).toBeNull();
+
+      await seedBatch(db, me, 24.1, [done]);
+      expect(await last()).toBeNull();
+      const old = await seedBatch(db, me, 23.9, [done]);
+      expect(await last()).toBe(old);
+
+      // None of these has anything an undo could do.
+      await seedBatch(db, other, 1, [done]);
+      await seedBatch(db, me, 1, [done], { kind: "other" });
+      await seedBatch(db, me, 1, [{ status: "UNDONE" }]);
+      await seedBatch(db, me, 1, [{ status: "STAYED", code: "CHANGED" }]);
+      await seedBatch(db, me, 1, [{ status: "SKIPPED" }, { status: "FAILED" }]);
+      await seedBatch(db, me, 1, [{ status: "PENDING" }], {
+        status: "pending",
+      });
+      expect(await last()).toBe(old);
+
+      const stayed = await seedBatch(db, me, 5, [
+        { status: "UNDONE" },
+        { status: "STAYED", code: "CELLAR_GONE" },
+      ]);
+      expect(await last()).toBe(stayed);
+      const stopped = await seedBatch(
+        db,
+        me,
+        4,
+        [done, { status: "PENDING" }],
+        { status: "cancelled" },
+      );
+      expect(await last()).toBe(stopped);
+      const running = await seedBatch(db, me, 3, [{ status: "PENDING" }], {
+        status: "running",
+      });
+      expect(await last()).toBe(running);
+      expect(await last()).toBe(running);
+    });
+  });
+
+  it("passes over one drink's own Add new, not To finish's Add of one (R-385)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const cellarId = randomUUID();
+      const last = (actions: readonly BatchAction[]) =>
+        actor.lastBatch(userCtx(me, "r"), { cellarId, actions });
+      const list = () => last(["MOVE", "FINISH", "CONFIRM_DRAFTS", "IMPORT"]);
+      const toFinish = () => last(["CONFIRM_DRAFTS", "IMPORT"]);
+      const bottle = { ...done, to: cellarId };
+      const many = await seedBatch(db, me, 5, [bottle, bottle], {
+        action: "CONFIRM_DRAFTS",
+        only: null,
+      });
+      const move = await seedBatch(db, me, 4, [bottle, bottle]);
+
+      // Add new, also after an Undo, and one still going or cut short.
+      for (const [reopenCount, status] of [
+        [0, "completed"],
+        [3, "completed"],
+        [0, "running"],
+        [0, "cancelled"],
+      ] as const) {
+        const draft = randomUUID();
+        await seedBatch(db, me, 1, Array(6).fill(bottle), {
+          action: "CONFIRM_DRAFTS",
+          status,
+          id: draftFinishBatchId(draft, reopenCount),
+          only: [draft.toUpperCase()],
+        });
+        expect(await list()).toBe(move);
+        expect(await toFinish()).toBe(many);
+        expect(await actor.lastBatch(userCtx(me, "r"), {})).toBe(move);
+      }
+
+      const one = await seedBatch(db, me, 1, [bottle], {
+        action: "CONFIRM_DRAFTS",
+        only: [randomUUID()],
+      });
+      expect(await list()).toBe(one);
+      expect(await toFinish()).toBe(one);
+    });
+  });
+
+  it("counts the day from when the run ended, as Undo does (H-176)", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const last = () => actor.lastBatch(userCtx(me, "r"), {});
+      const stayed = { status: "STAYED", code: "CELLAR_GONE" };
+      // An undo that ended an hour ago, of a run that ended yesterday.
+      await seedBatch(db, me, 1, [stayed], { ranHoursAgo: 24.1 });
+      expect(await last()).toBeNull();
+      const undone = await seedBatch(db, me, 1, [stayed], { ranHoursAgo: 23 });
+      expect(await last()).toBe(undone);
+      const stopped = await seedBatch(db, me, 90, [{ status: "PENDING" }], {
+        status: "cancelled",
+      });
+      expect(await actor.lastBatch(userCtx(me, "r"), {})).toBe(undone);
+      await db.delete(jobs).where(eq(jobs.id, undone));
+      expect(await last()).toBe(stopped);
+      const running = await seedBatch(db, me, 80, [{ status: "PENDING" }], {
+        status: "running",
+      });
+      expect(await last()).toBe(running);
+    });
+  });
+
+  it("narrows to a cellar a bottle left or went to, and to actions", async () => {
+    await withTestDb(async (db) => {
+      const me = await seedUser(db);
+      const actor = await activate(createActor(UserActor, me, db));
+      const ctx = userCtx(me, "r");
+      const [a, b, c] = [randomUUID(), randomUUID(), randomUUID()];
+      const move = await seedBatch(db, me, 3, [{ ...done, from: a, to: b }]);
+      const finish = await seedBatch(
+        db,
+        me,
+        2,
+        // What stayed in `a` is no reason to offer an undo there.
+        [
+          { ...done, from: c },
+          { status: "FAILED", from: a },
+        ],
+        { action: "FINISH" },
+      );
+      const drafts = await seedBatch(db, me, 1, [done], {
+        action: "SET_DRAFTS",
+      });
+
+      expect(await actor.lastBatch(ctx, { cellarId: a })).toBe(move);
+      expect(await actor.lastBatch(ctx, { cellarId: b.toUpperCase() })).toBe(
+        move,
+      );
+      expect(await actor.lastBatch(ctx, { cellarId: c })).toBe(finish);
+      expect(await actor.lastBatch(ctx, { cellarId: randomUUID() })).toBeNull();
+      expect(await actor.lastBatch(ctx, { actions: ["MOVE"] })).toBe(move);
+      // SET_DRAFTS only when it is named.
+      expect(await actor.lastBatch(ctx, {})).toBe(finish);
+      expect(await actor.lastBatch(ctx, { actions: [] })).toBe(finish);
+      expect(await actor.lastBatch(ctx, { actions: ["SET_DRAFTS"] })).toBe(
+        drafts,
+      );
+      await expect(
+        actor.lastBatch(ctx, { cellarId: "home" }),
+      ).rejects.toBeInstanceOf(ValidationError);
+      await expect(
+        actor.lastBatch(ctx, { actions: ["EAT" as never] }),
+      ).rejects.toBeInstanceOf(ValidationError);
+    });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
 /* Static guard — §2.1's "no AI or external call inside a UserActor turn"      */
 /* -------------------------------------------------------------------------- */
 
@@ -3037,6 +3467,9 @@ describe("UserActor makes no external call (§2.1, B4 acceptance)", () => {
       // Pure: a module-local registry `installAI` fills at boot (N07); its
       // only import is the contracts package.
       "../lib/ai/capabilities.ts",
+      // R-332: `mayGoBackNow`, a SQL fragment for `lastBatch`, guarded import
+      // by import in `no-external-calls.test.ts`.
+      "../lib/batch/again.ts",
       // X18: `cellarOwnedBySql`, a SQL fragment for the Me hub's counts —
       // guarded import by import in `no-external-calls.test.ts`.
       "../lib/cellar-ownership.ts",

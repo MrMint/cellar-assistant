@@ -122,27 +122,37 @@ export function openAddOr(
   else navigate(CAPTURE_HREF);
 }
 
+/** Inputs that are pressed, not typed in (R-411). */
+const PRESSED =
+  "input:is([type='checkbox'], [type='radio'], [type='button'], [type='submit'], [type='reset'])";
+
 /** Whether a key was typed somewhere text goes. */
 export const isTyping = (target: EventTarget | null): boolean => {
   if (typeof Element === "undefined" || !(target instanceof Element)) {
     return false;
   }
-  if (target.closest("input, textarea, select, [contenteditable='true']")) {
-    return true;
-  }
-  return false;
+  const field = target.closest(
+    "input, textarea, select, [contenteditable='true']",
+  );
+  return field !== null && !field.matches(PRESSED);
 };
 
 /**
  * Enter and Space on a focused control are the control's: they press the
- * button or follow the link (F-90), never a screen's key.
+ * button, tick the box or follow the link (F-90), never a screen's key. So
+ * are the arrows on a radio, which choose the next one.
  */
-const pressesControl = (key: string, target: EventTarget | null): boolean =>
-  (key === "Enter" || key === " ") &&
-  typeof Element !== "undefined" &&
-  target instanceof Element &&
-  target.closest("button, a[href], summary, [role='button'], [role='link']") !==
-    null;
+const pressesControl = (key: string, target: EventTarget | null): boolean => {
+  if (typeof Element === "undefined" || !(target instanceof Element))
+    return false;
+  if (key === "Enter" || key === " ")
+    return (
+      target.closest(
+        `button, a[href], summary, [role='button'], [role='link'], ${PRESSED}`,
+      ) !== null
+    );
+  return key.startsWith("Arrow") && target.matches("input[type='radio']");
+};
 
 /** Whether the key landed inside an open dialog (a sheet, a popover). */
 const inDialog = (target: EventTarget | null): boolean =>

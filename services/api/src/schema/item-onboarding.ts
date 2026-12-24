@@ -17,23 +17,29 @@
 import { randomUUID } from "node:crypto";
 import type {
   ConfirmOnboardingInput as ConfirmOnboardingInputType,
-  ConfirmOnboardingResult,
   ItemOnboardingDto,
   ItemRef,
   ResolveOnboardingResultDto,
   SaveDraftFields,
   SaveDraftInput as SaveDraftInputType,
+  ToFinishArgs,
   ToFinishMenuMatchDto,
   ToFinishReason,
+  ToFinishRowDto,
+  ToFinishSummaryDto,
 } from "@cellar-assistant/contracts";
 import {
   ConflictError,
   DRAFT_IMAGE_BATCH_MAX_IDS,
+  DRAFT_NEEDS,
   DraftsCollectionActorDescriptor,
   draftImageBatchActorId,
+  draftNeedOf,
   duplicateCheckedOf,
   ITEM_ATTRIBUTE_KEY,
   ItemOnboardingActorDescriptor,
+  isKindUnknown,
+  isWhichOne,
   itemActorId,
   itemAttributeSpec,
   NON_VINTAGE,
@@ -43,6 +49,7 @@ import {
   offsetPage,
   onboardingCandidatesOf,
   parseItemActorId,
+  REFUSED_ITEMS_KEY,
   REVERSE_EDGE_MAX_PARENTS,
   readDefaultsOf,
   smartTitleCase,
@@ -55,10 +62,13 @@ import {
 } from "@cellar-assistant/contracts";
 import DataLoader from "dataloader";
 import type { ApiContext } from "../context.ts";
+import { BatchCellarConnection } from "./batch-cellar.ts";
 import { builder } from "./builder.ts";
+import { type FinishedDraft, finishDraft } from "./finish-draft.ts";
 import { ItemInterface, ItemTypeEnum } from "./item.ts";
 import { connectionFromPage, toPageArgs } from "./pagination.ts";
 import { present } from "./patch.ts";
+import { PlaceStubType } from "./tier-list.ts";
 import { Viewer } from "./viewer.ts";
 
 const OnboardingStatusEnum = builder.enumType("OnboardingStatus", {
@@ -176,7 +186,7 @@ const ItemOnboardingSourceEnum = builder.enumType("ItemOnboardingSource", {
   values: ONBOARDING_SOURCES,
 });
 
-const VintageAnswerEnum = builder.enumType("VintageAnswer", {
+export const VintageAnswerEnum = builder.enumType("VintageAnswer", {
   description:
     "SV-B: a draft's answer to “which vintage?”. `NON_VINTAGE` is the " +
     "answer “No vintage”; `UNANSWERED` is no answer yet. Both read as a " +
@@ -214,6 +224,17 @@ const OnboardingCandidateConnection = builder.connectionObject(
   { name: "OnboardingCandidateEdge" },
 );
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const refusedItemIdsOf = (defaults: string | null): string[] => {
+  const stored: unknown = defaults === null ? null : JSON.parse(defaults);
+  const ids = isRecord(stored) ? stored[REFUSED_ITEMS_KEY] : null;
+  return Array.isArray(ids)
+    ? ids.filter((id): id is string => typeof id === "string")
+    : [];
+};
+
 /**
  * The stored candidates the viewer can load, in order: one `Item` loader
  * batch, so the `item` field after it reads the same cards. A candidate whose
@@ -239,6 +260,15 @@ const visibleCandidates = async (
       : [{ key, confidence: candidate.confidence }];
   });
 };
+
+const DraftNeedEnum = builder.enumType("DraftNeed", {
+  description:
+    "What a draft still needs, the first that applies in this order. PHOTO: " +
+    "the label could not be read. CHECK_NAME: a name read off a photo that " +
+    "nobody has confirmed. NO_KIND: no kind, or no style where the kind must " +
+    "have one.",
+  values: DRAFT_NEEDS,
+});
 
 export const ItemOnboardingType = builder
   .objectRef<ItemOnboardingDto>("ItemOnboarding")
@@ -269,9 +299,23 @@ export const ItemOnboardingType = builder
           "not to this schema — the actor stores it verbatim. The catalogue " +
           "look-alikes stored beside it are `candidates`, not part of this.",
         resolve: (onboarding) => {
-          const read = readDefaultsOf(onboarding.defaults);
-          return read === null ? null : JSON.parse(read);
+          const text = readDefaultsOf(onboarding.defaults);
+          return text === null ? null : JSON.parse(text);
         },
+      }),
+      kindUnknown: t.boolean({
+        description:
+          "Its `itemType` only fills the column: the read or the import row " +
+          "named no kind, and nobody has chosen one since.",
+        resolve: (onboarding) =>
+          isKindUnknown(onboarding.defaults) ||
+          toFinishReasonOf(onboarding, false) === "UNKNOWN_KIND",
+      }),
+      refusedItemIds: t.idList({
+        description:
+          "The catalogue items you turned down for this draft, by None of " +
+          "these or Not this. Don't offer them for it again.",
+        resolve: (onboarding) => refusedItemIdsOf(onboarding.defaults),
       }),
       candidates: t.field({
         type: OnboardingCandidateConnection,
@@ -412,11 +456,45 @@ export const ItemOnboardingType = builder
           "not written yet), never that there is none.",
         resolve: (onboarding) => onboarding.itemId ?? null,
       }),
+      need: t.field({
+        type: DraftNeedEnum,
+        nullable: true,
+        description:
+          "What the draft still needs before it can go in, one at a time. " +
+          "Null: it is ready.",
+        // A To finish row carries its own: it knows the cellar is still theirs.
+        resolve: (onboarding: ItemOnboardingDto | ToFinishRowDto) =>
+          "need" in onboarding && onboarding.need !== undefined
+            ? onboarding.need
+            : draftNeedOf(onboarding),
+      }),
+      matchCount: t.int({
+        nullable: true,
+        description:
+          "How many catalog items a `WHICH_ONE` draft may be: one asks if it " +
+          "is that one, more ask which. Null when it asks neither.",
+        resolve: (onboarding) =>
+          isWhichOne(onboarding)
+            ? onboardingCandidatesOf(onboarding.defaults).length
+            : null,
+      }),
+      place: t.field({
+        type: PlaceStubType,
+        nullable: true,
+        description: "Where the bottle was got, kept while it is a draft.",
+        resolve: (onboarding) =>
+          onboarding.placeId === null ? null : { id: onboarding.placeId },
+      }),
+      photoTakenAt: t.expose("photoTakenAt", {
+        type: "DateTime",
+        nullable: true,
+        description: "When its label photo was taken, if the phone knew.",
+      }),
     }),
   });
 
 const ConfirmOnboardingResultType = builder
-  .objectRef<ConfirmOnboardingResult>("ConfirmedItemOnboarding")
+  .objectRef<FinishedDraft>("ConfirmedItemOnboarding")
   .implement({
     description:
       "What `confirmItemOnboarding` set in motion. The item, brand link and " +
@@ -455,6 +533,13 @@ const ConfirmOnboardingResultType = builder
           "nothing: the caller's own retry, or another tab or device.",
       }),
       barcode: t.exposeString("barcode", { nullable: true }),
+      batchId: t.id({
+        nullable: true,
+        description:
+          "With `keepPhoto`: the batch it went in as, for `undoBatch`. Null " +
+          "when it was finished some other way before.",
+        resolve: (result) => result.batchId ?? null,
+      }),
     }),
   });
 
@@ -491,6 +576,17 @@ const StartItemOnboardingInput = builder.inputType("StartItemOnboardingInput", {
         "asked (and charged) the type question, so the label read reuses its " +
         "answer. Leave it out when no router ran, as for a kind the person " +
         "picked.",
+    }),
+    placeId: t.id({
+      required: false,
+      description:
+        "Where the bottle was got: a place you may see. The draft keeps it, " +
+        "and its bottles get it.",
+    }),
+    photoTakenAt: t.field({
+      type: "DateTime",
+      required: false,
+      description: "When the label photo was taken, if the phone knows.",
     }),
   }),
 });
@@ -554,6 +650,14 @@ const ConfirmItemOnboardingInput = builder.inputType(
           "VH-11: with no `cellarId`, the person chose no cellar. Absent " +
           "keeps what the draft has.",
       }),
+      keepPhoto: t.boolean({
+        required: false,
+        description:
+          "R-402: its label photo goes on the drink and its bottles, for a " +
+          "caller that doesn't put it there itself. The draft then goes in " +
+          "as `confirmDrafts` adds it, and a drink the catalog has by now is " +
+          "not made again.",
+      }),
     }),
   },
 );
@@ -603,6 +707,19 @@ const SaveDraftInput = builder.inputType("SaveDraftInput", {
       description:
         "VH-11: with no `cellarId`, the person chose no cellar. Omitted " +
         "keeps what the draft has; a `cellarId` clears it.",
+    }),
+    placeId: t.id({
+      required: false,
+      description:
+        "Where the bottle was got: a place you may see. The draft keeps it, " +
+        "and its bottles get it. Omitted keeps what it has; null clears it.",
+    }),
+    photoTakenAt: t.field({
+      type: "DateTime",
+      required: false,
+      description:
+        "When the label photo was taken, if the phone knows. " +
+        "Omitted keeps what it has.",
     }),
   }),
 });
@@ -684,6 +801,12 @@ builder.mutationField("startItemOnboarding", (t) =>
           ...(args.input.routedItemType === undefined
             ? {}
             : { routedItemType: args.input.routedItemType }),
+          ...(present(args.input.placeId)
+            ? { placeId: String(args.input.placeId) }
+            : {}),
+          ...(present(args.input.photoTakenAt)
+            ? { photoTakenAt: args.input.photoTakenAt }
+            : {}),
         }),
   }),
 );
@@ -715,42 +838,47 @@ builder.mutationField("confirmItemOnboarding", (t) =>
       onboardingId: t.arg.id({ required: true }),
       input: t.arg({ type: ConfirmItemOnboardingInput, required: true }),
     },
-    resolve: (_root, args, context) =>
-      context
-        .actor(ItemOnboardingActorDescriptor, String(args.onboardingId))
-        .confirm({
-          itemId:
-            args.input.itemId === undefined || args.input.itemId === null
-              ? null
-              : String(args.input.itemId),
-          name: args.input.name ?? null,
-          description: args.input.description ?? null,
-          country: args.input.country ?? null,
-          attributes:
-            (args.input.attributes as Record<string, unknown> | null) ?? null,
-          brandName: args.input.brandName ?? null,
-          // Absent and `null` differ here (SV-B): absent lets a saved draft's
-          // own cellar stand; `null` files the item into no cellar.
-          ...(args.input.cellarId === undefined
-            ? {}
-            : {
-                cellarId:
-                  args.input.cellarId === null
-                    ? null
-                    : String(args.input.cellarId),
-              }),
-          cellarItemId:
-            args.input.cellarItemId === undefined ||
-            args.input.cellarItemId === null
-              ? null
-              : String(args.input.cellarItemId),
-          ...(args.input.confirmedFields === undefined ||
-          args.input.confirmedFields === null
-            ? {}
-            : { confirmedFields: args.input.confirmedFields }),
-          quantity: args.input.quantity ?? null,
-          noCellar: args.input.noCellar ?? null,
-        } satisfies ConfirmOnboardingInputType),
+    resolve: (_root, args, context): Promise<FinishedDraft> => {
+      const input = {
+        itemId:
+          args.input.itemId === undefined || args.input.itemId === null
+            ? null
+            : String(args.input.itemId),
+        name: args.input.name ?? null,
+        description: args.input.description ?? null,
+        country: args.input.country ?? null,
+        attributes:
+          (args.input.attributes as Record<string, unknown> | null) ?? null,
+        brandName: args.input.brandName ?? null,
+        // Absent and `null` differ here (SV-B): absent lets a saved draft's
+        // own cellar stand; `null` files the item into no cellar.
+        ...(args.input.cellarId === undefined
+          ? {}
+          : {
+              cellarId:
+                args.input.cellarId === null
+                  ? null
+                  : String(args.input.cellarId),
+            }),
+        cellarItemId:
+          args.input.cellarItemId === undefined ||
+          args.input.cellarItemId === null
+            ? null
+            : String(args.input.cellarItemId),
+        ...(args.input.confirmedFields === undefined ||
+        args.input.confirmedFields === null
+          ? {}
+          : { confirmedFields: args.input.confirmedFields }),
+        quantity: args.input.quantity ?? null,
+        noCellar: args.input.noCellar ?? null,
+      } satisfies ConfirmOnboardingInputType;
+      const onboardingId = String(args.onboardingId);
+      return args.input.keepPhoto === true
+        ? finishDraft(context, onboardingId, input)
+        : context
+            .actor(ItemOnboardingActorDescriptor, onboardingId)
+            .confirm(input);
+    },
   }),
 );
 
@@ -811,9 +939,6 @@ const ItemOnboardingCandidateResolutionType = builder
       }),
     }),
   });
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /**
  * What "None of these" keeps the draft with: its own fields, else all the
@@ -896,11 +1021,15 @@ const resolveCandidate = async (
     );
   }
   if (itemId === null) {
+    const { fields, vintageAnswer } = keptByNone(onboarding);
+    // R-605: a save that doesn't say so refuses nothing (LB54).
+    const refusing = { ...fields, noneOfThese: true };
     const saved = await context
       .actor(ItemOnboardingActorDescriptor, onboardingId)
       .saveDraft({
         cellarId: onboarding.cellarId,
-        ...keptByNone(onboarding),
+        fields: refusing,
+        vintageAnswer,
         confirmedFields: onboarding.confirmedFields,
       });
     return { onboarding: saved, item: null };
@@ -985,6 +1114,18 @@ builder.mutationField("saveDraft", (t) =>
           vintageAnswer: args.input.vintageAnswer ?? null,
           quantity: args.input.quantity ?? null,
           noCellar: args.input.noCellar ?? null,
+          // As `cellarId`: left out keeps the draft's own; null is no place.
+          ...(args.input.placeId === undefined
+            ? {}
+            : {
+                placeId:
+                  args.input.placeId === null
+                    ? null
+                    : String(args.input.placeId),
+              }),
+          ...(args.input.photoTakenAt === undefined
+            ? {}
+            : { photoTakenAt: args.input.photoTakenAt }),
         } satisfies SaveDraftInputType),
   }),
 );
@@ -1048,6 +1189,7 @@ const ToFinishConnection = builder.connectionObject(
 const toFinishRows = async (
   cellarId: string | number | null | undefined,
   context: ApiContext,
+  narrowed: Omit<ToFinishArgs, "cellarId"> = {},
 ) => {
   const viewerId = context.ctx.viewerId;
   return viewerId === null
@@ -1057,7 +1199,7 @@ const toFinishRows = async (
           DraftsCollectionActorDescriptor,
           viewerCollectionActorId(viewerId),
         )
-        .toFinish(needsDetailsArgs(cellarId));
+        .toFinish({ ...needsDetailsArgs(cellarId), ...narrowed });
 };
 
 builder.queryField("toFinish", (t) =>
@@ -1073,14 +1215,109 @@ builder.queryField("toFinish", (t) =>
     args: {
       ...t.arg.connectionArgs(),
       cellarId: t.arg.id({ required: false }),
+      needs: t.arg({
+        type: [DraftNeedEnum],
+        required: false,
+        description: "Only drafts whose `need` is one of these.",
+      }),
+      ready: t.arg.boolean({
+        required: false,
+        description:
+          "True: only drafts that need nothing. False: only the others.",
+      }),
     },
     resolve: async (_root, args, context) =>
       connectionFromPage(
         offsetPage(
-          await toFinishRows(args.cellarId, context),
+          await toFinishRows(args.cellarId, context, {
+            ...(present(args.needs) ? { needs: args.needs } : {}),
+            ...(present(args.ready) ? { ready: args.ready } : {}),
+          }),
           toPageArgs(args),
         ),
       ),
+  }),
+);
+
+type DraftNeedCount = ToFinishSummaryDto["needs"][number];
+
+const DraftNeedCountType = builder
+  .objectRef<DraftNeedCount>("DraftNeedCount")
+  .implement({
+    fields: (t) => ({
+      need: t.field({ type: DraftNeedEnum, resolve: (row) => row.need }),
+      count: t.exposeInt("count", { description: "Drafts." }),
+    }),
+  });
+
+const DraftNeedCountConnection = builder.connectionObject(
+  { type: DraftNeedCountType, name: "DraftNeedCountConnection" },
+  { name: "DraftNeedCountEdge" },
+);
+
+const ToFinishSummaryType = builder
+  .objectRef<ToFinishSummaryDto>("ToFinishSummary")
+  .implement({
+    description:
+      "To finish's head: how many of your drafts are ready to go in, where " +
+      "they go, and what the others need.",
+    fields: (t) => ({
+      total: t.exposeInt("total", {
+        description: "Drafts, ready or not. Menu matches are not drafts.",
+      }),
+      readyDrinks: t.exposeInt("readyDrinks", {
+        description: "`confirmDrafts`' `expectedDrinks`.",
+      }),
+      readyBottles: t.exposeInt("readyBottles", {
+        description: "And its `expectedBottles`.",
+      }),
+      newDrinks: t.exposeInt("newDrinks", {
+        description: "Ready drafts whose drink the catalog lacks.",
+      }),
+      cellars: t.field({
+        type: BatchCellarConnection,
+        args: { ...t.arg.connectionArgs() },
+        description: "Where the ready bottles go, most first.",
+        resolve: (summary, args) =>
+          connectionFromPage(offsetPage(summary.cellars, toPageArgs(args))),
+      }),
+      needs: t.field({
+        type: DraftNeedCountConnection,
+        args: { ...t.arg.connectionArgs() },
+        description:
+          "Drafts by what they need, in `DraftNeed`'s order; one that no " +
+          "draft has is left out. One page holds them all.",
+        resolve: (summary, args) =>
+          connectionFromPage(offsetPage(summary.needs, toPageArgs(args))),
+      }),
+    }),
+  });
+
+const NOTHING_TO_FINISH: ToFinishSummaryDto = {
+  total: 0,
+  readyDrinks: 0,
+  readyBottles: 0,
+  newDrinks: 0,
+  cellars: [],
+  needs: [],
+};
+
+builder.queryField("toFinishSummary", (t) =>
+  t.field({
+    type: ToFinishSummaryType,
+    description:
+      "Counts over all your drafts, in every cellar. Zeros when signed out.",
+    resolve: (_root, _args, context) => {
+      const viewerId = context.ctx.viewerId;
+      return viewerId === null
+        ? NOTHING_TO_FINISH
+        : context
+            .actor(
+              DraftsCollectionActorDescriptor,
+              viewerCollectionActorId(viewerId),
+            )
+            .toFinishSummary();
+    },
   }),
 );
 

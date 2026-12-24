@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 
 import {
   RATING_STARS,
@@ -20,11 +20,17 @@ import { formatKitScore, StarGlyph } from "./parts/Stars";
 export type RatingInputProps = {
   value: number | null | undefined;
   onChange: (value: number) => void;
-  /** Clears the rating; when given, a "Clear rating" button shows beside a value. */
+  /** Clears the rating; when given, "Clear rating" is the row's `action` beside a value. */
   onClear?: () => void;
   disabled?: boolean;
   /** The group's accessible name. */
   label?: string;
+  /**
+   * A button at the row's right end (the check-in sheet's Clear, R-493), in
+   * place of Clear rating. With either, the score is drawn small, and not
+   * under 390 px, so the row stays one line.
+   */
+  action?: ReactNode;
   className?: string;
 };
 
@@ -51,6 +57,7 @@ export function RatingInput({
   onClear,
   disabled = false,
   label = "Your score",
+  action,
   className,
 }: RatingInputProps) {
   const {
@@ -87,13 +94,29 @@ export function RatingInput({
   /* Each commit the person makes pops the filled stars once (0: none yet). */
   const [pops, setPops] = useState(0);
   const fractions = starFractions(current);
+  const oneLine = action !== undefined || onClear !== undefined;
+  const end =
+    action ??
+    (onClear !== undefined && current !== null ? (
+      // R-581: "Clear" on a phone, where the stars leave no room for both.
+      <Button
+        variant="quiet-muted"
+        aria-label="Clear rating"
+        className="max-[429px]:w-15 max-[429px]:px-1"
+        onClick={clear}
+        disabled={disabled}
+      >
+        Clear<span className="max-[429px]:hidden"> rating</span>
+      </Button>
+    ) : null);
 
   return (
     <div
       data-slot="rating-input"
       data-disabled={disabled ? "" : undefined}
       className={cn(
-        "flex flex-wrap items-center gap-x-3 gap-y-1",
+        "flex max-w-full flex-wrap items-center gap-y-1",
+        oneLine ? "gap-x-2" : "gap-x-3",
         disabled && "opacity-40",
         className,
       )}
@@ -109,7 +132,10 @@ export function RatingInput({
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
         onPointerCancel={onPointerCancel}
-        className="touch-none-select inline-flex touch-pan-y"
+        // The stars grow with the text, and give that back where five of them
+        // would run off the row (H-190). They never wrap: a sweep reads the
+        // rating off the row's width.
+        className="touch-none-select inline-flex min-w-0 max-w-full touch-pan-y"
       >
         {RATING_STARS.map((star, i) => (
           // biome-ignore lint/a11y/useKeyWithClickEvents: the keyboard path is the two radios inside, handled on the group.
@@ -119,13 +145,13 @@ export function RatingInput({
             data-star={star}
             onClick={onStarClick(star)}
             className={cn(
-              "touch-none-select relative inline-flex size-11 items-center justify-center rounded-md has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/50",
+              "touch-none-select relative inline-flex size-11 min-w-[44px] items-center justify-center rounded-md has-[input:focus-visible]:ring-[3px] has-[input:focus-visible]:ring-ring/50",
               disabled ? "cursor-default" : "cursor-pointer",
             )}
           >
             <motion.span
               key={(fractions[i] ?? 0) > 0 ? pops : 0}
-              className="inline-flex"
+              className="inline-flex max-w-full"
               initial={
                 pops > 0 && (fractions[i] ?? 0) > 0 ? { scale: 0.6 } : false
               }
@@ -134,7 +160,7 @@ export function RatingInput({
             >
               <StarGlyph
                 fraction={fractions[i] ?? 0}
-                className="size-10"
+                className="size-10 max-w-full"
                 fillClass="text-gold"
               />
             </motion.span>
@@ -157,15 +183,17 @@ export function RatingInput({
         ))}
       </div>
       {current !== null && (
-        <span data-slot="rating-score" className="t-score tabular text-ink">
+        <span
+          data-slot="rating-score"
+          className={cn(
+            "tabular text-ink",
+            oneLine ? "t-title max-[389px]:hidden" : "t-score",
+          )}
+        >
           {formatKitScore(current)}
         </span>
       )}
-      {onClear !== undefined && current !== null && (
-        <Button variant="quiet-muted" onClick={clear} disabled={disabled}>
-          Clear rating
-        </Button>
-      )}
+      {end && <div className="ml-auto flex">{end}</div>}
     </div>
   );
 }

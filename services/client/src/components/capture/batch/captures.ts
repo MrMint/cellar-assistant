@@ -11,8 +11,13 @@
  * § The rule for a read): Which one?, What is it?, New, Failed, Reading,
  * Added; Add-desktop `add-run` adds "Undone".
  */
+
 import type { ApiItemType } from "@/components/cellar-api/itemTypes";
 import type { OnboardingDefaults } from "@/components/common/OnboardingWizard/adapter";
+import {
+  type MatchedDrink,
+  SomeStayed,
+} from "@/components/common/OnboardingWizard/undo-file";
 
 /** L24: a batch takes at most this many photos. */
 export const MAX_BATCH = 50;
@@ -27,7 +32,9 @@ export type CaptureStatus =
   | "reading"
   | "waiting"
   | "added"
-  | "undone";
+  | "undone"
+  /** Its draft ended with no bottle to take back: `reason` says how. */
+  | "over";
 
 export type CaptureRow = {
   /** Local to the run: stable from the drop to the end. */
@@ -46,6 +53,16 @@ export type CaptureRow = {
   /** Added: the catalogue item and the bottle filed. */
   readonly itemId?: string;
   readonly cellarItemId?: string;
+  /** The batch a look-alike's bottles went in as: Undo takes that back. */
+  readonly batchId?: string;
+  /** All of them, when they are more than one and no batch. */
+  readonly cellarItemIds?: readonly string[];
+  /** The cellar they went in, when the draft's page picked another. */
+  readonly cellarId?: string;
+  /** Finished on its own page: the draft's `reopenCount` at that finish. */
+  readonly reopens?: number;
+  /** The catalog's drink it was added as, for its Undo to name (LB55). */
+  readonly match?: MatchedDrink;
   /** Added by `Add new`: Undo puts its draft back on To finish. */
   readonly draftDone?: boolean;
   /** New: what `Add new` creates. */
@@ -54,6 +71,8 @@ export type CaptureRow = {
   readonly reason?: string;
   /** CAPTURE-11: waiting, but its photo is already a draft in To finish. */
   readonly kept?: boolean;
+  /** Reading: its photo is with the server. */
+  readonly sent?: boolean;
   /** Undo or Add new is in flight. */
   readonly busy?: boolean;
   /**
@@ -110,16 +129,23 @@ export type CaptureDeps = {
       photo?: string;
       /** A session of this row's to discard once the photo is sent. */
       replaces?: string;
+      /** The photo is up; what is left is reading it. */
+      onSent?: () => void;
     },
   ) => Promise<CaptureOutcome>;
   /**
    * Take back the bottle an added row filed, from the batch's cellar, and
-   * reopen `draftId`, the draft it finished, when it finished one.
+   * reopen `draftId`, the draft it finished, when it finished one. With a
+   * `batchId` the batch comes out, all of it. Throws {@link SomeStayed}, in
+   * words, when it is over but left some in.
    */
   undo: (bottle: {
     cellarId: string;
-    cellarItemId: string;
+    cellarItemId?: string;
+    cellarItemIds?: readonly string[];
+    batchId?: string;
     draftId?: string;
+    match?: MatchedDrink;
   }) => Promise<void>;
   /** The thumb's URL; absent where the browser has none (tests). */
   preview?: (file: File) => string | undefined;
@@ -138,9 +164,13 @@ export type CaptureSnapshot = {
   } | null;
   /** Photos past {@link MAX_BATCH} that were left out. */
   readonly leftOut: number;
+  /** Dropped: nothing is sent again, and nothing more is said of it. */
+  readonly over?: true;
 };
 
 export type CaptureQueue = {
+  /** One cellar can have several, once Done has ended the first (R-594). */
+  readonly id: string;
   readonly cellarId: string;
   snapshot: () => CaptureSnapshot;
   subscribe: (listener: () => void) => () => void;
@@ -168,6 +198,10 @@ export type CaptureQueue = {
   idle: () => Promise<void>;
 };
 
+/** What can be done instead, beside the run itself (CAPTURE-25). */
+export const RUN_INSTEAD =
+  "type it, or press Done to keep the photos in To finish";
+
 const OFFLINE = {
   title: "You're offline",
   detail: "Photos wait here and send when you're back.",
@@ -176,10 +210,14 @@ const OFFLINE = {
 
 const isImage = (file: File): boolean => file.type.startsWith("image/");
 
+let queuesMade = 0;
+
 export function createCaptureQueue(
   cellarId: string,
   deps: CaptureDeps,
 ): CaptureQueue {
+  queuesMade += 1;
+  const made = queuesMade;
   const mintId = deps.mintId ?? (() => crypto.randomUUID());
   const files = new Map<string, File>();
   const listeners = new Set<() => void>();
@@ -227,13 +265,19 @@ export function createCaptureQueue(
     const file = files.get(rowId);
     if (row?.status !== "waiting" || file === undefined || dropped) return;
     inFlight += 1;
-    patchRow(row.id, { status: "reading", reason: undefined, kept: undefined });
+    patchRow(row.id, {
+      status: "reading",
+      reason: undefined,
+      kept: undefined,
+      sent: undefined,
+    });
     let outcome: CaptureOutcome;
     let threw = false;
     try {
       outcome = await deps.capture(file, {
         cellarId,
         rowId: row.id,
+        onSent: () => patchRow(row.id, { sent: true }),
         ...(row.photo === undefined ? {} : { photo: row.photo }),
         ...(row.replaces === undefined ? {} : { replaces: row.replaces }),
       });
@@ -263,6 +307,7 @@ export function createCaptureQueue(
       const replaces = outcome.onboardingId ?? row.replaces;
       patchRow(row.id, {
         status: "waiting",
+        sent: undefined,
         reason: outcome.title,
         ...(replaces === undefined ? {} : { replaces }),
         ...(outcome.kept === true ? { kept: true } : {}),
@@ -374,10 +419,14 @@ export function createCaptureQueue(
       window.removeEventListener("online", backOnline);
     }
     files.clear();
-    emit({ rows: snapshot.rows.filter((row) => row.status !== "waiting") });
+    emit({
+      rows: snapshot.rows.filter((row) => row.status !== "waiting"),
+      over: true,
+    });
   };
 
   return {
+    id: `${cellarId}-${made}`,
     cellarId,
     snapshot: () => snapshot,
     subscribe: (listener) => {
@@ -393,7 +442,7 @@ export function createCaptureQueue(
       if (
         row === undefined ||
         row.status !== "added" ||
-        row.cellarItemId === undefined ||
+        (row.cellarItemId === undefined && row.batchId === undefined) ||
         row.busy === true
       ) {
         return;
@@ -401,15 +450,28 @@ export function createCaptureQueue(
       patchRow(rowId, { busy: true });
       try {
         await deps.undo({
-          cellarId,
-          cellarItemId: row.cellarItemId,
+          cellarId: row.cellarId ?? cellarId,
+          ...(row.cellarItemId === undefined
+            ? {}
+            : { cellarItemId: row.cellarItemId }),
+          ...(row.cellarItemIds === undefined
+            ? {}
+            : { cellarItemIds: row.cellarItemIds }),
+          ...(row.batchId === undefined ? {} : { batchId: row.batchId }),
+          ...(row.match === undefined ? {} : { match: row.match }),
           ...(row.draftDone === true && row.onboardingId !== undefined
             ? { draftId: row.onboardingId }
             : {}),
         });
         patchRow(rowId, { status: "undone", busy: false });
       } catch (error) {
-        patchRow(rowId, { busy: false });
+        patchRow(rowId, {
+          busy: false,
+          // That Undo is over: some are still in, and can't be asked for again.
+          ...(error instanceof SomeStayed
+            ? { cellarItemId: undefined, batchId: undefined }
+            : {}),
+        });
         throw error;
       }
     },
@@ -442,6 +504,9 @@ export function createCaptureQueue(
   };
 }
 
+/** An `over` row's `reason` when it was checked in. */
+export const CHECKED_IN = "Checked in";
+
 /** Waits on the person: an ask, a New not yet added, a failed photo. */
 export const isToFinish = (row: CaptureRow): boolean =>
   row.status === "which" ||
@@ -456,12 +521,16 @@ export const runCountLine = (rows: readonly CaptureRow[]): string => {
   const reading = rows.filter((row) => row.status === "reading").length;
   const waiting = rows.filter((row) => row.status === "waiting").length;
   const added = rows.filter((row) => row.status === "added").length;
+  const checkedIn = rows.filter(
+    (row) => row.status === "over" && row.reason === CHECKED_IN,
+  ).length;
   return [
     `${photos} ${photos === 1 ? "photo" : "photos"}`,
     toFinish > 0 ? `${toFinish} to finish` : null,
     reading > 0 ? `${reading} reading` : null,
     waiting > 0 ? `${waiting} waiting` : null,
     added > 0 ? `${added} added` : null,
+    checkedIn > 0 ? `${checkedIn} checked in` : null,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");

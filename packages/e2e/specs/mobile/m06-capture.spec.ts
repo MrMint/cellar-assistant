@@ -12,7 +12,7 @@ import { Gql } from "../../fixtures/test.ts";
  *
  * 1. The cellar's add page opens straight on the one camera (no type cards,
  *    no steps): a type picker that remembers, "Type it", and —
- *    after the draft is saved — the success sheet's "+1 bottle", whose
+ *    after the draft is saved — the success sheet's "1 bag added", whose
  *    "Snap another" puts the camera back with the same type chosen.
  * 2. `/add` (no cellar pinned) defaults the draft card's "Into" row to the
  *    cellar last filed into.
@@ -82,7 +82,7 @@ test.afterAll(() => {
   deleteTeas([...teas]);
 });
 
-test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle", async ({
+test("the cellar's add page: one camera, a remembered type, a draft, 1 bag added", async ({
   page,
   context,
   noise,
@@ -121,9 +121,10 @@ test("the cellar's add page: one camera, a remembered type, a draft, +1 bottle",
     .getByRole("button", { name: "Add a bag", exact: true })
     .tap();
 
-  const sheet = page.getByRole("dialog", { name: "+1 bag" });
+  const sheet = page.getByRole("dialog", { name: "1 bag added" });
   await expect(sheet).toBeVisible({ timeout: 60_000 });
-  await expect(sheet).toContainText(`${name} is in ${cellarName}.`);
+  await expect(sheet).toContainText(name);
+  await expect(sheet).toContainText(`In ${cellarName}`);
   await expect(sheet.getByRole("button", { name: "View bag" })).toBeVisible();
   // A typed-in add offers "Add something else" (W-21); "Snap another" is after a photo.
   await sheet.getByRole("button", { name: "Add something else" }).tap();
@@ -214,7 +215,7 @@ test("item page: Add to Cellar is a sheet, and Undo takes the bottles back out",
     const sheet = page.getByRole("dialog", { name: /^Add to cellar$/i });
     await expect(sheet).toBeVisible();
     // The sheet opens on the home cellar (FR-27): a row that changes it, a
-    // count stepper and Already open.
+    // count row and Already open.
     await sheet.getByRole("button", { name: /^Into .+\. Change$/ }).tap();
     await page
       .getByRole("list", { name: "Cellars" })
@@ -241,7 +242,7 @@ test("item page: Add to Cellar is a sheet, and Undo takes the bottles back out",
       .toBe(before.length + 2);
 
     await page.getByRole("button", { name: "Undo" }).tap();
-    await expect(page.getByText("Removed again")).toBeVisible({
+    await expect(page.getByText("Took back 2.")).toBeVisible({
       timeout: 20_000,
     });
     await expect

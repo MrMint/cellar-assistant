@@ -20,14 +20,22 @@ mock.module("@/utilities/auth-server", () => ({
   }),
 }));
 
+const { TimeZoneSync } = await import("@/components/cellar/TimeZoneSync");
 const { default: Layout } = await import("./layout");
+
+type Holder = ReactElement<{ children: ReactNode }>;
+
+/** What stands in the shell beside the page: the zone's sync, then the gate. */
+const feeds = () => {
+  const shell = Layout({ children: null }) as ReactElement<{
+    viewerFeed: ReactElement<{ children: [ReactElement, Holder] }>;
+  }>;
+  return shell.props.viewerFeed.props.children;
+};
 
 /** What the layout's gate hands the shell. */
 const fed = async () => {
-  const shell = Layout({ children: null }) as ReactElement<{
-    viewerFeed: ReactElement<{ children: ReactNode }>;
-  }>;
-  const gate = shell.props.viewerFeed.props.children;
+  const gate = feeds()[1].props.children;
   assert.ok(isValidElement(gate));
   const feed = await (gate.type as () => Promise<ReactElement>)();
   return feed.props;
@@ -57,4 +65,8 @@ describe("the shell's viewer", () => {
     };
     assert.deepEqual(await fed(), { displayName: "Old", avatarUrl: "old.jpg" });
   });
+});
+
+test("R-352: every signed-in page tells the server the person's time zone", () => {
+  assert.equal(feeds()[0].type, TimeZoneSync);
 });

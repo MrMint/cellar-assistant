@@ -5,9 +5,12 @@
  */
 import { useEffect, useMemo, useState } from "react";
 import { type CombinedError, useMutation, useQuery } from "urql";
+import type { ApiItemType } from "@/components/cellar-api/itemTypes";
+import { useReferenceOptions } from "@/components/item-api/useReferenceOptions";
 import { useAskAgain } from "@/hooks/useAskAgain";
 import { useReread } from "@/hooks/useReread";
 import { authClient } from "@/lib/api/auth-client";
+import { ReferenceOptionsQuery } from "@/lib/api/items";
 import {
   type ApiFailure,
   SIGNED_OUT_MESSAGE,
@@ -15,33 +18,48 @@ import {
 } from "@/lib/api/result";
 import type { ImportRow } from "./columns";
 import { MAX_IMPORT_ROWS } from "./parse";
-import { chunk, type ImportSend, type RowMatch } from "./plan";
+import { chunk, type ImportSend, MAKER_MAX, type RowMatch } from "./plan";
 import { ImportCellarItemsMutation, ImportMatchesQuery } from "./queries";
+import { type StyleLists, styleFieldOf } from "./style";
 
 type MatchRow = Pick<
   ImportRow,
-  "rowIndex" | "name" | "itemType" | "vintage" | "quantity"
+  | "rowIndex"
+  | "name"
+  | "maker"
+  | "itemType"
+  | "vintage"
+  | "nonVintage"
+  | "quantity"
 >;
 
 const REFUSED = "Couldn’t check these against the catalog.";
 const NOT_YOURS =
   "You can’t add to this cellar any more. Pick another one, then try again.";
-const NOT_ADDED = "These couldn’t be added. Check the rows, then try again.";
+export const NOT_ADDED =
+  "These couldn’t be added. Check the rows, then try again.";
 
 /** L9: a refusal in our words, never the server's (R-244). */
-const refusalWords = ({ code, reason, message }: ApiFailure, other: string) =>
+export const refusalWords = (
+  { code, reason, message }: ApiFailure,
+  other: string,
+) =>
   reason === "SIGNED_OUT"
     ? message
     : code === "NOT_FOUND" || code === "FORBIDDEN"
       ? NOT_YOURS
       : other;
 
-const toInput = (row: MatchRow) => ({
+const toInput = (row: MatchRow, makers: boolean) => ({
   rowIndex: row.rowIndex,
   name: row.name,
   itemType: row.itemType ?? undefined,
   vintage: row.vintage ?? undefined,
+  // Left out where the file didn't say it: a blank year is a question (H-179).
+  ...(row.nonVintage === true ? { nonVintage: true } : {}),
   quantity: row.quantity,
+  // A blank cell is sent: only a drink with no maker is then surely this one.
+  ...(makers ? { maker: row.maker.slice(0, MAKER_MAX) } : {}),
 });
 
 type PageInput = ReturnType<typeof toInput>[];
@@ -84,6 +102,7 @@ function usePage(cellarId: string | null, rows: PageInput | undefined) {
           name: c.name,
           itemType: c.itemType,
           vintage: c.vintage ?? null,
+          maker: c.maker ?? null,
           score: c.score,
         })),
       })),
@@ -117,14 +136,20 @@ export type MatchesState =
   | { state: "error"; message: string; askAgain: () => void }
   | { state: "done"; matches: Map<number, RowMatch> };
 
-/** Every row's verdict, once all of its pages have answered. */
+/**
+ * Every row's verdict, once all of its pages have answered. `makers`: the rows
+ * come from a file that names them, so another maker's drink is no match
+ * (R-336). Without, the catalogue goes by name and year alone.
+ */
 export function useImportMatches(
   cellarId: string | null,
   rows: readonly MatchRow[],
+  makers = false,
 ): MatchesState {
   const pages = useMemo(
-    () => chunk(rows.slice(0, MAX_IMPORT_ROWS).map(toInput)),
-    [rows],
+    () =>
+      chunk(rows.slice(0, MAX_IMPORT_ROWS).map((row) => toInput(row, makers))),
+    [rows, makers],
   );
   // A fixed number of hooks: one per page a file can have (500 / 100).
   const a0 = usePage(cellarId, pages[0]);
@@ -187,6 +212,40 @@ function combine(
     for (const match of answer.matches) matches.set(match.rowIndex, match);
   }
   return { state: "done", matches };
+}
+
+export type StyleListsState =
+  | { state: "waiting" }
+  | { state: "error"; askAgain: () => void }
+  | { state: "done"; lists: StyleLists };
+
+/** Every kind's styles, as the server has them: what a file's words can mean. */
+export function useStyleLists(): StyleListsState {
+  const { optionsFor, fetching, error } = useReferenceOptions();
+  const reread = useReread(ReferenceOptionsQuery, {});
+  const valuesOf = (type: ApiItemType) => {
+    const field = styleFieldOf(type);
+    return field === undefined
+      ? []
+      : optionsFor(field).map(({ value }) => value);
+  };
+  const read: StyleLists = {
+    WINE: valuesOf("WINE"),
+    BEER: valuesOf("BEER"),
+    SPIRIT: valuesOf("SPIRIT"),
+    COFFEE: valuesOf("COFFEE"),
+    SAKE: valuesOf("SAKE"),
+    TEA: valuesOf("TEA"),
+  };
+  // The same lists are the same object, so a file is sorted once.
+  const text = JSON.stringify(read);
+  const lists = useMemo(() => JSON.parse(text) as StyleLists, [text]);
+  // A list that failed is an empty one: a wine can't be filed without its.
+  const missing = lists.WINE.length === 0 || lists.SPIRIT.length === 0;
+  if (!missing) return { state: "done", lists };
+  return fetching && error === undefined
+    ? { state: "waiting" }
+    : { state: "error", askAgain: () => void reread() };
 }
 
 /** `runImport`'s sender over urql's `useMutation`. */

@@ -11,6 +11,10 @@
  * An edit is kept the same way, under its check-in (R-89), with what was saved
  * when it was written: if that has changed since, the sheet can say so.
  */
+import {
+  type ApiItemType,
+  ITEM_TYPES,
+} from "@/components/cellar-api/itemTypes";
 import { layOver } from "@/lib/drafts/lay-over";
 import { draftKey } from "@/lib/drafts/use-kept-draft";
 import {
@@ -60,6 +64,15 @@ const placeOf = (value: unknown): LogDraft["place"] => {
   const { id, name } = value as Record<string, unknown>;
   return typeof id === "string" && typeof name === "string"
     ? { id, name }
+    : null;
+};
+
+const drinkOf = (value: unknown): NonNullable<KeptSend["drink"]> | null => {
+  if (typeof value !== "object" || value === null) return null;
+  const { id, type } = value as Record<string, unknown>;
+  const known = ITEM_TYPES.find((each) => each === type);
+  return typeof id === "string" && known !== undefined
+    ? { id, type: known }
     : null;
 };
 
@@ -138,6 +151,77 @@ export const forgetDraft = (userId: string | null, itemId: string): void => {
     storage()?.removeItem(keptDraftKey(userId, itemId));
   } catch {
     // Nothing to forget.
+  }
+};
+
+/**
+ * The ids a check-in is sent under, and what was sent with them. Kept beside
+ * what is typed, so however often it is sent, after a reload or a second
+ * opening too, it is the one check-in. `sent` is what each try said: any of
+ * them may have been saved, its answer lost. `at`: the last try. `batchId` is
+ * only a new drink's (C10).
+ *
+ * `landedAt`: it is known to be saved, and this is its time. The next one sent
+ * is another (R-386). `drink`: what a new drink's check-in made with it.
+ *
+ * `cleared`: Clear all was pressed since. The next one sent is another here
+ * too, on the drink this one made, if it did (R-560).
+ */
+export type KeptSend = {
+  readonly batchId: string;
+  readonly checkInId: string;
+  readonly sent: readonly LogDraft[];
+  readonly at?: number;
+  readonly landedAt?: string;
+  readonly drink?: { readonly id: string; readonly type: ApiItemType };
+  readonly cleared?: true;
+};
+
+const sendKey = (userId: string, draftId: string): string =>
+  `${keptDraftKey(userId, draftId)}:send`;
+
+export const readKeptSend = (
+  userId: string | null,
+  draftId: string,
+): KeptSend | null => {
+  if (userId === null) return null;
+  try {
+    const kept = parsed(storage()?.getItem(sendKey(userId, draftId)) ?? null);
+    const sent = (Array.isArray(kept?.sent) ? kept.sent : []).flatMap(
+      (each) => draftOf(each) ?? [],
+    );
+    const drink = drinkOf(kept?.drink);
+    return typeof kept?.batchId === "string" &&
+      typeof kept.checkInId === "string" &&
+      sent.length > 0
+      ? {
+          batchId: kept.batchId,
+          checkInId: kept.checkInId,
+          sent,
+          ...(typeof kept.at === "number" ? { at: kept.at } : {}),
+          ...(typeof kept.landedAt === "string"
+            ? { landedAt: kept.landedAt }
+            : {}),
+          ...(drink === null ? {} : { drink }),
+          ...(kept.cleared === true ? { cleared: true } : {}),
+        }
+      : null;
+  } catch {
+    return null;
+  }
+};
+
+export const keepSend = (
+  userId: string | null,
+  draftId: string,
+  send: KeptSend | null,
+): void => {
+  if (userId === null) return;
+  try {
+    if (send === null) storage()?.removeItem(sendKey(userId, draftId));
+    else storage()?.setItem(sendKey(userId, draftId), JSON.stringify(send));
+  } catch {
+    // A full or refused store: they live as long as the sheet does.
   }
 };
 

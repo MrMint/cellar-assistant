@@ -1,4 +1,5 @@
 /** H-18 (L12): a name read without its accents finds the catalog's accented one. */
+import { foldAccents } from "@cellar-assistant/contracts";
 import { afterAll, describe, expect, it } from "vitest";
 import { lookAlikeRows, normalisedName } from "./catalog-look-alikes.ts";
 import { seedWine } from "./search-testing.ts";
@@ -12,6 +13,11 @@ import {
 const { skip } = await resolveTestDatabase();
 
 describe("normalisedName", () => {
+  it("folds as makers are folded, on the client too", () => {
+    const text = "Æblerov ŒUF Weiß Øl Łódź Đà ısı Crème d’Ñandú";
+    expect(normalisedName(text)).toBe(foldAccents(text));
+  });
+
   it("sets spacing, case and accents aside", () => {
     expect(normalisedName("  Château  PÉTRUS ")).toBe("chateau petrus");
     expect(normalisedName("Château Pétrus")).not.toBe(

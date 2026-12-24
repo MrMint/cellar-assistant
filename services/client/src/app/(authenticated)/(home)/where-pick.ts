@@ -129,6 +129,13 @@ export const placeFactsLine = (facts: {
     .filter((part): part is string => part !== null && part !== "")
     .join(" · ");
 
-/** Add's href for "Rate a drink here" and "Scan menu" at a place. */
+/**
+ * Add's href for "Rate a drink here" and "Scan menu" at a place. "Here" is
+ * the place Home named, so Label names it too, as from its own page (LB30).
+ */
 export const placeAddHref = (placeId: string, mode: "bottle" | "menu") =>
-  `/add?${new URLSearchParams({ mode, place: placeId }).toString()}`;
+  `/add?${new URLSearchParams({
+    mode,
+    place: placeId,
+    ...(mode === "bottle" ? { at: "page" } : {}),
+  }).toString()}`;

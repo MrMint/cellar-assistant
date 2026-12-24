@@ -11,12 +11,7 @@ import {
   useState,
 } from "react";
 import { useMutation, useQuery } from "urql";
-import {
-  ArrowDown,
-  ArrowUp,
-  Check,
-  ChevronRight,
-} from "@/components/app/icons";
+import { ArrowDown, ArrowUp, ChevronRight } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { notify } from "@/components/app/notify";
 import { usePhoto } from "@/components/app/parts/Photo";
@@ -45,6 +40,8 @@ import {
   locationsOf,
   spokenOf,
 } from "./model";
+import { PickBox, PickInput } from "./PickBox";
+import type { PickMark, PickMarks } from "./picks";
 import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
 /**
@@ -60,6 +57,7 @@ import { CellarListMyReviewQuery, type ListOverlay } from "./rate";
 
 export type TableColumn =
   | "name"
+  | "cellar"
   | "kind"
   | "vintage"
   | "maker"
@@ -77,6 +75,7 @@ const COLUMNS: readonly {
   width: number;
 }[] = [
   { column: "name", label: "Name", width: 200 },
+  { column: "cellar", label: "Cellar", width: 160 },
   { column: "kind", label: "Kind", width: 96 },
   { column: "vintage", label: "Vintage", width: 96 },
   { column: "maker", label: "Maker", width: 180 },
@@ -96,6 +95,7 @@ const DROP_ORDER: readonly TableColumn[] = [
   "location",
   "drink",
   "left",
+  "cellar",
 ];
 
 /**
@@ -137,6 +137,7 @@ export const columnsThatFit = (
 /** A column's first direction: the newest, best and fullest lead. */
 const FIRST: Record<TableColumn, TableSort["direction"]> = {
   name: "asc",
+  cellar: "asc",
   kind: "asc",
   vintage: "desc",
   maker: "asc",
@@ -160,6 +161,7 @@ export const tableSortOf = (arrangement: Arrangement): TableSort | null => {
       return { column: "drink", direction: "asc" };
     case "a-z":
     case "activity":
+    case "cellar":
     case "location":
     case "maker":
     case "shelves":
@@ -223,6 +225,8 @@ const keyOf = (bottle: ListBottle, column: TableColumn): Key => {
       return bottle.name.toLocaleLowerCase();
     case "kind":
       return itemTypeTokens[bottle.type].label;
+    case "cellar":
+      return bottle.where?.toLocaleLowerCase() ?? null;
     case "vintage":
       return bottle.year === null || bottle.year === "NV"
         ? null
@@ -284,7 +288,7 @@ export function ShelfTable({
   /** The keyboard's row (MC-sel). */
   selectedKey: string | null;
   /** The ticked rows while selecting; null when not. */
-  picked: ReadonlySet<string> | null;
+  picked: PickMarks | null;
   /** Tick a row (range: Shift); absent on a friend's shelf. */
   onPick?: (key: string, range: boolean) => void;
   /** The head's checkbox: every row, or none. */
@@ -297,7 +301,7 @@ export function ShelfTable({
   onClear?: (bottle: ListBottle) => void;
 }) {
   const rows = sections.flatMap((section) => section.bottles);
-  const all = picked !== null && rows.every((b) => picked.has(b.key));
+  const all = picked !== null && rows.every((b) => picked.get(b.key) === true);
   const visitor = useContext(ShelfVisitorContext);
   const frame = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState<number | null>(null);
@@ -313,6 +317,8 @@ export function ShelfTable({
   const columns = columnsThatFit(width, [
     ...(visitor === null && hasDrinkBy(rows) ? [] : (["drink"] as const)),
     ...(visitor === null && hasLocations(rows) ? [] : (["location"] as const)),
+    // All bottles, except under By cellar, whose heads say it.
+    ...(rows.some((b) => b.where !== undefined) ? [] : (["cellar"] as const)),
   ]);
   return (
     <div
@@ -342,7 +348,7 @@ export function ShelfTable({
               {onPickAll !== undefined && (
                 <Checkbox
                   label="Select all"
-                  checked={all}
+                  mark={all}
                   onToggle={() => onPickAll(!all)}
                 />
               )}
@@ -397,9 +403,18 @@ export function ShelfTable({
                   className="px-4 text-left"
                 >
                   <span className="flex items-center gap-2 font-normal">
-                    <span className="font-light text-ink text-lg">
-                      {section.title}
-                    </span>
+                    {section.href?.startsWith("/cellars/") ? (
+                      <Link
+                        href={section.href}
+                        className="flex min-h-11 items-center font-light text-ink text-lg"
+                      >
+                        {section.title}
+                      </Link>
+                    ) : (
+                      <span className="font-light text-ink text-lg">
+                        {section.title}
+                      </span>
+                    )}
                     <span className="t-cap tabular text-ink-3">
                       {section.count}
                     </span>
@@ -414,7 +429,11 @@ export function ShelfTable({
                 columns={columns}
                 onOpen={onOpen}
                 selected={selectedKey === bottle.key}
-                picked={picked === null ? undefined : picked.has(bottle.key)}
+                picked={
+                  picked === null
+                    ? undefined
+                    : (picked.get(bottle.key) ?? false)
+                }
                 onPick={onPick}
                 onEdit={onEdit}
                 onRate={onRate}
@@ -443,7 +462,7 @@ function TableRow({
   columns: readonly TableColumn[];
   onOpen?: (key: string) => void;
   selected: boolean;
-  picked: boolean | undefined;
+  picked: PickMark | undefined;
   onPick?: (key: string, range: boolean) => void;
   onEdit?: (bottle: ListBottle) => void;
   onRate?: (bottle: ListBottle, score: number) => void;
@@ -471,19 +490,19 @@ function TableRow({
       data-slot="cellar-table-row"
       data-key={bottle.key}
       data-selected={selected ? "keyboard" : undefined}
-      data-picked={picked === true ? "" : undefined}
+      data-picked={picked ? "" : undefined}
       aria-selected={picked === true}
       className={cn(
         "relative h-15 scroll-mt-40 md:scroll-mt-4 md:group-data-picking/shelf:scroll-mt-24 border-edge border-b text-ink last:border-b-0 [@media(hover:hover)]:hover:bg-raised",
         selected && "outline-2 outline-act-ink -outline-offset-2",
-        picked === true && "bg-sel",
+        picked && "bg-sel",
       )}
     >
       <td className="relative z-10 pl-1.5">
         {onPick !== undefined && (
           <Checkbox
             label={`Select ${bottle.name}`}
-            checked={picked === true}
+            mark={picked ?? false}
             onToggle={(range) => onPick(bottle.key, range)}
           />
         )}
@@ -535,6 +554,11 @@ function TableRow({
           </span>
         </span>
       </td>
+      {columns.includes("cellar") && (
+        <td className="t-body truncate pr-3" title={bottle.where}>
+          {bottle.where ?? "–"}
+        </td>
+      )}
       {columns.includes("kind") && (
         <td className="t-body truncate">{itemTypeTokens[bottle.type].label}</td>
       )}
@@ -790,36 +814,25 @@ function RatingCell({
 
 function Checkbox({
   label,
-  checked,
+  mark,
   onToggle,
 }: {
   label: string;
-  checked: boolean;
+  mark: PickMark;
   onToggle: (range: boolean) => void;
 }) {
   return (
-    <label className="flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink">
-      <input
-        type="checkbox"
-        className="sr-only"
-        aria-label={label}
-        checked={checked}
-        onChange={() => {}}
-        onClick={(event) => {
-          feedback("toggle");
-          onToggle(event.shiftKey);
-        }}
-      />
-      <span
-        className={cn(
-          "flex size-5 items-center justify-center rounded-sm",
-          checked
-            ? "bg-primary text-primary-foreground"
-            : "ring-[1.5px] ring-ink-2 ring-inset",
-        )}
-      >
-        {checked && <Check aria-hidden className="size-3.5 stroke-[2.5]" />}
-      </span>
+    // biome-ignore lint/a11y/noLabelWithoutControl: PickInput is its checkbox
+    <label
+      // Shift-click would stretch the text selection to here, and the browser
+      // then drops the click (R-413).
+      onMouseDown={(event) => {
+        if (event.shiftKey) event.preventDefault();
+      }}
+      className="flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-act-ink"
+    >
+      <PickInput name={label} mark={mark} onToggle={onToggle} />
+      <PickBox mark={mark} />
     </label>
   );
 }

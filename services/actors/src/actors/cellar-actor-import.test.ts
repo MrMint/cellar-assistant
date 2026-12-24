@@ -237,6 +237,116 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
       });
     });
 
+    it("H-179: a row that says NV is MATCH on the drink with no year, never on a dated one", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        // More years of one name than an ordinary row reads.
+        for (let year = 1980; year < 2010; year++) {
+          await seedWine(db, owner, "Ashcombe Brut", `${year}-01-01`);
+        }
+        const nv = await seedWine(db, owner, "Ashcombe Brut", null);
+        await seedWine(db, owner, "Dunmere Dated Cuvee", "2015-01-01");
+        const beer = await seedBeer(db, owner, "Thornwick Hollow Porter");
+        const actor = await activate(newCellarActor(cellarId, db));
+
+        const matches = await actor.importMatches(userCtx(owner, "nv"), [
+          { rowIndex: 0, name: "Ashcombe Brut", nonVintage: true },
+          { rowIndex: 1, name: "Dunmere Dated Cuvee", nonVintage: true },
+          { rowIndex: 2, name: "Thornwick Hollow Porter", nonVintage: true },
+          // What an app that never sends it gets: the question, as before.
+          { rowIndex: 3, name: "Ashcombe Brut" },
+          { rowIndex: 4, name: "Ashcombe Brut", nonVintage: false },
+        ]);
+
+        expect(matches.map((m) => m.status)).toEqual([
+          "MATCH",
+          "NEW",
+          "MATCH",
+          "CHECK",
+          "CHECK",
+        ]);
+        expect(matches[0]?.candidates.map((c) => c.itemId)).toEqual([nv]);
+        expect(matches[2]?.candidates[0]?.itemId).toBe(beer);
+
+        await expect(
+          actor.importMatches(userCtx(owner, "both"), [
+            {
+              rowIndex: 7,
+              name: "Ashcombe Brut",
+              vintage: 2001,
+              nonVintage: true,
+            },
+          ]),
+        ).rejects.toThrow("row 7: a year is a vintage or nonVintage, not both");
+      });
+    });
+
+    it("R-336: is sure only of the same maker's drink, and says whose each is", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const seedBy = async (maker: string | null, name: string) => {
+          const id = await seedWine(db, owner, name, "2019-01-01");
+          if (maker !== null) {
+            await db.execute(sql`
+              with b as (insert into public.brands (name) values (${maker}) returning id)
+              insert into public.item_brands (brand_id, wine_id, is_primary)
+              select id, ${id}::uuid, true from b`);
+          }
+          return id;
+        };
+        const reserva = await seedBy("Quillmarsh Bodega", "Ossuary Reserva");
+        const nobody = await seedBy(null, "Wrenfield Unsigned");
+        const mine = await seedBy("Thornwick Estate", "Tollgate Malbec");
+        await seedBy("Hollow Estate", "Tollgate Malbec");
+        const actor = await activate(newCellarActor(cellarId, db));
+        const ask = async (name: string, maker?: string | null) => {
+          const [match] = await actor.importMatches(userCtx(owner, "m"), [
+            {
+              rowIndex: 0,
+              name,
+              itemType: "WINE",
+              vintage: 2019,
+              ...(maker === undefined ? {} : { maker }),
+            },
+          ]);
+          const [first] = match?.candidates ?? [];
+          return [match?.status, first?.itemId, first?.maker];
+        };
+
+        expect(await ask("Ossuary Reserva", "quillmarsh  bodega")).toEqual([
+          "MATCH",
+          reserva,
+          "Quillmarsh Bodega",
+        ]);
+        // R-395: a plainly different maker's drink is no match at all.
+        expect(await ask("Ossuary Reserva", "Another House")).toEqual([
+          "NEW",
+          undefined,
+          undefined,
+        ]);
+        expect((await ask("Ossuary Reserva", ""))[0]).toBe("CHECK");
+        expect((await ask("Wrenfield Unsigned", "Another House"))[0]).toBe(
+          "CHECK",
+        );
+        expect(await ask("Wrenfield Unsigned", "")).toEqual([
+          "MATCH",
+          nobody,
+          undefined,
+        ]);
+        // Two of one name and year: its maker says which.
+        expect((await ask("Tollgate Malbec"))[0]).toBe("CHECK");
+        expect(await ask("Tollgate Malbec", "Thornwick Estate")).toEqual([
+          "MATCH",
+          mine,
+          "Thornwick Estate",
+        ]);
+        // A client that sends none is answered as before.
+        expect((await ask("Ossuary Reserva"))[0]).toBe("MATCH");
+      });
+    });
+
     it("F-4: finds the asked vintage among more same-name vintages than it reads", async () => {
       await withTestDb(async (db) => {
         const owner = await seedUser(db);
@@ -360,6 +470,112 @@ describe.skipIf(skip)("CellarActor import (J-44, MC-import)", () => {
           ["MATCH", 0],
         ]);
         expect(matches[1]?.candidates[0]?.itemId).toBe(beer);
+      });
+    });
+
+    it("LB22: a drink of that name and year is had, unless another maker's", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const CASES: readonly (readonly [
+          theirs: string | null,
+          ours: string | undefined,
+          status: string,
+          inCellar: number,
+        ])[] = [
+          ["Bodega Quillmarsh", "Bodegas Quillmarsh", "MATCH", 1],
+          ["Domaine Thornwick", "Dom. Thornwick", "MATCH", 1],
+          ["Château d’Ossuary", "Chateau d'Ossuary", "MATCH", 1],
+          ["Wren & Hook", "Wren and Hook", "MATCH", 1],
+          ["Same Maker", "same  maker", "MATCH", 1],
+          [null, "Some Maker", "CHECK", 1],
+          ["Has Maker", "", "CHECK", 1],
+          ["Bodega Hollow", "Bodega", "CHECK", 1],
+          // R-395: a plainly different maker's is no look-alike.
+          ["Château Tollgate", "Château Brackenfold", "NEW", 0],
+          // A client that sends none is answered as before (LB18).
+          ["Any Maker", undefined, "MATCH", 1],
+        ];
+        // No two alike, so each has the one look-alike.
+        const names = (
+          "Quillmarsh Thornwick Ossuary Wrenfield Bramblecote Fernhollow " +
+          "Gristmill Juniperus Kestrelby Dunlavin"
+        ).split(" ");
+        const wines: string[] = [];
+        for (const [i, [theirs]] of CASES.entries()) {
+          const id = await seedWine(db, owner, names[i] ?? "", "2020-01-01");
+          wines.push(id);
+          if (theirs !== null) {
+            await db.execute(sql`
+              with b as (insert into public.brands (name) values (${theirs}) returning id)
+              insert into public.item_brands (brand_id, wine_id, is_primary)
+              select id, ${id}::uuid, true from b`);
+          }
+        }
+        await actor.importItems(userCtx(owner, "h"), {
+          importId: randomUUID(),
+          rows: wines.map((itemId, rowIndex) => ({
+            rowIndex,
+            itemId,
+            itemType: "WINE",
+            name: names[rowIndex] ?? "",
+            quantity: 1,
+          })),
+        });
+        const ask = async (vintage: number) =>
+          (
+            await actor.importMatches(
+              userCtx(owner, "h"),
+              CASES.map(([, ours], rowIndex) => ({
+                rowIndex,
+                name: names[rowIndex] ?? "",
+                itemType: "WINE",
+                vintage,
+                ...(ours === undefined ? {} : { maker: ours }),
+              })),
+            )
+          ).map((m) => [m.status, m.inCellar]);
+        expect(await ask(2020)).toEqual(
+          CASES.map(([, , status, inCellar]) => [status, inCellar]),
+        );
+        // Another year is another drink.
+        expect((await ask(2019)).map(([, inCellar]) => inCellar)).toEqual(
+          CASES.map(() => 0),
+        );
+      });
+    });
+
+    it("LB22: a draft in To finish is had, unless another maker's", async () => {
+      await withTestDb(async (db) => {
+        const owner = await seedUser(db);
+        const cellarId = await seedCellar(db, owner);
+        const actor = await activate(newCellarActor(cellarId, db));
+        const row = {
+          rowIndex: 0,
+          itemType: "WINE",
+          name: "Unlisted Cuvée",
+          vintage: 2018,
+        } as const;
+        await importAsTheApiDoes(db, actor, userCtx(owner, "d"), {
+          importId: randomUUID(),
+          rows: [{ ...row, maker: "Bodega Quillmarsh", quantity: 1 }],
+        });
+        const makers = ["Bodegas Quillmarsh", "", "Bodega Hollow", undefined];
+        const matches = await actor.importMatches(
+          userCtx(owner, "d"),
+          makers.map((maker, rowIndex) => ({
+            ...row,
+            rowIndex,
+            ...(maker === undefined ? {} : { maker }),
+          })),
+        );
+        expect(matches.map((m) => m.draftWaiting)).toEqual([
+          true,
+          true,
+          false,
+          true,
+        ]);
       });
     });
 

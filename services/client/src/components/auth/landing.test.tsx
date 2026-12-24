@@ -183,4 +183,33 @@ describe("landing (X01)", () => {
     assert.deepEqual(replaced, []);
     assert.equal(frames.at(-1)?.busy, false);
   });
+
+  test("R-310: the page already behind this one is loaded, never stepped back to", async () => {
+    const at = (path: string, index: number) => ({
+      url: `http://localhost${path}`,
+      index,
+      sameDocument: false,
+    });
+    const entries = [at("/cellars", 0), at("/sign-in?returnTo=%2Fcellars", 1)];
+    const went: (number | undefined)[] = [];
+    const { go } = window.history;
+    Object.assign(window, {
+      navigation: { entries: () => entries, currentEntry: entries[1] },
+    });
+    window.history.go = (by) => {
+      went.push(by);
+    };
+    try {
+      const { submit } = await mount(
+        async () => ({ data: {}, error: null }),
+        "/cellars",
+      );
+      await act(submit);
+    } finally {
+      window.history.go = go;
+      Reflect.deleteProperty(window, "navigation");
+    }
+    assert.deepEqual(went, []);
+    assert.deepEqual(replaced, ["/cellars"]);
+  });
 });

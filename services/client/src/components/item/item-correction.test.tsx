@@ -19,10 +19,9 @@ GlobalRegistrator.register({ url: "http://localhost/wines/w1/edit" });
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
 
-const pushed: string[] = [];
 mock.module("next/navigation", () => ({
   useRouter: () => ({
-    push: (href: string) => pushed.push(href),
+    replace: () => {},
     refresh: () => {},
     back: () => {},
   }),
@@ -605,7 +604,8 @@ describe("the Maker row of the edit surfaces (F-104, F-105, FI2-17)", () => {
     const pair = document.querySelector('[data-slot="item-form-pair"]');
     assert.match(pair?.textContent ?? "", /Vintage.*Strength.*% ABV/);
     const dock = document.querySelector('[data-slot="item-form-footer"]');
-    assert.match(dock?.className ?? "", /\bbottom-0\b/);
+    // R-480: past the scroller's 16 px of padding, or a field shows under it.
+    assert.match(dock?.className ?? "", /(^| )-bottom-4( |$)/);
     assert.doesNotMatch(dock?.className ?? "", /tabbar/);
   });
 });

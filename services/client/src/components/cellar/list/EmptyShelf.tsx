@@ -2,10 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { EmptyState } from "@/components/app/EmptyState";
-import { Add, Home } from "@/components/app/icons";
+import { Add, Cellar, Home } from "@/components/app/icons";
+import { openAddOr } from "@/components/app/overlays/app-keys";
+import { useNavigate } from "@/components/app/useNavigate";
 import { RetryButton } from "@/components/shell/ShellMessage";
 import { Button } from "@/components/ui/button";
 import { AddHereLink } from "./AddHereLink";
+import { useEmptyTitle } from "./held-before";
 import { GlyphDisc } from "./ListBody";
 import { formatCount } from "./model";
 
@@ -30,6 +33,7 @@ export function EmptyShelf({
   finished?: number;
   onShowFinished?: () => void;
 }) {
+  const yet = useEmptyTitle(" yet");
   return (
     <div data-slot="cellar-empty">
       <EmptyState
@@ -37,7 +41,7 @@ export function EmptyShelf({
         title={
           finished > 0
             ? `Nothing left in ${cellarName}`
-            : `Nothing in ${cellarName} yet`
+            : `Nothing in ${cellarName}${yet}`
         }
         action={
           canAdd || finished > 0 ? (
@@ -57,6 +61,47 @@ export function EmptyShelf({
               )}
             </div>
           ) : undefined
+        }
+        className="py-16"
+      />
+    </div>
+  );
+}
+
+/**
+ * All bottles with nothing in any cellar (All-bottles `empty`): the cellar
+ * glyph and one solid "Add an item", which names no cellar.
+ */
+export function AllEmpty({
+  finished = 0,
+  onShowFinished,
+}: {
+  /** Finished bottles, when everything you had is finished. */
+  finished?: number;
+  onShowFinished?: () => void;
+}) {
+  const navigate = useNavigate();
+  const none = useEmptyTitle("No bottles yet");
+  return (
+    <div data-slot="cellar-empty">
+      <EmptyState
+        illustration={<GlyphDisc glyph={Cellar} />}
+        title={finished > 0 ? "No bottles left" : none}
+        action={
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <Button
+              type="button"
+              onClick={() => openAddOr((href) => navigate.push(href))}
+            >
+              <Add aria-hidden className="size-5" />
+              Add an item
+            </Button>
+            {finished > 0 && onShowFinished !== undefined && (
+              <Button variant="outline" onClick={onShowFinished}>
+                Show {formatCount(finished)} finished
+              </Button>
+            )}
+          </div>
         }
         className="py-16"
       />

@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { quickAddWords } from "./quick-add";
 
 describe("quickAddWords (PLC-78)", () => {
-  test("in a cellar: the cellar in the title, Add one more, year · style · maker", () => {
+  test("in a cellar: the cellar in the title, year · style · maker", () => {
     expect(
       quickAddWords({
         cellarName: "Home Cellar",
@@ -13,20 +13,19 @@ describe("quickAddWords (PLC-78)", () => {
     ).toEqual({
       title: "In Home Cellar already?",
       meta: "2006 · Red wine · Bodega Norton",
-      confirmText: "Add one more",
     });
   });
 
-  test("never +1", () => {
-    const words = quickAddWords({ cellarName: "Home Cellar" });
-    expect(words.confirmText).not.toContain("+1");
-  });
-
-  test("no cellar: only the catalog, so Use this", () => {
+  test("no cellar: only the catalog, so it asks which it is", () => {
     const words = quickAddWords({ vintage: "2006" });
     expect(words.title).toBe("Is it this one?");
-    expect(words.confirmText).toBe("Use this");
     expect(words.meta).toBe("2006");
+  });
+
+  test("a subtitle that names the maker says it once, last", () => {
+    expect(
+      quickAddWords({ style: "ÆRØ · India Pale Ale", maker: "ÆRØ" }).meta,
+    ).toBe("India Pale Ale · ÆRØ");
   });
 
   test("empty and repeated parts drop out of the meta line", () => {

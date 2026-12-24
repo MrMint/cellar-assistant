@@ -26,6 +26,7 @@ window.matchMedia = ((query: string) => ({
 /** Each write sent: its operation and input. */
 const writes: [string, unknown][] = [];
 let refuseAfter = Number.POSITIVE_INFINITY;
+let refusal = "FORBIDDEN";
 /** The level the server says a bottle has after a write that names none. */
 let keptLevel = 40;
 const toasts: { message: string; undo?: () => void }[] = [];
@@ -36,8 +37,15 @@ mock.module("@/components/app/notify", () => ({
     toasts.push({ message, undo: options?.undo });
   },
 }));
+let queryData: unknown;
+/** Reads made again, past the ones a page opens with. */
+let reads = 0;
 mock.module("urql", () => ({
-  useQuery: () => [{ data: undefined, fetching: false }, () => {}],
+  createRequest: () => ({ key: 1 }),
+  useQuery: ({ pause }: { pause?: boolean }) => [
+    { data: pause === true ? undefined : queryData, fetching: false },
+    () => {},
+  ],
   useMutation: (doc: unknown) => [
     {},
     async (vars: { input?: unknown }) => {
@@ -47,7 +55,7 @@ mock.module("urql", () => ({
       writes.push([op, vars.input]);
       const bottle =
         writes.length > refuseAfter
-          ? { __typename: "ForbiddenError", message: "no", code: "FORBIDDEN" }
+          ? { __typename: "RefusedError", message: "no", code: refusal }
           : {
               __typename: "CellarItem",
               id: "b-1",
@@ -58,7 +66,22 @@ mock.module("urql", () => ({
       return { data: { updateCellarItem: bottle, emptyCellarItem: bottle } };
     },
   ],
-  useClient: () => ({}),
+  useClient: () => ({
+    // What `useReread` asks of it.
+    operations$: () => {},
+    createRequestOperation: () => ({ key: 1 }),
+    reexecuteOperation: () => {},
+    query: () => ({
+      toPromise: async () => {
+        reads += 1;
+        return { data: undefined };
+      },
+      subscribe: (see: (answer: object) => void) => {
+        see({});
+        return { unsubscribe: () => {} };
+      },
+    }),
+  }),
 }));
 mock.module("next/navigation", () => ({
   useRouter: () => ({
@@ -191,6 +214,78 @@ describe("the pane's bottle acts (F-270, Cellars-desktop shelf-pane)", () => {
     const status = document.querySelector('[data-slot="bottle-status"]');
     assert.deepEqual(labels(status?.parentElement ?? null), ["Check in"]);
     assert.equal(document.querySelector('[data-slot="bottle-acts"]'), null);
+  });
+});
+
+describe("R-399: more of it than the page reads", () => {
+  test("the status and the cellar say what the server counted", async () => {
+    queryData = {
+      item: {
+        __typename: "QueryItemSuccess",
+        data: {
+          __typename: "Beer",
+          id: "t-1",
+          myBottleCounts: {
+            edges: [{ node: { cellarId: "c-1", sealed: 56, open: 0 } }],
+          },
+        },
+      },
+    };
+    const fifty = Array.from({ length: 50 }, (_, n) => ({
+      ...open,
+      id: `b-${n}`,
+      openAt: null,
+      percentageRemaining: 100,
+    }));
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "BEER", itemId: "t-1", itemName: "Geuze" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemType="BEER"
+            itemName="Geuze"
+            bottles={fifty}
+            total={56}
+          />
+        </ItemActionsProvider>,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    queryData = undefined;
+    const text = (slot: string) =>
+      document.querySelector(`[data-slot="${slot}"]`)?.textContent ?? "";
+    assert.equal(text("bottle-status"), "56 sealed");
+    assert.match(text("bottle-cellar"), /56 beers/);
+    assert.match(text("your-bottles"), /Showing the first 50 of 56 beers/);
+    assert.doesNotMatch(text("your-bottles"), /\b50 beers/);
+  });
+
+  test("R-424: one moved to another cellar has them counted again", async () => {
+    const show = (cellarId: string) =>
+      act(async () => {
+        root.render(
+          <ItemActionsProvider
+            subject={{ itemType: "BEER", itemId: "t-1", itemName: "Geuze" }}
+            defaultBottle={null}
+          >
+            <YourBottles
+              itemType="BEER"
+              itemName="Geuze"
+              bottles={[{ ...open, cellarId }]}
+              total={56}
+            />
+          </ItemActionsProvider>,
+        );
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      });
+    await show("c-1");
+    reads = 0;
+    await show("c-1");
+    assert.equal(reads, 0);
+    await show("c-2");
+    assert.equal(reads, 1);
   });
 });
 
@@ -351,6 +446,18 @@ describe("Undo of Put back (R-13)", () => {
     assert.match(toasts[0]?.message ?? "", /^Couldn’t put this .* back$/);
   });
 
+  test("XC-1: put back by somebody else already, it says so and offers no Undo", async () => {
+    refusal = "CONFLICT";
+    try {
+      await putBackThenUndo(0);
+      assert.deepEqual(writes, [["UpdateCellarItem", { emptyAt: null }]]);
+      assert.equal(toasts[0]?.message, "Already put back");
+      assert.equal(toasts[0]?.undo, undefined);
+    } finally {
+      refusal = "FORBIDDEN";
+    }
+  });
+
   test("a refused Undo writes no date and says so; a lost date is said too", async () => {
     await putBackThenUndo(1);
     assert.equal(writes.length, 2);
@@ -428,5 +535,66 @@ describe("VA-2: when to drink several bottles", () => {
       await draw([sealed("b-1", "2031-06-30"), sealed("b-2", "2031-06-30")]),
       [["block", "Drink by Jun 2031, your date"]],
     );
+  });
+});
+
+/**
+ * T1: Drink tonight's link lands here with `?act=pour` (`drinkHref`). An open
+ * bottle has Pour up at once; a sealed one waits for the tap, which writes.
+ */
+describe("a link that asks for the pour (?act=pour)", () => {
+  const land = async (
+    bottle: Omit<typeof open, "openAt"> & { openAt: string | null },
+    search: string,
+    selectedId: string | null = bottle.id,
+  ) => {
+    window.history.replaceState({ page: 1 }, "", `/teas/t-1${search}`);
+    writes.length = 0;
+    await act(async () => {
+      root.render(
+        <ItemActionsProvider
+          subject={{ itemType: "TEA", itemId: "t-1", itemName: "Sencha" }}
+          defaultBottle={null}
+        >
+          <YourBottles
+            itemId="t-1"
+            itemType="TEA"
+            itemName="Sencha"
+            bottles={[bottle]}
+            selectedId={selectedId}
+          />
+        </ItemActionsProvider>,
+      );
+    });
+    // The effect runs as `act` ends; what it asks for waits for the history.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+    });
+  };
+  const pourUp = () => document.querySelector('[role="dialog"]') !== null;
+
+  test("a sealed bottle: Open one has the focus, and nothing is written", async () => {
+    await land(
+      { ...open, openAt: null, percentageRemaining: 100 },
+      "?act=pour",
+    );
+    assert.ok(!pourUp());
+    assert.equal(document.activeElement?.textContent, "Open one");
+    assert.equal(window.location.search, "");
+    assert.deepEqual(writes, []);
+  });
+
+  test("without the request, or a bottle in the address, nothing opens", async () => {
+    await land(open, "");
+    assert.ok(!pourUp());
+    await land(open, "?act=pour", null);
+    assert.ok(!pourUp());
+  });
+
+  test("an open bottle: Pour is up, and the address no longer asks", async () => {
+    await land(open, "?act=pour&from=home");
+    assert.ok(pourUp());
+    assert.equal(window.location.search, "?from=home");
+    assert.deepEqual(writes, []);
   });
 });

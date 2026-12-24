@@ -7,6 +7,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import {
+  type DraftNeed,
+  draftNeedOf,
+} from "@cellar-assistant/contracts/draft-needs";
 import { REQUIRED_ITEM_ATTRIBUTES } from "@cellar-assistant/contracts/items";
 import { buildSchema, type DocumentNode, Kind, validate } from "graphql";
 import { floorPaths } from "@/components/common/OnboardingWizard/draft-save";
@@ -170,6 +174,142 @@ describe("needs: only what blocks landing (RA-11)", () => {
   });
 });
 
+describe("the list and the server agree on what a draft needs (qa2, D2)", () => {
+  const PHOTO = "44444444-4444-4444-8444-444444444444";
+  const MATCH = {
+    type: "WINE",
+    id: "55555555-5555-4555-8555-555555555555",
+    confidence: 0.6,
+  };
+  const REASONS = {
+    FAILED_PHOTO: { status: "FAILED", defaults: null },
+    WHICH_ONE: {
+      status: "NEEDS_DETAILS",
+      defaults: {
+        catalogCandidates: [
+          MATCH,
+          { ...MATCH, id: "66666666-6666-4666-8666-666666666666" },
+        ],
+      },
+    },
+    UNKNOWN_KIND: { status: "NEEDS_DETAILS", defaults: { name: "x" } },
+    UNFINISHED: { status: "NEEDS_DETAILS", defaults: null },
+  } as const;
+
+  /** What the list says a draft needs, in the server's words. */
+  const listed = (draft: Draft): DraftNeed | null => {
+    const { kind, needs, nameInQuestion } = rowOf(draft);
+    if (kind === "failed") return "PHOTO";
+    if (kind === "which") return "SEVERAL_MATCHES";
+    if (needs.includes("name")) return "NO_NAME";
+    if (nameInQuestion && draft.imageId !== null) return "CHECK_NAME";
+    if (draft.reason === "UNKNOWN_KIND" || needs.includes("style"))
+      return "NO_KIND";
+    if (needs.includes("vintage")) return "NO_YEAR";
+    return draft.cellarId === null && draft.noCellar !== true
+      ? "NO_CELLAR"
+      : null;
+  };
+
+  test("over every kind, reason, field and answer", () => {
+    const seen = new Set<DraftNeed | null>();
+    const bools = [true, false];
+    for (const itemType of [
+      "WINE",
+      "BEER",
+      "SPIRIT",
+      "COFFEE",
+      "SAKE",
+      "TEA",
+    ] as const)
+      for (const reason of [
+        "FAILED_PHOTO",
+        "WHICH_ONE",
+        "UNKNOWN_KIND",
+        "UNFINISHED",
+      ] as const)
+        for (const vintageAnswer of [
+          "VINTAGE",
+          "NON_VINTAGE",
+          "UNANSWERED",
+        ] as const)
+          for (const named of bools)
+            for (const styled of bools)
+              for (const dated of bools)
+                for (const imageId of [PHOTO, null])
+                  for (const confirmed of bools)
+                    for (const [cellarId, noCellar] of [
+                      ["c-home", false],
+                      [null, true],
+                      [null, false],
+                    ] as const) {
+                      const draftFields = {
+                        ...(named ? { name: "Demo" } : {}),
+                        attributes: {
+                          ...(styled
+                            ? { [kindSpec(itemType).style.key]: "RED" }
+                            : {}),
+                          ...(dated ? { vintage: "2019-01-01" } : {}),
+                        },
+                      };
+                      const draft: Draft = {
+                        id: "11111111-1111-4111-8111-111111111111",
+                        itemType,
+                        cellarId,
+                        noCellar,
+                        displayName: named ? "Demo" : null,
+                        displayMaker: null,
+                        draftFields,
+                        confirmedFields: confirmed ? ["name"] : [],
+                        vintageAnswer,
+                        imageId,
+                        reason,
+                      };
+                      const { status, defaults } = REASONS[reason];
+                      const server = draftNeedOf({
+                        id: draft.id,
+                        userId: PHOTO,
+                        status,
+                        itemType,
+                        barcode: null,
+                        barcodeType: null,
+                        frontLabelImageId: imageId,
+                        backLabelImageId: null,
+                        defaults:
+                          defaults === null ? null : JSON.stringify(defaults),
+                        rawDefaults: null,
+                        detectedItemType: null,
+                        aiModel: null,
+                        confidence: null,
+                        lastReprocessResult: null,
+                        readFailure: null,
+                        createdAt: "2026-12-01T00:00:00.000Z",
+                        updatedAt: "2026-12-01T00:00:00.000Z",
+                        cellarId,
+                        confirmedFields: draft.confirmedFields,
+                        vintageAnswer,
+                        displayName: draft.displayName,
+                        displayMaker: null,
+                        imageId,
+                        draftFields: JSON.stringify(draftFields),
+                        reopenCount: 0,
+                        source: "capture",
+                        quantity: 1,
+                        noCellar,
+                        placeId: null,
+                        photoTakenAt: null,
+                      });
+                      assert.equal(
+                        server,
+                        listed(draft),
+                        JSON.stringify(draft),
+                      );
+                      seen.add(server);
+                    }
+    assert.equal(seen.size, 8, "each need, and ready");
+  });
+});
+
 describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
   test("each reason reads as the board's status", () => {
     assert.equal(kindOf("WHICH_ONE", []), "which");
@@ -178,6 +318,18 @@ describe("row kinds (H-14, FI-6): one reason, one status, one verb", () => {
     assert.equal(kindOf("UNFINISHED", ["name"]), "what");
     assert.equal(kindOf("UNFINISHED", ["vintage"]), "new");
     assert.equal(kindOf(null, []), "new");
+  });
+
+  test("YC-15: one look-alike is one match, and asks if this is it", () => {
+    const which = { ...COFFEE, reason: "WHICH_ONE" } as const;
+    const status = (matchCount: number | null, need?: "SEVERAL_MATCHES") =>
+      rowOf({ ...which, matchCount, need }).status;
+    assert.equal(status(1, "SEVERAL_MATCHES"), "One match");
+    assert.equal(status(1), "Is this it?");
+    for (const n of [2, null]) {
+      assert.equal(status(n, "SEVERAL_MATCHES"), "Several matches");
+      assert.equal(status(n), "Which one?");
+    }
   });
 
   test("a New row that can land says Add new; one that cannot says Finish", () => {
@@ -602,7 +754,8 @@ describe("finishPlan", () => {
       onboardingId: ROSE.id,
       cellarId: "c-lake",
       noCellar: false,
-      fields: ROSE.draftFields,
+      // LB42: it answers no match.
+      fields: { ...(ROSE.draftFields as object), noneOfThese: false },
       confirmedFields: ["name"],
       vintageAnswer: "UNANSWERED",
     });

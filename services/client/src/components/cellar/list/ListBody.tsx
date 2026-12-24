@@ -16,6 +16,7 @@ import { CELLARS_SECTION_HEAD } from "./index-card";
 import { ListRow, ListTile, type TileSelect } from "./ListTile";
 import { LIST_GRID_CLASS } from "./list-grid";
 import { formatAverage, type ListSection } from "./model";
+import type { PickMarks } from "./picks";
 
 export type ListView = "tiles" | "rows";
 
@@ -53,7 +54,7 @@ export function ListBody({
   /** Opens the jump sheet; a maker's head draws its jump control with it. */
   onJump?: () => void;
   /** DSA-81: the ticked tiles while selecting; null when not selecting. */
-  picked?: ReadonlySet<string> | null;
+  picked?: PickMarks | null;
   onPick?: (key: string, range: boolean) => void;
   /** From `md`: one cell per tile, no wide note tiles (DSA-75). */
   flat?: boolean;
@@ -88,7 +89,11 @@ export function ListBody({
                   onPeek={onPeek}
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
-                  picked={picked === null ? undefined : picked.has(bottle.key)}
+                  picked={
+                    picked === null
+                      ? undefined
+                      : (picked.get(bottle.key) ?? false)
+                  }
                   flat={flat}
                   onPick={onPick}
                 />
@@ -103,6 +108,12 @@ export function ListBody({
                   onPeek={onPeek}
                   onOpen={onOpen}
                   selected={selectedKey === bottle.key ? selectedBy : null}
+                  picked={
+                    picked === null
+                      ? undefined
+                      : (picked.get(bottle.key) ?? false)
+                  }
+                  onPick={onPick}
                 />
               ))}
             </div>
@@ -198,7 +209,7 @@ function SectionHead({
  * A search that found nothing (CEL-36, ADD-86; the §4 frame): a 48 glyph in
  * a 96 disc, "No bottle matches “…”", and the ways on. On your own shelf a
  * solid "Add it" leads (creating is solid) with the hint; "Clear search" is
- * the ghost beside it.
+ * the ghost beside it, or outlined where it is the only way on.
  */
 export function NoMatch({
   title,
@@ -235,7 +246,10 @@ export function NoMatch({
                 </AddHereLink>
               </Button>
             )}
-            <Button variant="ghost" onClick={onAction}>
+            <Button
+              variant={addTo === undefined ? "outline" : "ghost"}
+              onClick={onAction}
+            >
               {action}
             </Button>
           </div>

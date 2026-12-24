@@ -12,7 +12,17 @@
  *
  * Pure — `needs.test.ts`.
  */
+import {
+  DRAFT_KINDS,
+  type DraftFields,
+  type DraftKindSpec,
+  fieldsOf,
+  type Need,
+  needsOf,
+} from "@cellar-assistant/contracts/draft-needs";
 import { itemAttributeSpec } from "@cellar-assistant/contracts/item-types";
+import { waitsAt } from "@/components/capture/waits-at";
+import { formatCount } from "@/components/cellar/list/model";
 import {
   type ApiItemType as ItemType,
   itemTypeLabel,
@@ -30,15 +40,83 @@ import {
   formatWineStyle,
 } from "@/utilities/formatters";
 
-/**
- * What blocks a draft from landing (the server's floor: a wine's or spirit's
- * style is NOT NULL, and a wine's vintage must be answered, X19).
- */
-export type Need = "name" | "style" | "vintage";
+// What blocks a draft is the server's to say too, so both read one function.
+export { type DraftFields, fieldsOf, type Need, needsOf };
 
 /** MC-tofinish: why a row blocks landing (`ItemOnboarding.toFinishReason`). */
 export type ToFinishReason =
   "FAILED_PHOTO" | "UNKNOWN_KIND" | "WHICH_ONE" | "UNFINISHED";
+
+/** What the server says a draft still needs (`ItemOnboarding.need`). */
+export type DraftNeed =
+  | "PHOTO"
+  | "SEVERAL_MATCHES"
+  | "NO_NAME"
+  | "CHECK_NAME"
+  | "NO_KIND"
+  | "NO_YEAR"
+  | "NO_CELLAR";
+
+/** Finish-many's words for each. A failed photo counts as No name (LB15). */
+export const NEED_WORDS: Readonly<Record<DraftNeed, string>> = {
+  PHOTO: "No name",
+  SEVERAL_MATCHES: "Several matches",
+  NO_NAME: "No name",
+  CHECK_NAME: "Check the name",
+  NO_KIND: "No kind",
+  NO_YEAR: "No year",
+  NO_CELLAR: "No cellar",
+};
+
+const isOneMatch = (draft: Pick<Draft, "matchCount">): boolean =>
+  draft.matchCount === 1;
+
+/**
+ * The kind a No kind row surely has (it lacks only its style), else null. A
+ * wine is sure only once the server says so: a row with no kind is stored as
+ * one (R-570).
+ */
+export const sureKind = (
+  draft: Pick<Draft, "itemType" | "reason" | "kindUnknown">,
+): ItemType | null =>
+  draft.kindUnknown === true ||
+  draft.reason === "UNKNOWN_KIND" ||
+  (draft.itemType === "WINE" && draft.kindUnknown !== false)
+    ? null
+    : draft.itemType;
+
+/**
+ * LB55: nobody has said its kind (an imported row is stored as a wine): it is
+ * asked first, with none chosen.
+ */
+export const asksKind = (
+  draft: Pick<Draft, "reason" | "kindUnknown">,
+): boolean => draft.reason === "UNKNOWN_KIND" || draft.kindUnknown === true;
+
+/** What a draft with no name is called. */
+export const namelessTitle = (
+  draft: Pick<Draft, "itemType" | "reason" | "kindUnknown">,
+): string => (asksKind(draft) ? "New item" : newTitle(draft.itemType));
+
+/**
+ * A need's words for the drafts that have it: one match isn't several, and a
+ * drink of a known kind lacks its style.
+ */
+export const needWords = (
+  need: DraftNeed,
+  drafts: readonly Draft[],
+): string => {
+  const all = (are: (draft: Draft) => boolean) =>
+    drafts.length > 0 && drafts.every(are);
+  if (need === "SEVERAL_MATCHES" && all(isOneMatch)) return "One match";
+  if (need === "NO_KIND" && all((draft) => sureKind(draft) !== null))
+    return "No style";
+  return NEED_WORDS[need];
+};
+
+/** What a draft that asks for its drink asks. */
+export const whichWords = (draft: Pick<Draft, "matchCount">): string =>
+  isOneMatch(draft) ? "Is this it?" : STATUS.which;
 
 /** F-79: `PHOTO`, nothing on it to read; `READER`, the reader failed. */
 export type ReadFailure = "PHOTO" | "READER";
@@ -69,15 +147,6 @@ export const waitsToRead = (draft: {
 
 export type VintageAnswer = "VINTAGE" | "NON_VINTAGE" | "UNANSWERED";
 
-/** `SaveDraftInput.fields`: `ConfirmItemOnboardingInput`'s item fields. */
-export type DraftFields = {
-  name?: string;
-  description?: string;
-  country?: string;
-  brandName?: string;
-  attributes?: Record<string, unknown>;
-};
-
 /** A saved draft, as the list reads it (`NeedsDetailsDraft`). */
 export type Draft = {
   readonly id: string;
@@ -93,12 +162,28 @@ export type Draft = {
   readonly imageId: string | null;
   /** MC-tofinish: why the row blocks landing (H-14). */
   readonly reason?: ToFinishReason | null;
+  /** Null: it is ready. Undefined: the server hasn't said. */
+  readonly need?: DraftNeed | null;
+  /** Its kind only fills the column: nobody chose it, no read named it. */
+  readonly kindUnknown?: boolean;
+  /** YC-15: how many drinks it may be, when it asks which. */
+  readonly matchCount?: number | null;
   /** F-79: why a failed read failed (`ItemOnboarding.readFailure`). */
   readonly readFailure?: ReadFailure | null;
+  /** How sure its label read was; null when none found anything. */
+  readonly confidence?: number | null;
   /** When the draft last changed (ISO): the status line's "when". */
   readonly updatedAt?: string | null;
   /** CAPTURE-13: how many bottles it lands as; one when nobody said. */
   readonly quantity?: number;
+  /** When its photo was taken. */
+  readonly photoTakenAt?: string | null;
+  /** Where. `waits`: a bar and the like, so it may be a check-in (LB31). */
+  readonly place?: {
+    readonly id: string;
+    readonly name: string;
+    readonly waits: boolean;
+  } | null;
   /** VM-2: its name was typed on this page, not read from the server. */
   readonly nameTyped?: boolean;
   /** Other details here are this page's own: an add of them didn't land. */
@@ -121,7 +206,13 @@ export const photoOf = (node: {
 
 /** A draft as the API answers it (`NeedsDetailsDraft`). */
 export const draftOf = (
-  node: Omit<Draft, "imageId" | "reason"> & {
+  node: Omit<Draft, "imageId" | "reason" | "place"> & {
+    readonly place?: {
+      readonly id: string;
+      readonly name: string;
+      readonly displayName?: string | null;
+      readonly primaryCategory: string | null;
+    } | null;
     readonly imageId: string | null;
     readonly frontLabelImageId?: string | null;
     readonly toFinishReason: ToFinishReason | null;
@@ -140,12 +231,26 @@ export const draftOf = (
   imageId: photoOf(node),
   imageUrl: node.imageUrl ?? null,
   reason: node.toFinishReason ?? null,
+  need: node.need,
+  kindUnknown: node.kindUnknown,
+  matchCount: node.matchCount ?? null,
   readFailure: node.readFailure ?? null,
+  confidence: node.confidence ?? null,
   updatedAt: node.updatedAt,
   quantity: node.quantity,
+  photoTakenAt: node.photoTakenAt ?? null,
+  place:
+    node.place == null
+      ? null
+      : {
+          id: node.place.id,
+          name: node.place.displayName ?? node.place.name,
+          waits: waitsAt(node.place.primaryCategory),
+        },
 });
 
-type KindSpec = {
+/** What a kind must have, with the form's words for it. */
+type KindSpec = Omit<DraftKindSpec, "styleKey"> & {
   /** "Brewery": the maker field's label for this kind. */
   readonly maker: string;
   /** The style attribute's key, its label as the form says it, its words. */
@@ -154,10 +259,6 @@ type KindSpec = {
     readonly label: string;
     readonly words: (value: string) => string;
   };
-  /** The server refuses this kind without its style (wine, spirit). */
-  readonly styleRequired: boolean;
-  /** A wine: the vintage answer is part of the floor. */
-  readonly vintage: boolean;
 };
 
 const words =
@@ -165,100 +266,58 @@ const words =
   (value: string): string =>
     format(value) ?? value;
 
-const KINDS: Readonly<Record<ItemType, KindSpec>> = {
+type KindWords = {
+  readonly maker: string;
+  readonly label: string;
+  readonly words: (value: string) => string;
+};
+
+const KIND_WORDS: Readonly<Record<ItemType, KindWords>> = {
   BEER: {
     maker: "Brewery",
-    style: { key: "style", label: "Style", words: words(formatBeerStyle) },
-    styleRequired: false,
-    vintage: false,
+    label: "Style",
+    words: words(formatBeerStyle),
   },
   WINE: {
     maker: "Winery",
-    style: { key: "style", label: "Style", words: words(formatWineStyle) },
-    styleRequired: true,
-    vintage: true,
+    label: "Style",
+    words: words(formatWineStyle),
   },
   SPIRIT: {
     maker: "Distillery",
-    style: { key: "spiritType", label: "Type", words: words(formatSpiritType) },
-    styleRequired: true,
-    vintage: false,
+    label: "Type",
+    words: words(formatSpiritType),
   },
   COFFEE: {
     maker: "Roaster",
-    style: {
-      key: "roastLevel",
-      label: "Roast level",
-      words: words(formatEnum),
-    },
-    styleRequired: false,
-    vintage: false,
+    label: "Roast level",
+    words: words(formatEnum),
   },
   SAKE: {
     maker: "Brewery",
-    style: { key: "sakeType", label: "Type", words: words(formatSakeType) },
-    styleRequired: false,
-    vintage: false,
+    label: "Type",
+    words: words(formatSakeType),
   },
   TEA: {
     maker: "Maker",
-    style: {
-      key: "category",
-      label: "Category",
-      words: words(formatTeaCategory),
-    },
-    styleRequired: false,
-    vintage: false,
+    label: "Category",
+    words: words(formatTeaCategory),
   },
 };
 
-export const kindSpec = (type: ItemType): KindSpec => KINDS[type];
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
+export const kindSpec = (type: ItemType): KindSpec => {
+  const { styleKey, styleRequired, vintage } = DRAFT_KINDS[type];
+  const { maker, label, words } = KIND_WORDS[type];
+  return {
+    maker,
+    style: { key: styleKey, label, words },
+    styleRequired,
+    vintage,
+  };
+};
 
 const text = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
-
-/** `draftFields` (JSON) as fields, keeping only what the shape allows. */
-export const fieldsOf = (value: unknown): DraftFields => {
-  if (!isRecord(value)) return {};
-  const out: DraftFields = {};
-  const name = text(value.name);
-  if (name !== undefined) out.name = name;
-  const description = text(value.description);
-  if (description !== undefined) out.description = description;
-  const country = text(value.country);
-  if (country !== undefined) out.country = country;
-  const brandName = text(value.brandName);
-  if (brandName !== undefined) out.brandName = brandName;
-  if (isRecord(value.attributes)) out.attributes = { ...value.attributes };
-  return out;
-};
-
-const present = (value: unknown): boolean =>
-  value !== undefined && value !== null && value !== "";
-
-/** What blocks this draft from landing, in the order the sheet asks it. */
-export const needsOf = (
-  type: ItemType,
-  fields: DraftFields,
-  vintageAnswer: VintageAnswer,
-): Need[] => {
-  const spec = KINDS[type];
-  const bag = fields.attributes ?? {};
-  const out: Need[] = [];
-  if (!present(fields.name)) out.push("name");
-  if (spec.styleRequired && !present(bag[spec.style.key])) out.push("style");
-  if (
-    spec.vintage &&
-    (vintageAnswer === "UNANSWERED" ||
-      (vintageAnswer === "VINTAGE" && !present(bag.vintage)))
-  ) {
-    out.push("vintage");
-  }
-  return out;
-};
 
 /**
  * A row's kind, from its reason and what it still needs. `which` (a read
@@ -478,6 +537,15 @@ export const menuMatchAria = (match: MenuMatch, when: string): string =>
 export const menuMatchHref = (match: MenuMatch): string =>
   `/map/scans/${encodeURIComponent(match.menuScanId)}`;
 
+/** `240 drinks`, over every cellar; `· 1 reading` as in {@link countLine}. */
+export const drinksLine = (count: number, reading: number): string =>
+  [
+    ...(count > 0
+      ? [`${formatCount(count)} ${count === 1 ? "drink" : "drinks"}`]
+      : []),
+    ...(reading > 0 ? [`${reading} reading`] : []),
+  ].join(" · ");
+
 /** `5 to finish`, and `· 1 reading` while a label is still being read. */
 export const countLine = (count: number, reading: number): string =>
   reading > 0
@@ -512,7 +580,7 @@ export const newTitle = (type: ItemType): string => `New ${type.toLowerCase()}`;
 
 export const rowOf = (draft: Draft): DraftRow => {
   const fields = fieldsOf(draft.draftFields);
-  const spec = KINDS[draft.itemType];
+  const spec = kindSpec(draft.itemType);
   const needs = needsOf(draft.itemType, fields, draft.vintageAnswer);
   const kind = kindOf(draft.reason, needs);
   const waits = waitsToRead(draft);
@@ -524,8 +592,14 @@ export const rowOf = (draft: Draft): DraftRow => {
       ? waits
         ? "Photo not read yet"
         : failedTitle(draft.readFailure)
-      : (name ?? maker ?? newTitle(draft.itemType));
-  const kindKnown = kind !== "failed" && draft.reason !== "UNKNOWN_KIND";
+      : (name ?? maker ?? namelessTitle(draft));
+  // An imported row with no kind is stored as a wine, as is a wine with no
+  // style: neither says "Wine", since nobody may have.
+  const kindKnown =
+    kind !== "failed" &&
+    draft.reason !== "UNKNOWN_KIND" &&
+    !(draft.need === "NO_KIND" && sureKind(draft) === null);
+  const asked = draft.need ?? null;
   return {
     draft,
     fields,
@@ -535,7 +609,9 @@ export const rowOf = (draft: Draft): DraftRow => {
     kindKnown,
     detail:
       kind === "failed"
-        ? ""
+        ? asked === null
+          ? ""
+          : "Photo"
         : [
             kindKnown ? itemTypeLabel(draft.itemType) : null,
             typeof style === "string" ? spec.style.words(style) : null,
@@ -548,8 +624,17 @@ export const rowOf = (draft: Draft): DraftRow => {
               (part): part is string => part !== null && part !== undefined,
             )
             .join(" · "),
-    status: waits ? "Waiting" : STATUS[kind],
-    verb: waits ? "Try again" : verbOf(kind, needs, draft.imageId !== null),
+    status: waits
+      ? "Waiting"
+      : asked === null
+        ? kind === "which"
+          ? whichWords(draft)
+          : STATUS[kind]
+        : needWords(asked, [draft]),
+    // What the server says it needs is never added as it is.
+    verb: waits
+      ? "Try again"
+      : verbOf(kind, needs, draft.imageId !== null && asked === null),
     nameInQuestion:
       name === undefined || !draft.confirmedFields.includes("name"),
   };
@@ -640,7 +725,7 @@ export const draftAs = <D extends Draft>(draft: D, type: ItemType): D => {
  */
 export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   const type = draft.itemType;
-  const spec = KINDS[type];
+  const spec = kindSpec(type);
   const fields = fieldsOf(draft.draftFields);
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   const confirmed = new Set(draft.confirmedFields);
@@ -697,13 +782,53 @@ export const finishPlan = (draft: Draft, edits: Edits): FinishPlan => {
   };
 };
 
-/** A count or a name changed on the list, and not saved yet. */
-export type Typed = { readonly quantity?: number; readonly name?: string };
+/**
+ * What the person typed or accepted, by form path. Over a label's read only
+ * what they confirmed is known to be theirs; with none, all of it is.
+ */
+export const typedOf = (
+  { confidence }: Pick<Draft, "confidence">,
+  {
+    save: { fields, confirmedFields },
+  }: {
+    readonly save: {
+      readonly fields: DraftFields;
+      readonly confirmedFields: readonly string[];
+    };
+  },
+): Record<string, string> => {
+  const confirmed = new Set(confirmedFields);
+  const { attributes = {}, ...rest } = fields;
+  return Object.fromEntries(
+    [
+      ...Object.entries(rest).map(([key, value]) => [key, key, value] as const),
+      ...Object.entries(attributes).map(
+        ([key, value]) => [key, `attributes.${key}`, value] as const,
+      ),
+    ].flatMap(([key, path, value]) =>
+      (confidence == null || confirmed.has(key)) &&
+      (typeof value === "string" || typeof value === "number")
+        ? [[path, String(value)]]
+        : [],
+    ),
+  );
+};
 
-/** The draft with what was typed over it: a cleared name is no name. */
+/** A count or a name changed on the list, and not saved yet. */
+export type Typed = {
+  readonly quantity?: number;
+  readonly name?: string;
+  /** The person is done with the name: left its box, or pressed a button. */
+  readonly nameDone?: boolean;
+};
+
+/**
+ * The draft with what was typed over it: a cleared name is no name, and one
+ * still being typed is not confirmed (R-347).
+ */
 export const withTyped = <D extends Draft>(
   draft: D,
-  { quantity = draft.quantity, name }: Typed,
+  { quantity = draft.quantity, name, nameDone = false }: Typed,
 ): D => {
   if (name === undefined) return { ...draft, quantity };
   const typed = name.trim();
@@ -714,7 +839,7 @@ export const withTyped = <D extends Draft>(
     quantity,
     nameTyped: true,
     draftFields: typed === "" ? rest : { ...rest, name: typed },
-    confirmedFields: typed === "" ? others : [...others, "name"],
+    confirmedFields: typed !== "" && nameDone ? [...others, "name"] : others,
     displayName: typed === "" ? null : typed,
   };
 };
@@ -724,7 +849,8 @@ export const restoreInput = (draft: Draft) => ({
   onboardingId: draft.id,
   cellarId: draft.cellarId,
   noCellar: draft.noCellar === true,
-  fields: fieldsOf(draft.draftFields),
+  // LB42: what is typed here answers no match.
+  fields: { ...fieldsOf(draft.draftFields), noneOfThese: false },
   confirmedFields: [...draft.confirmedFields],
   vintageAnswer: draft.vintageAnswer,
   ...(draft.quantity === undefined ? {} : { quantity: draft.quantity }),
@@ -771,6 +897,8 @@ export const confirmInput = (
   const attributes: Record<string, unknown> = { ...(fields.attributes ?? {}) };
   if (vintageAnswer === "NON_VINTAGE") attributes.vintage = null;
   return {
+    // R-402: its label photo is the drink's and its bottles', as in a batch.
+    keepPhoto: true,
     ...(plan.nameTyped ? { name: fields.name } : {}),
     cellarId,
     // VH-11: picked, so its Undo still says so.
@@ -814,6 +942,17 @@ export const draftCellarId = (
     ? draft.cellarId
     : null;
 
-/** "Added" is only said of a bottle (R-1). */
-export const addedWords = (name: string, filed: boolean): string =>
-  filed ? `Added ${name}` : `Saved ${name}, not in a cellar`;
+/** "Added" is only said of a bottle (R-1), and of how many (YC-12). */
+export const addedWords = (
+  name: string,
+  filed: boolean,
+  { itemType, quantity }: { itemType: string; quantity?: number } = {
+    itemType: "",
+  },
+): string => {
+  if (!filed) return `Saved ${name}, not in a cellar`;
+  const count = quantity ?? 1;
+  return count === 1
+    ? `Added ${name}`
+    : `Added ${containerCountLabel(itemType, count)} of ${name}`;
+};

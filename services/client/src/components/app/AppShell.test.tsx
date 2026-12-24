@@ -139,3 +139,70 @@ describe("FRESH-41: one app bar holds the transition name", () => {
     );
   });
 });
+
+describe("S8: a screen's own bar in the tab bar's place", () => {
+  test("a data-tabbar-away marker hides the shell's tab bar", () => {
+    const source = readFileSync(
+      new URL("./AppShell.tsx", import.meta.url),
+      "utf8",
+    );
+    assert.match(
+      source,
+      /data-shell-tabbar=""\s+className="contents group-has-\[\[data-tabbar-away\]\S*\/shell:hidden"/,
+    );
+    assert.match(source, /group\/shell/);
+  });
+});
+
+describe("R-503: a page kept hidden rules nothing in the shell", () => {
+  before(() => {
+    GlobalRegistrator.register();
+    (
+      globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+    ).IS_REACT_ACT_ENVIRONMENT = true;
+  });
+  after(() => GlobalRegistrator.unregister());
+
+  const source = readFileSync(
+    new URL("./AppShell.tsx", import.meta.url),
+    "utf8",
+  );
+  for (const marker of ["data-offline-slot", "data-tabbar-away"]) {
+    test(`${marker} counts only on the page shown`, async () => {
+      const [, hidden] =
+        new RegExp(
+          `group-has-\\[\\[${marker}\\]:not\\((\\S+)\\)\\]/shell:hidden`,
+        ).exec(source) ?? [];
+      assert.ok(hidden, "the rule reads a kept page's marker too");
+      // happy-dom has no `:not()` over a descendant, so it is asked in parts.
+      const parts = hidden.replaceAll("_", " ").split(",");
+      const counted = () =>
+        [...host.querySelectorAll(`[${marker}]`)].filter(
+          (each) => !parts.some((part) => each.matches(part)),
+        ).length;
+      const { Activity, act } = await import("react");
+      const { createRoot } = await import("react-dom/client");
+      const host = document.createElement("div");
+      const root = createRoot(host);
+      const visit = (shown: boolean) =>
+        act(async () =>
+          root.render(
+            <Activity mode={shown ? "visible" : "hidden"}>
+              <div {...{ [marker]: "" }} />
+              <section>
+                <i {...{ [marker]: "" }} />
+              </section>
+            </Activity>,
+          ),
+        );
+      await visit(true);
+      assert.equal(counted(), 2);
+      await visit(false);
+      assert.equal(host.querySelectorAll(`[${marker}]`).length, 2, "kept");
+      assert.equal(counted(), 0);
+      await visit(true);
+      assert.equal(counted(), 2);
+      await act(async () => root.unmount());
+    });
+  }
+});

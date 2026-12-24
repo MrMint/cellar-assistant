@@ -95,7 +95,7 @@ test.describe("onboard → cellar → check in", () => {
     // Confirm → wait for the outbox to write the item → `addItemToCellar` →
     // N21's success sheet. Reaching it means the row exists and the bottle
     // was filed.
-    const sheet = primary.getByRole("dialog", { name: "+1 bottle" });
+    const sheet = primary.getByRole("dialog", { name: "1 bottle added" });
     await expect(
       sheet,
       "the flow never reached the success sheet — the confirm was rejected or the outbox did not deliver ItemActor.create",

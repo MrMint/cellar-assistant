@@ -79,9 +79,15 @@
  */
 import type { ActorDescriptor } from "./actors.ts";
 import type { BrandDto } from "./brand.ts";
-import type { CellarItemDto, ItemTypeCountsDto } from "./cellars.ts";
+import type {
+  CellarItemDto,
+  ItemTypeCountsDto,
+  ViewerItemGroupPage,
+  ViewerItemGroupsArgs,
+} from "./cellars.ts";
 import type { ItemCheckInDto } from "./check-ins.ts";
 import type { Ctx } from "./ctx.ts";
+import type { DrinkTonightArgs, DrinkTonightDto } from "./drink-tonight.ts";
 import type {
   BrandType,
   FriendRequestStatus,
@@ -261,6 +267,13 @@ export type CellarsCollectionActorInterface = {
    * provider.
    */
   findBottles(ctx: Ctx, input: BottleSearchInput): Promise<BottleSearchDto>;
+  /** qa2 PR 2: "All bottles" — every drink in `stats`' cellars, by cellar. */
+  itemGroups(
+    ctx: Ctx,
+    args: ViewerItemGroupsArgs,
+  ): Promise<ViewerItemGroupPage>;
+  /** qa2 PR 2 — see `drink-tonight.ts`. */
+  drinkTonight(ctx: Ctx, args: DrinkTonightArgs): Promise<DrinkTonightDto>;
 };
 
 /** {@link CellarsCollectionActorInterface.findBottles}. */
@@ -300,6 +313,8 @@ export type CollectionStatsDto = {
    * 2; a finished bottle is 0.
    */
   readonly itemCounts: ItemTypeCountsDto;
+  /** qa2 PR 2: those of them that are open, by type. */
+  readonly openCounts: ItemTypeCountsDto;
 };
 
 export const CellarsCollectionActorDescriptor: ActorDescriptor<CellarsCollectionActorInterface> =
@@ -313,6 +328,9 @@ export const CellarsCollectionActorDescriptor: ActorDescriptor<CellarsCollection
       ownContaining: {},
       findBottles: {},
       openBottles: {},
+      // Only with `search`, which embeds it (`MODEL_BACKED_FIELDS`).
+      itemGroups: { modelBacked: true },
+      drinkTonight: {},
     },
   };
 

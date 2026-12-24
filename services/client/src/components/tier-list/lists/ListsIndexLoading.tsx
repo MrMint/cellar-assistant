@@ -38,7 +38,7 @@ export function ListsIndexLoading() {
       />
       <div
         data-slot="lists-index-loading"
-        className="hidden md:flex md:items-start md:gap-8"
+        className="hidden md:flex md:items-start md:gap-8 md:px-4"
       >
         <aside aria-label="Pinned" className="flex w-[280px] flex-none">
           <div className="w-full">

@@ -356,7 +356,17 @@ export function ItemPageView({
       data-slot="item-verdict"
       // F-120 (FI2-10): the score beside your stars is the board's hero
       // numeral, 64/60 at the thin weight, not the kit's bold t-score.
-      className="-mt-2 flex flex-col gap-1.5 [&_.t-score]:t-display"
+      // R-479: its line is the stars' 44, so the heart is on it too, and the
+      // stars are drawn 36 wide, 44 apart (the glyph fills 3/4 of its box).
+      // R-537: the editor's stars and score stand exactly where these do. Its
+      // stars are targets, so 44 apart at every width; under 390 the numeral
+      // is its usual size, to stay beside them.
+      className={cn(
+        "-mt-2 flex flex-col gap-1.5 [&_[data-testid=your-rating]]:gap-2",
+        "min-[390px]:[&_.t-score]:t-display [&_.t-score]:leading-11!",
+        "[&_[data-slot=stars]]:-my-px [&_[data-slot=stars]]:-ml-1 [&_[data-slot=stars]>*]:-mr-0.5 [&_[data-slot=stars]>*]:size-11.5",
+        "[&_[data-star]_[data-slot=star]]:size-11.5 [&_[data-star]_[data-slot=star]]:max-w-none [&_[role=radiogroup]]:-ml-1",
+      )}
     >
       <TasteHeader
         itemId={item.itemId}
@@ -371,7 +381,7 @@ export function ItemPageView({
       />
       {/* VD-2: the row holding the score keeps the heart's room, so at 320 the score
           wraps under the stars instead of running under the heart. */}
-      <div className="relative [&_:has(>.t-score)]:flex-wrap [&_:has(>.t-score)]:gap-y-0 [&_:has(>.t-score)]:pr-10">
+      <div className="relative [&_:has(>.t-score)]:flex-wrap [&_:has(>.t-score)]:gap-x-2 [&_:has(>.t-score)]:gap-y-0 [&_:has(>.t-score)]:pr-10">
         <AddReview
           itemId={item.itemId}
           type={item.type}

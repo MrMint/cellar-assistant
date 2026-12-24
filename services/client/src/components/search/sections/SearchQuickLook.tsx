@@ -17,6 +17,7 @@ import {
 import { Photo } from "@/components/app/parts/Photo";
 import { TypeGlyph } from "@/components/app/TypeChip";
 import { useNavigate } from "@/components/app/useNavigate";
+import { RatePourProvider } from "@/components/pour/rate-pour";
 import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -268,41 +269,48 @@ export function SearchQuickLook({
         // Home-desktop `search`: the pane runs from under the header to the
         // bottom, flush right, beside the 720 column.
         <div className="fixed top-19 right-0 bottom-0 z-10 empty:hidden">
-          <DesktopPane
-            open={paneRow !== undefined}
-            onClose={selection.closePane}
-            title={paneRow?.title ?? ""}
-            photo={paneRow === undefined ? null : <PanePhoto row={paneRow} />}
-            // F-146: the board's bar head, "Item page ›" and ×, the photo
-            // below with no discs.
-            pageLink={
-              paneRow?.look?.kind === "place" ? "Place page" : "Item page"
-            }
-            onPrevious={at > 0 ? selection.previous : undefined}
-            onNext={
-              at >= 0 && at < rows.length - 1 ? selection.next : undefined
-            }
-            onExpand={
-              paneRow === undefined
-                ? undefined
-                : () => navigate.push(paneRow.href)
-            }
-          >
-            {paneRow?.look !== undefined && (
-              <Suspense fallback={null}>
-                {paneRow.look.kind === "item" ? (
-                  <ItemPane
-                    key={paneRow.key}
-                    itemId={paneRow.look.itemId}
-                    itemType={paneRow.look.itemType}
-                    cellarId={paneRow.look.cellarId}
-                  />
-                ) : (
-                  <PlacePane key={paneRow.key} placeId={paneRow.look.placeId} />
-                )}
-              </Suspense>
-            )}
-          </DesktopPane>
+          {/* Around the pane, so what a bottle's Finished or a pour left up
+              outlives Next, and its row (R-367, R-446). */}
+          <RatePourProvider>
+            <DesktopPane
+              open={paneRow !== undefined}
+              onClose={selection.closePane}
+              title={paneRow?.title ?? ""}
+              photo={paneRow === undefined ? null : <PanePhoto row={paneRow} />}
+              // F-146: the board's bar head, "Item page ›" and ×, the photo
+              // below with no discs.
+              pageLink={
+                paneRow?.look?.kind === "place" ? "Place page" : "Item page"
+              }
+              onPrevious={at > 0 ? selection.previous : undefined}
+              onNext={
+                at >= 0 && at < rows.length - 1 ? selection.next : undefined
+              }
+              onExpand={
+                paneRow === undefined
+                  ? undefined
+                  : () => navigate.push(paneRow.href)
+              }
+            >
+              {paneRow?.look !== undefined && (
+                <Suspense fallback={null}>
+                  {paneRow.look.kind === "item" ? (
+                    <ItemPane
+                      key={paneRow.key}
+                      itemId={paneRow.look.itemId}
+                      itemType={paneRow.look.itemType}
+                      cellarId={paneRow.look.cellarId}
+                    />
+                  ) : (
+                    <PlacePane
+                      key={paneRow.key}
+                      placeId={paneRow.look.placeId}
+                    />
+                  )}
+                </Suspense>
+              )}
+            </DesktopPane>
+          </RatePourProvider>
         </div>
       )}
     </div>

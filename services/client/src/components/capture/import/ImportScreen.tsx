@@ -2,30 +2,24 @@
 
 import { type ReactNode, useRef, useState } from "react";
 import { useMutation } from "urql";
-import { ChevronLeft } from "@/components/app/icons";
-import { canGoBack } from "@/components/app/nav-history";
+import { ChevronRight } from "@/components/app/icons";
 import { notify } from "@/components/app/notify";
-import {
-  afterHistorySettles,
-  onOverlayEntry,
-  useOverlayLayer,
-} from "@/components/app/overlays/layers";
-import { ResponsiveDialog } from "@/components/app/ResponsiveDialog";
-import { expectPop } from "@/components/app/traverse-transition";
+import { onOverlayEntry } from "@/components/app/overlays/layers";
 import { useNavigate } from "@/components/app/useNavigate";
 import { DiscardNeedsDetailsDraftMutation } from "@/components/drafts/queries";
 import { Button } from "@/components/ui/button";
 import { useBackgroundRefresh } from "@/hooks/useBackgroundRefresh";
-import { breakpointUp, useMediaQuery } from "@/hooks/useMediaQuery";
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
-import { cn } from "@/lib/utils";
 import { defaultAddCellar } from "../AddDialog";
-import { reopenAddOnReturn } from "../add/cold-add";
+import { importHref } from "../add/cold-add";
 import { landedHref } from "../batch/landing";
 import type { AddableCellar } from "../CellarPicker";
 import { useImportSender } from "./api";
+import { FileImport } from "./FileImport";
+import { ImportFrame } from "./ImportFrame";
 import { IntoCellar } from "./IntoCellar";
-import type { ImportMode } from "./mode";
+import { useLeaving } from "./leaving";
+import type { ImportFrom, ImportMode } from "./mode";
 import {
   capWarning,
   IMPORT_NAME_MAX,
@@ -40,7 +34,6 @@ import {
   type SentIn,
   type WriteRow,
 } from "./plan";
-import { SheetImport } from "./SheetImport";
 import { SignInAgain } from "./SignInAgain";
 import { TypeTable } from "./TypeTable";
 import {
@@ -58,8 +51,6 @@ export type Commit = {
   why: string | null;
   /** Type it's rows as drafts: what closing keeps (V2-1). */
   typed?: readonly WriteRow[];
-  /** The file's rows with no name, which are left out. */
-  noName?: number;
   /** The numbers of the rows whose name is too long, left out too (R-244). */
   tooLong?: readonly number[];
   /** The lead says so already, with the way back in. */
@@ -77,14 +68,12 @@ const newImportId = (): string =>
  * "Add 34 to Basement Racks", as the board draws it, counting bottles
  * (V1-31, CAPTURE-14). With nothing to add and
  * rows going to To finish, "Send 3 to To finish": "Add 0" would not say what
- * the button does (FR-12). Rows with no kind are left out, and it says so
- * (VF-1); Type it adds nothing until every row has one, so `leavesOut` is
- * false there (R-160). A name too long to add is left out by both (R-244).
+ * the button does (FR-12). Nothing goes until every row has a kind (R-160).
+ * A name too long to add is left out (R-244).
  */
 export const commitWords = (
   plan: Plan,
   cellarName: string,
-  leavesOut = true,
   tooLong = 0,
 ): string => {
   const words =
@@ -95,13 +84,9 @@ export const commitWords = (
         : null;
   // Nothing typed or read yet: never "Add 0" (FR-12).
   if (words === null) return `Add to ${cellarName}`;
-  const out = [
-    ...(leavesOut && plan.noKind > 0 ? [`${plan.noKind} with no kind`] : []),
-    ...(tooLong > 0
-      ? [`${tooLong} with ${tooLong === 1 ? "a long name" : "long names"}`]
-      : []),
-  ];
-  return out.length > 0 ? `${words}, leave out ${out.join(" and ")}` : words;
+  return tooLong > 0
+    ? `${words}, leave out ${tooLong} with ${tooLong === 1 ? "a long name" : "long names"}`
+    : words;
 };
 
 const othersIn = (plan: Plan | null): number =>
@@ -149,32 +134,7 @@ const keptLine = (kept: Kept | null, into: string): string | null => {
 /** What another toast says of the drafts kept, with their Discard. */
 type Also = { line: string; discard?: () => void };
 
-/**
- * The browser's Back takes the sheet's history entry off even when the sheet
- * then stays, so the next Back would leave the page without closing it
- * (R-268). This holds one for that Back.
- */
-function BackEntry({ onBack }: { onBack: () => void }) {
-  useOverlayLayer(true, onBack);
-  return null;
-}
-
-/**
- * J-44 · Add-desktop's type table and `import-map`: the 880 dialog Add's
- * "Type it" and "Import a spreadsheet" open (`/add/import?mode=`). One
- * cellar per file (Q-30), the carried one by default, else the home cellar
- * (FR-27, the Add dialog's own `defaultAddCellar`), and only ever one the
- * viewer may add to. A finished import goes to that cellar's shelf with
- * `?landed=` (MC-landed).
- */
-export function ImportScreen({
-  mode,
-  cellars,
-  carriedCellarId,
-  carriedName,
-  onLeave,
-  onEnd,
-}: {
+export type ImportScreenProps = {
   mode: ImportMode;
   cellars: readonly AddableCellar[];
   carriedCellarId: string | undefined;
@@ -186,16 +146,38 @@ export function ImportScreen({
    * Add, which opens Add again) instead of stepping through history.
    */
   onLeave?: (toAdd: boolean) => void;
+  /** Where Back goes, when it isn't Add: the import's way in on a phone. */
+  from?: ImportFrom | undefined;
   /** This visit is over: added, kept or closed (R-158). */
   onEnd?: () => void;
-}) {
+};
+
+/**
+ * What Add's "Type it" and "Import a spreadsheet" open (`/add/import?mode=`).
+ * One cellar per file or table (Q-30), the carried one by default, else the
+ * home cellar (FR-27, the Add dialog's own `defaultAddCellar`), and only ever
+ * one the viewer may add to. A file goes in as a batch the server runs
+ * (`FileImport`); what is typed is sent from here, a page at a time.
+ */
+export function ImportScreen({ mode, ...props }: ImportScreenProps) {
+  const { from: _from, ...rest } = props;
+  return mode === "type" ? <TypeIt {...rest} /> : <FileImport {...props} />;
+}
+
+/** J-44 · Add-desktop's type table. */
+function TypeIt({
+  cellars,
+  carriedCellarId,
+  carriedName,
+  onLeave,
+  onEnd,
+}: Omit<ImportScreenProps, "mode" | "from">) {
   const navigate = useNavigate();
   const send = useImportSender();
   const takeBack = useTakeBack();
   const takeBackDrafts = useTakeBackDrafts();
   const refresh = useBackgroundRefresh();
   const [, discardDraft] = useMutation(DiscardNeedsDetailsDraftMutation);
-  const desktop = useMediaQuery(breakpointUp("md"));
   const [cellarId, setCellarId] = useState<string | null>(() =>
     defaultAddCellar(cellars, carriedCellarId),
   );
@@ -209,11 +191,10 @@ export function ImportScreen({
   const [again, setAgain] = useState<ReadonlyMap<number, string>>(new Map());
   const [undoing, setUndoing] = useState(false);
   const rest = useRef<Plan | null>(null);
-  // R-257: how many rows a send never heard back about, once the ones it did
-  // are undone. Said on leaving, until another send answers for them.
+  // R-257, XB-1: how many rows a send never heard back about, none of them
+  // known to be in. Said on leaving, until another send answers for them.
   const [unsure, setUnsure] = useState(0);
   const cellar = cellars.find((c) => c.id === cellarId);
-  const title = mode === "type" ? "Type it" : "Import a spreadsheet";
 
   // F-28: a send is one cellar and one file. A new file or a new cellar is a
   // new import, so a retry after a partial failure never splits one import
@@ -248,40 +229,22 @@ export function ImportScreen({
     } else newImport();
   };
 
-  // F-206 (V2-b-11): leaving is one step to the page Add was open over,
-  // taken once. Each popstate on the way closes this dialog's layer again,
-  // which would leave again: one more back per landing, past that page.
-  // From the dialog's own entry the step is two entries (that entry and
-  // this page's) in one traversal; after the browser's back has already
-  // popped the dialog's entry, it is one. Back to Add asks for Add again
-  // where it lands.
-  const left = useRef(false);
-  const page = useRef(
-    typeof window === "undefined" ? null : window.location.pathname,
-  );
+  const { left, back, land } = useLeaving({ onLeave, onEnd });
   const leave = (toAdd: boolean, kept: Kept | null = null) => {
     if (left.current) return;
     left.current = true;
-    // A send or an Undo still going says how it ended itself (R-256).
     if (cellar !== undefined && !busy && !undoing) {
       if (part !== null) tellPart(part, cellar, kept);
       else if (kept !== null) tellKept(kept, cellar);
-      else if (unsure > 0) tellUnsure(unsure, cellar);
+      else if (unsure > 0) {
+        // Type it's footer has just said so (R-242).
+        if (!stay.current) tellUnsure(unsure, cellar);
+        // They may have gone in since the answer was lost.
+        refresh();
+      }
     }
     onEnd?.();
-    if (onLeave !== undefined) {
-      onLeave(toAdd);
-      return;
-    }
-    // Back passed this page by: it is left already.
-    if (window.location.pathname !== page.current) return;
-    if (toAdd) reopenAddOnReturn(cellar?.id);
-    if (!canGoBack()) {
-      navigate.replace(cellar === undefined ? "/" : landedHref(cellar.id, []));
-    } else if (onOverlayEntry()) {
-      expectPop("back");
-      window.history.go(-2);
-    } else navigate.back();
+    back(toAdd, cellar?.id);
   };
 
   // V2-1 (L7): closing Type it any way at all (X, Escape, outside, either
@@ -584,10 +547,9 @@ export function ImportScreen({
         ? `${unsureWords(others)}. Some may be in ${cellar.name} already.`
         : null,
     );
-    if (left.current && others > 0) tellUnsure(others, cellar);
   };
 
-  const commit = async ({ plan, noName = 0, tooLong: long = [] }: Commit) => {
+  const commit = async ({ plan, tooLong: long = [] }: Commit) => {
     if (busy || undoing || left.current) return;
     if (cellar === undefined || plan.rows.length === 0) return;
     setBusy(true);
@@ -618,16 +580,9 @@ export function ImportScreen({
       if (some) {
         setPart(stopped);
         setUnsure(0);
-        // Those are on the shelf behind this already.
-        refresh();
-      }
-      // R-256: left while it was sending, so nothing on screen says it.
-      if (left.current) {
-        const others = restOf(plan, stopped);
-        if (some) tellPart(stopped, cellar, null, others);
-        else if (lost || unsure > 0) tellUnsure(othersIn(others), cellar);
-        else notify(`Nothing added to ${cellar.name}`, { tone: "error" });
-      }
+      } else if (lost) setUnsure(othersIn(restOf(plan, stopped)));
+      // Those are on the shelf behind this already, or may be (XB-1).
+      if (some || lost) refresh();
       return;
     }
     forget.current?.();
@@ -648,9 +603,7 @@ export function ImportScreen({
     const description = [
       landed > 0 && drafts > 0 ? `${drafts} kept in To finish` : null,
       missing > 0 ? missingRowsLine(missing) : null,
-      // VF-1: no row goes without a word.
-      plan.noKind > 0 ? `${plan.noKind} left out with no kind` : null,
-      noName > 0 ? `${noName} left out with no name` : null,
+      // No row goes without a word.
       long.length > 0
         ? `${long.length} left out with a name over ${IMPORT_NAME_MAX} characters`
         : null,
@@ -679,44 +632,13 @@ export function ImportScreen({
           : {}),
       },
     );
-    // R-256: left already, and not to be taken off the page they went to.
-    if (left.current) {
-      refresh();
-      return;
-    }
-    const landedAt = landedHref(cellar.id, outcome.firstIds);
-    if (onLeave === undefined) {
-      onEnd?.();
-      left.current = true;
-      const land = () => navigate.replace(landedAt);
-      if (!onOverlayEntry()) {
-        land();
-        return;
-      }
-      // R-241: the shelf takes the place of this page, not only of the sheet's
-      // own entry over it, or Back from there opens Type it again, new.
-      window.addEventListener("popstate", () => afterHistorySettles(land), {
-        once: true,
-      });
-      window.history.back();
-      return;
-    }
-    // DESK-2: over a page, landing may be the page already there, so the
-    // dialog closes itself, and goes once its history entry is off.
-    left.current = true;
-    onLeave(false);
-    afterHistorySettles(() => {
-      if (window.location.pathname === landedHref(cellar.id, []))
-        navigate.replace(landedAt);
-      else navigate.push(landedAt);
-    });
+    land(landedHref(cellar.id, outcome.firstIds), landedHref(cellar.id, []));
   };
 
   const footer = (commitState: Commit, lead: ReactNode) => {
     typed.current = commitState.typed ?? [];
     forget.current = commitState.forget;
-    // Only Type it keeps its rows on closing; a file is still a file.
-    tooLong.current = mode === "type" ? (commitState.tooLong ?? []) : [];
+    tooLong.current = commitState.tooLong ?? [];
     const toAdd = restOf(commitState.plan, part);
     rest.current = toAdd;
     // F-39: a sheet over the per-call cap goes in as more than one send.
@@ -731,8 +653,7 @@ export function ImportScreen({
         : null);
     return (
       <footer className="flex min-h-18 shrink-0 items-center gap-3 border-hair border-t px-6 pt-3 pb-5 max-md:flex-wrap max-md:px-4 max-md:pb-0">
-        {/* A file's lead counts every row; `partWords` has what is left. */}
-        {part !== null && mode === "import" ? null : lead}
+        {lead}
         <span className="grow max-md:hidden" />
         {overCap !== null && said === null && (
           <span role="status" className="t-cap text-ink">
@@ -747,7 +668,7 @@ export function ImportScreen({
           </span>
         )}
         {said === SIGNED_OUT_MESSAGE && (
-          <SignInAgain mode={mode} cellarId={cellarId} />
+          <SignInAgain mode="type" cellarId={cellarId} />
         )}
         {part !== null && (
           <Button
@@ -783,7 +704,6 @@ export function ImportScreen({
             : commitWords(
                 toAdd,
                 cellar?.name ?? "",
-                mode === "import",
                 commitState.tooLong?.length ?? 0,
               )}
         </Button>
@@ -797,72 +717,45 @@ export function ImportScreen({
   };
 
   return (
-    <ResponsiveDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) close(false);
-      }}
-      title={title}
-      hideTitle
-      // CAPTURE-20: a phone gets the whole screen, still a sheet so its Back
-      // and its swipe close it here.
-      className={
-        desktop
-          ? "gap-0 p-0 sm:max-w-[880px]"
-          : "h-dvh rounded-none data-[vaul-drawer-direction=bottom]:max-h-dvh"
+    <ImportFrame
+      title="Type it"
+      entry={entry}
+      onClose={close}
+      side={
+        <span className="flex min-w-0 grow justify-end">
+          <IntoCellar
+            verb="Add to"
+            cellars={cellars}
+            value={cellar?.id ?? null}
+            onValueChange={changeCellar}
+          />
+        </span>
       }
     >
-      {entry > 0 && <BackEntry key={entry} onBack={() => close(false)} />}
-      <div
-        data-slot="import-screen"
-        className={cn(
-          "flex flex-col",
-          // The sheet pads its body; this screen pads its own.
-          desktop ? "max-h-[min(844px,calc(85dvh-2px))]" : "-mx-4 h-full",
-        )}
-      >
-        {/* VF-7: neither end of the column gives way to the rows between. From
-            md the right padding is the dialog's X (56 px) and a gap (R-122). */}
-        <header className="flex min-h-18 shrink-0 items-center gap-1 pt-4 pr-18 pb-2 pl-3 max-md:pr-4">
+      {/* R-388: from md the Add dialog has this link. Rows typed so far wait
+          in this tab. */}
+      {onLeave === undefined && part === null && !busy && !undoing && (
+        <div className="px-4 pb-1 md:hidden">
           <Button
             variant="ghost"
-            size="icon"
-            aria-label="Back to Add"
-            onClick={() => close(true)}
+            onClick={() => {
+              const href = importHref("import", cellarId, "type");
+              land(href, href);
+            }}
           >
-            <ChevronLeft aria-hidden className="size-6" />
+            Import a spreadsheet
+            <ChevronRight aria-hidden className="size-4" />
           </Button>
-          <h2 className="t-title text-ink max-md:grow md:shrink-0">{title}</h2>
-          {mode === "type" && (
-            <span className="flex min-w-0 grow justify-end">
-              <IntoCellar
-                verb="Add to"
-                cellars={cellars}
-                value={cellar?.id ?? null}
-                onValueChange={changeCellar}
-              />
-            </span>
-          )}
-        </header>
-        {mode === "type" ? (
-          <TypeTable
-            cellarId={cellar?.id ?? null}
-            importId={importId}
-            sentIn={sentIn}
-            onReopen={reopen}
-            renderFooter={footer}
-            {...(carriedName === undefined ? {} : { name: carriedName })}
-          />
-        ) : (
-          <SheetImport
-            cellars={cellars}
-            cellarId={cellar?.id ?? null}
-            onCellarChange={changeCellar}
-            onNewImport={newImport}
-            renderFooter={footer}
-          />
-        )}
-      </div>
-    </ResponsiveDialog>
+        </div>
+      )}
+      <TypeTable
+        cellarId={cellar?.id ?? null}
+        importId={importId}
+        sentIn={sentIn}
+        onReopen={reopen}
+        renderFooter={footer}
+        {...(carriedName === undefined ? {} : { name: carriedName })}
+      />
+    </ImportFrame>
   );
 }

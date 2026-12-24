@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { type MouseEvent, useState } from "react";
+import { type FocusEvent, type MouseEvent, useState } from "react";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { HapticOverlay } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,14 @@ const ITEM_CLASS =
   "group/rail t-micro relative flex h-16 w-18 flex-col items-center justify-center gap-1 rounded-lg outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
 const TAG_CLASS =
   "flex h-8 w-14 items-center justify-center rounded-md group-hover/rail:bg-raised group-active/rail:bg-sel";
+
+/**
+ * R-604: a dialog that closes hands focus back to what opened it, and the
+ * tooltip would open there and stay. It is for a focus the keyboard gave.
+ */
+const quietFocus = (event: FocusEvent<HTMLElement>) => {
+  if (!event.currentTarget.matches(":focus-visible")) event.preventDefault();
+};
 
 function RailLink({
   tab,
@@ -107,6 +115,7 @@ function KeysButton() {
           type="button"
           aria-haspopup="dialog"
           {...pressFeedback()}
+          onFocus={quietFocus}
           onClick={() => setOpen(true)}
           className={cn(ITEM_CLASS, PRESS_CLASS, "text-ink-3")}
         >
@@ -174,7 +183,7 @@ export function SideRail({ className }: { className?: string }) {
               server read of where you are touches no clock, so the
               prerender leaves no hole here and needs no boundary. */}
           <KeyTooltip label="Add" keys={ADD_KEYS}>
-            <CaptureButton variant="rail" />
+            <CaptureButton variant="rail" onFocus={quietFocus} />
           </KeyTooltip>
           <span aria-hidden className="t-micro text-ink-3">
             Add

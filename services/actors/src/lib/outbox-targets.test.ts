@@ -520,6 +520,7 @@ describe("outbox allow-list — compensations (onDead)", () => {
     // A second kind of compensation — or a new owner of one — is an argument
     // in review, like a probe.
     expect(compensationTargets()).toEqual([
+      "BottleBatchJobActor.markFailed",
       "MenuMatchJobActor.markFailed",
       "MenuScanActor.markFailed",
       "OnboardingReprocessJobActor.markFailed",

@@ -11,9 +11,40 @@ import {
   formDefaultsFromDraft,
   formDefaultsFromOnboarding,
 } from "../adapter";
-import { closedDraft, readDraftNow } from "../draft-bottles";
+import { closedDraft, readDraftNow, savedAs } from "../draft-bottles";
+import { shotInput } from "../draft-save";
+import { dropRead, watchRead } from "../keep-left-read";
 import { OnboardingStartMutation } from "../queries";
-import type { DefaultValuesResult, FetchDefaultsInput } from "./types";
+import type {
+  DefaultValuesResult,
+  FetchDefaultsInput,
+  ShotFacts,
+} from "./types";
+
+/** Where and when a saved draft's photo was taken, for its check-in. */
+const shotOf = ({
+  photoTakenAt,
+  place,
+}: {
+  readonly photoTakenAt?: string | null;
+  readonly place?: {
+    readonly id: string;
+    readonly name: string;
+    readonly displayName?: string | null;
+  } | null;
+}): { shot?: ShotFacts } =>
+  photoTakenAt == null && place == null
+    ? {}
+    : {
+        shot: {
+          ...(photoTakenAt == null ? {} : { photoTakenAt }),
+          ...(place == null
+            ? {}
+            : {
+                place: { id: place.id, name: place.displayName ?? place.name },
+              }),
+        },
+      };
 
 /**
  * Whether the read left anything in `defaults` (a non-empty object, or its
@@ -82,28 +113,39 @@ export const readDefaults = async (
     resumed,
     routedItemType,
     kindGiven = false,
+    shot,
+    leftReads,
   }: FetchDefaultsInput,
   /** F-227: false on the re-read, so a kind is followed at most once. */
   follow = true,
   /** What the person can do when it can't be read, in its screen's words. */
   fallback = "fill in the details yourself below",
 ): Promise<DefaultValuesResult> => {
+  const input = {
+    itemType,
+    barcode: barcode?.text ?? null,
+    barcodeType: barcode?.type ?? null,
+    frontLabelImageId: frontLabelFileId ?? null,
+    backLabelImageId: backLabelFileId ?? null,
+    ...(cellarId === undefined ? {} : { cellarId }),
+    ...(cellarId === undefined && noCellar ? { noCellar } : {}),
+    // F-6: absent (no router ran) and null (router unsure) differ.
+    ...(routedItemType === undefined ? {} : { routedItemType }),
+    ...shotInput(shot),
+  };
+  const keeps = leftReads === undefined ? {} : { leftReads };
+  const watch =
+    leftReads !== undefined && frontLabelFileId !== undefined
+      ? watchRead(leftReads, { onboardingId: itemOnboardingId, input })
+      : undefined;
   const response = await urqlClient
     .mutation(OnboardingStartMutation, {
       onboardingId: itemOnboardingId,
-      input: {
-        itemType,
-        barcode: barcode?.text ?? null,
-        barcodeType: barcode?.type ?? null,
-        frontLabelImageId: frontLabelFileId ?? null,
-        backLabelImageId: backLabelFileId ?? null,
-        ...(cellarId === undefined ? {} : { cellarId }),
-        ...(cellarId === undefined && noCellar ? { noCellar } : {}),
-        // F-6: absent (no router ran) and null (router unsure) differ.
-        ...(routedItemType === undefined ? {} : { routedItemType }),
-      },
+      input,
     })
     .toPromise();
+  const pageWent =
+    watch?.end(response.error?.networkError !== undefined) === true;
   const result = unwrapResult(
     response.data?.startItemOnboarding,
     "ItemOnboarding",
@@ -112,6 +154,31 @@ export const readDefaults = async (
   if (!result.ok) {
     if (result.error.code === "TRANSPORT")
       throw new Error(result.error.message);
+    // C11: a place gone by now, or a phone's clock ahead of ours, is refused
+    // before anything is stored. It never costs the read.
+    if (
+      shot !== undefined &&
+      (result.error.code === "NOT_FOUND" || result.error.code === "VALIDATION")
+    ) {
+      return readDefaults(
+        {
+          urqlClient,
+          itemType,
+          itemOnboardingId,
+          barcode,
+          frontLabelFileId,
+          backLabelFileId,
+          cellarId,
+          noCellar,
+          resumed,
+          routedItemType,
+          kindGiven,
+          ...keeps,
+        },
+        follow,
+        fallback,
+      );
+    }
     // H-62: a cellar the viewer can't add to is refused as absent, before
     // anything is stored. Read it with no cellar: if that goes through, it
     // was the cellar, not the photo.
@@ -125,6 +192,7 @@ export const readDefaults = async (
           frontLabelFileId,
           backLabelFileId,
           ...(routedItemType === undefined ? {} : { routedItemType }),
+          ...keeps,
         },
         follow,
         fallback,
@@ -159,6 +227,7 @@ export const readDefaults = async (
             ...(own.noCellar ? { noCellar: true } : {}),
             quantity: own.quantity,
             readAt: own.updatedAt,
+            ...shotOf(own),
           }),
       // N07/D25: no provider is not news to the person adding a bottle.
       ...(result.error.reason === "AI_UNCONFIGURED"
@@ -173,6 +242,10 @@ export const readDefaults = async (
     };
   }
   const onboarding = readFragment(ItemOnboardingFragment, result.data);
+  const answered = {
+    saved: savedAs({ ...onboarding, ...result.data }),
+    updatedAt: onboarding.updatedAt,
+  };
   const closed =
     resumed === true ? closedDraft(onboarding.id, onboarding) : undefined;
   if (closed !== undefined) {
@@ -197,6 +270,7 @@ export const readDefaults = async (
   if (moves && hasRead(onboarding.defaults)) {
     return {
       ...readOf(detected, onboarding, sent),
+      answered,
       // F-12 (CC-7): the look-alikes travel with this read too.
       ...candidatesOf(result.data),
       itemType: detected,
@@ -204,6 +278,9 @@ export const readDefaults = async (
     };
   }
   if (moves && follow) {
+    if (pageWent && leftReads !== undefined) {
+      dropRead(leftReads, itemOnboardingId);
+    }
     const moved = await readDefaults(
       {
         urqlClient,
@@ -217,6 +294,8 @@ export const readDefaults = async (
         // F-6: the first read already answered the type question for this
         // photo; the read in that kind does not ask (and charge) again.
         routedItemType: detected,
+        ...(shot === undefined ? {} : { shot }),
+        ...keeps,
       },
       false,
       fallback,
@@ -240,6 +319,7 @@ export const readDefaults = async (
   const draftCellarId = resumed === true ? result.data.cellarId : null;
   return {
     ...read,
+    ...(resumed === true ? {} : { answered }),
     defaults:
       resumed === true
         ? formDefaultsFromDraft(
@@ -255,7 +335,12 @@ export const readDefaults = async (
       ? { noCellar: true }
       : {}),
     ...(resumed === true
-      ? { quantity: result.data.quantity, readAt: onboarding.updatedAt }
+      ? {
+          quantity: result.data.quantity,
+          readAt: onboarding.updatedAt,
+          refusedItemIds: result.data.refusedItemIds,
+          ...shotOf(result.data),
+        }
       : {}),
     itemOnboardingId: onboarding.id,
     ...(resumed === true ? { itemType: kind } : {}),
@@ -346,6 +431,7 @@ const readOf = (
   defaults: formDefaultsFromOnboarding(itemType, onboarding.defaults),
   itemOnboardingId: onboarding.id,
   confidence: onboarding.confidence ?? 0,
+  wasRead: hasRead(onboarding.defaults),
   // A resumed draft sends no ids; the session remembers what it read.
   labelSent:
     sent ||

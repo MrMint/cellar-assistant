@@ -145,6 +145,17 @@ describe("ListTile verdict foot", () => {
     );
   });
 
+  test("R-475: a quote starts under the ×N in its corner, and only then", async () => {
+    const quoted = { ...bottle, note: "Bready, with a clean finish." };
+    const tile = () =>
+      container.querySelector('[data-slot="cellar-list-tile"]')?.className ??
+      "";
+    await render({ ...quoted, count: 2 }, null);
+    assert.match(tile(), /_\.t-quote\]:pt-6/);
+    await render(quoted, null);
+    assert.doesNotMatch(tile(), /_\.t-quote\]:pt-/);
+  });
+
   test("F-126: a tap on a friend's tile rating opens nothing and writes nothing", async () => {
     await render(bottle, { ownerName: "Sam" });
     const rating = container.querySelector(
@@ -242,6 +253,17 @@ describe("ListTile, the whole tile is the link (OWNER-1)", () => {
     assert.match(container.textContent ?? "", /Past its best/);
     await render(due, { ownerName: "Sam" });
     assert.doesNotMatch(container.textContent ?? "", /Past its best/);
+  });
+
+  test("R-541: the badge has the tile's width when nothing is in the corner", async () => {
+    const wide = () =>
+      container
+        .querySelector('[data-slot="cellar-list-tile"]')
+        ?.className.includes("max-w-[calc(100%-1rem)]");
+    await render(bottle, null);
+    assert.equal(wide(), true);
+    await render({ ...bottle, count: 2 }, null);
+    assert.equal(wide(), false);
   });
 });
 

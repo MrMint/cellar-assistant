@@ -39,6 +39,27 @@ const cues: string[] = [];
 /** Each operation's answer; a pending promise holds the request open. */
 const answers: Record<string, () => Promise<unknown>> = {};
 
+type Line = {
+  status: string;
+  bottlesDone: number;
+  bottlesTotal: number;
+  action?: string;
+};
+let line: Line | null = null;
+/** One stopped behind the last. */
+let behind: Line | null = null;
+const full = (of: Line | null) =>
+  of && { action: "IMPORT", bottlesFailed: 0, bottlesSkipped: 0, ...of };
+const asked: unknown[] = [];
+mock.module("@/components/batch/useLastBatch", () => ({
+  useLastBatch: (options: unknown) => {
+    asked.push(options);
+    return { batch: full(line) };
+  },
+  useStoppedBatch: ({ start }: { start: unknown }) => ({
+    batch: start ?? full(behind),
+  }),
+}));
 mock.module("urql", () => ({
   useMutation: (document: {
     definitions?: { kind?: string; name?: { value?: string } }[];
@@ -96,6 +117,9 @@ let root: ReturnType<typeof createRoot>;
 
 beforeEach(() => {
   calls.length = 0;
+  asked.length = 0;
+  line = null;
+  behind = null;
   toasts.length = 0;
   cues.length = 0;
   for (const key of Object.keys(answers)) delete answers[key];
@@ -184,6 +208,54 @@ describe("HomeInbox passes the row its breakdown (H5-100, H5-95, FR-7)", () => {
       row()?.getAttribute("aria-label"),
       "4 to finish Reading 1 label · 2 menu matches",
     );
+  });
+
+  test("Finish-many `back`: drinks going in together say how far", async () => {
+    line = { status: "RUNNING", bottlesDone: 311, bottlesTotal: 402 };
+    await render(<HomeInbox initialJobs={[]} toFinish={200} menuMatches={2} />);
+    assert.equal(sub(), "Adding 311 of 402 bottles");
+    assert.equal(
+      row()?.getAttribute("aria-label"),
+      "200 to finish Adding 311 of 402 bottles",
+    );
+    assert.deepEqual(asked[0], { actions: ["CONFIRM_DRAFTS", "IMPORT"] });
+  });
+
+  test("the last of them going in still has a row", async () => {
+    line = { status: "RUNNING", bottlesDone: 311, bottlesTotal: 402 };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} />);
+    assert.equal(row()?.textContent, "Adding 311 of 402 bottles");
+  });
+
+  test("a batch that is over, stopped or being undone isn't adding", async () => {
+    for (const status of ["COMPLETED", "STOPPED", "FAILED", "UNDOING"]) {
+      line = { status, bottlesDone: 311, bottlesTotal: 402 };
+      await render(<HomeInbox initialJobs={[]} toFinish={4} key={status} />);
+      assert.equal(row()?.textContent, "4 to finish", status);
+    }
+  });
+
+  test("R-448 (LB32): a stopped import has the row when nothing else waits", async () => {
+    line = { status: "STOPPED", bottlesDone: 10, bottlesTotal: 60 };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} />);
+    assert.equal(row()?.textContent, "50 bottles not added");
+    assert.equal(row()?.getAttribute("href"), "/to-finish");
+    assert.equal(row()?.querySelector('[role="status"]') === null, true);
+  });
+
+  test("R-448: so has one behind a newer batch; an Add with no draft left has none", async () => {
+    line = {
+      status: "STOPPED",
+      bottlesDone: 1,
+      bottlesTotal: 4,
+      action: "CONFIRM_DRAFTS",
+    };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} key="add" />);
+    assert.equal(row() === null, true);
+    line = { status: "COMPLETED", bottlesDone: 4, bottlesTotal: 4 };
+    behind = { status: "STOPPED", bottlesDone: 59, bottlesTotal: 60 };
+    await render(<HomeInbox initialJobs={[]} toFinish={0} key="behind" />);
+    assert.equal(row()?.textContent, "1 bottle not added");
   });
 
   test("HOM-12 `ai-busy`: a burst of reads spins and says who needs you", async () => {

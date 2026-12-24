@@ -133,6 +133,7 @@
  * Postgres and the profile store's Postgres. `user-actor.test.ts` asserts that
  * statically against this file's own source.
  */
+
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type {
   AcceptFriendInviteInput,
@@ -152,6 +153,7 @@ import type {
   FriendRequestDirection,
   FriendRequestDto,
   ItemRef,
+  LastBatchArgs,
   OtherSidePayload,
   Page,
   PageArgs,
@@ -164,6 +166,7 @@ import type {
   SetFavoriteResult,
   SetRecipeLoveResult,
   SetWantToTryResult,
+  SkipTonightInput,
   UpdateProfileInput,
   UserActorInterface,
   UserCountsDto,
@@ -175,27 +178,35 @@ import type {
 } from "@cellar-assistant/contracts";
 import {
   AVATAR_FILE_KIND,
+  BATCH_ACTIONS,
+  BATCH_UNDO_HOURS,
   BREW_PREF_ITEM_TYPES,
+  CLOSED_ONBOARDING_STATUSES,
   ConflictError,
+  DRAFT_FINISH_INDEX,
   ForbiddenError,
   formatInviteToken,
+  isBatchAction,
   isInviteSecret,
   isItemType,
   isPantryKind,
   isWantToTryKind,
   itemActorId,
+  LAST_BATCH_EXCEPT_MAX,
   NotFoundError,
   offsetPage,
   PANTRY_KINDS,
   PERMISSION_TYPES,
   PROFILE_NOT_SHARED,
   requireReverseEdgeBatch,
+  tonightEndsAt,
   UserActorDescriptor,
   ValidationError,
   wantToTryKey,
 } from "@cellar-assistant/contracts";
 import {
   barPantryItems,
+  drinkTonightSkips,
   files,
   friendInvites,
   friendRequests,
@@ -209,7 +220,7 @@ import {
   user as userTable,
   wantToTry,
 } from "@cellar-assistant/db";
-import { and, eq, inArray, or, sql } from "@cellar-assistant/db/orm";
+import { and, eq, inArray, lte, or, sql } from "@cellar-assistant/db/orm";
 import {
   canSeeProfile,
   type Friendship,
@@ -224,6 +235,7 @@ import {
 } from "../auth/display-name.ts";
 import { absentRow, EntityActorBase } from "../lib/actor-base.ts";
 import { aiCapabilities } from "../lib/ai/capabilities.ts";
+import { mayGoBackNow } from "../lib/batch/again.ts";
 import { cellarOwnedBySql } from "../lib/cellar-ownership.ts";
 import type { DbOrTx } from "../lib/db.ts";
 import { actorDb } from "../lib/db.ts";
@@ -2554,6 +2566,197 @@ export class UserActor
       locale: fields.locale,
       email: isOwner(ctx, fields.id) ? fields.email : null,
     };
+  }
+
+  /* -- batches and Drink tonight (qa2 PR 2) -------------------------------- */
+
+  /** Nobody else's: not an admin's to see either (LB16). */
+  #requireMe(ctx: Ctx, what: string): void {
+    this.requireAggregate();
+    if (ctx.viewerId !== this.key) {
+      throw new ForbiddenError(`only ${this.key} may ${what}`);
+    }
+  }
+
+  /**
+   * B11: the newest batch that is running or stopped, or that an undo still
+   * has something to do for: an entry it did, or one that stayed and may go
+   * back now (`mayGoBackNow`; what a person changed stays for good). An undo's day is counted as `undo` itself counts
+   * it, from when the run ended (H-176). `BottleBatchJobActor` writes both tables; its
+   * key is the batch, so finding one by person is a read from here.
+   *
+   * One drink's own Add new never counts, or one snap would hide a move of 69
+   * (LB24): its id is its draft's (`draftFinishBatchId`, read back here).
+   *
+   * LB26: one stopped with some left is not done with because a newer one came,
+   * so `stopped` names the newest of those behind the last, less the ones put
+   * away on the device that asks (`except`, LB47).
+   */
+  async lastBatch(ctx: Ctx, args: LastBatchArgs): Promise<string | null> {
+    this.#requireMe(ctx, "see these batches");
+    const cellarId =
+      args.cellarId == null ? null : requireUuid(args.cellarId, "cellarId");
+    const asked = args.actions ?? [];
+    for (const action of asked) {
+      if (!isBatchAction(action)) {
+        throw new ValidationError(`not a batch action: ${String(action)}`);
+      }
+    }
+    const actions =
+      asked.length > 0
+        ? asked
+        : BATCH_ACTIONS.filter((action) => action !== "SET_DRAFTS");
+    const except =
+      args.stopped === true
+        ? (args.except ?? []).map((id) => requireUuid(id, "except"))
+        : [];
+    if (except.length > LAST_BATCH_EXCEPT_MAX) {
+      throw new ValidationError(
+        `except takes at most ${LAST_BATCH_EXCEPT_MAX} batches`,
+      );
+    }
+    const last =
+      args.stopped === true
+        ? await this.lastBatch(ctx, { cellarId, actions })
+        : null;
+    if (args.stopped === true && last === null) return null;
+    const { rows } = await this.db.execute<{ id: string }>(sql`
+      select j.id from public.jobs j
+      where j.kind = 'bottle-batch'
+        and j.created_by = ${this.key}::uuid
+        and (j.status in ('running', 'cancelled')
+             or coalesce(case when j.cursor->'value'->>'phase' = 'UNDO'
+                  then (j.cursor->'value'->>'ranAt')::timestamptz
+                  else j.finished_at
+                end, now()) > now() - make_interval(hours => ${BATCH_UNDO_HOURS}))
+        and j.payload->>'action' in (${sql.join(
+          actions.map((action) => sql`${action}`),
+          sql`, `,
+        )})
+        and j.id is distinct from ${last}::uuid
+        ${
+          except.length === 0
+            ? sql``
+            : sql`and j.id not in (${sql.join(
+                except.map((id) => sql`${id}::uuid`),
+                sql`, `,
+              )})`
+        }
+        and not coalesce(
+          j.payload->>'action' = 'CONFIRM_DRAFTS'
+          and j.payload->'only'->1 is null
+          and left(j.id::text, 28) = overlay(
+                left(lower(j.payload->'only'->>0), 28) placing '8' from 15 for 1)
+          and (('x' || right(j.id::text, 8))::bit(32)
+               # ('x' || right(j.payload->'only'->>0, 8))::bit(32))::int & 127
+              = ${DRAFT_FINISH_INDEX},
+          false)
+        and exists (
+          select 1 from public.batch_entries e
+          where e.batch_id = j.id
+            and (j.status in ('running', 'cancelled') or e.status = 'DONE'
+                 or ${mayGoBackNow("e")})
+            and (${last}::uuid is null
+                 or j.status in ('running', 'cancelled') and e.status = 'PENDING'
+                    -- A draft added some other way since is not left.
+                    and (e.kind <> 'DRAFT' or exists (
+                      select 1 from public.item_onboardings d
+                      where d.id = e.subject_id
+                        and d.status not in (${sql.join(
+                          CLOSED_ONBOARDING_STATUSES.map((s) => sql`${s}`),
+                          sql`, `,
+                        )}))))
+            and (${cellarId}::uuid is null
+                 or e.from_cellar_id = ${cellarId}::uuid
+                 or e.to_cellar_id = ${cellarId}::uuid)
+        )
+      order by j.created_at desc, j.id desc
+      limit 1
+    `);
+    return rows[0]?.id ?? null;
+  }
+
+  async skipTonight(ctx: Ctx, input: SkipTonightInput): Promise<number> {
+    this.#requireMe(ctx, "put a drink away");
+    const item = this.#requireDrink(input?.item);
+    if (!(await this.#itemExists(item))) {
+      throw new NotFoundError(`${item.type} ${item.id} not found`);
+    }
+    const now = new Date();
+    const until = tonightEndsAt(now, input.timeZone);
+    return await this.#writeSkips(now, async (tx) => {
+      await tx
+        .insert(drinkTonightSkips)
+        .values({
+          userId: this.key,
+          itemType: item.type,
+          itemId: item.id,
+          until,
+        })
+        .onConflictDoUpdate({
+          target: [
+            drinkTonightSkips.userId,
+            drinkTonightSkips.itemType,
+            drinkTonightSkips.itemId,
+          ],
+          set: { until },
+        });
+    });
+  }
+
+  async unskipTonight(ctx: Ctx, item: ItemRef): Promise<number> {
+    this.#requireMe(ctx, "take a drink back");
+    const { type, id } = this.#requireDrink(item);
+    return await this.#writeSkips(new Date(), async (tx) => {
+      await tx
+        .delete(drinkTonightSkips)
+        .where(
+          and(
+            eq(drinkTonightSkips.userId, this.key),
+            eq(drinkTonightSkips.itemType, type),
+            eq(drinkTonightSkips.itemId, id),
+          ),
+        );
+    });
+  }
+
+  async clearTonightSkips(ctx: Ctx): Promise<number> {
+    this.#requireMe(ctx, "take these drinks back");
+    return await this.#writeSkips(new Date(), async (tx) => {
+      await tx
+        .delete(drinkTonightSkips)
+        .where(eq(drinkTonightSkips.userId, this.key));
+    });
+  }
+
+  #requireDrink(item: ItemRef): ItemRef {
+    const type: unknown = item?.type;
+    if (typeof type !== "string" || !isItemType(type)) {
+      throw new ValidationError(`not an item type: ${String(type)}`);
+    }
+    return { type, id: requireUuid(item.id, "item id") };
+  }
+
+  /** `write`, less this user's ended skips; answers how many are left (R5). */
+  async #writeSkips(
+    now: Date,
+    write: (tx: DbOrTx) => Promise<void>,
+  ): Promise<number> {
+    return await this.tx(async (tx) => {
+      await write(tx);
+      await tx
+        .delete(drinkTonightSkips)
+        .where(
+          and(
+            eq(drinkTonightSkips.userId, this.key),
+            lte(drinkTonightSkips.until, now),
+          ),
+        );
+      return await tx.$count(
+        drinkTonightSkips,
+        eq(drinkTonightSkips.userId, this.key),
+      );
+    });
   }
 }
 

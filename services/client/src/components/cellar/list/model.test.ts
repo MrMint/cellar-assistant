@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   addedTodayOf,
+  allCountLine,
   arrange,
   bottlesLabel,
   cellarNoun,
@@ -17,23 +18,27 @@ import {
   kindsHeld,
   kindsLine,
   type ListBottle,
+  type ListFilter,
   letterOf,
   lettersOf,
   listSortOf,
   locationLabel,
   makerHitOf,
   NO_FILTER,
+  nameSaysMaker,
   needsDetailsLabel,
+  noFilteredTitle,
   noMatchTitle,
   OTHER_MAKERS,
   OTHERS,
+  onlyThese,
   openBadge,
   parseArrangement,
   parseListFilter,
-  positionLabel,
   shelfCountLine,
   shelfItemHref,
   shelvesOf,
+  shownLine,
   soonestOf,
   sortBottles,
   stripCounts,
@@ -42,6 +47,7 @@ import {
   withOwnerNotes,
   withoutMaker,
 } from "./model";
+import { pickTileOf } from "./picks";
 
 const held = (over: Partial<HeldBottle>): HeldBottle => ({
   id: "h",
@@ -197,14 +203,6 @@ describe("filters and the count strip", () => {
     assert.deepEqual(names({ ...openWine, open: false }), ["a", "c"]);
   });
 
-  test("DESK-27: the pane counts bottles, as the header does", () => {
-    const list = [bottle({ count: 2 }), bottle({}), bottle({ count: 3 })];
-    assert.deepEqual(
-      [0, 1, 2].map((at) => positionLabel(at, list)),
-      ["1 of 6", "3 of 6", "4 of 6"],
-    );
-  });
-
   test("FRESH-2: wine styles are counted in bottles, most first", () => {
     const counts = wineStyleCounts([
       bottle({ type: "WINE", wineStyle: "White" }),
@@ -247,10 +245,7 @@ describe("filters and the count strip", () => {
       [
         ["Beer", 1],
         ["Wine", 2],
-        ["Spirit", 0],
-        ["Coffee", 0],
         ["Tea", 1],
-        ["Sake", 0],
       ],
     );
     assert.equal(filterBottles(list, { ...NO_FILTER, open: true }).length, 1);
@@ -306,7 +301,7 @@ describe("shelves", () => {
     const list = [
       bottle({ name: "A", open: true, openCount: 1, count: 6, rating: 4.5 }),
     ];
-    assert.equal(stripCounts(list, true).all.count, 1);
+    assert.equal(stripCounts(list, { type: null, open: true }).all.count, 1);
     assert.deepEqual(
       shelvesOf(list, true).map((s) => [s.title, s.count]),
       [
@@ -676,10 +671,13 @@ describe("VA-2: a line about several bottles speaks for all of them", () => {
       tileBadge(three(later, { ...later, ...open, open: false })),
       null,
     );
-    // The Open filter shows what the line calls open.
+    // The Open filter shows what the line calls open, that bottle alone.
     assert.deepEqual(
-      filterBottles([line, three(later, later)], { ...NO_FILTER, open: true }),
-      [line],
+      filterBottles([line, three(later, later)], {
+        ...NO_FILTER,
+        open: true,
+      }).map((b) => [b.key, b.count, tileBadge(b)]),
+      [[line.key, 1, "Open · 67%"]],
     );
     // Least left: before a full one, after an emptier one.
     const full = bottle({ name: "A" });
@@ -728,4 +726,217 @@ describe("VA-2: a line about several bottles speaks for all of them", () => {
     assert.equal(drinkByLine(three(past), day), "2026");
     assert.equal(drinkByLine(three({}, {}), day), null);
   });
+});
+
+describe("All bottles", () => {
+  const cellars = [
+    { id: "lake", name: "Lake House" },
+    { id: "home", name: "Home" },
+  ];
+  const inCellar = (at: number, over: Partial<ListBottle>) =>
+    bottle({
+      ...over,
+      cellar: cellars[at],
+      where: cellars[at]?.name,
+    });
+
+  test("by cellar: Cellars' own order, a door each, by place then name", () => {
+    const sections = arrange(
+      [
+        inCellar(1, { key: "h1", name: "Zinfandel" }),
+        inCellar(1, {
+          key: "h2",
+          name: "Barolo",
+          bottles: [held({ id: "h2", location: "Rack 10" })],
+        }),
+        inCellar(1, {
+          key: "h3",
+          name: "Alba",
+          bottles: [held({ id: "h3", location: "Rack 2" })],
+        }),
+        inCellar(0, { key: "l1", name: "Pils", count: 3 }),
+      ],
+      "cellar",
+      cellars,
+    );
+    assert.deepEqual(
+      sections.map((s) => [s.title, s.count, s.href]),
+      [
+        ["Lake House", 3, "/cellars/lake/items"],
+        ["Home", 3, "/cellars/home/items"],
+      ],
+    );
+    assert.deepEqual(
+      sections[1]?.bottles.map((b) => b.key),
+      ["h3", "h2", "h1"],
+    );
+    // The head says the cellar, so the tiles don't; the pane still knows it.
+    assert.equal(sections[0]?.bottles[0]?.where, undefined);
+    assert.equal(sections[0]?.bottles[0]?.cellar?.id, "lake");
+  });
+
+  test("a name that holds a word of its maker's says the maker", () => {
+    assert.equal(nameSaysMaker("Zombie Dust", "Three Floyds"), false);
+    assert.equal(nameSaysMaker("Westvleteren 12", "Abdij Westvleteren"), true);
+    // A trade's word, or two letters, name nobody.
+    assert.equal(nameSaysMaker("Coffee Stout", "Demo Coffee Roasters"), false);
+    assert.equal(nameSaysMaker("La Chouffe", "La Dolce"), false);
+    // Accents, case, and letters NFD keeps whole.
+    assert.equal(nameSaysMaker("Chateau Leoville", "Château Léoville"), true);
+    assert.equal(nameSaysMaker("NORREBRO Bock", "Nørrebro Bryghus"), true);
+    // Part of a word is not the word.
+    assert.equal(nameSaysMaker("Hopsack", "Hops & Co"), false);
+    assert.equal(nameSaysMaker("Anything", null), true);
+  });
+
+  test("the lines: cellars, matches, and what the short bar says is shown", () => {
+    assert.equal(allCountLine({ cellars: 8, match: null }), "8 cellars");
+    assert.equal(allCountLine({ cellars: 1, match: null }), "1 cellar");
+    assert.equal(allCountLine({ cellars: 8, match: 12 }), "12 match");
+    assert.equal(allCountLine({ cellars: 8, match: 0 }), null);
+    const of = (over: Partial<ListFilter>) => ({ ...NO_FILTER, ...over });
+    assert.equal(shownLine(NO_FILTER, 1225), "1,225 bottles");
+    assert.equal(shownLine(of({ type: "WINE" }), 73), "Wine · 73 bottles");
+    assert.equal(
+      shownLine(of({ type: "WINE", open: true }), 1),
+      "Open wine · 1 bottle",
+    );
+    assert.equal(shownLine(of({ open: true }), 34), "Open · 34 bottles");
+    assert.equal(
+      noFilteredTitle(of({ type: "BEER", open: true })),
+      "No open beer",
+    );
+    assert.equal(noFilteredTitle(of({ open: true })), "No open bottles");
+  });
+});
+
+describe("Open and the kinds", () => {
+  const list = [
+    bottle({ key: "w", type: "WINE", count: 3, openCount: 1 }),
+    bottle({ key: "b", type: "BEER", count: 2, openCount: 0 }),
+  ];
+  const cells = (strip: ReturnType<typeof stripCounts>) =>
+    strip.kinds.map((k) => [k.value, k.count]);
+
+  test("Open counts inside the kind, the kinds inside Open", () => {
+    assert.equal(
+      stripCounts(list, { type: "BEER", open: false }).open.count,
+      0,
+    );
+    assert.equal(
+      stripCounts(list, { type: "WINE", open: false }).open.count,
+      1,
+    );
+    const open = stripCounts(list, { type: "BEER", open: true });
+    assert.equal(open.all.count, 1);
+    assert.deepEqual(cells(open), [
+      ["BEER", 0],
+      ["WINE", 1],
+    ]);
+  });
+
+  test("a kind it holds keeps its place at 0; one it never held has none", () => {
+    assert.deepEqual(cells(stripCounts(list, NO_FILTER, ["TEA", "WINE"])), [
+      ["BEER", 2],
+      ["WINE", 3],
+      ["TEA", 0],
+    ]);
+  });
+
+  test("under Open a tile stands for its open bottles, and keeps its key", () => {
+    const [tile] = filterBottles(
+      [
+        bottle({
+          key: "one",
+          href: "/cellars/c1/wines/one",
+          count: 3,
+          openCount: 1,
+          bottleIds: ["one", "two", "three"],
+          bottles: [
+            held({ id: "one" }),
+            held({ id: "two", open: true, percent: 40 }),
+            held({ id: "three" }),
+          ],
+        }),
+      ],
+      { ...NO_FILTER, open: true },
+    );
+    assert.equal(tile?.key, "one");
+    assert.equal(tile?.count, 1);
+    assert.equal(tile?.percent, 40);
+    assert.equal(tile?.href, "/cellars/c1/wines/two");
+    assert.deepEqual(tile?.bottleIds, ["two"]);
+  });
+});
+
+describe("Select and See them: a tile of only some of its bottles", () => {
+  test("counts, names and leads to those alone", () => {
+    const tile = bottle({
+      key: "a",
+      href: "/cellars/c1/beers/a",
+      count: 3,
+      bottleIds: ["a", "b", "c"],
+      bottles: ["a", "b", "c"].map((id) => held({ id })),
+    });
+    const one = onlyThese(tile, new Set(["c"]));
+    assert.deepEqual(
+      [one.count, one.bottleIds, one.href],
+      [1, ["c"], "/cellars/c1/beers/c"],
+    );
+    assert.equal(onlyThese(tile, new Set(["a", "b", "c"])), tile);
+  });
+});
+
+describe("R-339: under Open, a split tile leads to its own bottle", () => {
+  // A is sealed and leads; B and C are open, in two racks and by two dates.
+  const three = (over: Partial<ListBottle>) =>
+    bottle({
+      key: "A",
+      count: 3,
+      openCount: 2,
+      bottleIds: ["A", "B", "C"],
+      bottles: [
+        held({ id: "A", location: "Rack 1", drinkBy: "2027-01-01" }),
+        held({
+          id: "B",
+          location: "Rack 1",
+          drinkBy: "2027-01-01",
+          open: true,
+        }),
+        held({
+          id: "C",
+          location: "Rack 2",
+          drinkBy: "2028-01-01",
+          open: true,
+        }),
+      ],
+      ...over,
+    });
+  const lists = {
+    "one cellar": three({ href: "/cellars/A-home/beers/A" }),
+    "All bottles": three({
+      href: "/cellars/A-home/beers/A",
+      cellar: { id: "A-home", name: "Home" },
+    }),
+  };
+  for (const [name, tile] of Object.entries(lists)) {
+    for (const by of ["location", "drink-by"] as const) {
+      test(`${name}, ${by}`, () => {
+        const open = filterBottles([tile], { ...NO_FILTER, open: true });
+        const tiles = arrange(open, by).flatMap((s) => s.bottles);
+        assert.deepEqual(
+          tiles.map((b) => [b.key, b.href, b.bottleIds]),
+          [
+            ["B", "/cellars/A-home/beers/B", ["B"]],
+            ["C", "/cellars/A-home/beers/C", ["C"]],
+          ],
+        );
+        // Select ticks, and its batch takes, the tile's own bottles.
+        assert.deepEqual(
+          tiles.map((b) => pickTileOf(b, "A-home").bottles.map((p) => p.id)),
+          [["B"], ["C"]],
+        );
+      });
+    }
+  }
 });

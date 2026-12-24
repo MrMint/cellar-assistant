@@ -91,7 +91,16 @@ export type ListBottle = {
   due?: Due | null;
   addedAt: string | null;
   href: string;
+  /** All bottles: the cellar it is in. Absent on one cellar's own list. */
+  cellar?: ListCellar;
+  /**
+   * The cellar's name where the tile says it: on All bottles, but not under
+   * By cellar, whose heads say it.
+   */
+  where?: string;
 };
+
+export type ListCellar = { id: string; name: string };
 
 /**
  * The API order a shelf reads in: by name, except Activity, which only the
@@ -120,6 +129,8 @@ export const shelfItemHref = (
 export const ARRANGEMENTS = [
   { value: "a-z", label: "Name, A to Z", short: "A–Z" },
   { value: "maker", label: "By maker", short: "Maker" },
+  // All bottles only: one cellar's own list has the one.
+  { value: "cellar", label: "By cellar", short: "Cellar" },
   // A wine's is its grape; its colour is the strip's (FRESH-2).
   { value: "style", label: "By variety", short: "Variety" },
   { value: "location", label: "By location", short: "Location" },
@@ -229,6 +240,7 @@ export const sortBottles = (
       // (ACTIVITY_DESC, never-logged last); keep that order.
       return list;
     case "a-z":
+    case "cellar":
     case "location":
     case "maker":
     case "shelves":
@@ -334,6 +346,14 @@ export const hasDrinkBy = (bottles: readonly ListBottle[]): boolean =>
   bottles.some((b) => (b.drinkBy ?? null) !== null);
 
 /**
+ * A tile's link to another of its bottles. The bottle is the last part of the
+ * path, whichever one it names now: under Open that is no longer the tile's
+ * key (R-339).
+ */
+const bottleHref = (href: string, id: string): string =>
+  href.replace(/[^/?#]+(?=$|[?#])/, id);
+
+/**
  * Identical bottles that differ in what the arrangement sorts by are one
  * tile per value, each standing for its own bottles: per place under By
  * location (CELLAR-10), per date under Drink by.
@@ -355,7 +375,7 @@ const splitTile = (
       {
         ...bottle,
         key: lead.id,
-        href: bottle.href.replace(bottle.key, lead.id),
+        href: bottleHref(bottle.href, lead.id),
         open: lead.open,
         openCount: held.filter((b) => b.open).length,
         percent: lead.percent,
@@ -397,6 +417,45 @@ const byLocation = (bottles: readonly ListBottle[]): ListSection[] => {
       ? [section("g:\0nowhere", NO_LOCATION, nowhere)]
       : []),
   ];
+};
+
+/** The first place a tile's bottles live in; no place sorts last. */
+const byPlace = (a: ListBottle, b: ListBottle): number => {
+  const [x] = locationsOf(a);
+  const [y] = locationsOf(b);
+  if (x === undefined || y === undefined)
+    return Number(x === undefined) - Number(y === undefined) || byName(a, b);
+  return collator.compare(x, y) || byName(a, b);
+};
+
+/**
+ * All bottles by cellar: a section per cellar, in the order Cellars lists
+ * them, each a door to that cellar and sorted by place, then name. The head
+ * says where, so the tiles say the maker instead.
+ */
+const byCellar = (
+  bottles: readonly ListBottle[],
+  order: readonly ListCellar[],
+): ListSection[] => {
+  const groups = new Map<string, ListBottle[]>();
+  for (const bottle of bottles) {
+    const id = bottle.cellar?.id ?? "";
+    const group = groups.get(id);
+    if (group === undefined) groups.set(id, [bottle]);
+    else group.push(bottle);
+  }
+  const at = new Map(order.map((cellar, index) => [cellar.id, index]));
+  const placeOf = (id: string) => at.get(id) ?? order.length;
+  return Array.from(groups.entries())
+    .sort(([a], [b]) => placeOf(a) - placeOf(b))
+    .map(([id, members]) => ({
+      key: `g:${id}`,
+      title: members[0]?.cellar?.name,
+      count: bottleTotal(members),
+      average: null,
+      href: id === "" ? undefined : `/cellars/${encodeURIComponent(id)}/items`,
+      bottles: members.sort(byPlace).map((b) => ({ ...b, where: undefined })),
+    }));
 };
 
 /** V3-12: some variety holds two tiles or more; else grouping by it is one heap. */
@@ -499,7 +558,10 @@ const byMaker = (a: ListBottle, b: ListBottle): number => {
 export const arrange = (
   bottles: readonly ListBottle[],
   arrangement: Arrangement,
+  /** Your cellars as Cellars lists them, for By cellar. */
+  cellars: readonly ListCellar[] = [],
 ): ListSection[] => {
+  if (arrangement === "cellar") return byCellar(bottles, cellars);
   if (arrangement === "maker") {
     return groupBy(
       bottles,
@@ -617,12 +679,60 @@ export const filterBottles = (
   filter: ListFilter,
 ): readonly ListBottle[] => {
   if (!isFiltered(filter)) return bottles;
-  return bottles.filter(
+  const kept = bottles.filter(
     (b) =>
       (!filter.open || openTotal([b]) > 0) &&
       (filter.type === null || b.type === filter.type) &&
       (filter.style === null || b.wineStyle === filter.style),
   );
+  return filter.open ? kept.map(onlyOpen) : kept;
+};
+
+/**
+ * A tile under Open: it stands for its open bottles alone, so its ×N, what is
+ * left and where it leads are theirs. Its key stays, so turning Open on moves
+ * neither focus nor the selection.
+ */
+export const onlyOpen = (bottle: ListBottle): ListBottle =>
+  standingFor(bottle, (held) => held.open);
+
+/** Select and See them: a tile stands for those of its bottles alone. */
+export const onlyThese = (
+  bottle: ListBottle,
+  ids: ReadonlySet<string>,
+): ListBottle => standingFor(bottle, (held) => ids.has(held.id));
+
+const standingFor = (
+  bottle: ListBottle,
+  stays: (held: HeldBottle) => boolean,
+): ListBottle => {
+  const held = (bottle.bottles ?? []).filter(stays);
+  if (held.length === 0 || held.length === (bottle.bottles ?? []).length)
+    return bottle;
+  const lead = held.find((b) => b.id === bottle.key) ?? held[0];
+  if (lead === undefined) return bottle;
+  return {
+    ...bottle,
+    href: bottleHref(bottle.href, lead.id),
+    open: lead.open,
+    openCount: held.filter((b) => b.open).length,
+    percent: lead.percent,
+    count: held.length,
+    bottleIds: held.map((b) => b.id),
+    bottles: held,
+    ...soonestOf(held),
+  };
+};
+
+/** "No open beer", "No open bottles", "No sparkling wine": a filter's miss. */
+export const noFilteredTitle = (filter: ListFilter): string => {
+  const what =
+    filter.type === null
+      ? "bottles"
+      : [filter.style?.toLowerCase(), itemTypeLabel(filter.type).toLowerCase()]
+          .filter(Boolean)
+          .join(" ");
+  return `No ${filter.open ? "open " : ""}${what}`;
 };
 
 /**
@@ -642,11 +752,15 @@ export const KIND_ORDER: readonly ApiItemType[] = [
  * The strip's cells: Open, then each kind, counted over the bottles shown
  * (a search's matches, not the whole cellar: Shelves ruling 3). Bottles,
  * not tiles: a ×2 tile counts two, and two open ones are "2 Open" (HOME-14).
- * While Open is on, All and the kinds count the open ones (V3-11).
+ * Each counts inside the other: Open in the kind chosen, and All and the
+ * kinds the open ones while Open is on (V3-11). A kind the list holds at all
+ * (`held`, or among the bottles) keeps its cell at 0, so nothing moves when
+ * Open or a search empties it; one it never held has none.
  */
 export const stripCounts = (
   bottles: readonly ListBottle[],
-  openOnly = false,
+  { type, open: openOnly }: Pick<ListFilter, "type" | "open"> = NO_FILTER,
+  held: readonly ApiItemType[] = [],
 ): {
   open: { value: "OPEN"; label: string; count: number };
   all: { label: string; count: number };
@@ -655,17 +769,23 @@ export const stripCounts = (
   open: {
     value: "OPEN",
     label: "Open",
-    count: openTotal(bottles),
+    count: openTotal(
+      type === null ? bottles : bottles.filter((b) => b.type === type),
+    ),
   },
   all: { label: "All", count: countedTotal(bottles, openOnly) },
-  kinds: KIND_ORDER.map((type) => ({
-    value: type,
-    label: itemTypeLabel(type),
-    count: countedTotal(
-      bottles.filter((b) => b.type === type),
-      openOnly,
-    ),
-  })),
+  kinds: KIND_ORDER.flatMap((kind) => {
+    const those = bottles.filter((b) => b.type === kind);
+    return those.length === 0 && !held.includes(kind) && kind !== type
+      ? []
+      : [
+          {
+            value: kind,
+            label: itemTypeLabel(kind),
+            count: countedTotal(those, openOnly),
+          },
+        ];
+  }),
 });
 
 /** The wine styles here with their bottles, most first (FRESH-2). */
@@ -1105,16 +1225,80 @@ export const noteDateLabel = (iso: string | null): string | undefined => {
   return Number.isNaN(t) ? undefined : DAY.format(t);
 };
 
-/** A group's average, one decimal: "4.1". */
-export const formatAverage = (value: number): string => value.toFixed(1);
+/**
+ * Words that say what a maker is, not who: a name that holds only these does
+ * not name its maker.
+ */
+const TRADE =
+  /^(the|and|company|brewing|brewery|brouwerij|brauerei|winery|wines|vineyards?|estates?|distillery|distillers|cellars|roasters|coffee|teas?|bodegas?|domaine|chateau|weingut|cantina|sake|shuzo|house|works)$/;
+
+const plain = (text: string): string =>
+  fold(text)
+    .replaceAll("ø", "o")
+    .replaceAll("æ", "ae")
+    .replaceAll("œ", "oe")
+    .replaceAll("ß", "ss")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
 
 /**
- * DESK-27: a tile's place in the pane, in bottles as the page counts them:
- * the third tile after a pair and a single is "4 of 29".
+ * All bottles: whether the name already says who made it, so the tile need
+ * not repeat the maker ("Westvleteren 12" says Westvleteren). True when a
+ * word of the maker's, longer than two letters and not a trade's ("Brewery"),
+ * is a word of the name; true with no maker, which has nothing to say.
  */
-export const positionLabel = (
-  index: number,
-  order: readonly ListBottle[],
-  countOf: (bottles: readonly ListBottle[]) => number = bottleTotal,
-): string =>
-  `${COUNT.format(countOf(order.slice(0, index)) + 1)} of ${COUNT.format(countOf(order))}`;
+export const nameSaysMaker = (name: string, maker: string | null): boolean => {
+  if (maker === null || maker.trim() === "") return true;
+  const words = ` ${plain(name)} `;
+  return plain(maker)
+    .split(" ")
+    .some(
+      (word) =>
+        word.length > 2 && !TRADE.test(word) && words.includes(` ${word} `),
+    );
+};
+
+/**
+ * All bottles' line under "All bottles": how many cellars, or how many a
+ * search found; none when there is nothing to count.
+ */
+export const allCountLine = ({
+  cellars,
+  match,
+}: {
+  cellars: number;
+  /** The bottles a search shows; null when not searching. */
+  match: number | null;
+}): string | null => {
+  if (match !== null)
+    return match === 0 ? null : `${COUNT.format(match)} match`;
+  return cellars === 0
+    ? null
+    : `${COUNT.format(cellars)} ${cellars === 1 ? "cellar" : "cellars"}`;
+};
+
+/**
+ * What the short bar says is on show once the filters have scrolled away:
+ * "225 bottles", "Wine · 73 bottles", "Open wine · 4 bottles".
+ */
+export const shownLine = (
+  filter: ListFilter,
+  count: number,
+  noun: CountNoun = BOTTLES,
+): string => {
+  const kind =
+    filter.type === null
+      ? null
+      : [filter.style, itemTypeLabel(filter.type)]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+  const words = [filter.open ? "open" : null, kind].filter(Boolean).join(" ");
+  const total = `${COUNT.format(count)} ${count === 1 ? noun[0] : noun[1]}`;
+  return words === ""
+    ? total
+    : `${words.charAt(0).toUpperCase()}${words.slice(1)} · ${total}`;
+};
+
+/** A group's average, one decimal: "4.1". */
+export const formatAverage = (value: number): string => value.toFixed(1);

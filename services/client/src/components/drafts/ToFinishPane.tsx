@@ -2,6 +2,8 @@
 
 import {
   createContext,
+  type FocusEvent,
+  type KeyboardEvent as KeyPress,
   type ReactNode,
   useContext,
   useEffect,
@@ -23,6 +25,7 @@ import {
   useWhichOne,
   WhichOneBody,
 } from "@/components/capture/which-one/useWhichOne";
+import type { WhichOneRow } from "@/components/capture/which-one/which-one-rows";
 import {
   type ApiItemType,
   itemTypeLabel,
@@ -47,11 +50,13 @@ import {
 } from "./FinishOneSheet";
 import {
   addWords,
+  asksKind,
   type DraftRow,
   type Edits,
   fieldsOf,
-  newTitle,
+  namelessTitle,
   waitsToRead,
+  whichWords,
 } from "./needs";
 import { draftSuggestions, suggestInput } from "./suggest";
 
@@ -68,7 +73,7 @@ export const backLabelHref = (row: DraftRow): string =>
 export const paneHeading = (row: DraftRow): string => {
   switch (row.kind) {
     case "which":
-      return "Which one?";
+      return whichWords(row.draft);
     case "failed":
       // F-79: the row's own reason ("Couldn't read the label" or blurry).
       return row.title;
@@ -77,9 +82,7 @@ export const paneHeading = (row: DraftRow): string => {
       // V1-12: the draft's name whenever it has one, as its row says.
       return row.fields.name !== undefined
         ? row.title
-        : row.draft.reason === "UNKNOWN_KIND"
-          ? "New item"
-          : newTitle(row.draft.itemType);
+        : namelessTitle(row.draft);
   }
 };
 
@@ -125,7 +128,10 @@ export function ToFinishPane({
   onCellar,
   onCount,
   onName,
+  onNameDone,
   onFinished,
+  onCheckIn,
+  onCheckInKnown,
   onCellarRefused,
 }: {
   row: PaneRow;
@@ -135,6 +141,10 @@ export function ToFinishPane({
   error: string | null;
   /** Land the draft (the list files it, with Undo). */
   onAdd: (row: PaneRow, edits: Edits) => void;
+  /** LB31: check it in instead, for one left waiting at a bar. */
+  onCheckIn?: (row: PaneRow, edits: Edits) => void;
+  /** LB31: the same, as the drink "Is this it?" names. */
+  onCheckInKnown?: (row: PaneRow, drink: WhichOneRow) => void;
   /** A kind picked: written at once, with any name typed. */
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   /** Replace photo (A89): the camera, replacing this draft. */
@@ -159,6 +169,8 @@ export function ToFinishPane({
   onCount: (row: PaneRow, count: number) => void;
   /** Its name as typed, kept as the count is. */
   onName: (row: PaneRow, name: string) => void;
+  /** The name box was left, or Enter pressed in it: the name is theirs. */
+  onNameDone: (row: PaneRow) => void;
   /** Which one? was already answered somewhere else. */
   onFinished: (row: PaneRow) => void;
   /** A cellar that refused a look-alike. */
@@ -195,18 +207,20 @@ export function ToFinishPane({
             cellars={cellars}
             onAdded={onAdded}
             onFinished={onFinished}
+            onCheckIn={onCheckInKnown}
             onCellarRefused={onCellarRefused}
             onNoneOfThese={onNoneOfThese}
           />
         ) : row.kind === "failed" ? (
           <FailedPane key={row.draft.id} row={row} onRetake={onRetake} />
-        ) : row.draft.reason === "UNKNOWN_KIND" ? (
+        ) : asksKind(row.draft) ? (
           <KindPane
             key={row.draft.id}
             row={row}
             saving={saving}
             onKind={onKind}
             onName={onName}
+            onNameDone={onNameDone}
           />
         ) : (
           <DraftPane
@@ -215,11 +229,13 @@ export function ToFinishPane({
             saving={saving}
             error={error}
             onAdd={onAdd}
+            onCheckIn={onCheckIn}
             cellars={cellars}
             into={into}
             onCellar={onCellar}
             onCount={onCount}
             onName={onName}
+            onNameDone={onNameDone}
           />
         )}
       </PaneRemove.Provider>
@@ -303,7 +319,7 @@ function PaneHead({
         sizes="80px"
       />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-2.5">
-        <h2 className="t-title m-0 line-clamp-2 font-light text-ink">
+        <h2 className="t-title m-0 line-clamp-2 text-ink">
           {paneHeading(row)}
         </h2>
         {sub !== undefined && sub !== "" && (
@@ -374,6 +390,7 @@ function WhichPane({
   cellars = [],
   onAdded,
   onFinished,
+  onCheckIn,
   onCellarRefused,
   onNoneOfThese,
 }: {
@@ -385,6 +402,7 @@ function WhichPane({
     cellarId: string | null,
   ) => void;
   onFinished: (row: PaneRow) => void;
+  onCheckIn?: (row: PaneRow, drink: WhichOneRow) => void;
   onCellarRefused: (cellarId: string) => void;
   onNoneOfThese: (row: PaneRow) => void | Promise<void>;
 }) {
@@ -412,16 +430,30 @@ function WhichPane({
       if (best !== undefined) void state.choose(best.item);
     },
   });
+  const only = state.rows.length === 1 ? state.rows[0] : undefined;
   return (
     <PaneBody
       footer={
-        <Button
-          variant="outline"
-          aria-busy={state.busy === "none" || undefined}
-          onClick={() => void state.none()}
-        >
-          None of these
-        </Button>
+        <>
+          <Button
+            variant="outline"
+            aria-busy={state.busy === "none" || undefined}
+            onClick={() => void state.none()}
+          >
+            None of these
+          </Button>
+          {onCheckIn !== undefined &&
+            only !== undefined &&
+            row.draft.place?.waits === true && (
+              <Button
+                variant="outline"
+                disabled={state.busy !== null}
+                onClick={() => onCheckIn(row, only)}
+              >
+                Check in
+              </Button>
+            )}
+        </>
       }
     >
       <WhichOneBody state={state} primaryFirst />
@@ -464,27 +496,48 @@ function useNameBox(
   ];
 }
 
+/**
+ * R-347: what says the person is done with a field: leaving it, or Enter. The
+ * window losing focus is not leaving it: the field still has it on return.
+ */
+const leaving = (done: () => void) => ({
+  onBlur: (event: FocusEvent<HTMLInputElement>) => {
+    if (document.activeElement !== event.currentTarget) done();
+  },
+  onKeyDown: (event: KeyPress<HTMLInputElement>) => {
+    // An Enter that picks a composed word isn't one, nor is Add's ⌘ Enter.
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) return;
+    if (!event.metaKey && !event.ctrlKey) done();
+  },
+});
+
 /** `to-finish-draft`: the name to check, Back label, More fields, Add. */
 function DraftPane({
   row,
   saving,
   error,
   onAdd,
+  onCheckIn,
   cellars,
   into,
   onCellar,
   onCount,
   onName,
+  onNameDone,
 }: {
   row: PaneRow;
   saving: boolean;
   error: string | null;
   onAdd: (row: PaneRow, edits: Edits) => void;
+  /** LB31: check it in instead, for one left waiting at a bar. */
+  onCheckIn?: (row: PaneRow, edits: Edits) => void;
   cellars: readonly AddableCellar[];
   into: string | null | undefined;
   onCellar: (row: PaneRow, cellarId: string | null) => void;
   onCount: (row: PaneRow, count: number) => void;
   onName: (row: PaneRow, name: string) => void;
+  /** The name box was left, or Enter pressed in it: the name is theirs. */
+  onNameDone: (row: PaneRow) => void;
 }) {
   const [name, setName] = useNameBox(row, onName);
   const named = name.trim() !== "";
@@ -492,7 +545,7 @@ function DraftPane({
   const type = row.draft.itemType;
   const suggestion = useSuggestDetails(row, name);
   const [choosing, setChoosing] = useState(false);
-  const add = () => {
+  const finish = (onFinish: typeof onAdd) => {
     if (saving) return;
     if (!named) {
       feedback("refuse");
@@ -501,13 +554,14 @@ function DraftPane({
     // A name read but never confirmed is confirmed by Add, as it stands.
     const typed = name.trim();
     const taken = suggestion.taken;
-    onAdd(row, {
+    onFinish(row, {
       ...(typed !== (row.fields.name ?? "") || row.nameInQuestion
         ? { name: typed }
         : {}),
       ...(Object.keys(taken).length > 0 ? { suggested: taken } : {}),
     });
   };
+  const add = () => finish(onAdd);
   usePaneKeys({ primary: add });
   const nameId = `to-finish-name-${row.draft.id}`;
   const reason = error ?? (named ? null : "Give it a name first");
@@ -529,9 +583,21 @@ function DraftPane({
                 : error.replace("Edit details", "More fields")}
             </p>
           )}
+          {onCheckIn !== undefined && row.draft.place?.waits === true && (
+            <Button
+              variant="outline"
+              className="ml-auto"
+              disabled={saving}
+              aria-disabled={!named || undefined}
+              aria-describedby={reason === null ? undefined : `${nameId}-why`}
+              onClick={() => finish(onCheckIn)}
+            >
+              Check in
+            </Button>
+          )}
           <Button
             className={cn(
-              "ml-auto",
+              row.draft.place?.waits !== true && "ml-auto",
               !named &&
                 "bg-raised text-ink-3 hover:bg-raised active:scale-100 aria-disabled:opacity-100",
             )}
@@ -566,6 +632,7 @@ function DraftPane({
           value={name}
           disabled={saving}
           onChange={(event) => setName(event.target.value)}
+          {...leaving(() => onNameDone(row))}
           className="h-12"
         />
       </div>
@@ -778,11 +845,14 @@ function KindPane({
   saving,
   onKind,
   onName,
+  onNameDone,
 }: {
   row: PaneRow;
   saving: boolean;
   onKind: (row: PaneRow, kind: ApiItemType, name?: string) => void;
   onName: (row: PaneRow, name: string) => void;
+  /** The name box was left, or Enter pressed in it: the name is theirs. */
+  onNameDone: (row: PaneRow) => void;
 }) {
   const [name, setName] = useNameBox(row, onName);
   const pick = (kind: ApiItemType) => {
@@ -832,6 +902,7 @@ function KindPane({
           value={name}
           disabled={saving}
           onChange={(event) => setName(event.target.value)}
+          {...leaving(() => onNameDone(row))}
           className="h-12"
         />
       </div>

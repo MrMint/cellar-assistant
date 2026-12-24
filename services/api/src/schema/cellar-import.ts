@@ -75,7 +75,8 @@ const requireImportRows = (rows: readonly unknown[]): void => {
 const ImportMatchStatusEnum = builder.enumType("ImportMatchStatus", {
   description:
     "MATCH: one catalogue item is this row — its name exactly (case and " +
-    "spacing aside), and its vintage where the row gave one. CHECK: look-" +
+    "spacing aside), its vintage where the row gave one, and its maker " +
+    "where the row gave that. CHECK: look-" +
     "alikes, none sure. NEW: nothing in the catalogue looks like it.",
   values: IMPORT_MATCH_STATUSES,
 });
@@ -95,6 +96,11 @@ const ImportCandidateType = builder
         nullable: true,
         description:
           "The item's vintage year; null for NV or a kind with none.",
+      }),
+      maker: t.string({
+        nullable: true,
+        description: "Its own maker; null when it names none.",
+        resolve: (candidate) => candidate.maker ?? null,
       }),
       score: t.exposeFloat("score", {
         description: "How alike the names are, 0 to 1.",
@@ -180,7 +186,20 @@ const ImportRowInput = builder.inputType("ImportRowInput", {
       description: "The kind the file named; omit to search all six.",
     }),
     vintage: t.int({ required: false }),
+    nonVintage: t.boolean({
+      required: false,
+      description:
+        "The file says it has no year (NV): only a drink without one is a " +
+        "MATCH. Never with a `vintage`; omit where the year is just blank.",
+    }),
     quantity: t.int({ required: false }),
+    maker: t.string({
+      required: false,
+      description:
+        "The maker the file named, empty for a blank cell: only that maker's " +
+        "drink is a MATCH, and only one with none for a blank. Omit it where " +
+        "the file has no makers, and none are compared.",
+    }),
   }),
 });
 
@@ -202,7 +221,9 @@ builder.queryField("importMatches", (t) =>
         name: row.name,
         itemType: row.itemType ?? null,
         vintage: row.vintage ?? null,
+        ...(row.nonVintage === true ? { nonVintage: true } : {}),
         quantity: row.quantity ?? null,
+        ...(row.maker === undefined ? {} : { maker: row.maker }),
       }));
       const matches = await context
         .actor(CellarActorDescriptor, String(args.cellarId))

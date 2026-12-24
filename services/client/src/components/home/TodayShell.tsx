@@ -2,6 +2,7 @@ import { WhereBlockFallback } from "@/app/(authenticated)/(home)/WhereBlockFallb
 import { LoadingShell, ShellBlocks } from "@/components/app/LoadingShell";
 import { Page } from "@/components/app/Page";
 import { Skeleton } from "@/components/ui/skeleton";
+import { DrinkTonightPending } from "./DrinkTonight";
 import { ActivityLoading } from "./FriendsFeed";
 import {
   HomeColumns,
@@ -19,6 +20,7 @@ import { TodayHeader } from "./TodayHeader";
  * no name yet), the search field drawn as itself but not yet a link
  * (m06-loading-shells waits on the link), the shortcut doors; "You're at"
  * over a bar; skeletons only where data goes — the count, the where name,
+ * Drink tonight,
  * To finish, the Open rail, Activity. From `lg` the board's two columns:
  * the doors as three bars, then Activity's rows at the left; You're at,
  * Open's three tiles and Near's rows at the right.
@@ -31,12 +33,12 @@ export function TodayShell() {
           still
           collectionLine={
             <ShellBlocks>
-              <Skeleton className="h-3.5 w-18" />
+              <Skeleton className="h-9 w-28 rounded-md" />
             </ShellBlocks>
           }
           desktopLine={
             <ShellBlocks>
-              <Skeleton className="inline-block h-3.5 w-18 align-middle" />
+              <Skeleton className="inline-block h-9 w-28 rounded-md align-middle" />
             </ShellBlocks>
           }
         />
@@ -73,6 +75,9 @@ export function TodayShell() {
             <>
               <HomeSlot at="where">
                 <WhereBlockFallback />
+              </HomeSlot>
+              <HomeSlot at="tonight">
+                <DrinkTonightPending />
               </HomeSlot>
               <HomeSlot at="nearAtPlace">
                 <NearHold />

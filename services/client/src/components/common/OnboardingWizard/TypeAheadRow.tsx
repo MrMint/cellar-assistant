@@ -8,18 +8,10 @@ import {
   type ApiItemType,
   itemTypeLabel,
 } from "@/components/cellar-api/itemTypes";
-import {
-  containerCountLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
-import {
-  itemCardFromFragment,
-  primaryBrandName,
-} from "@/components/item/ItemCard/adapter";
-import { ItemCardFragment } from "@/components/item/ItemCard/fragments";
+import { hitVerb } from "@/components/item/add-to-cellar";
 import { Button } from "@/components/ui/button";
-import { readFragment } from "@/lib/api/graphql";
 import { feedback } from "@/lib/feedback";
+import { cn } from "@/lib/utils";
 import { getNextPlaceholder } from "@/utilities";
 import type { ExistingItem } from "./adapter";
 import {
@@ -34,6 +26,7 @@ import {
   CATALOG_MATCH_MAX_DISTANCE,
   OnboardingCatalogMatchQuery,
 } from "./queries";
+import { candidateOf } from "./typed-match";
 
 /** How long typing pauses before the catalog is asked. */
 const TYPE_AHEAD_DELAY_MS = 300;
@@ -55,15 +48,18 @@ export function TypeAheadRow({
   excludeItemIds,
   disabled,
   onAdd,
+  onCheckIn,
 }: {
   type: ApiItemType;
   name: string;
   inCellar: boolean;
-  /** How many the tap adds: the draft's count. */
+  /** How many the tap adds: the count row's. */
   quantity?: number;
   excludeItemIds: readonly string[];
   disabled?: boolean;
   onAdd: (match: ExistingItem) => void;
+  /** LB29: beside "Add", where the form has a Check in of its own. */
+  onCheckIn?: (match: CatalogCandidate) => void;
 }) {
   const [text, setText] = useState("");
   useEffect(() => {
@@ -85,16 +81,7 @@ export function TypeAheadRow({
   const match = useMemo(() => {
     const result = data?.itemSearch;
     if (short || result?.__typename !== "ItemSearchConnection") return null;
-    const candidates: CatalogCandidate[] = result.edges.map(({ node }) => {
-      const card = readFragment(ItemCardFragment, node.item);
-      return {
-        item: itemCardFromFragment(node.item),
-        type: card.type,
-        source: "search" as const,
-        distance: node.distance ?? undefined,
-        brandName: primaryBrandName(card),
-      };
-    });
+    const candidates = result.edges.map(({ node }) => candidateOf(node));
     // The chosen kind's match wins over another kind's.
     candidates.sort(
       (a, b) => Number(b.type === type) - Number(a.type === type),
@@ -108,43 +95,67 @@ export function TypeAheadRow({
   ]
     .filter((part) => part !== "")
     .join(" · ");
+  const add = (
+    <Button
+      type="button"
+      variant="outline"
+      className={cn(onCheckIn !== undefined && "flex-1")}
+      disabled={disabled}
+      aria-label={`${inCellar ? hitVerb(quantity) : "Use"}, ${match.item.name}`}
+      onClick={() => {
+        feedback("press");
+        onAdd(match);
+      }}
+    >
+      {inCellar ? hitVerb(quantity) : "Use"}
+    </Button>
+  );
   return (
     <div
       data-slot="type-ahead-match"
-      className="flex items-center gap-3 rounded-lg bg-raised p-2"
+      className="flex flex-col gap-2 rounded-lg bg-raised p-2"
     >
-      {match.item.displayImageUrl === undefined ? (
-        <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-card">
-          <TypeGlyph type={match.type} className="size-5" />
-        </span>
-      ) : (
-        <Image
-          src={match.item.displayImageUrl}
-          alt=""
-          width={96}
-          height={96}
-          placeholder={getNextPlaceholder(match.item.placeholder)}
-          className="size-12 shrink-0 rounded-md object-cover"
-        />
-      )}
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="t-head truncate text-ink">{match.item.name}</span>
-        {line !== "" && (
-          <span className="t-cap truncate text-ink-2">{line}</span>
+      <div className="flex items-center gap-3">
+        {match.item.displayImageUrl === undefined ? (
+          <span className="flex size-12 shrink-0 items-center justify-center rounded-md bg-card">
+            <TypeGlyph type={match.type} className="size-5" />
+          </span>
+        ) : (
+          <Image
+            src={match.item.displayImageUrl}
+            alt=""
+            width={96}
+            height={96}
+            placeholder={getNextPlaceholder(match.item.placeholder)}
+            className="size-12 shrink-0 rounded-md object-cover"
+          />
         )}
-      </span>
-      <Button
-        type="button"
-        variant="quiet"
-        disabled={disabled}
-        aria-label={`${inCellar ? `Add ${quantity > 1 ? containerCountLabel(match.type, quantity) : `a ${typeWords(match.type).container}`} of` : "Use"} ${match.item.name}`}
-        onClick={() => {
-          feedback("press");
-          onAdd(match);
-        }}
-      >
-        {inCellar ? "Add" : "Use"}
-      </Button>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="t-head truncate text-ink">{match.item.name}</span>
+          {line !== "" && (
+            <span className="t-cap truncate text-ink-2">{line}</span>
+          )}
+        </span>
+        {onCheckIn === undefined && add}
+      </div>
+      {onCheckIn !== undefined && (
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="flex-1"
+            disabled={disabled}
+            aria-label={`Check in, ${match.item.name}`}
+            onClick={() => {
+              feedback("press");
+              onCheckIn(match);
+            }}
+          >
+            Check in
+          </Button>
+          {add}
+        </div>
+      )}
     </div>
   );
 }

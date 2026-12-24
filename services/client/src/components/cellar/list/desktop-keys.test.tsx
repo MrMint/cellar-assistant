@@ -95,11 +95,21 @@ mock.module("@/components/shell/DesktopHeader", () => ({
     return null;
   },
 }));
+const { useKeepUp } = await import("@/components/pour/rate-pour");
 // C2's pane, as a stand-in: this test is about the list's keys, not its body.
 mock.module("@/components/item/ItemPane", () => ({
-  ItemPane: ({ itemId }: { itemId: string }) => (
-    <div data-testid="item-pane" data-item={itemId} />
-  ),
+  ItemPane: ({ itemId }: { itemId: string }) => {
+    const keepUp = useKeepUp();
+    return (
+      <div data-testid="item-pane" data-item={itemId}>
+        <button
+          type="button"
+          data-testid="finish"
+          onClick={() => keepUp?.("f", <p data-testid="kept" />)}
+        />
+      </div>
+    );
+  },
   ItemPaneMenu: () => null,
   useItemPaneSource: () => ({ state: { phase: "loading" }, refresh: () => {} }),
 }));
@@ -145,24 +155,23 @@ const bottle = (i: number): Bottle => ({
 let container: HTMLDivElement;
 let root: ReturnType<typeof createRoot>;
 
-beforeEach(async () => {
-  window.localStorage.clear();
-  container = document.createElement("div");
-  document.body.append(container);
-  root = createRoot(container);
-  await act(async () =>
+const showList = (ids: number[]) =>
+  act(async () =>
     root.render(
       <TooltipProvider>
         <NuqsTestingAdapter hasMemory>
           <CellarList
-            cellarId="c1"
-            cellarName="Home"
-            bottles={[1, 2, 3].map(bottle)}
-            bottleCount={3}
+            source={{ kind: "cellar", id: "c1", name: "Home" }}
+            bottles={ids.map(bottle)}
+            bottleCount={ids.length}
             capped={false}
             search=""
             status="in-cellar"
-            statusCounts={{ "in-cellar": 3, finished: 0, all: 3 }}
+            statusCounts={{
+              "in-cellar": ids.length,
+              finished: 0,
+              all: ids.length,
+            }}
             needsDetails={0}
             canEdit
           />
@@ -170,6 +179,13 @@ beforeEach(async () => {
       </TooltipProvider>,
     ),
   );
+
+beforeEach(async () => {
+  window.localStorage.clear();
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+  await showList([1, 2, 3]);
 });
 
 afterEach(async () => {
@@ -316,6 +332,26 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.deepEqual(pushed, []);
   });
 
+  test("R-446: a bottle that leaves the list takes the pane, not what its Finished left up", async () => {
+    await act(async () =>
+      container
+        .querySelector<HTMLAnchorElement>('[data-key="b2"] a[data-slot="link"]')
+        ?.click(),
+    );
+    await act(async () =>
+      container.querySelector<HTMLElement>('[data-testid="finish"]')?.click(),
+    );
+    await showList([1, 3]);
+    assert.equal(pane() === null, true);
+    assert.ok(container.querySelector('[data-testid="kept"]'));
+  });
+
+  test("R-451: once it has had bottles, an empty list isn't empty yet", async () => {
+    await showList([]);
+    assert.match(container.textContent ?? "", /Nothing in Home/);
+    assert.doesNotMatch(container.textContent ?? "", / yet/);
+  });
+
   test("H-67: a press that selects a tile never scrolls it; the pane opening does", async () => {
     const scrolled: string[] = [];
     const was = Element.prototype.scrollIntoView;
@@ -352,13 +388,14 @@ describe("desktop cellar keys (MC-sel)", () => {
 
   test("V1-23: the bulk bar sticks while ticking, and only then", async () => {
     const top = () =>
-      container.querySelector('[data-slot="cellar-list-top"]')?.className ?? "";
-    assert.doesNotMatch(top(), /\bsticky\b/);
+      container.querySelector('[data-slot="cellar-select-bar"]')?.parentElement
+        ?.className ?? "";
+    assert.equal(top(), "");
     await press("j");
     await press("x");
     assert.match(top(), /\bsticky -top-4 z-20\b/);
     await press("Escape");
-    assert.doesNotMatch(top(), /\bsticky\b/);
+    assert.equal(top(), "");
   });
 
   test("X ticks the selection into the bulk bar, Shift-click a run, Esc clears", async () => {
@@ -368,10 +405,9 @@ describe("desktop cellar keys (MC-sel)", () => {
     await press("j");
     await press("x");
     assert.equal(bar()?.getAttribute("aria-label"), "1 selected");
-    assert.equal(
+    assert.ok(
       container.querySelector('[data-slot="cellar-list-toolbar"]'),
-      null,
-      "the bulk bar takes the filter bar's place",
+      "the filter bar goes on working under it (Select-phone, S1)",
     );
     const link = container.querySelector<HTMLAnchorElement>(
       '[data-key="b3"] a[data-slot="link"]',
@@ -386,6 +422,24 @@ describe("desktop cellar keys (MC-sel)", () => {
     assert.equal(pane(), null, "ticking never opens the pane");
     await press("Escape");
     assert.equal(bar(), null);
+  });
+
+  test("R-413: a shift-press on a row's box doesn't stretch the text selection", async () => {
+    await press("t");
+    const label = container.querySelector(
+      '[data-slot="cellar-table-row"][data-key="b2"] label',
+    );
+    assert.ok(label);
+    const down = (shiftKey: boolean) =>
+      label.dispatchEvent(
+        new MouseEvent("mousedown", {
+          bubbles: true,
+          cancelable: true,
+          shiftKey,
+        }),
+      );
+    assert.equal(down(true), false, "prevented: the browser keeps the click");
+    assert.equal(down(false), true);
   });
 
   test("F-262 (FR-24, walk-b N6): Esc out of select mode returns focus to Select, never <body>", async () => {
@@ -421,8 +475,7 @@ describe("desktop cellar keys (MC-sel)", () => {
           <TooltipProvider>
             <NuqsTestingAdapter hasMemory searchParams="?search=zzz">
               <CellarList
-                cellarId="c1"
-                cellarName="Home"
+                source={{ kind: "cellar", id: "c1", name: "Home" }}
                 bottles={[]}
                 bottleCount={0}
                 capped={false}
@@ -448,7 +501,7 @@ describe("desktop cellar keys (MC-sel)", () => {
     }
   });
 
-  test("F-212 (V2-fid-19): the selection bar runs Move to, Finish, Add to a list", async () => {
+  test("F-212 (V2-fid-19): the selection bar runs Move, Add to list, then Finish (A392)", async () => {
     await press("j");
     await press("x");
     const order = [
@@ -464,8 +517,8 @@ describe("desktop cellar keys (MC-sel)", () => {
       );
     assert.deepEqual(order, [
       "cellar-select-move",
-      "cellar-select-finish",
       "cellar-select-list",
+      "cellar-select-finish",
     ]);
     await press("Escape");
   });
@@ -520,8 +573,7 @@ describe("desktop cellar keys (MC-sel)", () => {
         <TooltipProvider>
           <NuqsTestingAdapter hasMemory>
             <CellarList
-              cellarId="c2"
-              cellarName="Lake"
+              source={{ kind: "cellar", id: "c2", name: "Lake" }}
               bottles={[bottle(1)]}
               bottleCount={1}
               capped={false}
@@ -553,14 +605,13 @@ describe("desktop cellar keys (MC-sel)", () => {
     );
   });
 
-  test("VQ-13: over the table the pane counts rows, not bottles", async () => {
+  test("the pane counts no place among tiles", async () => {
     await act(async () =>
       root.render(
         <TooltipProvider>
           <NuqsTestingAdapter hasMemory>
             <CellarList
-              cellarId="c1"
-              cellarName="Home"
+              source={{ kind: "cellar", id: "c1", name: "Home" }}
               bottles={[1, 2, 3].map((i) => ({ ...bottle(i), count: 2 }))}
               bottleCount={6}
               capped={false}
@@ -578,9 +629,10 @@ describe("desktop cellar keys (MC-sel)", () => {
     await press("j");
     await press("j");
     await press(" ");
-    assert.match(pane()?.textContent ?? "", /2 of 3/);
+    assert.ok(pane(), "the pane opens");
+    assert.doesNotMatch(pane()?.textContent ?? "", /\d of \d/);
     await press("t");
-    assert.match(pane()?.textContent ?? "", /3 of 6/);
+    assert.doesNotMatch(pane()?.textContent ?? "", /\d of \d/);
   });
 
   test("T shows the table, sortable by its heads", async () => {
@@ -663,21 +715,20 @@ describe("desktop cellar keys (MC-sel)", () => {
       '[data-slot="cellar-select-move"]',
     );
     assert.ok(trigger);
-    await act(async () => {
-      trigger.dispatchEvent(
-        new KeyboardEvent("keydown", { key: "Enter", bubbles: true }),
-      );
-    });
+    await act(async () => trigger.click());
     const item = document.querySelector<HTMLElement>(
       '[data-slot="cellar-select-new-cellar"]',
     );
-    assert.ok(item, "the menu offers New cellar…");
+    assert.ok(item, "Move to offers New cellar");
     assert.equal(
       document.querySelector('a[href="/cellars/add"]'),
       null,
       "no link to /cellars/add",
     );
-    await act(async () => item.click());
+    await act(async () => {
+      item.click();
+      await new Promise((resolve) => setTimeout(resolve, 400));
+    });
     assert.ok(
       document.querySelector('[data-slot="new-cellar-sheet"]'),
       "the New cellar dialog opens",
@@ -847,8 +898,7 @@ describe("the arrangement is kept on the device (V3-13)", () => {
             onUrlUpdate={(event) => writes.push(event.queryString)}
           >
             <CellarList
-              cellarId="c2"
-              cellarName="Away"
+              source={{ kind: "cellar", id: "c2", name: "Away" }}
               bottles={[1, 2, 3].map((i) => ({
                 ...bottle(i),
                 style: without?.styles[i - 1] ?? "Pale ale",
@@ -929,4 +979,46 @@ describe("the arrangement is kept on the device (V3-13)", () => {
     assert.deepEqual([...new Set(writes)], ["?sort=activity"]);
     await shelf.done();
   });
+});
+
+test("⌘A on Highlights ticks every bottle of the list it turns into (R-359)", async () => {
+  const many = Array.from({ length: 40 }, (_, i) => ({
+    ...bottle(i + 10),
+    favorite: i < 5,
+    rating: i < 20 ? 5 : null,
+    addedAt: "2026-01-01T00:00:00Z",
+  }));
+  await act(async () => root.unmount());
+  root = createRoot(container);
+  await act(async () =>
+    root.render(
+      <TooltipProvider>
+        <NuqsTestingAdapter hasMemory searchParams="?sort=shelves">
+          <CellarList
+            source={{ kind: "cellar", id: "c1", name: "Home" }}
+            bottles={many}
+            bottleCount={40}
+            capped={false}
+            search=""
+            status="in-cellar"
+            statusCounts={{ "in-cellar": 40, finished: 0, all: 40 }}
+            needsDetails={0}
+            canEdit
+          />
+        </NuqsTestingAdapter>
+      </TooltipProvider>,
+    ),
+  );
+  assert.ok(container.querySelectorAll("h2").length > 1, "it is the shelves");
+  await act(async () => {
+    document.body.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "a", metaKey: true, bubbles: true }),
+    );
+  });
+  assert.equal(
+    container
+      .querySelector('[data-slot="cellar-select-bar"]')
+      ?.getAttribute("aria-label"),
+    "40 selected",
+  );
 });

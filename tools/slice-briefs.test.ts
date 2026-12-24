@@ -257,6 +257,41 @@ describe("sliceBrief", () => {
       map: ["packages/db/src/a.ts"],
     });
   });
+  it("lists the owned paths where the source names them", () => {
+    const source = [
+      "## Files you own",
+      "These paths, as `@owns` for the check:",
+      "@owns tools/a.ts new:tools/b.ts",
+      "@owns packages/db/",
+      "",
+      "## Rulings",
+    ].join("\n");
+    const list = (paths: string[]) =>
+      [
+        "## Files you own",
+        "These paths, as `@owns` for the check:",
+        ...paths.map((path) => `- \`${path}\``),
+        "",
+        "## Rulings",
+      ].join("\n");
+    const plain = sliceBrief(source, "s.md", read);
+    assert.ok(
+      plain.text.endsWith(list(["tools/a.ts", "tools/b.ts", "packages/db/"])),
+      plain.text,
+    );
+    // Against a base, the sibling tests it adds are in the list too.
+    const based = sliceBrief(source, "s.md", read, undefined, {
+      tree: treeOf(["tools/a.ts", "tools/a.test.ts", "packages/db/x.ts"]),
+      ref: "base",
+    });
+    assert.ok(based.check.owns.includes("tools/a.test.ts"));
+    assert.ok(based.text.endsWith(list(based.check.owns)), based.text);
+  });
+  it("leaves the owned paths out of the brief's line count", () => {
+    const owned = Array.from({ length: 1_000 }, (_, i) => `f${i}.ts`);
+    const { text } = sliceBrief(`# B\n@owns ${owned.join(" ")}`, "s.md", read);
+    assert.match(text, /- `f999\.ts`/);
+  });
   it("writes @boards into the check, once, and only when named", () => {
     const { check } = sliceBrief(
       "@boards docs/design/boards/manifest.json\n@boards docs/design/boards/manifest.json",

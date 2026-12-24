@@ -26,6 +26,15 @@
  * 120s for it and accept the wait.
  */
 import type { ActorDescriptor } from "./actors.ts";
+import type {
+  BatchDraftResult,
+  ClaimDraftInput,
+  ClaimDraftResult,
+  OpenBatchDraftInput,
+  PatchDraftInput,
+  ReopenDraftInput,
+  UnpatchDraftInput,
+} from "./batches.ts";
 import type { Ctx } from "./ctx.ts";
 import type { ReadTarget } from "./files.ts";
 import type { ItemRef, ItemType } from "./items.ts";
@@ -94,6 +103,26 @@ export const draftBottleId = (
     Number.parseInt(id.slice(-8), 16) ^ ((reopenCount << 7) | index);
   return `${id.slice(0, 14)}8${id.slice(15, -8)}${(mixed >>> 0).toString(16).padStart(8, "0")}`;
 };
+
+/**
+ * The batches a client adds this draft's bottles as (`addBottles`), the first
+ * to try first: one that was undone keeps its id, so the next add takes the
+ * next. Indexes 127 down to 107, which no bottle of the draft has. Index 106
+ * is taken too: the client's "Add new" finishes the draft as that batch
+ * (CONFIRM_DRAFTS, `finishBatchId`). It is left out here because the check
+ * below would refuse the batch that is doing the finishing. Don't reuse it.
+ *
+ * Client and server both rely on this list: the client names its batch from
+ * it, and finishing the draft another way is refused while one of these has
+ * bottles in a cellar.
+ */
+export const draftBatchIds = (
+  onboardingId: string,
+  reopenCount: number,
+): string[] =>
+  Array.from({ length: 21 }, (_, tried) =>
+    draftBottleId(onboardingId, reopenCount, 127 - tried),
+  );
 
 export const isOnboardingStatus = (value: string): value is OnboardingStatus =>
   (ONBOARDING_STATUSES as readonly string[]).includes(value);
@@ -195,6 +224,10 @@ export type ItemOnboardingDto = {
    * `cellarId` is nobody having chosen yet.
    */
   readonly noCellar: boolean;
+  /** qa2 PR 2: where the label was photographed, a `places.id`; else null. */
+  readonly placeId: string | null;
+  /** qa2 PR 2: when, ISO-8601. */
+  readonly photoTakenAt: string | null;
   /**
    * R-47: the item a `CONFIRMED` session made. Only `get` looks it up; it is
    * `null` on any other status, until the item is written, and when which
@@ -293,6 +326,9 @@ export type StartOnboardingInput = {
    * router ran, as for a kind the person picked: the read asks then.
    */
   readonly routedItemType?: ItemType | null;
+  /** qa2 PR 2: as on {@link ItemOnboardingDto}. */
+  readonly placeId?: string | null;
+  readonly photoTakenAt?: string | null;
 };
 
 /** What the AI seam returns; the actor persists it and never interprets it. */
@@ -393,6 +429,9 @@ export type SaveDraftInput = {
    * A `cellarId` always clears it.
    */
   readonly noCellar?: boolean | null;
+  /** qa2 PR 2: absent keeps the draft's; null clears it. */
+  readonly placeId?: string | null;
+  readonly photoTakenAt?: string | null;
 };
 
 export type ConfirmOnboardingResult = {
@@ -697,6 +736,23 @@ export type InternalItemOnboardingActorInterface = {
   returnToCellar(ctx: Ctx, input: ReturnToCellarInput): Promise<void>;
   /** `system`; called by `OnboardingReprocessJobActor` (C4). */
   reprocess(ctx: Ctx, input: Record<string, unknown>): Promise<ReprocessResult>;
+
+  /*
+   * qa2 PR 2, for `BottleBatchJobActor`. `actorUserId` must be the draft's own
+   * user and own the cellar it goes to; anything else is `NOT_FOUND`.
+   */
+
+  /** Closes a ready draft (`CONFIRMED`) and says what to make of it. */
+  claimForBatch(ctx: Ctx, input: ClaimDraftInput): Promise<ClaimDraftResult>;
+  /** Puts back a draft this batch claimed, or deletes one it made. */
+  reopenFromBatch(ctx: Ctx, input: ReopenDraftInput): Promise<BatchDraftResult>;
+  openFromBatch(
+    ctx: Ctx,
+    input: OpenBatchDraftInput,
+  ): Promise<BatchDraftResult>;
+  /** Sets one thing on an open draft, and undoes it. */
+  patchDraft(ctx: Ctx, input: PatchDraftInput): Promise<BatchDraftResult>;
+  unpatchDraft(ctx: Ctx, input: UnpatchDraftInput): Promise<BatchDraftResult>;
 };
 
 export const ItemOnboardingActorDescriptor: ActorDescriptor<
@@ -745,5 +801,11 @@ export const ItemOnboardingActorDescriptor: ActorDescriptor<
     reprocess: { timeoutMs: 90_000 },
     // One conditional update; no model, no outbox (CELLAR-14).
     returnToCellar: {},
+    // A brand look-up and one write (qa2 PR 2); the rest are one write each.
+    claimForBatch: {},
+    reopenFromBatch: {},
+    openFromBatch: {},
+    patchDraft: {},
+    unpatchDraft: {},
   },
 };

@@ -7,7 +7,9 @@ import {
   isNonVintageText,
 } from "@/components/item-api/itemFormRules";
 import { SIGNED_OUT_MESSAGE, unwrapResult } from "@/lib/api/result";
+import type { ShotFacts } from "./actors/types";
 import { confirmInputFrom } from "./adapter";
+import { CellarRefused } from "./draft-bottles";
 import type { SaveDraftMutation } from "./queries";
 
 /** `enum VintageAnswer` (MC-drafts). */
@@ -47,14 +49,27 @@ export const serverFieldName = (path: string): string =>
  * DECISIONS 34: a guess counts as confirmed only once the person touched it —
  * edited it, chose a chip, or said "Looks right". `guessed` are the form
  * paths the read filled; `touched` the paths the person handled.
+ *
+ * R-324: a `name` they typed counts whatever the read made of it: left it
+ * empty, or was sure of another. On a draft with a photo it is the only proof
+ * somebody stood behind the name (`draftNeedOf`'s `CHECK_NAME`).
+ *
+ * R-557: so does any other they typed: `typed`, the paths that hold what the
+ * read didn't say.
  */
 export const confirmedFieldsFrom = (
   guessed: Iterable<string>,
   touched: ReadonlySet<string>,
+  name: string,
+  typed: Iterable<string> = [],
 ): string[] =>
   Array.from(
     new Set(
-      Array.from(guessed)
+      [
+        ...Array.from(guessed),
+        ...(name.trim() === "" ? [] : ["name"]),
+        ...Array.from(typed),
+      ]
         .filter((path) => touched.has(path))
         .map(serverFieldName),
     ),
@@ -94,6 +109,8 @@ export type SaveDraftArgs = {
   brandName: string;
   guessed: Iterable<string>;
   touched: ReadonlySet<string>;
+  /** R-557: the paths that hold what the read didn't say. */
+  typed?: Iterable<string>;
   /**
    * Keep the session's kind: a read that named none is kept as it stands
    * (the camera's `What is it?`), not given the kind the form defaulted to.
@@ -104,11 +121,29 @@ export type SaveDraftArgs = {
   /** VH-11: with no cellar, the person chose that; else nobody did. */
   noCellar?: boolean;
   /**
+   * LB42: the person said "Not this" or "None of these". Only that clears the
+   * draft's match, so left out, the save says to keep it.
+   */
+  noneOfThese?: boolean;
+  /** R-510: the drink the page told them it is; To finish asks about it. */
+  match?: { readonly type: ApiItemType; readonly id: string };
+  /** C11: what is known of its shot. Left out, the draft keeps its own. */
+  shot?: ShotFacts;
+  /**
    * VH-4: called when the draft is closed already. Throws in words when that
    * is so; the general refusal stands otherwise.
    */
   onConflict?: () => Promise<void>;
 };
+
+/** {@link ShotFacts} as the server takes them. */
+export const shotInput = ({ place, photoTakenAt }: ShotFacts = {}): {
+  placeId?: string;
+  photoTakenAt?: string;
+} => ({
+  ...(place === undefined ? {} : { placeId: place.id }),
+  ...(photoTakenAt === undefined ? {} : { photoTakenAt }),
+});
 
 /** What the form holds, as `saveDraft` takes it. */
 export const draftInputFrom = ({
@@ -119,9 +154,13 @@ export const draftInputFrom = ({
   brandName,
   guessed,
   touched,
+  typed,
   keepKind = false,
   quantity,
   noCellar = false,
+  noneOfThese = false,
+  match,
+  shot,
 }: Omit<SaveDraftArgs, "save" | "onConflict">): VariablesOf<
   typeof SaveDraftMutation
 >["input"] => ({
@@ -133,9 +172,15 @@ export const draftInputFrom = ({
   // draft it is the kind it already has.
   ...(keepKind ? {} : { itemType: type }),
   ...(quantity === undefined ? {} : { quantity }),
-  fields: draftFieldsFrom(type, values, brandName),
-  confirmedFields: confirmedFieldsFrom(guessed, touched),
+  fields: {
+    ...draftFieldsFrom(type, values, brandName),
+    // Always said: a save that doesn't, as 1.12.0's, clears the match.
+    noneOfThese,
+    ...(match === undefined ? {} : { match }),
+  },
+  confirmedFields: confirmedFieldsFrom(guessed, touched, values.name, typed),
   vintageAnswer: vintageAnswerFor(type, values),
+  ...shotInput(shot),
 });
 
 /**
@@ -148,24 +193,44 @@ export const saveOnboardingDraft = async ({
   save,
   onConflict,
   ...draft
-}: SaveDraftArgs): Promise<{ status: string }> => {
+}: SaveDraftArgs): Promise<{ status: string; reopenCount: number }> => {
   const result = unwrapResult(
     (await save({ input: draftInputFrom(draft) })).data?.saveDraft,
     "ItemOnboarding",
   );
   if (!result.ok) {
+    // C11: a place gone, or a clock ahead of ours, never costs the draft.
+    if (
+      draft.shot !== undefined &&
+      (result.error.code === "NOT_FOUND" || result.error.code === "VALIDATION")
+    ) {
+      const { shot: _shot, ...rest } = draft;
+      return saveOnboardingDraft({
+        save,
+        ...(onConflict === undefined ? {} : { onConflict }),
+        ...rest,
+      });
+    }
     if (result.error.code === "CONFLICT") await onConflict?.();
+    if (
+      result.error.code === "NOT_FOUND" &&
+      result.error.reason !== "SIGNED_OUT"
+    ) {
+      const words = "That draft or cellar isn't yours to save to.";
+      throw draft.cellarId === null
+        ? new Error(words)
+        : new CellarRefused(words);
+    }
     throw new Error(
       result.error.reason === "SIGNED_OUT"
         ? SIGNED_OUT_MESSAGE
-        : result.error.code === "NOT_FOUND"
-          ? "That draft or cellar isn't yours to save to."
-          : result.error.code === "TRANSPORT"
-            ? "Couldn't reach the server. Try again when you're online."
-            : "The draft wasn't saved. Try again in a moment.",
+        : result.error.code === "TRANSPORT"
+          ? "Couldn't reach the server. Try again when you're online."
+          : "The draft wasn't saved. Try again in a moment.",
     );
   }
-  return { status: result.data.status };
+  const { status, reopenCount } = result.data;
+  return { status, reopenCount };
 };
 
 /** The floor (DECISIONS 34 (1)): the name and every starred field. */

@@ -41,7 +41,7 @@ describe("the swaps land on the named utilities", () => {
   });
 
   test("VA-6: every section head of the cellar page is that one style", () => {
-    for (const file of ["Shelves", "ListBody", "CellarList"]) {
+    for (const file of ["Shelves", "ListBody", "AddedToday"]) {
       const source = read(`components/cellar/list/${file}.tsx`);
       assert.match(source, /className=\{(?:cn\()?CELLARS_SECTION_HEAD/, file);
       // `text-xl` is no size here: the head fell back to 16 px.

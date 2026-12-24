@@ -6,6 +6,7 @@ import {
   paneMoveFor,
   panePanBy,
   paneZoomFor,
+  planFitPadding,
 } from "./pane-camera";
 
 // A 1440 × 900 desktop: the map canvas beside the 400 panel is 1040 wide,
@@ -66,6 +67,14 @@ describe("paneCameraFor (F-244, the full fixture's 130 → 27)", () => {
     expect(panePanBy({ x: 1030, y: 20 }, view)).toEqual([38, -28]);
   });
 
+  it("stays where the pane covers the whole map (a 900 window, R-530)", () => {
+    const narrow = {
+      ...fakeMap({ x: 200, y: 400 }),
+      getContainer: () => ({ clientWidth: 412, clientHeight: 852 }),
+    };
+    expect(paneCameraFor(narrow, [0, 0], 440)).toEqual({ kind: "stay" });
+  });
+
   it("flies only for a place off the map", () => {
     expect(paneCameraFor(fakeMap({ x: 700, y: -20 }), [0, 0], 440)).toEqual({
       kind: "fly",
@@ -92,5 +101,22 @@ describe("the phone's card (MAP-7)", () => {
     expect(paneMoveFor({ x: 200, y: 200 }, phone)).toBe("stay");
     expect(paneMoveFor({ x: 200, y: 500 }, phone)).toBe("pan");
     expect(panePanBy({ x: 200, y: 500 }, phone)).toEqual([0, 198]);
+  });
+});
+
+describe("the plan's fit (R-576)", () => {
+  it("frames the stops beside an open pane", () => {
+    expect(planFitPadding(view)).toEqual({
+      top: 120,
+      bottom: 120,
+      left: 560,
+      right: 120,
+    });
+    expect(planFitPadding({ ...view, paneWidth: 0 }).left).toBe(120);
+  });
+
+  it("leaves half of a narrow strip to fit in, or MapLibre won't move", () => {
+    const { left, right } = planFitPadding({ ...view, width: 640 });
+    expect({ left, right }).toEqual({ left: 490, right: 50 });
   });
 });

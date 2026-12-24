@@ -457,6 +457,29 @@ export const PlaceCardQuery = graphql(
 );
 
 /** `GET_PLACE_DETAILS` + `GET_PLACE_ENRICHMENT`, in one read. */
+/** What a plan needs of a pick the map came back with (LB48). */
+export const PickedPlaceQuery = graphql(
+  `
+  query MapPickedPlace($id: ID!) {
+    place(id: $id) {
+      __typename
+      ... on Place {
+        id
+        name
+        primaryCategory
+        categories
+        location {
+          lng
+          lat
+        }
+      }
+      ...ActorErrorFields
+    }
+  }
+`,
+  [ActorErrorFieldsFragment],
+);
+
 export const PlaceDetailsQuery = graphql(
   `
   query MapPlaceDetails(

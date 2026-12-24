@@ -31,7 +31,7 @@ const presentRows = (rows: readonly (CompareRow | null)[]): CompareRow[] =>
 
 function Score({ value, mine }: { value: number; mine: boolean }) {
   return (
-    <span className="flex w-14 shrink-0 items-center justify-end gap-1 tabular-nums">
+    <span className="flex w-14 shrink-0 items-center justify-end gap-1 tabular-nums max-[359px]:w-11">
       <StarGlyph
         fraction={1}
         fillClass={mine ? "text-gold" : "text-ink-2"}
@@ -47,11 +47,11 @@ function CompareRowView({ row, them }: { row: CompareRow; them: string }) {
   return (
     <li
       data-slot="compare-row"
-      className="relative flex min-h-16 items-center gap-3 py-2"
+      className="relative flex min-h-16 items-center gap-3 py-2 max-[359px]:gap-2"
     >
       <span
         aria-hidden
-        className="size-11 shrink-0 overflow-hidden rounded-sm bg-raised"
+        className="size-11 shrink-0 overflow-hidden rounded-sm bg-raised max-[359px]:size-9"
       >
         {row.itemType !== null && (
           <LabelPlate type={row.itemType} plate={{ name: row.title }} />
@@ -203,7 +203,8 @@ export function CompareView({
       {counts === undefined ? (
         <Skeleton className="h-11 w-full" />
       ) : counts.agreed === null ? null : (
-        <fieldset className="-mx-4 flex gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
+        // `min-w-0`: else a fieldset is as wide as its chips, and never scrolls.
+        <fieldset className="-mx-4 flex min-w-0 gap-2 overflow-x-auto px-4 md:mx-0 md:flex-wrap md:px-0">
           <legend className="sr-only">Kind</legend>
           <FilterChip
             selected={kind === null}
@@ -250,12 +251,12 @@ export function CompareView({
         <div className="flex flex-col">
           <div
             aria-hidden
-            className="t-micro flex items-end gap-3 pb-1 text-ink-2"
+            className="t-micro flex items-end gap-3 pb-1 text-ink-2 max-[359px]:gap-2"
           >
-            <span className="w-11 shrink-0" />
+            <span className="w-11 shrink-0 max-[359px]:w-9" />
             <span className="flex-1">Drink</span>
-            <span className="w-14 text-right">You</span>
-            <span className="line-clamp-2 w-14 wrap-anywhere text-right">
+            <span className="w-14 text-right max-[359px]:w-11">You</span>
+            <span className="line-clamp-2 w-14 wrap-anywhere text-right max-[359px]:w-11">
               {them}
             </span>
           </div>

@@ -45,7 +45,7 @@ const MATCHES = `query Matches($cellarId: ID!, $rows: [ImportRowInput!]!) {
       totalCount
       matches(first: 100) {
         edges { node { rowIndex status
-          candidates(first: 3) { edges { node { itemId name itemType vintage score } } } } }
+          candidates(first: 3) { edges { node { itemId name itemType vintage maker score } } } } }
       }
     }
   }
@@ -73,7 +73,15 @@ describe("importMatches (J-44)", () => {
             name: "Syrah",
             itemType: "WINE",
             vintage: 2020,
+            maker: "Quillmarsh",
             score: 1,
+          },
+          {
+            itemId: IMPORT_ID,
+            name: "Syrah",
+            itemType: "WINE",
+            vintage: null,
+            score: 0.5,
           },
         ],
       },
@@ -91,8 +99,11 @@ describe("importMatches (J-44)", () => {
           itemType: "WINE",
           vintage: 2020,
           quantity: 2,
+          maker: "Quillmarsh",
         },
         { rowIndex: 1, name: "Unknown" },
+        // A blank cell of a file that has makers: said, not left out (R-336).
+        { rowIndex: 2, name: "Brut", nonVintage: true, maker: "" },
       ],
     });
     expect(result.errors).toBeUndefined();
@@ -108,6 +119,7 @@ describe("importMatches (J-44)", () => {
         itemType: "WINE",
         vintage: 2020,
         quantity: 2,
+        maker: "Quillmarsh",
       },
       {
         rowIndex: 1,
@@ -115,6 +127,15 @@ describe("importMatches (J-44)", () => {
         itemType: null,
         vintage: null,
         quantity: null,
+      },
+      {
+        rowIndex: 2,
+        name: "Brut",
+        itemType: null,
+        vintage: null,
+        nonVintage: true,
+        quantity: null,
+        maker: "",
       },
     ]);
     expect(result.data?.importMatches).toEqual({
@@ -134,7 +155,18 @@ describe("importMatches (J-44)", () => {
                       name: "Syrah",
                       itemType: "WINE",
                       vintage: 2020,
+                      maker: "Quillmarsh",
                       score: 1,
+                    },
+                  },
+                  {
+                    node: {
+                      itemId: IMPORT_ID,
+                      name: "Syrah",
+                      itemType: "WINE",
+                      vintage: null,
+                      maker: null,
+                      score: 0.5,
                     },
                   },
                 ],

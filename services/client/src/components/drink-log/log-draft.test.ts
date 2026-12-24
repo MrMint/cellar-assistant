@@ -20,6 +20,7 @@ import {
   logMeta,
   openSuggestions,
   removeTag,
+  retryInput,
   shouldSuggest,
   toggleId,
   toLocalInputValue,
@@ -198,6 +199,11 @@ describe("when", () => {
     assert.match(drankAtProblem("1850-01-01T00:00:00Z", now) ?? "", /1900/);
   });
 
+  test("R-445: the hour has no zero before it on a 12-hour clock", () => {
+    const early = new Date(2026, 9, 8, 1, 39).toISOString();
+    assert.match(whenLabel(early, now, "en-US"), /^Today, 1:39\sAM$/);
+  });
+
   test("the chip says Now, Today, Yesterday, or the day", () => {
     assert.equal(whenLabel(null, now, "en-GB"), "Now");
     assert.equal(
@@ -289,5 +295,45 @@ describe("Your log rows (ITM-72)", () => {
       }),
       "with A, B and 3 others",
     );
+  });
+});
+
+describe("retryInput (R-387)", () => {
+  const at = "2026-12-22T10:00:00.000Z";
+  const now = () => "2026-12-22T12:00:00.000Z";
+  const a: LogDraft = { ...EMPTY_DRAFT, note: "A", companionIds: ["x"] };
+  const saved: LogDraft = { ...a, drankAt: at };
+  const nothing = { patch: {}, restaffed: false };
+
+  test("a change whose own answer was lost is sent until it is there", () => {
+    const b = { ...a, note: "B", companionIds: ["x", "y"] };
+    assert.deepEqual(retryInput([a, b], saved, b, now), {
+      patch: { note: "B" },
+      restaffed: true,
+    });
+    const landed = { ...b, drankAt: at };
+    assert.deepEqual(retryInput([a, b], landed, b, now), nothing);
+  });
+
+  test("a field that says none of ours stays, unless changed again", () => {
+    const b = { ...a, note: "B" };
+    const theirs = { ...saved, note: "Z", companionIds: ["q"] };
+    assert.deepEqual(retryInput([a, b], theirs, b, now), nothing);
+    const c = { ...b, note: "C" };
+    assert.deepEqual(retryInput([a, b], theirs, c, now).patch, { note: "C" });
+  });
+
+  test("a time picked after a try at Now is sent, and Now over a time", () => {
+    const earlier = { ...a, drankAt: "2026-12-22T09:00:00.000Z" };
+    assert.deepEqual(retryInput([a, earlier], saved, earlier, now).patch, {
+      drankAt: earlier.drankAt,
+    });
+    assert.deepEqual(retryInput([earlier], earlier, a, now).patch, {
+      drankAt: now(),
+    });
+    assert.deepEqual(retryInput([earlier, a], earlier, a, now).patch, {
+      drankAt: now(),
+    });
+    assert.deepEqual(retryInput([a], saved, a, now), nothing);
   });
 });

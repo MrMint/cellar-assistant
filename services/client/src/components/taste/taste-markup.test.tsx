@@ -240,6 +240,11 @@ describe("TasteProfileView", () => {
 });
 
 describe("TasteProfileView header (F-14)", () => {
+  test("R-539: the one column on a phone is no wider than the page", () => {
+    const html = render(answering(PROFILE), <TasteProfileView />);
+    assert.match(html, /class="grid grid-cols-1 [^"]*md:grid-cols-2/);
+  });
+
   test("F-49: the bar title is AppBar's own t-screen, like every pushed page", () => {
     const html = render(answering(PROFILE), <TasteProfileView />);
     assert.match(

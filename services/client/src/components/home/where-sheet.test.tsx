@@ -319,6 +319,23 @@ describe("Not at a place (V3-5)", () => {
   });
 });
 
+test("XB-6: Not here? on a picked place never reaches down into its name", async () => {
+  rememberWherePick({
+    kind: "place",
+    id: "p-far",
+    name: "Copper Still Cocktail Room",
+    at: Date.now(),
+  });
+  await render(<WhereBlock />);
+  await settle();
+  assert.match(container.textContent ?? "", /Copper Still Cocktail Room/);
+  const notHere = Array.from(container.querySelectorAll("button")).find(
+    (button) => button.textContent === "Not here?",
+  );
+  assert.match(notHere?.className ?? "", /\bmin-h-11\b/);
+  assert.doesNotMatch(notHere?.className ?? "", /(^| )-m[yb]-/);
+});
+
 describe("Not at a place, on a place's own page (V3-5, V1-9)", () => {
   test("the page's place still wins", async () => {
     function PlusHref() {

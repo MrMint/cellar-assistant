@@ -436,6 +436,37 @@ export const UndoTierListEditMutation = graphql(
 );
 
 /**
+ * The edit Redo would put back, for an Undo whose answer was lost: once it
+ * has gone through, that is the very edit it took back (R-412). And what the
+ * list reads now: Undo of the step that made it takes the list away too, only
+ * while it is as it was made (R-617).
+ */
+export const TierListRedoQuery = graphql(
+  `
+    query TierListRedo($id: ID!) {
+      tierList(id: $id) {
+        __typename
+        ... on TierList {
+          id
+          name
+          description
+          privacy
+          itemCount
+          editHistory {
+            editCount
+            redo {
+              seq
+            }
+          }
+        }
+        ...ActorErrorFields
+      }
+    }
+  `,
+  [ActorErrorFieldsFragment],
+);
+
+/**
  * L12 / MC-quota: write this list's Insights now — the panel sends it once,
  * when it sees `insightsStatus: IDLE` on a list of 3+ entries the viewer
  * owns. Idempotent server-side (a no-op from any other status), creator

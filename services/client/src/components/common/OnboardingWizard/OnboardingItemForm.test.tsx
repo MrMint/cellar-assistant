@@ -31,6 +31,10 @@ mock.module("./actors/createItem", () => ({
     added.push(input);
     return "i1";
   },
+  addTypedBottles: async (input: Added) => {
+    added.push(input);
+    return { itemId: "i1", itemType: "BEER", count: 1, cellarItemIds: ["b1"] };
+  },
 }));
 
 const { act } = await import("react");
@@ -77,6 +81,8 @@ const render = async (
           defaultValues={defaults}
           onCreated={() => {}}
           cellarId="c1"
+          quantity={1}
+          onQuantity={() => {}}
           {...(sessionBarcode === undefined ? {} : { sessionBarcode })}
           {...more}
         />
@@ -104,7 +110,7 @@ const typeCode = async (value: string) => {
 };
 const add = async () => {
   const button = [...document.querySelectorAll("button")].find((b) =>
-    /Add a bottle/.test(b.textContent ?? ""),
+    /Add a beer/.test(b.textContent ?? ""),
   );
   assert.ok(button);
   await act(async () => button.click());
@@ -119,6 +125,55 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   document.body.innerHTML = "";
+});
+
+test("how many: an empty number adds nothing; with no cellar there is no row", async () => {
+  await render(undefined, { inCellar: true });
+  const count = document.querySelector<HTMLInputElement>(
+    'fieldset[aria-label="How many beers"] input',
+  );
+  assert.ok(count);
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )?.set?.call(count, "");
+    count.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const primary = [...document.querySelectorAll("button")].find((b) =>
+    /Type a number/.test(b.textContent ?? ""),
+  );
+  assert.equal(primary?.disabled, true);
+  await act(async () => primary?.click());
+  assert.equal(added.length, 0);
+  await render(undefined, { cellarId: undefined, inCellar: false });
+  assert.equal(document.querySelector("fieldset"), null);
+});
+
+test("R-608: the count row isn't back under a tap that leaves a field", async () => {
+  await render(undefined, { inCellar: true });
+  const aside = () =>
+    document
+      .querySelector('fieldset[aria-label="How many beers"]')
+      ?.closest("[class*='pointer-coarse:hidden']") != null;
+  assert.equal(aside(), false);
+  await act(async () => field().focus());
+  assert.equal(aside(), true);
+  await act(async () => field().blur());
+  assert.equal(aside(), true, "until the tap has landed");
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 400));
+  });
+  assert.equal(aside(), false);
+  // A picker's search box is gone with no blur: the focus is on its button.
+  await act(async () => field().focus());
+  await act(async () => {
+    document
+      .querySelector('button[role="combobox"]')
+      ?.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+    await new Promise((r) => setTimeout(r, 400));
+  });
+  assert.equal(aside(), false);
 });
 
 test("a number that fails its check digit is refused on the field, nothing sent", async () => {

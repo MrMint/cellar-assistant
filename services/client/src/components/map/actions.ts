@@ -34,7 +34,11 @@
 import { useMemo } from "react";
 import { type Client, type CombinedError, useClient } from "urql";
 import { uploadFile } from "@/lib/api/files";
-import { failureFromTransport, unwrapResult } from "@/lib/api/result";
+import {
+  failureFromTransport,
+  isNotFound,
+  unwrapResult,
+} from "@/lib/api/result";
 import type { MenuPlaceHint } from "@/lib/capture/menu-place";
 import {
   type DuplicatePlace,
@@ -467,14 +471,16 @@ export function usePlaceActions() {
       return { duplicates: [...byId.values()].slice(0, 5) };
     };
 
+    /** "gone": deleted, or never yours to see; null: the read failed. */
     const fetchPlaceByIdAction = async (
       placeId: string,
-    ): Promise<PlaceResult | null> => {
+    ): Promise<PlaceResult | "gone" | null> => {
       const response = await client
         .query(PlaceByIdQuery, { id: placeId })
         .toPromise();
       const result = unwrapResult(response.data?.place, "Place");
-      return result.ok ? placeResultFromNode(result.data) : null;
+      if (result.ok) return placeResultFromNode(result.data);
+      return isNotFound(result.error) ? "gone" : null;
     };
 
     const googleSuggestions = async (

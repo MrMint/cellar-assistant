@@ -19,6 +19,7 @@ import {
   type UpdateResolver,
 } from "@urql/exchange-graphcache";
 import type { Exchange } from "urql";
+import { batchUpdates, dropLists } from "./batch-lists.ts";
 import { GRAPHQL_PROXY_PATH } from "./endpoints.ts";
 import { graphcacheKeys } from "./graphcache-keys.generated.ts";
 import { graphcacheSchema } from "./graphcache-schema.generated.ts";
@@ -85,6 +86,19 @@ const cellarBack: UpdateResolver = (result, _args, cache: Cache) => {
   const answer = result.restoreCellar as { __typename?: string } | null;
   if (answer?.__typename === "Cellar") dropCellarLists(cache);
 };
+
+/** "Not tonight" and its Undo: the picks are the server's to choose again. */
+const tonightChanged =
+  (field: string): UpdateResolver =>
+  (result, _args, cache: Cache) => {
+    const answer = result[field] as { __typename?: string } | null;
+    if (answer?.__typename !== "TonightSkips") return;
+    dropLists(cache, { query: [], viewer: ["drinkTonight"] });
+  };
+
+/** One draft was written: how many are ready may differ. */
+const summaryChanged: UpdateResolver = (_result, _args, cache: Cache) =>
+  dropLists(cache, { query: ["toFinishSummary"], viewer: [] });
 
 /** Retries of one request after a 429, and the longest single wait. */
 export const RATE_LIMIT_RETRIES = 2;
@@ -164,6 +178,8 @@ export const makeApiClient = ({ fetch: fetchImpl }: ApiClientOptions = {}) => {
     staleWhileRevalidate: true,
   });
 
+  const batches = batchUpdates();
+
   const client = createClient({
     url: GRAPHQL_PROXY_PATH,
     exchanges: [
@@ -189,7 +205,17 @@ export const makeApiClient = ({ fetch: fetchImpl }: ApiClientOptions = {}) => {
             deleteCellar: cellarGone("deleteCellar", "DeletedCellar"),
             leaveCellar: cellarGone("leaveCellar", "LeftCellar"),
             restoreCellar: cellarBack,
+            skipTonight: tonightChanged("skipTonight"),
+            unskipTonight: tonightChanged("unskipTonight"),
+            clearTonightSkips: tonightChanged("clearTonightSkips"),
+            saveDraft: summaryChanged,
+            confirmItemOnboarding: summaryChanged,
+            discardDraft: summaryChanged,
+            reopenDraft: summaryChanged,
+            ...batches.Mutation,
           },
+          BottleBatch: batches.BottleBatch,
+          ...batches.held,
         },
       }),
       ssr,

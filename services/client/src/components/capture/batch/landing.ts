@@ -51,24 +51,32 @@ export type Landing = {
     | null;
 };
 
+/** Undone, and its draft is back in To finish. */
+const isBack = (row: CaptureRow): boolean =>
+  row.status === "undone" && row.draftDone === true;
+
 const photos = (n: number): string => `${n} ${n === 1 ? "photo" : "photos"}`;
 
 /**
  * What Done does with this run's rows. A run still going sends what waits
  * (it ends in To finish); a stopped run never will (F-17), so a waiting
  * photo the server hasn't kept is said as "not sent", never counted as kept.
+ * `late`: said over some other page than the shelf that shows what was added,
+ * so that is counted too (R-600).
  */
 export function landing(
   cellarId: string,
   rows: readonly CaptureRow[],
-  { stopped = false }: { stopped?: boolean } = {},
+  { stopped = false, late = false }: { stopped?: boolean; late?: boolean } = {},
 ): Landing {
   const added = rows.filter(
     (row) => row.status === "added" && row.cellarItemId !== undefined,
   );
   const href = landedHref(
     cellarId,
-    added.map((row) => row.cellarItemId ?? ""),
+    added
+      .filter((row) => (row.cellarId ?? cellarId) === cellarId)
+      .map((row) => row.cellarItemId ?? ""),
   );
   // Waiting on the person, or still reading: both end up in To finish. A
   // failed photo with no session never reached the server.
@@ -78,15 +86,24 @@ export function landing(
       (row.status === "failed" && row.onboardingId === undefined),
   ).length;
   const kept =
-    rows.filter((row) => row.status !== "added" && row.status !== "undone")
-      .length - unsent;
+    rows.filter(
+      (row) =>
+        (row.status !== "added" &&
+          row.status !== "undone" &&
+          row.status !== "over") ||
+        isBack(row),
+    ).length - unsent;
   const notSent = unsent > 0 ? `${photos(unsent)} not sent` : null;
   if (kept > 0) {
     return {
       href,
       toast: {
         kind: "kept",
-        message: [`${kept} kept in To finish`, notSent]
+        message: [
+          `${kept} kept in To finish`,
+          late && added.length > 0 ? `${added.length} added` : null,
+          notSent,
+        ]
           .filter((part) => part !== null)
           .join(" · "),
         href: TO_FINISH_HREF,

@@ -105,3 +105,19 @@ describe("a shop's glyph (FI3-16)", () => {
     assert.doesNotMatch(bar, /lucide-place-shop/);
   });
 });
+
+test("R-482: the hero's pin draws a shop's bag, ranked or not", () => {
+  for (const rank of [null, { rank: 3, band: 4 as const }]) {
+    const html = renderToStaticMarkup(
+      <PlaceHero
+        name="Star Liquor"
+        category="liquor_store"
+        location={{ lat: 43, lng: -89 }}
+        rank={rank}
+      />,
+    );
+    const pin = html.slice(html.indexOf('data-slot="place-hero-pin"'));
+    assert.match(pin, /^[^#]*?lucide-place-shop/);
+    assert.doesNotMatch(pin, /lucide-martini/);
+  }
+});

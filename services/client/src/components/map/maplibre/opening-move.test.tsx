@@ -33,9 +33,12 @@ const map = {
     moves.push({ how: "fly", zoom: to.zoom });
     paddings.push(to.padding);
   },
-  fitBounds: () => moves.push({ how: "fit" }),
+  fitBounds: (_: unknown, to: { padding?: unknown }) => {
+    moves.push({ how: "fit" });
+    paddings.push(to.padding);
+  },
   easeTo: noop,
-  panBy: noop,
+  panBy: () => moves.push({ how: "pan" }),
   zoomIn: noop,
   zoomOut: noop,
   once: noop,
@@ -60,6 +63,7 @@ type MapProps = {
   ref: React.Ref<unknown>;
   onLoad: () => void;
   onMoveStart: (event: { originalEvent?: unknown }) => void;
+  onClick: (event: unknown) => void;
 };
 let mapProps: MapProps | null = null;
 function FakeMap(props: MapProps) {
@@ -141,9 +145,14 @@ const actions = new Proxy(
           : noop,
   },
 );
+let selected: object | null = null;
 mock.module("../hooks/useMapMachine", () => ({
   useMapCore: () => ({ isDarkMode: false }),
-  useMapUI: () => ({ selectedPlace: null, isDrawerOpen: false, error: null }),
+  useMapUI: () => ({
+    selectedPlace: selected,
+    isDrawerOpen: selected !== null,
+    error: null,
+  }),
   useMapActions: () => actions,
   useMapFilters: () => ({ selectedItemTypes: [], visitStatuses: [] }),
   useMapPinPlacement: () => ({ isPlacing: placing }),
@@ -176,24 +185,41 @@ mock.module("../actions", () => ({
   ...realActions,
   usePlaceActions: () => placeActions,
 }));
+const shownPanes: string[] = [];
 const isManualSelectionRef = { current: false };
 mock.module("../hooks/useMapPlaceSelection", () => ({
   useMapPlaceSelection: () => ({
-    handleSelectPlace: noop,
+    handleSelectPlace: (place: { id: string }) => shownPanes.push(place.id),
     handleCloseDrawer: noop,
     isManualSelectionRef,
   }),
 }));
+mock.module("../desktop/CheckedPicks", () => ({ CheckedPicks: nothing }));
 mock.module("../../want-to-try/useWantToGoPlaceIds", () => ({
   useWantToGoPlaceIds: () => new Set(),
 }));
+const STOP = { id: "s1", location: { coordinates: [-93, 45] } };
+let planOpen = false;
+/** Places picked for a plan, and whether picking has begun. */
+let picked: string[] = [];
+let pickMode = false;
+let toggled: string[] = [];
 mock.module("../desktop/map-desk", () => ({
   refusePick: noop,
+  isPicking: (desk: { picks: string[]; pickMode: boolean }) =>
+    desk.picks.length > 0 || desk.pickMode,
   useMapDesk: () => ({
-    picks: [],
+    picks: planOpen ? [STOP.id] : picked,
+    pickMode,
+    remember: noop,
+    placeOf: () => (planOpen ? STOP : undefined),
+    settlePicks: noop,
     hoveredId: null,
-    planOpen: false,
-    togglePick: () => true,
+    planOpen,
+    togglePick: (id: string) => {
+      toggled.push(id);
+      return true;
+    },
     setHovered: noop,
     setPlanOpen: noop,
   }),
@@ -204,11 +230,21 @@ mock.module("../core/MapPlaces", () => ({
   MapPlacesColumn: nothing,
   MapPlacesDock: ({ above }: { above: React.ReactNode }) => above,
 }));
+let cardList: (open: boolean) => void = noop;
+let paneOpen = false;
 mock.module("../core/PlaceQuickLook", () => ({
-  PlaceQuickLook: nothing,
+  PlaceQuickLook: (props: { onListOpenChange: typeof cardList }) => {
+    cardList = props.onListOpenChange;
+    return null;
+  },
   quickLookFor: () => null,
 }));
-mock.module("../desktop/MapPlacePane", () => ({ MapPlacePane: nothing }));
+mock.module("../desktop/MapPlacePane", () => ({
+  MapPlacePane: ({ open }: { open: boolean }) => {
+    paneOpen = open;
+    return null;
+  },
+}));
 mock.module("../places/AddPlaceSheet", () => ({ AddPlaceSheet: nothing }));
 mock.module("../places/PlanPanel", () => ({ PlanPanel: nothing }));
 mock.module("./PlacesTileLayers", () => ({ PlacesTileLayers: nothing }));
@@ -216,19 +252,21 @@ mock.module("./SearchHitsLayer", () => ({ SearchHitsLayer: nothing }));
 mock.module("./SelectedPlaceLayer", () => ({ SelectedPlaceLayer: nothing }));
 mock.module("./UserLocationLayer", () => ({ UserLocationLayer: nothing }));
 
+let wide = false;
 window.matchMedia = ((query: string) => ({
-  matches: false,
+  matches: wide && query.includes("min-width"),
   media: query,
   addEventListener: noop,
   removeEventListener: noop,
 })) as unknown as typeof window.matchMedia;
 
-// A phone's map: happy-dom lays nothing out.
+// A phone's map, unless a test widens it: happy-dom lays nothing out.
+let boxWidth = 390;
 for (const [side, px] of [
-  ["clientWidth", 390],
-  ["clientHeight", 700],
+  ["clientWidth", () => boxWidth],
+  ["clientHeight", () => 700],
 ] as const) {
-  Object.defineProperty(HTMLElement.prototype, side, { get: () => px });
+  Object.defineProperty(HTMLElement.prototype, side, { get: px });
 }
 
 const { MapLibreRenderer } = await import("./MapLibreRenderer");
@@ -257,11 +295,19 @@ const tapLocate = () =>
 
 beforeEach(() => {
   moves = [];
+  boxWidth = 390;
   fix = null;
   own = NOT_YET;
   requests = 0;
   opened = [];
   placeId = null;
+  planOpen = false;
+  picked = [];
+  pickMode = false;
+  toggled = [];
+  shownPanes.length = 0;
+  selected = null;
+  wide = false;
   gone = false;
   paddings = [];
   listId = null;
@@ -598,4 +644,93 @@ test("VB-8: a list you can't open is the list page's own refusal", async () => {
   assert.match(words, /It's gone, or it isn't shared with you\./);
   assert.match(words, /Go home/);
   assert.doesNotMatch(words, /l-private/);
+});
+
+test("XC-3: the pane waits for the sheet the phone's card opened", async () => {
+  // Turned wide with Add to a list open: a pane opened over the sheet would
+  // take the Back that is the sheet's.
+  selected = { id: "p1", name: "Spot", location: { coordinates: [-93, 45] } };
+  wide = true;
+  await open(HOME);
+  assert.equal(paneOpen, true);
+  await act(async () => cardList(true));
+  assert.equal(paneOpen, false);
+  await act(async () => cardList(false));
+  assert.equal(paneOpen, true);
+});
+
+describe("R-585: a plan that comes back with its place pane", () => {
+  const place = { id: "p1", location: { coordinates: [-93, 45] } };
+  const paneOver = () => (paddings[0] as { left: number }).left > 390;
+
+  test("is fitted beside the pane, which then moves nothing", async () => {
+    wide = true;
+    planOpen = true;
+    placeId = "p1";
+    boxWidth = 1440;
+    await open();
+    assert.deepEqual(moves, [{ how: "fit" }]);
+    assert.ok(paneOver());
+    await act(async () => answerPlace(place));
+    assert.equal(opened.length, 1);
+    assert.deepEqual(moves, [{ how: "fit" }]);
+  });
+
+  test("alone, it has the whole map", async () => {
+    wide = true;
+    planOpen = true;
+    boxWidth = 1440;
+    await open();
+    assert.ok(!paneOver());
+  });
+
+  test("a place's link with no plan still comes into sight", async () => {
+    wide = true;
+    placeId = "p1";
+    boxWidth = 1440;
+    await open();
+    await act(async () => answerPlace(place));
+    assert.deepEqual(moves, [{ how: "pan" }]);
+  });
+});
+
+describe("a click on a pin while a route is planned (R-614)", () => {
+  const clickPin = (id: string, keys: { metaKey?: boolean } = {}) =>
+    act(async () =>
+      mapProps?.onClick({
+        point: { x: 0, y: 0 },
+        originalEvent: { metaKey: false, ctrlKey: false, ...keys },
+        features: [
+          {
+            layer: { id: "place-pins" },
+            properties: { id, name: "Demo Bar", category: "bar" },
+            geometry: { type: "Point", coordinates: [-93, 45] },
+          },
+        ],
+      }),
+    );
+
+  for (const [when, set] of [
+    ["none is picked yet", () => (pickMode = true)],
+    ["some are picked", () => (picked = ["p1", "p2"])],
+    ["the plan is open", () => (planOpen = true)],
+  ] as const)
+    test(`picks it when ${when}`, async () => {
+      wide = true;
+      set();
+      await open();
+      await clickPin("p9");
+      assert.deepEqual(toggled, ["p9"]);
+      assert.deepEqual(shownPanes, []);
+    });
+
+  test("with no route planned it opens the place; ⌘-click still picks", async () => {
+    wide = true;
+    await open();
+    await clickPin("p9");
+    assert.deepEqual(shownPanes, ["p9"]);
+    assert.deepEqual(toggled, []);
+    await clickPin("p8", { metaKey: true });
+    assert.deepEqual(toggled, ["p8"]);
+  });
 });

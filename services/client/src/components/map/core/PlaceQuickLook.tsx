@@ -338,6 +338,7 @@ export function PlaceQuickLook({
   hrefFor,
   fromListId = null,
   onRankChanged,
+  onListOpenChange,
 }: {
   places: readonly PlaceResult[];
   origin: UserLocation | null;
@@ -350,6 +351,8 @@ export function PlaceQuickLook({
   fromListId?: string | null;
   /** The place's rank may have changed: the map's rows and pins read again. */
   onRankChanged?: () => void;
+  /** Its Add to a list opened or closed: it outlives the card (R-253). */
+  onListOpenChange?: (open: boolean) => void;
 }) {
   const shown = Math.min(index, Math.max(0, places.length - 1));
   const currentId = places[shown]?.id ?? null;
@@ -378,6 +381,7 @@ export function PlaceQuickLook({
     onRankChanged?.();
   };
   const [listOpen, setListOpen] = useState(false);
+  useEffect(() => onListOpenChange?.(listOpen), [listOpen, onListOpenChange]);
   // The place that sheet is for. The card goes at a desktop width and the
   // sheet over it stays (R-253), so it can't follow `places`.
   const [listed, setListed] = useState<{ id: string; name: string } | null>(

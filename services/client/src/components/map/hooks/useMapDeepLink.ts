@@ -7,9 +7,11 @@ import {
   useRef,
 } from "react";
 import type { MapRef } from "react-map-gl/maplibre";
+import { notify } from "@/components/app/notify";
 import { usePlaceActions } from "../actions";
-import { paneCameraFor } from "../maplibre/pane-camera";
+import { paneCameraFor, paneViewOf } from "../maplibre/pane-camera";
 import type { PlaceDetailsDrawerRef } from "../places/PlaceDetailsDrawer";
+import { PLACE_GONE_TOAST } from "../places/place-gone";
 import {
   chromePadding,
   DETAIL_PANEL_WIDTH,
@@ -33,6 +35,8 @@ interface UseMapDeepLinkOptions {
   isManualSelectionRef: MutableRefObject<boolean>;
   /** R-17: how many times the person has moved the map themselves. */
   handMovesRef: RefObject<number>;
+  /** R-585: the place a plan's fit already left room for: no move for it. */
+  planFittedForRef?: RefObject<string | null>;
 }
 
 /**
@@ -53,6 +57,7 @@ export function useMapDeepLink({
   insets,
   isManualSelectionRef,
   handMovesRef,
+  planFittedForRef,
 }: UseMapDeepLinkOptions) {
   const mapActions = useMapActions();
   // Read at fly time, not a dependency: a first measurement landing while
@@ -63,7 +68,10 @@ export function useMapDeepLink({
     insetsRef.current = insets;
   }, [insets]);
   const { fetchPlaceByIdAction } = usePlaceActions();
-  const { placeId } = useMapSearchParams();
+  const { placeId, setPlaceId } = useMapSearchParams();
+  // A new function each render: not a dependency.
+  const setPlaceIdRef = useRef(setPlaceId);
+  setPlaceIdRef.current = setPlaceId;
   const deepLinkHandledRef = useRef<string | null>(null);
   // Counted from when the link came, not from when the map was ready for it.
   const movesAtLinkRef = useRef(0);
@@ -86,11 +94,22 @@ export function useMapDeepLink({
     let cancelled = false;
     void fetchPlaceByIdAction(placeId).then((place) => {
       if (cancelled || !place) return;
+      if (place === "gone") {
+        // R-580: as the place's own page says it. The same link can come again.
+        deepLinkHandledRef.current = null;
+        notify(PLACE_GONE_TOAST);
+        void setPlaceIdRef.current(null);
+        return;
+      }
       if (!isDesktop) {
         detailDrawerRef.current?.setMiddle();
       }
       mapActions.selectPlace(place);
       if (handMovesRef.current !== movesAtLinkRef.current) return;
+      if (planFittedForRef?.current === placeId) {
+        planFittedForRef.current = null;
+        return;
+      }
       const [lng, lat] = place.location.coordinates;
       const map = mapRef.current?.getMap();
       if (isDesktop && map) {
@@ -108,7 +127,7 @@ export function useMapDeepLink({
           center: [lng, lat],
           zoom: camera.zoom,
           duration: 800,
-          offset: getDrawerOffset(isDesktop, hasSidebar, insetsRef.current),
+          offset: [paneViewOf(map, DETAIL_PANEL_WIDTH).paneWidth / 2, 0],
         });
         return;
       }
@@ -136,6 +155,7 @@ export function useMapDeepLink({
     hasSidebar,
     isManualSelectionRef,
     handMovesRef,
+    planFittedForRef,
     mapRef,
     detailDrawerRef,
   ]);

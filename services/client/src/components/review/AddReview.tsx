@@ -67,16 +67,33 @@ type Review = NonNullable<AddReviewProps["myReview"]>;
 /** The editor is never in the server's page, so nothing is typed early. */
 const NO_FORM = { current: null };
 
-/** A note not saved yet, and the stars picked with it. */
-type NoteDraft = { score?: number; text: string };
+/**
+ * What isn't saved yet: stars, a note, or both (LB50). `over` is the rating
+ * the stars were given over, null for none.
+ */
+type NoteDraft = { score?: number; over?: number | null; text?: string };
+
+/** Kept stars, dropped once the drink's rating has changed since (LB54). */
+const keptStars = (
+  draft: NoteDraft | null,
+  review: Review | null,
+): number | undefined =>
+  (draft?.over ?? null) === (review?.score ?? null) ? draft?.score : undefined;
 
 const wordsOf = (text: string | null | undefined): string =>
   text == null ? "" : plainTextFromRichText(text).trim();
 
 const noteDraftOf = (kept: unknown): NoteDraft | null => {
-  const { score, text } = (kept ?? {}) as { score?: unknown; text?: unknown };
-  if (typeof text !== "string") return null;
-  return { text, ...(typeof score === "number" ? { score } : {}) };
+  const { score, over, text } = (kept ?? {}) as Partial<
+    Record<keyof NoteDraft, unknown>
+  >;
+  if (typeof text !== "string" && typeof score !== "number") return null;
+  return {
+    ...(typeof text === "string" ? { text } : {}),
+    ...(typeof score === "number"
+      ? { score, over: typeof over === "number" ? over : null }
+      : {}),
+  };
 };
 
 /** Keyed: in the desktop pane another item's page takes this one's place. */
@@ -137,10 +154,23 @@ const ReviewEditor = ({
   const [held, setHeld] = useState<NoteDraft | null>(null);
   const [restores, setRestores] = useState(0);
   const note = wordsOf(myReview?.text);
-  const written = open && wordsOf(text) !== note;
+  // R-318: what the editor opened on. A review changed elsewhere meanwhile is
+  // not what was typed here: it is neither kept as a draft nor sent.
+  const [openedOn, setOpenedOn] = useState<Review | null>(null);
+  const written = open && wordsOf(text) !== wordsOf(openedOn?.text);
+  const pickedScore = score === openedOn?.score ? undefined : score;
+  const changed =
+    written || pickedScore !== undefined
+      ? {
+          ...(pickedScore === undefined
+            ? {}
+            : { score: pickedScore, over: openedOn?.score ?? null }),
+          ...(written ? { text } : {}),
+        }
+      : null;
   const { forget } = useKeptDraft(
     `rating-note:${itemId}`,
-    open ? (written ? { score, text } : null) : held,
+    open ? changed : held,
     (kept, typed) => {
       if (kept === null) {
         setHeld(null);
@@ -152,8 +182,8 @@ const ReviewEditor = ({
       if (draft === null || typed !== null) return false;
       setHeld(draft);
       if (open) {
-        setScore((now) => now ?? draft.score);
-        setText(draft.text);
+        setScore((now) => now ?? keptStars(draft, openedOn));
+        setText((now) => draft.text ?? now);
         setRestores((count) => count + 1);
       }
       return true;
@@ -217,7 +247,16 @@ const ReviewEditor = ({
               itemId,
               type,
               reviewId: myReview.id,
-              input: { score, text },
+              input: {
+                score:
+                  pickedScore ??
+                  (myReview.score === openedOn?.score ? score : undefined),
+                // The editor rewrites a note's markup when it is only focused.
+                text:
+                  written || myReview.text === openedOn?.text
+                    ? text
+                    : undefined,
+              },
             })
           ).data?.updateItemReview,
           "ItemReview",
@@ -274,9 +313,12 @@ const ReviewEditor = ({
   const openEditor = (picked?: number) => {
     feedback("tick");
     setScore(
-      (myReview === null ? picked : null) ?? held?.score ?? myReview?.score,
+      (myReview === null ? picked : null) ??
+        keptStars(held, myReview) ??
+        myReview?.score,
     );
     setText(held?.text ?? myReview?.text ?? undefined);
+    setOpenedOn(myReview);
     setHeld(null);
     setError(null);
     focusOnOpen.current = true;

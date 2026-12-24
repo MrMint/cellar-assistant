@@ -35,14 +35,53 @@ type Exemption = { readonly calls: number; readonly reason: string };
  * or an effect's `cancelled` flag — and the reason says which.
  */
 const EXEMPT: Readonly<Record<string, Exemption>> = {
+  "cellar/FinishedDiary.tsx": {
+    calls: 1,
+    reason:
+      "Select all in the Finished diary pages every finished bottle, once, " +
+      "on a tap: nothing is drawn from it, only ticked. The button is off " +
+      "while it reads, so there is never a second one.",
+  },
+  "cellar/list/read-entries.ts": {
+    calls: 1,
+    reason:
+      "What became of a batch's bottles once it has ended: every page of its " +
+      "entries, before the list is narrowed to them. Each caller's `live` " +
+      "(its effect's flag) drops a late answer.",
+  },
+  "cellar/list/useListAdd.ts": {
+    calls: 1,
+    reason:
+      "After an Undo of Add to list whose answer was lost, the retry says the " +
+      "history has moved: one read of the list's redo step tells whether the " +
+      "first try did it. The hook's busy flag (`working`) is the gate, so " +
+      "there is never a second one.",
+  },
+  "cellar/list/useSelectActs.ts": {
+    calls: 1,
+    reason:
+      "Which bottles a stopped or failed batch changed, asked when it ends " +
+      "so the rest stay ticked, and again every 2 s until answered. Its " +
+      "effect's `live` flag drops a late answer.",
+  },
   "capture/batch/capture-deps.ts": {
-    calls: 6,
+    calls: 7,
     reason:
       "MC-captures' per-photo writes run from the batch queue, not a hook: " +
       "the catalog match, addItemToCellar, the draft save, and Undo's " +
       "removeItemFromCellar, reopenDraft and count save. The queue is the gate: it runs at most 3 reads, " +
       "settles each answer only onto its own row id, and Undo runs once per " +
-      "filed row.",
+      "filed row. " +
+      "The seventh is sent as the page goes, to put the bottle in and close " +
+      "its draft: nothing reads its answer, so none can land late.",
+  },
+  "capture/sure-place.ts": {
+    calls: 3,
+    reason:
+      "`useSurePlace()` reads as `useWhere()` does, through the urql context " +
+      "directly: a picked place's kind, the places around a fix, and which " +
+      "of the nearest few are the viewer's. Each is inside an effect whose " +
+      "`live` flag drops a stale answer.",
   },
   "capture/where.ts": {
     calls: 4,
@@ -56,11 +95,33 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "the is-it-yours place read for its nearest few (F-13).",
   },
   "drafts/NeedsDetailsScreen.tsx": {
-    calls: 1,
+    calls: 3,
     reason:
       "R-101: one network-only read of the draft None of these left, awaited " +
       "before its pane opens as a form. One object, taken into its own row " +
-      "by id, and the pane's answers are held while it is on its way.",
+      "by id, and the pane's answers are held while it is on its way. A " +
+      "chip's page is read on the press and merged by id, each chip keeping " +
+      "its own place. An open draft that left the list is read again by id.",
+  },
+  "drafts/StayedDialog.tsx": {
+    calls: 2,
+    reason:
+      "What an Undo left in, read once per opening: a counter drops the " +
+      "answer of a batch opened before this one, and each draft is read by id.",
+  },
+  "drafts/useFinishMany.ts": {
+    calls: 4,
+    reason:
+      "The summary after READY_CHANGED, the chooser's pages (a counter drops " +
+      "an older answer, rows merge by id), and a set's batch until it settles " +
+      "with what its Undo left in: both outlive the page, so no hook can.",
+  },
+  "drafts/useRefused.ts": {
+    calls: 2,
+    reason:
+      "R-404: the drafts a batch could not add, read only once it has ended " +
+      "with failures: one page of at most 25 failed entries, then each of " +
+      "their drafts by id. A counter drops the answer of an older read.",
   },
   "item/parts/pane-refresh.tsx": {
     calls: 1,
@@ -134,6 +195,20 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "bookkeeping whose answer nothing reads — there is no list, and no " +
       "newer request for it to race.",
   },
+  "capture/which-one/unsaved.ts": {
+    calls: 1,
+    reason:
+      "LB28: one network-only read of the drink an add was filed onto, after " +
+      "the write, to say once what of the typed form it didn't take. It ends " +
+      "in a toast about that one add, so no newer answer can be overwritten.",
+  },
+  "capture/which-one/add-batch.ts": {
+    calls: 1,
+    reason:
+      'Q1: one add, undo or "Make it 6" of a batch asks for that batch by id, ' +
+      "network-only and bounded, until it stands still. A loop over one " +
+      "object, awaited inside the press that wrote it, not a list to page.",
+  },
   "common/OnboardingWizard/actors/createItem.ts": {
     calls: 4,
     reason:
@@ -142,6 +217,14 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "ensureBarcode + linkBarcodeItem for a typed code. Each step needs the " +
       "previous one's answer; nothing here is a list, and the form's submit " +
       "is the only caller, so there is nothing for a newer request to race.",
+  },
+  "common/OnboardingWizard/strip-answers.ts": {
+    calls: 1,
+    reason:
+      "`Add` on the strip after a new drink's check-in: one network-only read " +
+      "of the item its draft became, just before the bottle is filed. The " +
+      "caller's `createLatestOnly` (one per photo) drops an older tap's " +
+      "answer, and nothing is filed from it.",
   },
   "common/OnboardingWizard/draft-bottles.ts": {
     calls: 1,
@@ -167,13 +250,6 @@ const EXEMPT: Readonly<Record<string, Exemption>> = {
       "an actor whose state has been left, which is the gate. X05 tracks it " +
       "by session id in `captureDrafts`, so a remount or a resume adopts the " +
       "read in flight instead of sending a second one.",
-  },
-  "common/OnboardingWizard/actors/insertCellarItem.ts": {
-    calls: 1,
-    reason:
-      "An xstate promise actor (`addItemToCellar`): one addItemToCellar with a " +
-      "client-minted cellarItemId after the display photo is attached; the " +
-      "machine discards the answer of an actor it has left.",
   },
   "common/OnboardingWizard/actors/searchByBarcode.ts": {
     calls: 1,

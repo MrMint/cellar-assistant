@@ -171,6 +171,229 @@ const activity = () => (
   />
 );
 
+describe("R-408: Home's Activity follows what was done", () => {
+  const home = (nodes: FeedNode[]) => (
+    <FriendsFeed
+      initialNodes={nodes}
+      initialCursor={null}
+      initialHasMore={false}
+      friendCount={1}
+      viewerId="v"
+    />
+  );
+  const newer = () => [node(VIEWER, 0, "REVIEWED", "Delta"), ...NODES];
+  const first = () => host.querySelector("[data-feed-row]")?.textContent ?? "";
+
+  test("the page read again brings the new row", async () => {
+    await mount(home(NODES));
+    assert.match(first(), /You checked in 2/);
+    await mount(home(newer()));
+    assert.match(first(), /Delta/);
+  });
+
+  test("You is read again itself; back on All, its own read stands", async () => {
+    const asked: string[] = [];
+    const real = client.executeQuery;
+    client.executeQuery = ((operation: { variables: { authors: string } }) => {
+      asked.push(operation.variables.authors);
+      return real.call(client, operation as never);
+    }) as typeof client.executeQuery;
+    try {
+      const chip = async (name: string) => {
+        const found = [...host.querySelectorAll("button")].find(
+          (one) => one.textContent === name,
+        );
+        assert.ok(found, name);
+        await act(async () => found.click());
+      };
+      await mount(home(NODES));
+      await chip("You");
+      asked.length = 0;
+      await mount(home(newer()));
+      assert.deepEqual(asked, ["VIEWER"]);
+      await chip("All");
+      assert.deepEqual(asked, ["VIEWER", "ALL"]);
+      assert.doesNotMatch(first(), /Delta/, "the older page came over it");
+    } finally {
+      client.executeQuery = real;
+    }
+  });
+
+  describe("R-522: what was done on another device", () => {
+    let reads = 0;
+    let answer: FeedNode[] = [];
+    const real = client.query;
+    beforeEach(() => {
+      reads = 0;
+      client.query = (() => ({
+        toPromise: async () => {
+          reads += 1;
+          return {
+            data: {
+              me: {
+                friendsFeed: {
+                  edges: answer.map((each) => ({ node: each })),
+                  pageInfo: { endCursor: null, hasNextPage: false },
+                },
+              },
+            },
+          };
+        },
+      })) as unknown as typeof client.query;
+    });
+    afterEach(() => {
+      client.query = real;
+    });
+    const wait = (ms = 20) =>
+      act(async () => {
+        await new Promise((done) => setTimeout(done, ms));
+      });
+    const kept = (mode: "visible" | "hidden") =>
+      mount(<React.Activity mode={mode}>{home(NODES)}</React.Activity>);
+
+    test("Home shown again reads the feed again", async () => {
+      answer = newer();
+      await kept("visible");
+      await wait();
+      assert.equal(reads, 0, "the page has just been read");
+      await kept("hidden");
+      await kept("visible");
+      await wait();
+      assert.equal(reads, 1);
+      assert.match(first(), /Delta/);
+      // Not again within a few seconds.
+      await kept("hidden");
+      await kept("visible");
+      await wait();
+      assert.equal(reads, 1);
+    });
+
+    test("so does the app coming back to the front, once", async () => {
+      answer = newer();
+      await mount(home(NODES));
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        window.dispatchEvent(new Event("focus"));
+      });
+      await wait();
+      assert.equal(reads, 1);
+      assert.match(first(), /Delta/);
+    });
+
+    test("the page read since stands, and the same rows change nothing", async () => {
+      answer = [...NODES];
+      const nodes = [...NODES];
+      await mount(home(nodes));
+      const row = host.querySelector("[data-feed-row]");
+      await act(async () => {
+        document.dispatchEvent(new Event("visibilitychange"));
+        await new Promise((done) => setTimeout(done, 20));
+      });
+      assert.equal(host.querySelector("[data-feed-row]"), row);
+      await mount(home(newer()));
+      assert.match(first(), /Delta/);
+    });
+  });
+
+  /** A first page that folds to one row, and Sam's days behind it. */
+  const folded = async (
+    then: (mountAgain: () => Promise<void>) => Promise<void>,
+    second: () => Promise<unknown>,
+  ) => {
+    const day = Array.from({ length: 20 }, (_, i) =>
+      node(VIEWER, 0, "CHECKED_IN", `P${i}`),
+    );
+    const page2 = Array.from({ length: 12 }, (_, i) =>
+      node(
+        { ...SAM, id: `s${i}`, displayName: `Sam${i}` },
+        60 * 48 + i,
+        "REVIEWED",
+        `Q${i}`,
+      ),
+    );
+    const answer = {
+      data: {
+        me: {
+          friendsFeed: {
+            edges: page2.map((each) => ({ node: each })),
+            pageInfo: { endCursor: "c2", hasNextPage: false },
+          },
+        },
+      },
+    };
+    const real = client.query;
+    let reads = 0;
+    client.query = (() => ({
+      toPromise: () => {
+        reads += 1;
+        return reads === 1 ? Promise.resolve(answer) : second();
+      },
+    })) as unknown as typeof client.query;
+    const show = () =>
+      mount(
+        <FriendsFeed
+          initialNodes={[...day]}
+          initialCursor="c1"
+          initialHasMore
+          friendCount={1}
+          viewerId="v"
+        />,
+      );
+    try {
+      await show();
+      await act(async () => {});
+      await then(show);
+      assert.equal(reads, 2, "the second page is read again");
+    } finally {
+      client.query = real;
+    }
+  };
+  const count = () => host.querySelectorAll("[data-feed-row]").length;
+
+  test("R-429: rows from its later pages stand while they are read again", async () => {
+    await folded(
+      async (again) => {
+        const rows = count();
+        assert.ok(rows > 1);
+        for (let n = 0; n < 5; n += 1) await press("j");
+        const picked = selected()[0]?.textContent;
+        assert.ok(picked);
+        await again();
+        assert.equal(count(), rows);
+        assert.equal(selected()[0]?.textContent, picked);
+      },
+      () => new Promise(() => {}),
+    );
+  });
+
+  test("R-429: and when that read fails", async () => {
+    await folded(
+      async (again) => {
+        const rows = count();
+        await again();
+        await act(async () => {});
+        assert.equal(count(), rows);
+      },
+      () => Promise.reject(new Error("offline")),
+    );
+  });
+
+  test("scrolled into it, nothing moves until its head is back", async () => {
+    await mount(home(NODES));
+    let top = -80;
+    const section = host.querySelector("section");
+    assert.ok(section);
+    section.getBoundingClientRect = () => ({ top }) as DOMRect;
+    await mount(home(newer()));
+    assert.match(first(), /You checked in 2/);
+    top = 20;
+    await act(async () => {
+      window.dispatchEvent(new Event("scroll"));
+    });
+    assert.match(first(), /Delta/);
+  });
+});
+
 describe("/activity from md: list and preview (DSA-13)", () => {
   test("J selects the first row, then the next; K goes back", async () => {
     await mount(activity());

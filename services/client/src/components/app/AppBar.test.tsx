@@ -24,6 +24,10 @@ mock.module("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+mock.module("./BottomSheet", () => ({
+  BottomSheet: ({ children }: { children?: unknown }) => children,
+}));
+
 const { renderToStaticMarkup } = await import("react-dom/server");
 const { AppBar } = await import("./AppBar");
 const { More } = await import("./icons");
@@ -39,6 +43,20 @@ describe("AppBar sticky offset (F-238)", () => {
     assert.match(header, /\s-top-4\b/, header);
     assert.match(header, /\s-mt-4\b/, header);
     assert.doesNotMatch(header, /\stop-0\b/, header);
+  });
+
+  test("R-485, R-500: the title and its count sit beside Back", () => {
+    const html = renderToStaticMarkup(
+      <AppBar title="Top rated" meta="190 rated" parent="/tier-lists" sticky />,
+    );
+    assert.match(
+      html,
+      /<h1[^>]*>Top rated<\/h1><p class="[^"]*t-cap[^"]*">190 rated<\/p>/,
+    );
+    // From `md` the desktop header is the bar: this one does not stick.
+    assert.match(headerOf(html), /\bmd:static\b/);
+    // A row's chevron and buttons are z-10, and pass under the bar.
+    assert.match(headerOf(html), /\sz-20\b/);
   });
 
   test("a bar that does not stick takes no offset", () => {
@@ -77,5 +95,23 @@ describe("AppBar title (F-23)", () => {
           html.indexOf('aria-label="More actions"'),
       "title, then the gap, then the actions",
     );
+  });
+});
+
+describe("AppBar overflow icons (R-498)", () => {
+  const menu = (icon?: typeof More) =>
+    renderToStaticMarkup(
+      <AppBar
+        title="A place"
+        overflow={[{ label: "Edit place", icon, onSelect: () => {} }]}
+      />,
+    );
+
+  test("an item's icon leads its label", () => {
+    assert.match(menu(More), /<li><button[^>]*><svg.*?<\/svg>Edit place</);
+  });
+
+  test("an item with none is its label alone", () => {
+    assert.match(menu(), /<li><button[^>]*>Edit place</);
   });
 });

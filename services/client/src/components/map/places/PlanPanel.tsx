@@ -12,7 +12,7 @@ import {
 } from "@/components/app/icons";
 import { Link } from "@/components/app/Link";
 import { type NotifyOptions, notify } from "@/components/app/notify";
-import { Kbd } from "@/components/app/overlays/Kbd";
+import { OfflineStrip } from "@/components/app/overlays/OfflineStrip";
 import { bandName } from "@/components/app/parts/Rank";
 import { useNavigate } from "@/components/app/useNavigate";
 import { Button } from "@/components/ui/button";
@@ -155,7 +155,7 @@ export type PlanPanelProps = {
 /**
  * Map-desktop `plan` (Advanced 2b; DSB-25/26, L28): the Plan panel in the
  * map panel's place. The stops in pick order with the straight distance of
- * each leg and in all, each removable; "⌘ Click a place to add it";
+ * each leg and in all, each removable; "Click a place to add it";
  * Directions (the one solid) hands the stops to a maps app; Share sends that
  * link; Save as list makes a new list of the stops. A plan is not saved as
  * its own thing (DSB-26): it lasts as long as the picks.
@@ -257,8 +257,10 @@ export function PlanPanel({
         >
           <ChevronLeft aria-hidden strokeWidth={ICON_STROKE} />
         </IconButton>
-        <h2 className="t-title m-0 flex-1 font-light text-ink">Plan</h2>
+        <h2 className="t-title m-0 flex-1 text-ink">Plan</h2>
       </header>
+      {/* R-533: the list's offline line, which this panel covers. */}
+      <OfflineStrip placed className="px-4" />
       <div className="flex flex-col gap-4 px-4 pb-4">
         <div className="flex items-baseline justify-between gap-2">
           <h3 className="t-head m-0 font-light text-ink">
@@ -317,10 +319,7 @@ export function PlanPanel({
             );
           })}
         </ol>
-        <p className="t-cap m-0 flex items-center gap-2 text-ink-2">
-          <Kbd keys="⌘" />
-          Click a place to add it
-        </p>
+        <p className="t-cap m-0 text-ink-2">Click a place to add it</p>
         <div className="flex flex-col gap-2">
           {directions !== null ? (
             <Button asChild size="lg">

@@ -71,6 +71,7 @@ import * as captureQueries from "@/components/capture/queries";
 import * as captureWhere from "@/components/capture/where";
 import * as cellarFragments from "@/components/cellar/fragments";
 import * as cellarListRate from "@/components/cellar/list/rate";
+import * as cellarSelectActs from "@/components/cellar/list/useSelectActs";
 import * as onboardingQueries from "@/components/common/OnboardingWizard/queries";
 import * as draftsQueries from "@/components/drafts/queries";
 import * as drinkLogQueries from "@/components/drink-log/queries";
@@ -111,12 +112,16 @@ import * as userFragments from "@/components/user/fragments";
 import * as meHubData from "@/components/user/me-hub-data";
 import * as wantToTryQueries from "@/components/want-to-try/queries";
 import * as ai from "./ai.ts";
+import * as allBottles from "./all-bottles.ts";
+import * as batch from "./batch.ts";
 import * as cellars from "./cellars.ts";
 import * as errors from "./errors.ts";
 import * as files from "./files.ts";
 import * as itemCorrection from "./item-correction.ts";
 import * as items from "./items.ts";
 import * as recipePhotos from "./recipe-photos.ts";
+import * as toFinish from "./to-finish.ts";
+import * as tonight from "./tonight.ts";
 
 const CLIENT_SRC = fileURLToPath(new URL("../..", import.meta.url));
 const SCHEMA_PATH = fileURLToPath(
@@ -142,6 +147,7 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
     await import("@/components/cellar/CellarForm"),
   "components/cellar/fragments.ts": cellarFragments,
   "components/cellar/list/rate.ts": cellarListRate,
+  "components/cellar/list/useSelectActs.ts": cellarSelectActs,
   "components/common/OnboardingWizard/queries.ts": onboardingQueries,
   "components/drafts/queries.ts": draftsQueries,
   "components/drink-log/queries.ts": drinkLogQueries,
@@ -184,12 +190,16 @@ const MODULES: Readonly<Record<string, Record<string, unknown>>> = {
   "components/want-to-try/queries.ts": wantToTryQueries,
   "components/user/me-hub-data.ts": meHubData,
   "lib/api/ai.ts": ai,
+  "lib/api/all-bottles.ts": allBottles,
+  "lib/api/batch.ts": batch,
   "lib/api/cellars.ts": cellars,
   "lib/api/errors.ts": errors,
   "lib/api/files.ts": files,
   "lib/api/item-correction.ts": itemCorrection,
   "lib/api/items.ts": items,
   "lib/api/recipe-photos.ts": recipePhotos,
+  "lib/api/to-finish.ts": toFinish,
+  "lib/api/tonight.ts": tonight,
   "components/tier-list/TierListView.tsx":
     await import("@/components/tier-list/TierListView"),
   "components/tier-list/actions.ts":

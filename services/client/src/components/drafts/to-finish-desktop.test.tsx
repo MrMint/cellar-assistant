@@ -9,6 +9,7 @@ import { mock } from "bun:test";
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { GlobalRegistrator } from "@happy-dom/global-registrator";
+import { batchServer } from "@/components/common/OnboardingWizard/batch-server.testing";
 
 GlobalRegistrator.register({ url: "http://localhost/to-finish" });
 (
@@ -220,36 +221,32 @@ globalThis.fetch = (async (_url: unknown, init?: { body?: unknown }) => {
                           },
                         },
                       }
-                    : operationName === "AddItemToCellarFromItem"
-                      ? {
-                          addItemToCellar: {
-                            __typename: "CellarItem",
-                            id: (variables.input as { cellarItemId: string })
-                              .cellarItemId,
-                          },
-                        }
-                      : operationName === "ResolveOnboardingCandidate"
-                        ? {
-                            resolveItemOnboardingCandidate: {
-                              __typename: "ItemOnboardingCandidateResolution",
-                              item:
-                                variables.itemId === null
-                                  ? null
-                                  : {
-                                      __typename: "Wine",
-                                      id: variables.itemId,
-                                      type: "WINE",
-                                      name: "First look-alike",
-                                    },
-                              onboarding: {
-                                __typename: "ItemOnboarding",
-                                id: variables.onboardingId,
-                                status: "CONFIRMED",
-                                toFinishReason: null,
+                    : operationName === "AddBottles"
+                      ? batches.answers.AddBottles(variables)
+                      : operationName === "DraftBatch"
+                        ? batches.answers.DraftBatch(variables)
+                        : operationName === "ResolveOnboardingCandidate"
+                          ? {
+                              resolveItemOnboardingCandidate: {
+                                __typename: "ItemOnboardingCandidateResolution",
+                                item:
+                                  variables.itemId === null
+                                    ? null
+                                    : {
+                                        __typename: "Wine",
+                                        id: variables.itemId,
+                                        type: "WINE",
+                                        name: "First look-alike",
+                                      },
+                                onboarding: {
+                                  __typename: "ItemOnboarding",
+                                  id: variables.onboardingId,
+                                  status: "CONFIRMED",
+                                  toFinishReason: null,
+                                },
                               },
-                            },
-                          }
-                        : {};
+                            }
+                          : {};
   return new Response(JSON.stringify({ data }), {
     status: 200,
     headers: { "content-type": "application/json" },
@@ -293,6 +290,7 @@ const DRAFTS = [
     displayName: "Quayside Stout",
     draftFields: { name: "Quayside Stout" },
     confirmedFields: [],
+    confidence: 0.6,
     imageId: "f-draft",
     reason: "UNFINISHED" as const,
   },
@@ -323,6 +321,7 @@ const { LIST_SELECTION_KEYS } =
   await import("@/components/app/overlays/list-selection");
 const { resetLayers } = await import("@/components/app/overlays/layers");
 const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
+const { leaveForLater } = await import("./left-for-later");
 
 const client = new Client({
   url: "http://localhost/api/graphql",
@@ -382,10 +381,17 @@ const commandEnter = async () => {
 };
 const pane = () => document.querySelector('[data-slot="desktop-pane"]');
 const paneName = () => pane()?.getAttribute("aria-label") ?? null;
+/** The cellar of each bottle Which one? put in. */
+const added: string[] = [];
+const batches = batchServer({
+  put: (_id, _item, cellarId) => added.push(cellarId),
+  take: (ids) => ids,
+});
 const current = () =>
   document
     .querySelector('[data-slot="draft-row"][aria-current="true"]')
     ?.querySelector(".t-body")?.textContent ?? null;
+const ROW = '[data-slot="draft-row"]';
 const rowNamed = (title: string) =>
   [...document.querySelectorAll('[data-slot="draft-row"]')].find((b) =>
     b.textContent?.includes(title),
@@ -393,7 +399,7 @@ const rowNamed = (title: string) =>
 /** The draft writes and the bottle writes. */
 const writes = () =>
   sent.filter((s) =>
-    /^((Save|Confirm|Discard)NeedsDetailsDraft|AddItemToCellarFromItem|ResolveOnboardingCandidate)$/.test(
+    /^((Save|Confirm|Discard)NeedsDetailsDraft|AddBottles|ResolveOnboardingCandidate)$/.test(
       s.operationName,
     ),
   );
@@ -450,6 +456,27 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
     assert.match(pane()?.textContent ?? "", /First look-alike/);
     // No sheet opens over the list on desktop.
     assert.equal(document.querySelector('[data-slot="finish-one"]'), null);
+    assert.deepEqual(writes(), []);
+  });
+
+  test("R-625: back from Finish later on its form, the pane has the next draft", async () => {
+    const shown = (mode: "visible" | "hidden") =>
+      render(<React.Activity mode={mode}>{screen()}</React.Activity>);
+    await shown("visible");
+    await flush(5);
+    const [first, next] = [...document.querySelectorAll(ROW)].map(
+      (row) => row.querySelector(".t-body")?.textContent,
+    );
+    assert.equal(current(), first);
+    await shown("hidden");
+    await shown("visible");
+    await flush(5);
+    assert.equal(current(), first, "closed any other way, it is still up");
+    await shown("hidden");
+    leaveForLater(DRAFTS[0]?.id ?? "");
+    await shown("visible");
+    await flush(5);
+    assert.equal(current(), next);
     assert.deepEqual(writes(), []);
   });
 
@@ -963,7 +990,8 @@ describe("the pane's name box", () => {
     };
     assert.deepEqual(
       [input.onboardingId, input.fields, input.confirmedFields],
-      [DRAFT_ID, { name: "Quayside Oyster Stout" }, ["name"]],
+      // R-347: it may be half typed, so it isn't confirmed yet.
+      [DRAFT_ID, { name: "Quayside Oyster Stout", noneOfThese: false }, []],
     );
     // WM-5: the count and the cellar weren't changed here.
     assert.equal("cellarId" in input || "quantity" in input, false);
@@ -1011,17 +1039,47 @@ describe("the pane's name box", () => {
   });
 });
 
+describe("R-421: a double tap", () => {
+  const tap = (name: string) =>
+    act(async () => {
+      const found = button(name);
+      assert.ok(found, `no ${name}`);
+      found.dispatchEvent(
+        new MouseEvent("click", {
+          bubbles: true,
+          cancelable: true,
+          detail: 1,
+          clientX: 900,
+          clientY: 700,
+        }),
+      );
+    });
+
+  test("on the pane's delete takes one draft, not the next one too", async () => {
+    await render(screen());
+    await flush(5);
+    await click(rowNamed("Harbour Pale"));
+    const first = current();
+    await tap("Delete draft");
+    await flush(5);
+    const next = current();
+    assert.notEqual(next, first);
+    await tap("Delete draft");
+    await flush(5);
+    assert.equal(current(), next);
+  });
+});
+
 describe("Which one? in the pane", () => {
   test("1 adds the first look-alike into the draft's own cellar, not the list's scope; the row leaves", async () => {
+    added.length = 0;
     await render(screen(DRAFTS, { id: "c-home", name: "Home Cellar" }));
     await flush(5);
     await press("1");
     await flush(10);
-    const adds = writes().filter(
-      (s) => s.operationName === "AddItemToCellarFromItem",
-    );
+    const adds = writes().filter((s) => s.operationName === "AddBottles");
     assert.equal(adds.length, 1);
-    assert.equal(adds[0]?.variables.cellarId, "c-lake");
+    assert.deepEqual(added, ["c-lake"]);
     const resolves = writes().filter(
       (s) => s.operationName === "ResolveOnboardingCandidate",
     );
@@ -1040,8 +1098,7 @@ describe("Which one? in the pane", () => {
     await click(button("None of these"));
     await flush(10);
     assert.equal(
-      writes().filter((s) => s.operationName === "AddItemToCellarFromItem")
-        .length,
+      writes().filter((s) => s.operationName === "AddBottles").length,
       0,
     );
     assert.ok(rowNamed("Hillside Garnacha"));

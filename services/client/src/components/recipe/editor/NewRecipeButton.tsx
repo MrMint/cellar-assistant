@@ -24,10 +24,14 @@ export function NewRecipeButton({ className }: { className?: string }) {
       <Button
         variant="outline"
         className={className}
+        aria-label="New recipe"
         onClick={() => setOpen(true)}
       >
         <Add aria-hidden />
-        New recipe
+        {/* R-538: under 360 px the page's title needs the second word's room. */}
+        <span>
+          New<span className="max-[359px]:hidden"> recipe</span>
+        </span>
       </Button>
       <NewRecipeSheet
         open={open}

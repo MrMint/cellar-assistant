@@ -11,8 +11,9 @@ const MODES: readonly { value: CaptureMode; label: string }[] = [
   { value: "recipe", label: "Recipe" },
 ];
 
+// R-464: room around the words is in px, so large text keeps it for the words.
 const TAB =
-  "inline-flex h-11 min-w-16 items-center justify-center gap-1 rounded-lg px-3 outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100";
+  "inline-flex min-h-[44px] min-w-[64px] items-center justify-center gap-1 rounded-lg px-[12px] outline-none transition-transform duration-(--ca-dur-micro) focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-act-ink active:scale-97 motion-reduce:active:scale-100";
 
 /**
  * Capture-Camera 01: Label · Menu · Recipe under the picture, as words
@@ -44,7 +45,7 @@ export function ModeRow({
       role="radiogroup"
       aria-label="What are you capturing?"
       data-slot="mode-row"
-      className="flex items-center justify-center gap-1"
+      className="flex flex-wrap items-center justify-center gap-[4px]"
     >
       {auto !== undefined && (
         // biome-ignore lint/a11y/useSemanticElements: a word-button row (Capture-Scan), with radio semantics for the mode it shows.

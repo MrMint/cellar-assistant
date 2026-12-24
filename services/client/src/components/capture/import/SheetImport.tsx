@@ -1,21 +1,25 @@
 "use client";
 
-import { type ReactNode, useMemo, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { DropZone } from "@/components/app/DropZone";
-import { Check, ChevronDown, Document, ListView } from "@/components/app/icons";
-import {
-  type ApiItemType,
-  ITEM_TYPES,
-  itemTypeLabel,
-} from "@/components/cellar-api/itemTypes";
-import {
-  containerCountLabel,
-  typeWords,
-} from "@/components/drink-log/type-words";
+import { ChevronDown, Document, ListView } from "@/components/app/icons";
+import { notify } from "@/components/app/notify";
+import { SegmentedControl } from "@/components/app/SegmentedControl";
+import { formatCount } from "@/components/cellar/list/model";
+import { itemTypeLabel } from "@/components/cellar-api/itemTypes";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -25,103 +29,123 @@ import { SIGNED_OUT_MESSAGE } from "@/lib/api/result";
 import { feedback } from "@/lib/feedback";
 import { cn } from "@/lib/utils";
 import type { AddableCellar } from "../CellarPicker";
-import { useImportMatches } from "./api";
+import { useImportMatches, useStyleLists } from "./api";
 import {
   assignField,
   FIELD_WORDS,
   FIELDS,
   type Field,
-  guessMap,
+  readColumns,
   rowsOf,
 } from "./columns";
-import type { Commit } from "./ImportScreen";
 import { IntoCellar } from "./IntoCellar";
+import type { LoadedFile } from "./kept-file";
+import { type Asking, PickSheet } from "./PickSheet";
 import {
+  firstRowMayBeDrink,
   MAX_IMPORT_ROWS,
   parseSheet,
   SHEET_OFFERED,
-  type Sheet,
   textOf,
+  withFirstRow,
 } from "./parse";
 import {
   goesToFinish,
   IMPORT_NAME_MAX,
   nameTooLong,
-  planOf,
   type RowMatch,
   rowsWords,
 } from "./plan";
+import { RowLine, rowFacts } from "./RowLine";
 import { SignInAgain } from "./SignInAgain";
-
-/** A column's width in the map, by what it holds (the board's grid). */
-const WIDTH: Readonly<Record<Field, string>> = {
-  name: "w-[30%]",
-  maker: "w-[18%]",
-  year: "w-22",
-  kind: "w-[13%]",
-  bottles: "w-24",
-  skip: "w-[13%]",
-};
-
-type Loaded = { fileName: string; sheet: Sheet };
-
-/** What a row is counted as: what its own words say (R-84). */
-type Counted = "match" | "new" | "check" | "noKind";
-
-/** The kinds given to rows whose own the app doesn't know (VF-1). */
-type Kinds = {
-  all: ApiItemType | null;
-  rows: ReadonlyMap<number, ApiItemType | null>;
-};
-const NO_KINDS: Kinds = { all: null, rows: new Map() };
-
-/** "34 match · 5 new · 3 to check · 2 with no kind". */
-export const tallyWords = (tally: Record<Counted, number>) =>
-  `${tally.match} match · ${tally.new} new · ${tally.check} to check${
-    tally.noKind > 0 ? ` · ${tally.noKind} with no kind` : ""
-  }`;
+import {
+  FILE_BOTTLES_MAX,
+  NEED_WORDS,
+  NEEDS,
+  NO_PICKS,
+  type Picks,
+  type RowNeed,
+  rowsNeeding,
+  type Sending,
+  type SortedFile,
+  type SortedRow,
+  sendingOf,
+  sortFile,
+  sortRow,
+} from "./sort";
+import { styleWord } from "./style";
 
 /**
- * DSA-56 · Add-desktop `import-map`: a CSV or TSV (dropped or chosen), its
- * file chip, the counts, "Into <cellar>", a column map with a menu on each
- * header, every row with its status, the ones to check first (CAPTURE-17),
- * and "Add N to <cellar>". A phone maps the columns in a list and stacks each
- * row (CAPTURE-20). Matches are re-asked when the map or the cellar changes.
+ * A column's width in the map, by what it holds (the board's grid). Name,
+ * maker and Status are the table's own (`PINNED_WIDTHS`).
  */
-export function SheetImport({
-  cellars,
-  cellarId,
-  onCellarChange,
-  onNewImport,
-  renderFooter,
-}: {
+const WIDTH: Readonly<Record<Field, string>> = {
+  name: "var(--w-name)",
+  maker: "var(--w-maker)",
+  year: "6.5rem",
+  kind: "8.5rem",
+  style: "8.5rem",
+  bottles: "7.5rem",
+  skip: "6rem",
+};
+const STATUS_WIDTH = "var(--w-status)";
+/** Narrow enough at `md` for a column to scroll between them. */
+const PINNED_WIDTHS =
+  "[--w-maker:9rem] [--w-name:13rem] [--w-status:11.5rem] lg:[--w-maker:10rem] lg:[--w-name:16.5rem] lg:[--w-status:12.5rem]";
+/** A cell that stays in view while the others scroll under it. */
+const PINNED = "sticky z-1 bg-surface-1";
+
+/**
+ * R-598 (LB55): name, maker and Status stay in view, in the file's own order;
+ * the other columns scroll. A pinned column keeps clear of the ones pinned
+ * before it and after it, and so does a button the keyboard brings into view.
+ */
+const layoutOf = (map: readonly Field[]) => {
+  const widths = map.map((field) => WIDTH[field]);
+  const isPinned = (column: number) =>
+    map[column] === "name" || map[column] === "maker";
+  const sum = (parts: readonly string[]) => `calc(${parts.join(" + ")})`;
+  return {
+    widths,
+    // The last column takes what is left over.
+    minWidth: sum([...widths, STATUS_WIDTH]),
+    cells: map.map((_, column) => {
+      const start = sum([
+        "0rem",
+        ...widths.filter((_, at) => at < column && isPinned(at)),
+      ]);
+      const end = sum([
+        STATUS_WIDTH,
+        ...widths.filter((_, at) => at > column && isPinned(at)),
+      ]);
+      return isPinned(column)
+        ? { className: PINNED, style: { left: start, right: end } }
+        : {
+            className:
+              "[&_button]:scroll-mr-(--pinned-end) [&_button]:scroll-ml-(--pinned-start)",
+            style: {
+              "--pinned-start": start,
+              "--pinned-end": end,
+            } as CSSProperties,
+          };
+    }),
+  };
+};
+
+/** A phone's side gutter, and the desktop dialog's. */
+const GUTTER = "px-6 max-md:px-4";
+
+type ChooseProps = {
   cellars: readonly AddableCellar[];
   cellarId: string | null;
   onCellarChange: (cellarId: string) => void;
-  /** A new file: a new import (F-28). */
-  onNewImport: () => void;
-  renderFooter: (commit: Commit, lead: ReactNode) => ReactNode;
-}) {
-  const desktop = useMediaQuery(breakpointUp("md"));
+  onFile: (file: LoadedFile) => void;
+};
+
+/** Reads a chosen file; what is wrong with it comes back in words. */
+function useFileChooser(onFile: (file: LoadedFile) => void) {
   const chooser = useRef<HTMLInputElement | null>(null);
-  const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [map, setMap] = useState<Field[]>([]);
-  const [kinds, setKinds] = useState<Kinds>(NO_KINDS);
-
-  const named = useMemo(
-    () => (loaded === null ? [] : rowsOf(loaded.sheet, map)),
-    [loaded, map],
-  );
-  // R-244: one name the catalogue can't take would refuse its whole page.
-  const rows = useMemo(
-    () => named.filter((row) => !nameTooLong(row.name)),
-    [named],
-  );
-  const asked = useImportMatches(cellarId, rows);
-  const matches = asked.state === "done" ? asked.matches : null;
-  const unread = asked.state === "error" ? asked : null;
-
   const take = async (files: readonly File[]) => {
     const file = files[0];
     if (file === undefined) return;
@@ -133,17 +157,23 @@ export function SheetImport({
           ? `${file.name} has no rows under its header.`
           : outcome.reason === "kind"
             ? `${file.name} is ${outcome.is}. ${outcome.fix}`
-            : `${file.name} isn’t a CSV or TSV file this can read.`,
+            : outcome.reason === "table"
+              ? `${file.name} isn’t a table. Its first row should name the columns, with one drink on each row below.`
+              : `${file.name} isn’t a CSV or TSV file this can read.`,
       );
       return;
     }
     setProblem(null);
-    onNewImport();
-    setLoaded({ fileName: file.name, sheet: outcome.sheet });
-    setMap(guessMap(outcome.sheet.headers));
-    setKinds(NO_KINDS);
+    const { map, guessed } = readColumns(outcome.sheet);
+    onFile({
+      fileName: file.name,
+      sheet: outcome.sheet,
+      map,
+      guessed: [...guessed],
+      picks: NO_PICKS,
+      addHave: false,
+    });
   };
-
   const picker = (
     <input
       ref={chooser}
@@ -157,541 +187,1156 @@ export function SheetImport({
       }}
     />
   );
+  return { take, picker, problem, choose: () => chooser.current?.click() };
+}
 
-  if (loaded === null) {
-    return (
-      <div className="flex flex-col gap-3 px-6 pt-4 pb-6 max-md:px-4">
-        {picker}
-        <DropZone
-          accept={SHEET_OFFERED}
-          onFiles={(files) => void take(files)}
-          label="Drop the spreadsheet"
-          name="Drop a spreadsheet here"
-        >
-          <ListView aria-hidden className="size-12 text-ink-2" />
-          <p className="t-quote text-ink">Drop a spreadsheet</p>
-          <p className="t-cap text-ink-2">
-            CSV or TSV, up to {MAX_IMPORT_ROWS} rows. The first row names the
-            columns.
-          </p>
-          <Button
-            variant="outline"
-            className="mt-2"
-            onClick={() => chooser.current?.click()}
-          >
-            Choose a file
-          </Button>
-        </DropZone>
-        {problem !== null && (
-          <p role="alert" className="t-cap text-ink">
-            {problem}
-          </p>
-        )}
-        <div className="flex justify-end">
-          <IntoCellar
-            cellars={cellars}
-            value={cellarId}
-            onValueChange={onCellarChange}
-          />
-        </div>
+/** No file yet: drop one, or choose it. */
+export function ChooseSheet({
+  cellars,
+  cellarId,
+  onCellarChange,
+  onFile,
+}: ChooseProps) {
+  const { take, picker, problem, choose } = useFileChooser(onFile);
+  // Nothing is dropped where a finger is the only pointer (R-396).
+  const drops = useMediaQuery("(hover: hover)");
+  return (
+    <div className={cn("flex flex-col gap-3 pt-4 pb-6", GUTTER)}>
+      {picker}
+      <DropZone
+        accept={SHEET_OFFERED}
+        onFiles={(files) => void take(files)}
+        label="Drop the spreadsheet"
+        name={drops ? "Drop a spreadsheet here" : "Choose a spreadsheet"}
+      >
+        <ListView aria-hidden className="size-12 text-ink-2" />
+        <p className="t-quote text-ink">
+          {drops ? "Drop a spreadsheet" : "Choose a spreadsheet"}
+        </p>
+        <p className="t-cap text-ink-2">
+          CSV or TSV, up to {MAX_IMPORT_ROWS} rows. The first row names the
+          columns.
+        </p>
+        <Button variant="outline" className="mt-2" onClick={choose}>
+          Choose a file
+        </Button>
+      </DropZone>
+      {problem !== null && (
+        <p role="alert" className="t-cap text-ink">
+          {problem}
+        </p>
+      )}
+      <div className="flex justify-end *:min-h-11">
+        <IntoCellar
+          cellars={cellars}
+          value={cellarId}
+          onValueChange={onCellarChange}
+        />
       </div>
-    );
-  }
+    </div>
+  );
+}
 
-  const answered = matches ?? new Map<number, RowMatch>();
-  // VF-1: new to the catalogue and no kind it could be filed under. A kind
-  // picked here goes on the plan only: the catalogue looked in all six.
-  const kindless = rows.filter(
-    (row) =>
-      row.itemType === null && answered.get(row.rowIndex)?.status === "NEW",
+/** The file, its size, and where it goes. */
+export function FileChip({
+  file,
+  into,
+  children,
+}: {
+  file: Pick<LoadedFile, "fileName" | "sheet">;
+  /** Once it runs: "To Home Cellar". */
+  into?: string;
+  children?: ReactNode;
+}) {
+  const rows = file.sheet.rows.length;
+  return (
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-raised py-2 pr-2 pl-3.5">
+      <Document aria-hidden className="size-6 shrink-0 text-ink-2" />
+      <span className="flex min-w-24 flex-1 flex-col">
+        <span className="t-head line-clamp-2 wrap-anywhere text-ink">
+          {file.fileName}
+        </span>
+        <span className="t-cap tabular text-ink-2">
+          {into ?? `${formatCount(rows)} ${rows === 1 ? "row" : "rows"}`}
+          {into === undefined &&
+            file.sheet.over > 0 &&
+            ` · the first ${MAX_IMPORT_ROWS}; ${file.sheet.over} more not read`}
+        </span>
+      </span>
+      {children}
+    </div>
   );
-  const kindFor = (rowIndex: number): ApiItemType | null =>
-    kinds.rows.has(rowIndex) ? (kinds.rows.get(rowIndex) ?? null) : kinds.all;
-  const picked = new Map(
-    kindless.map(({ rowIndex }) => [rowIndex, kindFor(rowIndex)] as const),
-  );
-  const plan = planOf(
-    rows.map((row) => ({
-      ...row,
-      itemType: row.itemType ?? picked.get(row.rowIndex) ?? null,
-    })),
-    answered,
-  );
-  const skipped = loaded.sheet.rows.length - named.length;
-  /** The row's number in the file, not in what was read of it. */
-  const numberOf = (rowIndex: number) =>
-    loaded.sheet.numbers[rowIndex] ?? rowIndex + 1;
-  const tooLong = new Set(
-    named.flatMap((row) => (nameTooLong(row.name) ? [row.rowIndex] : [])),
-  );
-  const byRow = new Map(rows.map((row) => [row.rowIndex, row]));
-  const statusOf = (rowIndex: number): Status => {
-    const row = byRow.get(rowIndex);
-    if (tooLong.has(rowIndex))
-      return { words: ["Name too long"], ok: false, rank: 0 };
-    if (row === undefined) return { words: ["No name"], ok: false, rank: 0 };
-    const match = answered.get(rowIndex);
-    if (match === undefined) {
-      return {
-        words: [
-          unread !== null ? "Not checked" : matches === null ? "Checking" : "–",
-        ],
-        ok: false,
-        rank: 2,
-      };
-    }
-    // VF-5: said, never stopped: a second case is a real import too.
-    const already = [
-      ...((match.inCellar ?? 0) > 0
-        ? [`${match.inCellar} in this cellar`]
+}
+
+/** The needs the pick sheet answers. */
+const PICKS: Partial<Record<RowNeed, { what: Asking["what"]; word: string }>> =
+  {
+    NO_KIND: { what: "kind", word: "Kind" },
+    NO_STYLE: { what: "style", word: "Style" },
+    NO_YEAR: { what: "year", word: "Year" },
+  };
+
+type Tab = "all" | "ready" | "have" | "not-ready";
+
+/** What a doubtful cell comes to, so it never passes as read (CAPTURE-14). */
+const doubtsOf = (
+  { row, need, place, vintage, like, lostStyle }: SortedRow,
+  file: LoadedFile,
+): string[] => {
+  // What you have is only read once it goes in too (R-396).
+  if (place === "have" && !file.addHave) return [];
+  const cell = (field: Field) =>
+    (file.sheet.rows[row.rowIndex]?.[file.map.indexOf(field)] ?? "").trim();
+  if (need === "NO_BOTTLES") return [`The file says “${cell("bottles")}”`];
+  return [
+    ...(row.checkBottles
+      ? [`“${cell("bottles")}” reads as ${row.quantity}`]
+      : []),
+    ...(row.checkYear === true && row.vintage !== null
+      ? [`“${cell("year")}” reads as ${row.vintage}`]
+      : row.checkYear === true && vintage === null
+        ? [`“${cell("year")}” isn’t a year`]
         : []),
-      ...(match.draftWaiting === true ? ["In To finish already"] : []),
-    ];
-    const needsKind = picked.has(rowIndex);
-    if (needsKind && picked.get(rowIndex) === null) {
-      return {
-        words: ["No kind", ...already],
-        ok: false,
-        rank: 0,
-        counts: "noKind",
-      };
-    }
-    const doubts = [
-      ...(match.status === "CHECK" ? ["Which one?"] : []),
-      // CAPTURE-14: a count this couldn't read never passes as "Matches".
-      ...(row.checkBottles ? ["Check bottles"] : []),
-      ...(row.checkYear === true ? ["Check year"] : []),
-    ];
-    // A row given a kind stays where it was: it doesn't move under the hand.
-    const rank = needsKind ? 0 : doubts.length > 0 ? 1 : undefined;
-    if (doubts.length > 0) {
-      return {
-        words: [...doubts, ...already],
-        ok: false,
-        rank: rank ?? 1,
-        counts: "check",
-      };
-    }
-    return match.status === "MATCH"
-      ? { words: ["Matches", ...already], ok: true, rank: 3, counts: "match" }
-      : {
-          words: ["New", ...already],
-          ok: false,
-          rank: rank ?? 2,
-          counts: "new",
-        };
+    ...(need === "NO_YEAR" && vintage !== null
+      ? [`No drink is from ${vintage}`]
+      : []),
+    ...(like === null ? [] : [`Looks like ${like}`]),
+    ...(lostStyle === null ? [] : [`Style “${lostStyle}” left out`]),
+  ];
+};
+
+const haveWords = (
+  { inCellar, draftWaiting }: SortedRow,
+  cellarName: string,
+): string[] => [
+  ...(inCellar > 0 ? [`${formatCount(inCellar)} in ${cellarName}`] : []),
+  ...(draftWaiting ? ["In To finish"] : []),
+];
+
+export type SheetImportProps = {
+  cellars: readonly AddableCellar[];
+  cellarId: string | null;
+  onCellarChange: (cellarId: string) => void;
+  file: LoadedFile;
+  onFile: (file: LoadedFile) => void;
+  /** It is being sent: nothing changes under it. */
+  busy: boolean;
+  /** Why the last press put nothing in. */
+  failed: string | null;
+  onAdd: (
+    sending: Sending,
+    more: { tooLong: number[]; why: (row: SortedRow) => string },
+  ) => void;
+  /** Above it all: an import that was just undone. */
+  before?: ReactNode;
+};
+
+/**
+ * Finish-many `import`, `import-have`, `import-not-ready`, `import-columns`
+ * and `desk-import`: a file's rows, sorted into what goes in, what you have
+ * already and what isn't ready, and one press that adds it. A phone maps the
+ * columns in a fold and stacks each row; from `md` up it is one table under
+ * its column menus. Matches are asked again when the map or the cellar
+ * changes; nothing goes until they have answered.
+ */
+export function SheetImport({
+  cellars,
+  cellarId,
+  onCellarChange,
+  file,
+  onFile,
+  busy,
+  failed,
+  onAdd,
+  before,
+}: SheetImportProps) {
+  const desktop = useMediaQuery(breakpointUp("md"));
+  const { picker, problem, choose } = useFileChooser(onFile);
+  const [tab, setTab] = useState<Tab | null>(null);
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const boxId = useId();
+  const { sheet, map, picks } = file;
+
+  const hasName = map.includes("name");
+  const named = useMemo(() => rowsOf(sheet, map), [sheet, map]);
+  // One the catalogue can't look up: a name too long for it would refuse its
+  // whole page (R-244). One with no name may still wait in To finish (R-394).
+  const lookedUp = useMemo(
+    // With no name column there is nothing to sort: it is asked for (R-433).
+    () => (hasName ? named.filter(({ name }) => !nameTooLong(name)) : []),
+    [named, hasName],
+  );
+  const asked = useImportMatches(cellarId, lookedUp, map.includes("maker"));
+  const styles = useStyleLists();
+  const problemRead =
+    asked.state === "error"
+      ? asked
+      : styles.state === "error"
+        ? {
+            message: "Couldn’t check these against the catalog.",
+            askAgain: styles.askAgain,
+          }
+        : null;
+  const matches = useMemo(
+    () =>
+      asked.state === "done"
+        ? asked.matches
+        : // Not one row can be looked up.
+          lookedUp.length === 0 && hasName && cellarId !== null
+          ? new Map<number, RowMatch>()
+          : null,
+    [asked, lookedUp.length, hasName, cellarId],
+  );
+  const lists = styles.state === "done" ? styles.lists : null;
+  const sorted = useMemo(
+    (): SortedFile | null =>
+      matches === null || lists === null || problemRead !== null
+        ? null
+        : sortFile(
+            named.map((row) =>
+              sortRow(row, matches.get(row.rowIndex), picks, lists),
+            ),
+          ),
+    [matches, lists, problemRead, named, picks],
+  );
+
+  const cellar = cellars.find((each) => each.id === cellarId);
+  const cellarName = cellar?.name ?? "this cellar";
+  const numberOf = (rowIndex: number) =>
+    sheet.numbers[rowIndex] ?? rowIndex + 1;
+  const nameOf = ({ row }: SortedRow) =>
+    row.name || `Row ${numberOf(row.rowIndex)}`;
+  const sending = sorted === null ? null : sendingOf(sorted, file.addHave);
+  const tooLong = (sorted === null ? [] : rowsNeeding(sorted, "LONG_NAME")).map(
+    ({ row }) => numberOf(row.rowIndex),
+  );
+
+  // Opens on what goes in; a file with none of that, on what stops it.
+  const first: Tab = desktop
+    ? "all"
+    : sorted === null || sorted.ready.length > 0
+      ? "ready"
+      : sorted.notReady.length > 0
+        ? "not-ready"
+        : "have";
+  const shownTab = tab === "all" && !desktop ? first : (tab ?? first);
+
+  const pickField = (column: number, field: Field) => {
+    const next = field === map[column] ? map : assignField(map, column, field);
+    onFile({
+      ...file,
+      map: next,
+      // Looked at, or given up for this one: it is no guess any more.
+      guessed: file.guessed.filter(
+        (each) => each !== column && next[each] !== "skip",
+      ),
+    });
   };
-  // CAPTURE-17: every row, the ones to look at first, else the file's order.
-  const shown = loaded.sheet.rows
-    .map((cells, rowIndex) => ({ cells, rowIndex, said: statusOf(rowIndex) }))
-    .sort((a, b) => a.said.rank - b.said.rank || a.rowIndex - b.rowIndex);
-  const tally = { match: 0, new: 0, check: 0, noKind: 0 };
-  for (const { said } of shown) {
-    if (said.counts !== undefined) tally[said.counts] += 1;
-  }
-  const rowsWhere = (test: (match: RowMatch) => boolean) =>
-    rows.filter((row) => {
-      const match = answered.get(row.rowIndex);
-      return match !== undefined && test(match);
-    }).length;
-  const inCellar = rowsWhere((match) => (match.inCellar ?? 0) > 0);
-  const inFinish = rowsWhere((match) => match.draftWaiting === true);
-  const cellarName =
-    cellars.find((cellar) => cellar.id === cellarId)?.name ?? "this cellar";
-  /** What a doubtful Year cell comes to. */
-  const yearAs = (rowIndex: number): string | null => {
-    const row = byRow.get(rowIndex);
-    if (row?.checkYear !== true) return null;
-    return row.vintage === null ? "Year left out" : `Reads as ${row.vintage}`;
+  const setPicks = (next: Picks) => onFile({ ...file, picks: next });
+  /** LB52. The picks name rows by their place, so they start again. */
+  const firstRowIsDrink = () => {
+    const next = withFirstRow(sheet);
+    const { map: nextMap, guessed } = readColumns(next);
+    onFile({
+      ...file,
+      sheet: next,
+      map: nextMap,
+      guessed: [...guessed],
+      picks: NO_PICKS,
+    });
+    notify("The first row is a drink now", { undo: () => onFile(file) });
   };
-  /** VH-8: the kind a row lands as, for its container's word. */
-  const kindOf = (rowIndex: number): string => {
-    const match = answered.get(rowIndex);
+  /** The rows leave the tab they were on, so the way back is on the toast. */
+  const tellPick = (what: string, count: number, was: Picks) => {
+    setAsking(null);
+    if (count === 0) return;
+    notify(`${what} set for ${count} ${count === 1 ? "drink" : "drinks"}`, {
+      undo: () => latest.current(was),
+    });
+  };
+  const latest = useRef(setPicks);
+  latest.current = setPicks;
+  /** Puts a row in, or leaves it out. */
+  const setRow = (row: SortedRow, going: boolean) => {
+    const rows = new Map(picks.rows);
+    // The file says it has none: that leaves it out already.
+    if (!going && row.row.noBottles === true) rows.delete(row.row.rowIndex);
+    else rows.set(row.row.rowIndex, going ? "in" : "out");
+    setPicks({ ...picks, rows });
+    notify(`${nameOf(row)} ${going ? "will be added" : "left out"}`, {
+      undo: () => latest.current(picks),
+    });
+  };
+  /** The way out of a count nobody can read, and back in (R-393). */
+  const rowButton = (row: SortedRow) => {
+    const out = row.need === "NO_BOTTLES" || row.need === "LEFT_OUT";
+    if (!out && !row.row.checkBottles) return null;
+    if (row.place === "have") return null;
     return (
-      (match?.status === "MATCH" ? match.candidates[0]?.itemType : undefined) ??
-      byRow.get(rowIndex)?.itemType ??
-      picked.get(rowIndex) ??
-      ""
+      <Button
+        variant="outline"
+        aria-label={`${out ? "Add" : "Leave out"} ${nameOf(row)}`}
+        onClick={() => setRow(row, out)}
+      >
+        {out ? "Add it" : "Leave out"}
+      </Button>
     );
-  };
-  /** The number a doubtful Bottles cell lands as. */
-  const landsAs = (rowIndex: number): string | null => {
-    const row = byRow.get(rowIndex);
-    return row?.checkBottles ? `Adds ${row.quantity}` : null;
-  };
-  const pickField = (column: number, next: Field) => {
-    if (next === map[column]) return;
-    setMap((current) => assignField(current, column, next));
   };
 
-  /** The kind a row the app couldn't place is given, or the row left out. */
-  const kindPick = (rowIndex: number) => {
-    if (!picked.has(rowIndex)) return null;
-    const name = byRow.get(rowIndex)?.name ?? "";
+  const columnMenu = (field: Field, column: number) => (
+    <ColumnMenu
+      column={column}
+      header={sheet.headers[column] ?? ""}
+      field={field}
+      guessed={file.guessed.includes(column)}
+      onPick={(next) => pickField(column, next)}
+    />
+  );
+
+  const pickButton = (rows: readonly SortedRow[], need: RowNeed) => {
+    const pick = PICKS[need];
+    const [only] = rows;
+    if (pick === undefined || only === undefined) return null;
+    const { what, word } = pick;
     return (
-      <KindPick
-        label={`Kind for ${name}, row ${numberOf(rowIndex)}`}
-        value={picked.get(rowIndex) ?? null}
-        onPick={(kind) =>
-          setKinds((was) => ({
-            ...was,
-            rows: new Map(was.rows).set(rowIndex, kind),
-          }))
-        }
-      />
+      <Button
+        variant="outline"
+        aria-haspopup="dialog"
+        aria-label={`${word} for ${nameOf(only)}`}
+        onClick={() => setAsking({ what, rows })}
+      >
+        {word}
+        {!desktop && <ChevronDown aria-hidden />}
+      </Button>
     );
   };
+  const forAll = (need: RowNeed) => {
+    const pick = PICKS[need];
+    if (sorted === null || pick === undefined) return null;
+    const rows = rowsNeeding(sorted, need);
+    const { what, word } = pick;
+    return (
+      <Button
+        variant="outline"
+        aria-haspopup="dialog"
+        onClick={() => setAsking({ what, rows })}
+      >
+        {word} for all
+        <ChevronDown aria-hidden />
+      </Button>
+    );
+  };
+
+  const into = (
+    <IntoCellar
+      cellars={cellars}
+      value={cellarId}
+      onValueChange={onCellarChange}
+    />
+  );
+
+  const list = (tabRows: readonly SortedRow[], place: Tab) => {
+    if (tabRows.length === 0)
+      return (
+        <p className="t-body py-6 text-ink-2">
+          {place === "ready"
+            ? "Nothing here is ready to go in yet."
+            : place === "have"
+              ? "You have none of these yet."
+              : "Every row is ready."}
+        </p>
+      );
+    const sideOf = (row: SortedRow): ReactNode => {
+      const pick =
+        place === "not-ready" && row.need !== null
+          ? pickButton([row], row.need)
+          : null;
+      const out = rowButton(row);
+      if (pick === null && out === null)
+        return place === "ready" && row.itemId === null ? "New" : undefined;
+      return (
+        <span className="flex flex-col gap-2">
+          {pick}
+          {out}
+        </span>
+      );
+    };
+    const line = (row: SortedRow) => (
+      <li key={row.row.rowIndex} className="border-hair border-b last:border-0">
+        <RowLine
+          itemType={row.itemType}
+          name={nameOf(row)}
+          strong={[
+            ...(place === "have" ? haveWords(row, cellarName) : []),
+            ...doubtsOf(row, file),
+          ]}
+          facts={rowFacts({
+            itemType: row.itemType,
+            quantity: row.row.quantity,
+            vintage: row.vintage,
+            noVintage: row.yearKnown,
+            // A style this app has no word for is still said as written.
+            style: row.style,
+            maker: row.row.maker,
+          })
+            // None in the file: "1 bottle" beside "0" would say both.
+            .slice(row.need === "NO_BOTTLES" ? 1 : 0)
+            .concat(row.unread === null ? [] : [`“${row.unread}”`])}
+          side={sideOf(row)}
+        />
+      </li>
+    );
+    if (place === "not-ready") {
+      return NEEDS.map((need) => {
+        const rows = tabRows.filter((row) => row.need === need);
+        if (rows.length === 0) return null;
+        return (
+          <section key={need} aria-label={NEED_WORDS[need]}>
+            <div className="flex min-h-13 items-center justify-between gap-3 pt-2">
+              <h3 className="t-head tabular text-ink">
+                {NEED_WORDS[need]} · {rows.length}
+              </h3>
+              {forAll(need)}
+            </div>
+            <ul>{rows.map(line)}</ul>
+          </section>
+        );
+      });
+    }
+    if (place === "have") return <ul>{tabRows.map(line)}</ul>;
+    // CAPTURE-17: the ones to look at first.
+    const doubtful = tabRows.filter((row) => doubtsOf(row, file).length > 0);
+    const sure = tabRows.filter((row) => !doubtful.includes(row));
+    return (
+      <>
+        {doubtful.length > 0 && (
+          <section aria-label="Check these">
+            <h3 className="t-head tabular pt-3 text-ink">
+              Check these · {doubtful.length}
+            </h3>
+            <ul>{doubtful.map(line)}</ul>
+          </section>
+        )}
+        {sure.length > 0 && doubtful.length > 0 ? (
+          <section aria-label="Nothing to check">
+            <h3 className="t-head tabular pt-4 text-ink">
+              Nothing to check · {sure.length}
+            </h3>
+            <ul>{sure.map(line)}</ul>
+          </section>
+        ) : (
+          sure.length > 0 && <ul>{sure.map(line)}</ul>
+        )}
+      </>
+    );
+  };
+
+  const rowsOn = (place: Tab): readonly SortedRow[] =>
+    sorted === null
+      ? []
+      : place === "all"
+        ? sorted.rows
+        : place === "ready"
+          ? sorted.ready
+          : place === "have"
+            ? sorted.have
+            : sorted.notReady;
+
+  const tabs = sorted !== null && (
+    <SegmentedControl<Tab>
+      aria-label="Which rows"
+      className="h-14 shrink-0 md:max-w-140 *:data-[slot=segment]:h-auto *:data-[slot=segment]:px-1"
+      value={shownTab}
+      onValueChange={setTab}
+      options={[
+        ...(desktop
+          ? [{ value: "all" as const, label: "All", count: sorted.rows.length }]
+          : []),
+        { value: "ready", label: "Ready", count: sorted.ready.length },
+        { value: "have", label: "You have", count: sorted.have.length },
+        {
+          value: "not-ready",
+          label: "Not ready",
+          count: sorted.notReady.length,
+        },
+      ]}
+    />
+  );
+
+  /** What stands in for the tabs until there is something to sort. */
+  const standing = !hasName
+    ? "Pick which column is the name."
+    : cellar === undefined
+      ? "Pick a cellar to check these against."
+      : problemRead !== null
+        ? problemRead.message
+        : `Checking ${formatCount(named.length)} ${named.length === 1 ? "row" : "rows"}…`;
 
   return (
     <>
-      <div className="flex min-h-0 flex-col gap-3 px-6 pt-4 pb-5 max-md:grow max-md:overflow-y-auto max-md:px-4">
+      <div
+        inert={busy}
+        className={cn(
+          "flex min-h-0 flex-col gap-3 pt-2 pb-3 max-md:grow max-md:overflow-y-auto",
+          GUTTER,
+        )}
+      >
         {picker}
-        <div className="flex items-center gap-3 rounded-lg bg-raised py-2.5 pr-2 pl-3.5">
-          <Document aria-hidden className="size-6 shrink-0 text-ink-2" />
-          <span className="flex min-w-0 grow flex-col">
-            <span className="t-head line-clamp-1 text-ink">
-              {loaded.fileName}
-            </span>
-            <span className="t-cap tabular text-ink-2">
-              {loaded.sheet.rows.length}{" "}
-              {loaded.sheet.rows.length === 1 ? "row" : "rows"}
-              {loaded.sheet.over > 0 &&
-                ` · the first ${MAX_IMPORT_ROWS}; ${loaded.sheet.over} more not read`}
-            </span>
+        {before}
+        <div className="flex shrink-0 items-center gap-3 max-md:flex-col max-md:items-stretch">
+          <FileChip file={file}>
+            <Button variant="outline" className="shrink-0" onClick={choose}>
+              Change file
+            </Button>
+          </FileChip>
+          {/* The words wrap; the cellar they go to keeps its name. */}
+          <span className="flex min-w-0 shrink-0 max-md:*:min-h-11 max-md:*:w-full max-md:*:justify-between md:max-w-1/3 md:*:min-h-11">
+            {into}
           </span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => chooser.current?.click()}
-          >
-            Change file
-          </Button>
         </div>
         {problem !== null && (
           <p role="alert" className="t-cap text-ink">
             {problem}
           </p>
         )}
-        <div className="t-cap tabular flex items-center justify-between gap-3 text-ink-2 max-md:flex-col max-md:items-start">
-          <span aria-live="polite">
-            {unread !== null
-              ? unread.message
-              : map.includes("name") && rows.length === 0
-                ? "No rows to add"
-                : matches === null
-                  ? `Checking ${rows.length} rows…`
-                  : tallyWords(tally)}
-            {inCellar > 0 && ` · ${inCellar} already in ${cellarName}`}
-            {inFinish > 0 && ` · ${inFinish} already in To finish`}
-            {skipped > 0 && ` · ${skipped} with no name left out`}
-          </span>
-          {unread?.message === SIGNED_OUT_MESSAGE ? (
+        {!desktop && (
+          <Columns
+            map={map}
+            sheet={sheet}
+            guessed={file.guessed}
+            open={!hasName}
+            menu={columnMenu}
+          />
+        )}
+        {firstRowMayBeDrink(sheet) && (
+          <div className="flex shrink-0 items-center justify-between gap-3 md:justify-start">
+            <p className="t-cap line-clamp-2 min-w-0 wrap-anywhere text-ink">
+              “{sheet.headers.filter((cell) => cell !== "").join(", ")}” is read
+              as the column names
+            </p>
+            <Button
+              variant="outline"
+              className="shrink-0"
+              onClick={firstRowIsDrink}
+            >
+              The first row is a drink
+            </Button>
+          </div>
+        )}
+        {!map.includes("bottles") && (
+          <NoCount
+            map={map}
+            headers={sheet.headers}
+            onPick={(column) => pickField(column, "bottles")}
+          />
+        )}
+        {tabs}
+        <div className="flex flex-wrap items-center gap-3 empty:hidden">
+          {sorted === null && (
+            <p role="status" className="t-cap tabular text-ink">
+              {standing}
+            </p>
+          )}
+          {problemRead === null ? null : problemRead.message ===
+            SIGNED_OUT_MESSAGE ? (
             <SignInAgain mode="import" cellarId={cellarId} />
           ) : (
-            unread !== null && (
-              <Button
-                variant="outline"
-                className="shrink-0"
-                onClick={unread.askAgain}
-              >
-                Try again
-              </Button>
-            )
+            <Button variant="outline" onClick={problemRead.askAgain}>
+              Try again
+            </Button>
           )}
-          {/* The words wrap; the cellar they go to keeps its name. */}
-          <span className="flex max-w-1/2 min-w-0 shrink-0 max-md:max-w-full">
-            <IntoCellar
-              cellars={cellars}
-              value={cellarId}
-              onValueChange={onCellarChange}
-            />
-          </span>
         </div>
-        {tooLong.size > 0 && (
+        {tooLong.length > 0 && (
           <p className="t-cap tabular text-ink">
-            {tooLong.size === 1
-              ? `The name in ${rowsWords([...tooLong].map(numberOf))} is over ${IMPORT_NAME_MAX} characters, so that row is left out. Shorten it in the file to add it.`
-              : `The names in ${rowsWords([...tooLong].map(numberOf))} are over ${IMPORT_NAME_MAX} characters, so those rows are left out. Shorten them in the file to add them.`}
+            {tooLong.length === 1
+              ? `The name in ${rowsWords(tooLong)} is over ${IMPORT_NAME_MAX} characters, so that row is left out. Shorten it in the file to add it.`
+              : `The names in ${rowsWords(tooLong)} are over ${IMPORT_NAME_MAX} characters, so those rows are left out. Shorten them in the file to add them.`}
           </p>
         )}
-        {kindless.length > 0 && (
-          <div className="flex items-center justify-between gap-3">
-            <span className="t-cap tabular text-ink">
-              {tally.noKind === 0
-                ? "Every row has a kind now."
-                : tally.noKind === 1
-                  ? "1 row has no kind this app knows, so it is left out until you pick one."
-                  : `${tally.noKind} rows have no kind this app knows, so they are left out until you pick one.`}
-            </span>
-            <span className="w-40 shrink-0">
-              <KindPick
-                label="Kind for every row without one"
-                none="Kind for all"
-                value={kinds.all}
-                onPick={(all) => setKinds((was) => ({ ...was, all }))}
-              />
-            </span>
-          </div>
-        )}
         {desktop ? (
-          <div className="min-h-0 overflow-auto">
-            <table
-              aria-label={`Preview of ${loaded.fileName}`}
-              className="w-full table-fixed border-separate border-spacing-x-1.5 border-spacing-y-0"
-            >
-              <colgroup>
-                {map.map((field, column) => (
-                  // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                  <col key={column} className={WIDTH[field]} />
-                ))}
-                <col className={kindless.length > 0 ? "w-38" : "w-30"} />
-              </colgroup>
-              <thead className="sticky top-0 z-10 bg-surface-1">
-                <tr>
-                  {map.map((field, column) => (
-                    // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                    <th key={column} scope="col" className="p-0 font-normal">
-                      <ColumnMenu
-                        column={column}
-                        header={loaded.sheet.headers[column] ?? ""}
-                        field={field}
-                        onPick={(next) => pickField(column, next)}
-                      />
-                    </th>
-                  ))}
-                  <th
-                    scope="col"
-                    className="t-head h-10 pl-2.5 text-left font-medium text-ink-2"
-                  >
-                    Status
-                  </th>
-                </tr>
-                <tr>
-                  {loaded.sheet.headers.map((header, column) => (
-                    <td
-                      // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                      key={column}
-                      className="t-cap truncate py-2 pl-2.5 text-ink-3"
-                    >
-                      {header}
-                    </td>
-                  ))}
-                  <td />
-                </tr>
-              </thead>
-              <tbody>
-                {shown.map(({ cells, rowIndex, said }) => (
-                  <tr key={rowIndex}>
-                    {cells.map((cell, column) => {
-                      const lands =
-                        map[column] === "bottles"
-                          ? landsAs(rowIndex)
-                          : map[column] === "year"
-                            ? yearAs(rowIndex)
-                            : null;
-                      return (
-                        <td
-                          // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                          key={column}
-                          className={cn(
-                            "t-body h-11 truncate border-edge border-t pl-2.5 text-ink",
-                            (map[column] === "year" ||
-                              map[column] === "bottles") &&
-                              "tabular",
-                            map[column] === "skip" && "text-ink-3",
-                          )}
-                        >
-                          {cell === "" ? "–" : cell}
-                          {lands !== null && (
-                            <span className="t-cap block whitespace-normal text-ink-2">
-                              {lands}
-                            </span>
-                          )}
-                        </td>
-                      );
-                    })}
-                    <td className="h-11 border-edge border-t py-1.5 pl-2.5">
-                      <StatusWords said={said} />
-                      {kindPick(rowIndex)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
           <>
-            <ul aria-label="Columns" className="flex flex-col gap-2">
-              {map.map((field, column) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
-                <li key={column} className="flex items-center gap-3">
-                  <span className="t-body line-clamp-2 min-w-0 flex-1 text-ink-2">
-                    {loaded.sheet.headers[column] || `Column ${column + 1}`}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <ColumnMenu
-                      column={column}
-                      header={loaded.sheet.headers[column] ?? ""}
-                      field={field}
-                      onPick={(next) => pickField(column, next)}
-                    />
-                  </span>
-                </li>
-              ))}
-            </ul>
-            <ul aria-label={`Preview of ${loaded.fileName}`}>
-              {shown.map(({ cells, rowIndex, said }) => {
-                const cellOf = (field: Field) =>
-                  cells[map.indexOf(field)]?.trim() ?? "";
-                const bottles = cellOf("bottles");
-                const lands = landsAs(rowIndex);
-                const count = byRow.get(rowIndex)?.quantity ?? 1;
-                const facts = [
-                  cellOf("maker"),
-                  yearAs(rowIndex) === null
-                    ? cellOf("year")
-                    : `“${cellOf("year")}” year`,
-                  yearAs(rowIndex),
-                  cellOf("kind"),
-                  lands !== null
-                    ? `“${bottles}” ${typeWords(kindOf(rowIndex)).containers}`
-                    : containerCountLabel(kindOf(rowIndex), count),
-                  lands,
-                ].filter((fact) => fact !== null && fact !== "");
-                return (
-                  <li
-                    key={rowIndex}
-                    className="flex min-h-14 items-center gap-3 border-edge border-t py-2"
-                  >
-                    <span className="flex min-w-0 grow flex-col">
-                      <span
-                        className={cn(
-                          "t-body wrap-break-word text-ink",
-                          tooLong.has(rowIndex) && "line-clamp-2",
-                        )}
-                      >
-                        {cellOf("name") || `Row ${numberOf(rowIndex)}`}
+            {shownTab === "not-ready" && sorted !== null && (
+              <div className="flex flex-wrap gap-x-6 gap-y-2 empty:hidden">
+                {(["NO_KIND", "NO_STYLE", "NO_YEAR"] as const).map((need) => {
+                  const rows = rowsNeeding(sorted, need).length;
+                  return rows === 0 ? null : (
+                    <span key={need} className="flex items-center gap-3">
+                      <span className="t-head tabular text-ink">
+                        {NEED_WORDS[need]} · {rows}
                       </span>
-                      <span className="t-cap tabular wrap-break-word text-ink-2">
-                        {facts.join(" · ")}
-                      </span>
+                      {forAll(need)}
                     </span>
-                    <span className="flex max-w-40 shrink-0 flex-col gap-1">
-                      <StatusWords said={said} />
-                      {kindPick(rowIndex)}
-                    </span>
-                  </li>
-                );
+                  );
+                })}
+              </div>
+            )}
+            <SheetTable
+              file={file}
+              menu={columnMenu}
+              rows={sorted === null ? null : rowsOn(shownTab)}
+              statusOf={(row) => ({
+                strong: [
+                  ...(row.need === null ? [] : [NEED_WORDS[row.need]]),
+                  ...haveWords(row, cellarName),
+                  ...doubtsOf(row, file),
+                ],
+                plain:
+                  row.itemId === null
+                    ? row.need === null && row.place === "ready"
+                      ? "New"
+                      : null
+                    : "In the catalog",
               })}
-            </ul>
+              pickFor={(row) =>
+                row.need === null || row.place !== "not-ready"
+                  ? null
+                  : pickButton([row], row.need)
+              }
+              actFor={rowButton}
+            />
           </>
+        ) : (
+          sorted !== null && <div>{list(rowsOn(shownTab), shownTab)}</div>
         )}
       </div>
-      {renderFooter(
-        {
-          plan,
-          waiting: matches === null,
-          why: !map.includes("name")
-            ? "Pick which column is the name"
-            : plan.rows.length === 0 && plan.noKind > 0
-              ? "Pick a kind for these rows"
-              : null,
-          noName: skipped,
-          tooLong: [...tooLong].map(numberOf),
-          signedOut: unread?.message === SIGNED_OUT_MESSAGE,
-        },
-        plan.drafts === 0 ? null : (
-          <span className="t-cap tabular text-ink-2">
-            {goesToFinish(plan.drafts)}
-          </span>
-        ),
+      <Foot
+        boxId={boxId}
+        sorted={sorted}
+        sending={sending}
+        addHave={file.addHave}
+        onAddHave={(addHave) => onFile({ ...file, addHave })}
+        cellarName={cellar?.name ?? null}
+        tab={shownTab}
+        busy={busy}
+        failed={failed}
+        cellarId={cellarId}
+        onAdd={(what) =>
+          onAdd(what, {
+            tooLong,
+            why: (row) => haveWords(row, cellarName).join(" · "),
+          })
+        }
+      />
+      {lists !== null && (
+        <PickSheet
+          asking={asking}
+          lists={lists}
+          onClose={() => setAsking(null)}
+          onKind={(type, style) => {
+            // A row that has a kind keeps it (F3).
+            const rows = (asking?.rows ?? []).filter(
+              ({ itemType }) => itemType === null || itemType === type,
+            );
+            setPicks({
+              ...picks,
+              kinds: new Map([
+                ...picks.kinds,
+                ...rows.map(
+                  ({ row }) => [row.rowIndex, { type, style }] as const,
+                ),
+              ]),
+            });
+            tellPick(
+              asking?.what === "style" ? "Style" : "Kind",
+              rows.length,
+              picks,
+            );
+          }}
+          onYear={(vintage) => {
+            const rows = asking?.rows ?? [];
+            setPicks({
+              ...picks,
+              years: new Map([
+                ...picks.years,
+                ...rows.map(({ row }) => [row.rowIndex, { vintage }] as const),
+              ]),
+            });
+            tellPick("Year", rows.length, picks);
+          }}
+        />
       )}
     </>
   );
 }
 
-/** A row's status; the lowest rank is listed first. */
-type Status = {
-  words: readonly string[];
-  ok: boolean;
-  rank: number;
-  /** Absent for a row that isn't counted: no name, or no answer yet. */
-  counts?: Counted;
-};
-
-/** A native select of the six kinds; "" leaves the row out. */
-function KindPick({
-  label,
-  none = "Pick a kind",
-  value,
-  onPick,
+/** The box, what goes where, and the one button. */
+function Foot({
+  boxId,
+  sorted,
+  sending,
+  addHave,
+  onAddHave,
+  cellarName,
+  tab,
+  busy,
+  failed,
+  cellarId,
+  onAdd,
 }: {
-  label: string;
-  none?: string;
-  value: ApiItemType | null;
-  onPick: (kind: ApiItemType | null) => void;
+  boxId: string;
+  sorted: SortedFile | null;
+  sending: Sending | null;
+  addHave: boolean;
+  onAddHave: (addHave: boolean) => void;
+  cellarName: string | null;
+  tab: Tab;
+  busy: boolean;
+  failed: string | null;
+  cellarId: string | null;
+  onAdd: (sending: Sending) => void;
 }) {
+  const have = sorted?.have ?? [];
+  const inCellar = have.filter((row) => row.inCellar > 0).length;
+  const waiting = have.length - inCellar;
+  const bottles = sending?.bottles ?? 0;
+  const over = bottles > FILE_BOTTLES_MAX;
+  const { container = "bottle", containers = "bottles" } =
+    sending?.containers ?? {};
+  const said =
+    failed ??
+    (over
+      ? `That is ${formatCount(bottles)} ${containers}. One import holds ${formatCount(FILE_BOTTLES_MAX)}, so split the file.`
+      : null);
+  const off =
+    sending === null ||
+    cellarName === null ||
+    sending.rows.length === 0 ||
+    over;
+  const words =
+    bottles > 0
+      ? tab === "not-ready"
+        ? `Add the ${formatCount(bottles)} ready`
+        : `Add ${formatCount(bottles)} to ${cellarName}`
+      : (sending?.toFinish ?? 0) > 0
+        ? `Send ${sending?.toFinish} to To finish`
+        : `Add to ${cellarName ?? "a cellar"}`;
   return (
-    <span className="relative block">
-      <select
-        aria-label={label}
-        value={value ?? ""}
-        onChange={(event) => {
-          const { value: next } = event.target;
-          onPick(ITEM_TYPES.find((type) => type === next) ?? null);
-        }}
-        className="t-body h-11 w-full min-w-0 appearance-none rounded-md border border-edge-2 bg-transparent pr-8 pl-2.5 text-ink outline-none focus:border-act-ink focus:ring-1 focus:ring-act-ink"
-      >
-        <option value="">{none}</option>
-        {ITEM_TYPES.map((type) => (
-          <option key={type} value={type}>
-            {itemTypeLabel(type)}
-          </option>
-        ))}
-      </select>
-      <ChevronDown
-        aria-hidden
-        className="pointer-events-none absolute top-3.5 right-2.5 size-4 text-ink-3"
-      />
-    </span>
-  );
-}
-
-function StatusWords({
-  said,
-  className,
-}: {
-  said: Status;
-  className?: string;
-}) {
-  return (
-    <span
+    <footer
       className={cn(
-        "t-cap flex items-center gap-1",
-        said.ok ? "text-ink-2" : "font-semibold text-ink",
-        className,
+        "flex shrink-0 items-center gap-x-6 gap-y-2 border-edge border-t bg-card pt-2 pb-4 max-md:flex-col max-md:items-stretch",
+        GUTTER,
       )}
     >
-      {said.ok && <Check aria-hidden className="size-3.5" />}
-      <span className="flex flex-col">
-        {said.words.map((word) => (
-          <span key={word}>{word}</span>
-        ))}
-      </span>
-    </span>
+      {have.length > 0 && (
+        <label
+          htmlFor={boxId}
+          className="flex min-h-11 cursor-pointer items-center gap-3 max-md:flex-row-reverse max-md:justify-between"
+        >
+          <Checkbox
+            id={boxId}
+            className="size-6"
+            checked={addHave}
+            disabled={busy}
+            onCheckedChange={(next) => {
+              feedback("toggle");
+              onAddHave(next === true);
+            }}
+          />
+          <span className="flex min-w-0 flex-col">
+            <span className="t-body tabular text-ink">
+              {have.length === 1
+                ? "Add the one you have too"
+                : `Add the ${formatCount(have.length)} you have too`}
+            </span>
+            <span className="t-cap tabular text-ink-2">
+              {[
+                ...(inCellar > 0 ? [`${inCellar} in ${cellarName}`] : []),
+                ...(waiting > 0 ? [`${waiting} in To finish`] : []),
+              ].join(" · ")}
+            </span>
+          </span>
+        </label>
+      )}
+      <span className="grow max-md:hidden" />
+      {sending !== null && sending.newDrinks + sending.toFinish > 0 && (
+        <p className="t-cap tabular text-ink-2 md:flex md:flex-col md:text-right">
+          {sending.newDrinks > 0 && (
+            <span>
+              {formatCount(sending.newDrinks)} new to the shared catalog
+            </span>
+          )}
+          {sending.newDrinks > 0 && sending.toFinish > 0 && (
+            <span className="md:hidden"> · </span>
+          )}
+          {sending.toFinish > 0 && (
+            <span>{goesToFinish(sending.toFinish)}</span>
+          )}
+        </p>
+      )}
+      {said !== null && (
+        <p role="alert" className="t-cap tabular text-ink">
+          {said}
+        </p>
+      )}
+      {said === SIGNED_OUT_MESSAGE && (
+        <SignInAgain mode="import" cellarId={cellarId} />
+      )}
+      <Button
+        // A long cellar's name wraps.
+        className="h-auto min-h-12 max-w-full shrink whitespace-normal py-2 md:min-h-11"
+        aria-disabled={off || busy}
+        aria-busy={busy || undefined}
+        aria-label={
+          bottles > 0 && !busy
+            ? `Add ${formatCount(bottles)} ${bottles === 1 ? container : containers} to ${cellarName}`
+            : undefined
+        }
+        onClick={() => {
+          if (sending !== null && !off && !busy) onAdd(sending);
+        }}
+      >
+        {busy ? "Adding…" : words}
+      </Button>
+    </footer>
   );
 }
+
+/** A phone's columns: one line that opens, by itself when one is a guess. */
+function Columns({
+  map,
+  sheet,
+  guessed,
+  open: mustOpen,
+  menu,
+}: {
+  map: readonly Field[];
+  sheet: LoadedFile["sheet"];
+  guessed: readonly number[];
+  /** The name's column isn't known. */
+  open: boolean;
+  menu: (field: Field, column: number) => ReactNode;
+}) {
+  const id = useId();
+  const opens = mustOpen || guessed.length > 0;
+  const [open, setOpen] = useState(opens);
+  // R-515: another file is asked about anew.
+  const [of, setOf] = useState(sheet);
+  if (of !== sheet) {
+    setOf(sheet);
+    setOpen(opens);
+  }
+  const used = FIELDS.filter(
+    (field) => field !== "skip" && map.includes(field),
+  );
+  const example = (column: number) =>
+    sheet.rows.find((row) => (row[column] ?? "").trim() !== "")?.[column] ?? "";
+  return (
+    <div className="shrink-0 rounded-md border border-edge-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={() => {
+          feedback("toggle");
+          setOpen(!open);
+        }}
+        className="flex min-h-14 w-full items-center gap-3 rounded-md px-3.5 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring active:bg-raised"
+      >
+        <span className="flex min-w-0 grow flex-col">
+          <span className="t-cap text-ink-2">Columns</span>
+          <span className="t-body text-ink">
+            {used.map((field) => FIELD_WORDS[field]).join(", ") || "None yet"}
+          </span>
+        </span>
+        <ChevronDown
+          aria-hidden
+          className={cn("size-5 shrink-0 text-ink-2", open && "rotate-180")}
+        />
+      </button>
+      <ul id={id} hidden={!open} aria-label="Columns" className="px-3.5 pb-2">
+        {map.map((field, column) => (
+          <li
+            // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+            key={column}
+            className="flex min-h-14 items-center gap-3 border-hair border-t py-1.5"
+          >
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="t-body line-clamp-2 wrap-break-word text-ink">
+                {sheet.headers[column] || `Column ${column + 1}`}
+              </span>
+              <span className="t-cap line-clamp-1 wrap-anywhere text-ink-2">
+                {guessed.includes(column) && (
+                  <b className="font-semibold text-ink">Check this · </b>
+                )}
+                {example(column)}
+              </span>
+            </span>
+            <span className="w-32 max-w-3/5 shrink-0">
+              {menu(field, column)}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** LB35: no column was read as the bottle count, and how to say which is. */
+function NoCount({
+  map,
+  headers,
+  onPick,
+}: {
+  map: readonly Field[];
+  headers: readonly string[];
+  onPick: (column: number) => void;
+}) {
+  // The name's own column can't be it: nothing could go in.
+  const columns = map.flatMap((field, column) =>
+    field === "name" ? [] : [column],
+  );
+  return (
+    <div className="flex shrink-0 items-center justify-between gap-3 md:justify-start">
+      <p className="t-cap min-w-0 text-ink">No bottle count: 1 for each row</p>
+      {columns.length > 0 && (
+        <DropdownMenu modal={false}>
+          <DropdownMenuTrigger asChild>
+            <Button variant="outline" className="shrink-0">
+              Pick a column
+              <ChevronDown aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent
+            align="end"
+            aria-label="Which column is the bottle count"
+            className="w-70"
+          >
+            {columns.map((column) => (
+              <DropdownMenuItem
+                key={column}
+                className="min-h-11 wrap-anywhere"
+                onSelect={() => {
+                  feedback("detent");
+                  onPick(column);
+                }}
+              >
+                {headers[column] || `Column ${column + 1}`}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </div>
+  );
+}
+
+/** From `md` up: the file as it is, under what each column was taken for. */
+function SheetTable({
+  file: { fileName, sheet, map, guessed },
+  menu,
+  rows,
+  statusOf,
+  pickFor,
+  actFor,
+}: {
+  file: LoadedFile;
+  menu: (field: Field, column: number) => ReactNode;
+  /** Null until they are sorted: the file's own order, with no status. */
+  rows: readonly SortedRow[] | null;
+  statusOf: (row: SortedRow) => {
+    strong: readonly string[];
+    plain: string | null;
+  };
+  pickFor: (row: SortedRow) => ReactNode;
+  /** Leaves the row out, or puts it back; it stands with the status. */
+  actFor: (row: SortedRow) => ReactNode;
+}) {
+  const shown =
+    rows ??
+    sheet.rows.map((_, rowIndex) => ({ row: { rowIndex } }) as SortedRow);
+  /** The cell a pick belongs in; none, and it stands with the status. */
+  const pickColumn = ({ need }: SortedRow) => {
+    if (need === "NO_YEAR") return map.indexOf("year");
+    const [own, other] =
+      need === "NO_STYLE"
+        ? (["style", "kind"] as const)
+        : (["kind", "style"] as const);
+    return map.indexOf(map.includes(own) ? own : other);
+  };
+  const { widths, minWidth, cells } = useMemo(() => layoutOf(map), [map]);
+  const isPinned = (column: number) => cells[column]?.className === PINNED;
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: it only scrolls to the button that took the focus.
+    <div
+      className="min-h-0 overflow-auto"
+      // The browser's own scroll to the focus ignores scroll-margin, and so
+      // leaves a button under the pinned columns.
+      onFocus={({ target }) => {
+        if (target.matches(":focus-visible")) {
+          target.scrollIntoView({ block: "nearest", inline: "nearest" });
+        }
+      }}
+    >
+      <table
+        aria-label={`Preview of ${fileName}`}
+        className={cn(
+          "w-full table-fixed border-separate border-spacing-0",
+          PINNED_WIDTHS,
+        )}
+        style={{ minWidth }}
+      >
+        <colgroup>
+          {widths.map((width, column) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+            <col key={column} style={{ width }} />
+          ))}
+          <col />
+        </colgroup>
+        <thead className="sticky top-0 z-10 bg-surface-1">
+          <tr>
+            {map.map((field, column) => (
+              <th
+                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                key={column}
+                scope="col"
+                className={cn(
+                  "p-0 pr-1.5 font-normal",
+                  cells[column]?.className,
+                )}
+                style={cells[column]?.style}
+              >
+                {menu(field, column)}
+              </th>
+            ))}
+            <th
+              scope="col"
+              className={cn(
+                "t-head right-0 h-10 pl-2.5 text-left font-medium text-ink-2",
+                PINNED,
+              )}
+            >
+              Status
+            </th>
+          </tr>
+          <tr>
+            {sheet.headers.map((header, column) => (
+              <td
+                // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                key={column}
+                className={cn(
+                  "t-cap py-2 pr-1.5 pl-2.5 align-top text-ink-2",
+                  cells[column]?.className,
+                )}
+                style={cells[column]?.style}
+              >
+                {guessed.includes(column) && (
+                  <b className="block font-semibold text-ink">Check this</b>
+                )}
+                <span title={header} className="line-clamp-2 wrap-break-word">
+                  {header}
+                </span>
+              </td>
+            ))}
+            <td className={cn("right-0", PINNED)} />
+          </tr>
+        </thead>
+        <tbody>
+          {shown.map((sorted) => {
+            const { rowIndex } = sorted.row;
+            const pick = rows === null ? null : pickFor(sorted);
+            const at = pickColumn(sorted);
+            const said = rows === null ? null : statusOf(sorted);
+            return (
+              <tr key={rowIndex}>
+                {(sheet.rows[rowIndex] ?? []).map((cell, column) => (
+                  <td
+                    // biome-ignore lint/suspicious/noArrayIndexKey: a column's place is its identity.
+                    key={column}
+                    className={cn(
+                      "t-body h-11 truncate border-edge border-t pr-1.5 pl-2.5 text-ink",
+                      cells[column]?.className,
+                      (map[column] === "year" || map[column] === "bottles") &&
+                        "tabular",
+                      map[column] === "skip" && "text-ink-3",
+                    )}
+                    style={cells[column]?.style}
+                  >
+                    {pick !== null && at === column ? (
+                      <span className="flex items-center gap-2">
+                        {pick}
+                        <span className="truncate">{cell}</span>
+                      </span>
+                    ) : isPinned(column) ? (
+                      <span
+                        title={cell}
+                        className="line-clamp-2 wrap-break-word whitespace-normal"
+                      >
+                        {cell === "" ? "–" : cell}
+                      </span>
+                    ) : (
+                      ((rows === null
+                        ? null
+                        : pickedWords(sorted, map[column] ?? "skip")) ??
+                      (cell === "" ? "–" : cell))
+                    )}
+                  </td>
+                ))}
+                <td
+                  className={cn(
+                    "right-0 h-11 border-edge border-t py-1.5 pl-2.5",
+                    PINNED,
+                  )}
+                >
+                  {said !== null && (
+                    <span className="t-cap tabular flex flex-col wrap-break-word">
+                      {said.strong.map((word) => (
+                        <b key={word} className="font-semibold text-ink">
+                          {word}
+                        </b>
+                      ))}
+                      {said.plain !== null && (
+                        <span className="text-ink-2">{said.plain}</span>
+                      )}
+                    </span>
+                  )}
+                  {at < 0 && pick}
+                  {rows !== null && actFor(sorted)}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** A picked kind, style or year, in the cell the file left without one. */
+const pickedWords = (
+  { row, itemId, itemType, style, stylePicked, vintage, yearKnown }: SortedRow,
+  field: Field,
+): string | null => {
+  if (field === "style" && row.itemType !== null && itemType !== null)
+    return stylePicked && style !== null ? styleWord(itemType, style) : null;
+  if (
+    (field === "kind" || (field === "style" && row.styleWords === undefined)) &&
+    row.itemType === null &&
+    itemId === null
+  )
+    return itemType === null
+      ? null
+      : [
+          itemTypeLabel(itemType),
+          ...(style === null ? [] : [styleWord(itemType, style)]),
+        ].join(", ");
+  if (field === "year" && row.vintage === null && row.nonVintage !== true)
+    return vintage !== null ? String(vintage) : yearKnown ? "No vintage" : null;
+  return null;
+};
 
 /** A header's menu: what this column is (the board's six options). */
 function ColumnMenu({
   column,
   header,
   field,
+  guessed = false,
   onPick,
 }: {
   column: number;
   header: string;
   field: Field;
+  /** Nothing in the file said so. */
+  guessed?: boolean;
   onPick: (field: Field) => void;
 }) {
   return (
@@ -699,7 +1344,7 @@ function ColumnMenu({
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          aria-label={`Column ${column + 1}, ${header}, is ${FIELD_WORDS[field]}`}
+          aria-label={`Column ${column + 1}, ${header}, is ${FIELD_WORDS[field]}${guessed ? ", check this" : ""}`}
           className={cn(
             "t-head flex h-11 w-full items-center justify-between gap-1 rounded-md border border-edge-2 pr-2 pl-2.5 font-semibold text-ink outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring data-[state=open]:border-ink data-[state=open]:ring-1 data-[state=open]:ring-ink data-[state=open]:ring-inset",
             field === "skip" && "font-normal text-ink-2",

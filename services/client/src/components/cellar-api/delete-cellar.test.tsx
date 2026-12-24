@@ -62,6 +62,7 @@ const answer = (doc: Doc) =>
   answers[doc.definitions?.[0]?.name?.value ?? ""]?.();
 
 mock.module("urql", () => ({
+  useClient: () => ({}),
   useQuery: ({ query }: { query: Doc }) => [
     { fetching: false, data: answer(query) },
   ],

@@ -83,7 +83,7 @@ export function SearchPageLayout({
             landing && "w-full max-w-150 self-center",
           )}
         >
-          <div className="flex items-start gap-3">
+          <div className="flex items-start gap-3 max-[359px]:gap-2">
             <div className="min-w-0 flex-1">
               <ClientSearchInterface
                 urlQuery={urlQuery}
@@ -98,7 +98,7 @@ export function SearchPageLayout({
               href="/"
               underline="none"
               data-search-cancel
-              className="t-body inline-flex min-h-11 shrink-0 items-center rounded-md border border-edge-2 px-3 text-act-ink active:opacity-60 md:hidden"
+              className="t-body inline-flex min-h-11 shrink-0 items-center rounded-md border border-edge-2 px-3 text-act-ink max-[359px]:px-2 active:opacity-60 md:hidden"
             >
               Cancel
             </Link>

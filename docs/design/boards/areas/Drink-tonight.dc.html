@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200..700&amp;display=swap">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111015}
+button{font:inherit;color:inherit;background:none;border:0;border-radius:0;padding:0;margin:0;cursor:pointer;text-align:left;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+a{color:inherit;text-decoration:none;-webkit-tap-highlight-color:transparent}
+h1,h2,h3,p{margin:0;font:inherit}
+button:focus-visible,a:focus-visible{outline:2px solid var(--act-ink);outline-offset:2px}
+
+/* ---- tokens: copied from Cellars-Shelves ------------------------------------------------------ */
+
+/* ---- tokens: the theme is one block. Dark is the default; `.light` on .app swaps in the light block; a
+   `.keep-dark` subtree (camera viewfinder) keeps the dark values in either theme. ------------------- */
+.app,.app .keep-dark{--bg:#111015;--card:#221f2a;--raised:#332f3e;--sel:#443f53;--edge:#433f4d;--edge-2:#71678a;--hair:#2c2936;--rule:#3c3847;--dash:#736d89;
+--ink:#ffffff;--ink-2:#b8b5c0;--ink-3:#aea9bd;--glyph:#857e9f;--act:#70a2a9;--on-act:#111015;--act-ink:#8cc0c6;--gold:#d59d24;--heart:#fe0000;--dng:#ff8a80;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:transparent;--here:#3d7ef0;
+--scrim:rgba(8,7,12,.62);--scrim-pk:rgba(8,7,12,.78);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(4,3,8,.9);--sh-pop:0 12px 32px rgba(4,3,8,.6);
+--toast:#332f3e;--toast-edge:#71678a;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#3c3847;--note:rgba(17,16,21,.94)}
+.app.light{--bg:#f5f4f8;--card:#ffffff;--raised:#ebe9f0;--sel:#dedbe7;--edge:#d6d3de;--edge-2:#867f99;--hair:#e4e2ea;--rule:#e1dee7;--dash:#8f89a1;
+--ink:#17151c;--ink-2:#4a4656;--ink-3:#5c576b;--glyph:#7d7791;--act:#55848a;--on-act:#0e0d12;--act-ink:#2d6a71;--gold:#a2700c;--heart:#e0001b;--dng:#b3261e;
+--k5:#4fb469;--k4:#9cc25a;--k3:#e5c84a;--k2:#ec8f3e;--k1:#e8615a;--on-k:#111015;--k-edge:rgba(17,16,21,.4);--here:#3d7ef0;
+--scrim:rgba(23,21,28,.42);--scrim-pk:rgba(23,21,28,.62);--glass:rgba(17,16,21,.86);--on-glass:#ffffff;--sh-bar:0 10px 12px -10px rgba(40,36,52,.22);--sh-pop:0 12px 32px rgba(40,36,52,.18);
+--toast:#2a2733;--toast-edge:#2a2733;--toast-ink:#ffffff;--toast-act:#8cc0c6;--skel:#cfcad9;--note:rgba(255,255,255,.96)}
+/* Today, refined (round 4 Track A, folded in 2026-12-05): today's palette above is unchanged; these are the only new values */
+.app,.app .keep-dark{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app.light{--x-fade:rgba(17,16,21,.9);--x-fade2:rgba(17,16,21,.62);--x-oi:#ffffff;--x-oi2:#b8b5c0;--x-oi3:#aea9bd;--x-ogold:#d59d24;--x-oglyph:#857e9f;--x-oheart:#fe0000;--x-under:#111015}
+.app{--s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;--r-s:4px;--r-m:6px;--r-l:8px;--r-sheet:16px;--w-thin:200;--w-light:300;--w-reg:400;--w-med:500}
+
+/* ---- type and glyphs ------------------------------------------------------------------------- */
+.app{position:relative;overflow:hidden;background:var(--bg);color:var(--ink);font-family:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:22px;-webkit-font-smoothing:antialiased}
+.t-large{font-size:30px;line-height:36px;font-weight:300;letter-spacing:-.022em}
+.t-title{font-size:24px;line-height:28px;font-weight:300;letter-spacing:-.015em}
+.t-sec{font-size:22px;line-height:26px;font-weight:300;letter-spacing:-.01em}
+.t-head{font-size:16px;line-height:20px;font-weight:500}
+.t-body{font-size:16px;line-height:22px;font-weight:400}
+.t-cap{font-size:13px;line-height:16px;font-weight:400}
+.t-micro{font-size:11px;line-height:14px;font-weight:500;letter-spacing:.02em}
+.num{font-variant-numeric:tabular-nums}
+.sub{color:var(--ink-2)}
+.muted{color:var(--ink-3)}
+.line1{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.grow{flex:1;min-width:0;display:flex;flex-direction:column}
+.ic{fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block;width:20px;height:20px}
+.ic.s14{width:14px;height:14px}.ic.s16{width:16px;height:16px}.ic.s24{width:24px;height:24px}
+.ic.chev{width:16px;height:16px;color:var(--ink-3)}
+/* ---- page, status bar, tab bar --------------------------------------------------------------- */
+.scroll{position:absolute;left:0;right:0;top:54px;bottom:98px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.sb{position:absolute;left:0;right:0;top:0;height:54px;z-index:70;display:flex;align-items:center;justify-content:space-between;padding:4px 26px 0 52px;color:var(--ink);pointer-events:none}
+.sb-t{font-size:17px;line-height:22px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.sb-i{display:flex;align-items:center;gap:6px}
+.sb-i svg{display:block;fill:currentColor}
+.sb-i .bat-o{fill:none;stroke:currentColor;stroke-width:1;opacity:.4}
+.hind{position:absolute;left:128px;bottom:8px;width:134px;height:5px;z-index:70;display:block;border-radius:3px;background:var(--ink);pointer-events:none}
+.tabs{position:absolute;left:0;right:0;bottom:0;z-index:5;height:98px;padding:0 4px 34px;display:flex;align-items:stretch;background:var(--card)}
+.tab{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:var(--ink-3)}
+.tab.on{color:var(--ink)}
+.tab .tg{width:56px;height:30px;display:flex;align-items:center;justify-content:center;border-radius:15px}
+.tab.on .tg{background:var(--sel);box-shadow:inset 0 0 0 1px var(--ink)}
+.tab.on .t-micro{font-weight:700}
+.plus{width:56px;height:44px;flex:none;align-self:center;margin:0 6px;display:flex;align-items:center;justify-content:center;border-radius:8px;background:var(--raised);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.plus:active{background:var(--sel)}
+.pad{display:flex;flex-direction:column;gap:12px;padding:4px 16px 24px}
+/* ---- controls -------------------------------------------------------------------------------- */
+.btn{min-width:0;min-height:46px;display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:0 16px;border-radius:6px;white-space:nowrap}
+.btn.solid{background:var(--act);color:var(--on-act)}
+.btn.line{border:1px solid var(--edge-2);color:var(--ink)}
+.btn.sm{min-height:44px;padding:0 12px}
+.btn.line:active,.opn:active,.seg:active,.ibtn:active{background:var(--raised)}
+.btn[aria-disabled="true"]{background:var(--raised);border-color:transparent;color:var(--ink-3)}
+.back{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:22px;border:1px solid var(--edge-2)}
+.field{flex:1;min-width:0;height:46px;display:flex;align-items:center;gap:8px;padding:0 0 0 12px;background:var(--card);border:1px solid var(--edge-2);border-radius:6px;color:var(--ink-3)}
+.field .q{flex:1;min-width:0;color:var(--ink)}
+.clr{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;color:var(--ink-2)}
+.brow{display:flex;align-items:stretch;gap:6px}
+.view{display:flex;border:1px solid var(--edge-2);border-radius:6px;height:46px}
+.vbtn{width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-radius:5px;color:var(--ink-3)}
+.vbtn.on{background:var(--sel);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+/* Open is a switch of its own, 12 px clear of the kinds: a tick box and its word, never a number over a word */
+.opn{width:104px;height:46px;flex:none;display:flex;align-items:center;gap:6px;margin-right:6px;padding:0 0 0 10px;border:1px solid var(--edge-2);border-radius:6px;color:var(--ink)}
+.opn i{width:16px;height:16px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:4px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.opn i .ic{width:12px;height:12px;stroke-width:3;opacity:0}
+.opn.on{background:var(--sel);border-color:var(--ink)}
+.opn.on i{background:var(--act);box-shadow:none;color:var(--on-act)}
+.opn.on i .ic{opacity:1}
+.seg b{font-size:17px;line-height:20px;font-weight:400;color:var(--ink);font-variant-numeric:tabular-nums}
+.strip{flex:1;min-width:0;height:46px;display:flex;border-radius:6px;box-shadow:inset 0 0 0 1px var(--edge-2)}
+.seg{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:6px;color:var(--ink-2)}
+/* the kinds scroll off the screen's edge, four and a half in view at any width, never under 48 px */
+.kinds{container-type:inline-size;flex:1;min-width:0;margin-right:-16px;padding-right:16px;overflow-x:auto;scrollbar-width:none}
+.kinds::-webkit-scrollbar{display:none}
+.kinds .strip{width:max-content}
+.kinds .seg{flex:0 0 auto;min-width:max(48px,calc((100cqw + 16px) / 4.6));padding:0 5px}
+.seg.zero b,.seg.zero{color:var(--ink-3)}
+.seg.zero.on b,.seg.zero.on{color:var(--ink-2)}
+.seg.on{background:var(--sel);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.top{position:sticky;top:0;z-index:4;background:var(--bg)}
+.hdr{display:flex;align-items:center;gap:10px;min-height:56px;padding:4px 16px 0 8px}
+.bar{display:flex;flex-direction:column;gap:8px;padding:8px 16px 12px}
+/* ---- the cellar tile (CellarTile): the photo fills it, the caption stands on its fade --------- */
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.tile{position:relative;isolation:isolate;height:300px;display:flex;flex-direction:column;justify-content:flex-end;border-radius:8px;overflow:hidden;background:var(--raised);min-width:0}
+.tile.lift{outline:2px solid var(--ink);outline-offset:2px}
+.tile .ph{position:absolute;left:0;top:0;width:100%;height:100%;z-index:-1}
+.tile .ph img{display:block;width:100%;height:100%;object-fit:cover}
+.tile .gl{position:absolute;left:0;right:0;top:0;height:60%;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.tile .gl .ic{width:64px;height:64px;stroke-width:1}
+.tile .tl{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1}
+.cp{display:flex;flex-direction:column;padding:8px 6px 0 12px}
+.cp .nm{font-size:18px;line-height:20px;font-weight:300;letter-spacing:-.01em;overflow-wrap:anywhere;margin-bottom:2px}
+.tile.p{--ink:var(--x-oi);--ink-2:var(--x-oi2);--ink-3:var(--x-oi3);--gold:var(--x-ogold);--glyph:var(--x-oi2);background:var(--x-under);color:var(--x-oi)}
+.tile.p .cp{padding-top:48px;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--x-under) 80%,transparent) 24px,var(--x-fade) 46px)}
+.where{display:flex;align-items:center;gap:5px;min-width:0;padding-right:6px}
+.where .ic{width:13px;height:13px;color:var(--ink-3)}
+.foot{height:44px;display:flex;align-items:center;gap:6px}
+.stars{position:relative;display:block;width:75px;height:15px;flex:none;color:var(--glyph)}
+.stars svg{display:block;width:75px;height:15px;stroke:currentColor;stroke-width:1.5;stroke-linejoin:round;fill:none}
+.stars i{position:absolute;left:0;top:0;height:15px;overflow:hidden;color:var(--gold)}
+.stars i svg{fill:currentColor}
+.hrt{position:relative;z-index:2;width:44px;height:44px;flex:none;margin:0 -6px 0 auto;display:flex;align-items:center;justify-content:center;color:var(--ink-3)}
+.hrt.on{color:var(--heart)}
+.hrt.on .ic{fill:currentColor}
+.pill{position:absolute;left:8px;top:8px;z-index:1;max-width:calc(100% - 56px);padding:3px 7px;border-radius:4px;background:var(--glass);color:var(--on-glass)}
+.cnt{position:absolute;right:8px;top:8px;z-index:1;padding:3px 7px;border-radius:4px;background:var(--glass);color:var(--on-glass)}
+/* ---- rows ------------------------------------------------------------------------------------ */
+.rows{background:var(--card);border-radius:8px;overflow:hidden}
+.row{display:flex;align-items:center;gap:12px;min-height:72px;padding:9px 12px;position:relative}
+.row + .row{box-shadow:inset 0 1px 0 var(--hair)}
+.row:active{background:var(--raised)}
+.th{width:54px;height:54px;flex:none;border-radius:6px;overflow:hidden;background:var(--raised);display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.th img{display:block;width:100%;height:100%;object-fit:cover}
+.th.disc{width:40px;height:40px}
+.star1{width:12px;height:12px;fill:var(--gold);flex:none;display:block}
+.rl{display:flex;align-items:center;gap:4px;min-width:0}
+.gh{display:flex;align-items:center;gap:8px;min-height:44px;margin:4px 0 -4px}
+.sec{display:flex;align-items:center;gap:8px;min-height:44px}
+.sec .btn,.gh .end{margin-left:auto}
+/* ---- sheet, toast, empty, loading ------------------------------------------------------------ */
+.scrim{position:absolute;left:0;right:0;top:0;bottom:0;z-index:20;display:flex;flex-direction:column;justify-content:flex-end}
+.scrim-x{position:absolute;left:0;top:0;width:100%;height:100%;background:var(--scrim);cursor:default}
+.sheet{position:relative;max-height:782px;display:flex;flex-direction:column;background:var(--card);border-radius:16px 16px 0 0;padding:0 16px 34px}
+.grab{display:block;width:36px;height:4px;flex:none;margin:8px auto;border-radius:2px;background:var(--dash)}
+.sh-h{display:flex;align-items:center;gap:8px;min-height:48px;padding-bottom:4px}
+.sh-h .btn{margin-left:auto}
+.opt{width:100%;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--ink-2)}
+.opt.on{color:var(--ink)}
+.rad{width:22px;height:22px;flex:none;display:flex;align-items:center;justify-content:center;border-radius:11px;box-shadow:inset 0 0 0 1.5px var(--ink-3)}
+.opt.on .rad{background:var(--act);box-shadow:none;color:var(--on-act)}
+.opt .rad .ic{width:12px;height:12px;stroke-width:2.5;opacity:0}
+.opt.on .rad .ic{opacity:1}
+.toast{position:absolute;left:16px;right:16px;bottom:110px;z-index:30;min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 4px 2px 14px;background:var(--toast);border:1px solid var(--toast-edge);border-radius:8px;color:var(--toast-ink)}
+.toast .tb{min-height:44px;padding:0 12px;color:var(--toast-act);border:1px solid var(--toast-act);border-radius:6px}
+.ef{display:flex;flex-direction:column;align-items:center;text-align:center;gap:12px;padding:88px 24px 24px}
+.ef-disc{width:96px;height:96px;display:flex;align-items:center;justify-content:center;border-radius:48px;background:var(--card);color:var(--glyph)}
+.ef-disc .ic{width:48px;height:48px;stroke-width:1.5}
+.ef-h{margin-top:4px;font-size:20px;line-height:24px;font-weight:300}
+.ef .btn{min-width:160px;margin-top:8px}
+.sk{animation:breathe 1300ms ease-in-out infinite both}
+@keyframes breathe{0%,100%{opacity:1}50%{opacity:.55}}
+.skb{display:block;border-radius:4px;background:var(--skel)}
+@media (prefers-reduced-motion: reduce){.sk{animation:none}}
+.warn{display:flex;align-items:center;gap:12px;min-height:64px;padding:9px 9px 9px 12px;border-radius:8px;background:var(--card)}
+.warn > .ic{color:var(--dng)}
+/* ---- desktop: rail, header row, list and pane (Cellars-desktop) ------------------------------- */
+.dk{position:absolute;left:0;top:0;width:100%;height:100%;display:flex}
+.rail{width:88px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:16px 0;background:var(--card)}
+.rail .tab{flex:none;height:56px;width:72px}
+.rail .plus{margin:4px 0 0}
+.rail .sp{flex:1}
+.ava{color:var(--ink);width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);font-size:13px;line-height:16px;font-weight:600}
+.dmain{flex:1;min-width:0;display:flex;flex-direction:column}
+.dh{display:flex;align-items:center;gap:12px;height:76px;flex:none;padding:0 32px 0 20px}
+.dh .field{flex:none;width:320px;height:44px;margin-left:auto}
+.key{min-width:22px;height:22px;margin-right:10px;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:4px;color:var(--ink-2)}
+.dbody{flex:1;min-height:0;display:flex}
+.dlist{flex:1;min-width:0;overflow:hidden;padding:8px 32px 0}
+.dbar{display:flex;align-items:center;gap:8px;padding-bottom:14px}
+.dbar .kinds{flex:none;margin:0;padding:0;container-type:normal}
+.dbar .kinds .seg{min-width:58px}
+.dbar .sp{flex:1}
+.gridd{display:grid;gap:16px;grid-template-columns:repeat(6,minmax(0,1fr))}
+.gridd.four{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gridd .tile{height:324px}
+.tile.cur{outline:2px solid var(--ink);outline-offset:2px}
+.pane{width:440px;flex:none;display:flex;flex-direction:column;gap:14px;padding:16px 24px;background:var(--card);overflow:hidden}
+.pane-t{display:flex;align-items:center;gap:8px}
+.ibtn{width:44px;height:44px;flex:none;display:flex;align-items:center;justify-content:center;border:1px solid var(--edge-2);border-radius:6px}
+.pane-ph{height:232px;flex:none;border-radius:8px;background:var(--raised);overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--glyph)}
+.pane-ph .ic{width:72px;height:72px;stroke-width:1}
+.pane-ph img{width:100%;height:100%;object-fit:cover;display:block}
+.lvl{display:flex;gap:3px}
+.lvl i{flex:1;height:8px;border-radius:2px;background:var(--sel)}
+.lvl i.f{background:var(--ink-2)}
+.pcard{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px;border-radius:8px;background:var(--bg)}
+.two{display:flex;gap:8px}
+.two .btn{flex:1}
+.prow{display:flex;align-items:center;gap:12px;min-height:52px}
+.prow + .prow{box-shadow:inset 0 1px 0 var(--hair)}
+
+/* ---- Home, as HomeLayout draws it ------------------------------------------------------------- */
+.ava{color:var(--ink);width:32px;height:32px;display:flex;align-items:center;justify-content:center;border-radius:16px;background:var(--sel);border:1px solid var(--edge-2);font-size:13px;line-height:16px;font-weight:600}
+.hs{display:flex;flex-direction:column;gap:8px;padding:20px 16px 0}
+.two{display:flex;gap:8px}
+.two .btn{flex:1}
+.hsc{width:48px;height:44px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-left:1px solid var(--edge-2);color:var(--ink)}
+.hchips{display:flex;gap:8px;padding:20px 16px 0;overflow-x:auto;scrollbar-width:none}
+.hchips::-webkit-scrollbar{display:none}
+.hchips .btn{flex:none}
+.hrail{display:flex;gap:12px;padding:0 16px 4px;overflow-x:auto;scrollbar-width:none}
+.hrail::-webkit-scrollbar{display:none}
+.hrail .tile{width:150px;height:260px;flex:none}
+.hrail .tile .gl{height:55%}
+.tot{display:flex;align-items:center;height:44px;margin:-4px 0}
+.tot .btn{min-height:34px;gap:4px;padding:0 8px 0 12px;pointer-events:none}
+.row .tl2{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1}
+
+/* ---- Drink tonight ---------------------------------------------------------------------------- */
+.sh-h.dt{min-height:52px;padding-bottom:8px}
+.picks{display:flex;flex-direction:column;gap:12px}
+/* the kit's wide tile, the reason where a note goes; the card is one tap, its two buttons lie above it */
+.pick,.dpick{position:relative}
+.pick>.tl,.dpick>.tl{position:absolute;left:0;top:0;width:100%;height:100%;z-index:1;border-radius:8px}
+.pick .btn,.dpick .btn{position:relative;z-index:2}
+.pick{display:grid;grid-template-columns:173px minmax(0,1fr);height:216px;border-radius:8px;overflow:hidden;background:var(--bg)}
+.pick .tile{height:216px;border-radius:0}
+.pick .tile .gl{height:52%}
+.pick .tile .gl .ic{width:52px;height:52px}
+.pick .foot{height:36px}
+.why{display:flex;flex-direction:column;gap:8px;padding:12px 12px 12px 16px;min-width:0}
+.why p,.dpick p{font-size:18px;line-height:24px;font-weight:400;letter-spacing:-.005em}
+.why p{flex:1}
+.ef .btn+.btn{margin-top:0}
+.dlg{position:relative;width:776px;padding:16px 24px 24px;border-radius:12px;background:var(--card);box-shadow:var(--sh-pop)}
+.dpicks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;padding-top:4px}
+.dpick{display:flex;flex-direction:column;gap:8px}
+.dpick p{min-height:52px;padding-top:4px}
+</style>
+</helmet>
+<div class="app {{themeCls}}" style="width: {{W}}; height: 844px">
+<!-- ================= HOME, WITH THE ROW ================= -->
+<sc-if value="{{scr.phone}}" hint-placeholder-val="{{false}}"><main class="scroll">
+<sc-if value="{{h.full}}" hint-placeholder-val="{{false}}"><header style="display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px 0"><div class="grow" style="align-items: flex-start; gap: 4px"><h1 class="t-large">Good evening, Test</h1><a href="#" class="tot" aria-label="225 bottles, see all"><span class="btn line t-head"><span class="num">225 bottles</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></span></a></div><a href="#" aria-label="Me" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; margin-right: -6px"><span class="ava">T</span></a></header>
+<div style="padding: 12px 16px 0"><div class="field" style="flex: none"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-body grow">Items, places, lists</span><button class="hsc" aria-label="Scan a barcode"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8"></path></svg><span class="t-micro">Scan</span></button><button class="hsc" aria-label="Photo of a label"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z"></path></svg><span class="t-micro">Photo</span></button></div></div><sc-if value="{{h.noAt}}" hint-placeholder-val="{{false}}"><section class="hs"><h2 class="t-sec">Where are you?</h2><div class="two"><button class="btn line t-head">At Home Cellar</button><button class="btn line t-head">Pick a place</button></div></section></sc-if><sc-if value="{{h.at}}" hint-placeholder-val="{{false}}"><section class="hs" style="gap: 4px"><p class="t-micro sub">You’re at</p><button class="btn line" style="justify-content: flex-start; padding: 0 12px" aria-label="You’re at {{h.place}}. Change"><span style="display: flex; color: var(--ink-2)"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-sec line1 grow" style="text-align: left">{{h.place}}</span><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button></section></sc-if><sc-if value="{{h.row}}" hint-placeholder-val="{{false}}"><div class="hs" style="padding-top: 12px"><button class="rows row" style="width: 100%; text-align: left; min-height: 64px; padding: 5px 12px 5px 5px" aria-label="{{pick1.aria}}" onClick="{{pick1.go}}"><span class="th" aria-hidden="true"><sc-if value="{{pick1.no}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pick1.g}}"></path></svg></sc-if><sc-if value="{{pick1.has}}" hint-placeholder-val="{{false}}"><img src="{{pick1.ph}}" alt=""></sc-if></span><span class="grow"><span class="t-head line1">{{pick1.n}}</span><span class="t-cap sub num line1">{{pick1.sub}}</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></button></div></sc-if><sc-if value="{{h.sk}}" hint-placeholder-val="{{false}}"><div class="hs sk" aria-hidden="true" style="padding-top: 12px"><div class="rows row" style="min-height: 64px; padding: 5px 12px 5px 5px"><span class="th"></span><span class="grow" style="gap: 8px"><span class="skb" style="width: 168px; height: 14px"></span><span class="skb" style="width: 124px; height: 10px"></span></span></div></div></sc-if><div class="hchips"><a href="#" class="btn line sm t-body"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"></path></svg>Favorites</a><a href="#" class="btn line sm t-body"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"></path></svg>Want to try</a><a href="#" class="btn line sm t-body"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-6M12 20V4M18 20V10"></path></svg>Top rated</a></div><sc-if value="{{h.fin}}" hint-placeholder-val="{{false}}"><div class="hs"><a href="#" class="rows row" style="min-height: 60px"><span class="th disc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.6-8h10.8L20 13v6H4zM4 13h4.5l1.5 2.5h4l1.5-2.5H20"></path></svg></span><span class="grow"><span class="t-head">4 to finish</span><span class="t-cap sub">2 menu matches</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></div></sc-if><sc-if value="{{h.sk}}" hint-placeholder-val="{{false}}"><div class="hs sk" aria-hidden="true"><div class="rows row" style="min-height: 60px"><span class="th disc"></span><span class="grow" style="gap: 8px"><span class="skb" style="width: 84px; height: 14px"></span><span class="skb" style="width: 112px; height: 10px"></span></span></div></div></sc-if><section style="padding: 16px 0"><div class="sec" style="padding: 0 16px 8px"><h2 class="t-sec">Open</h2><sc-if value="{{h.known}}" hint-placeholder-val="{{false}}"><span class="t-cap muted num">34</span><a href="#" class="btn line sm t-head" aria-label="See all open bottles">See all<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></sc-if></div><div class="hrail"><sc-if value="{{h.known}}" hint-placeholder-val="{{false}}"><sc-for list="{{rail}}" as="b" hint-placeholder-count="4"><article class="tile {{b.p}} {{b.cls}}"><span class="ph" aria-hidden="true"><sc-if value="{{b.no}}" hint-placeholder-val="{{false}}"><span class="gl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{b.g}}"></path></svg></span></sc-if><sc-if value="{{b.has}}" hint-placeholder-val="{{false}}"><img src="{{b.ph}}" alt="" draggable="false"></sc-if></span><sc-if value="{{b.hasBadge}}" hint-placeholder-val="{{false}}"><span class="pill t-micro num">{{b.badge}}</span></sc-if><sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="cnt t-micro num">{{b.mult}}</span></sc-if><a href="#" class="tl" aria-label="{{b.aria}}" onClick="{{b.go}}"></a><div class="cp"><h3 class="nm clamp2">{{b.n}}</h3><span class="t-cap sub line1">{{b.meta}}</span><sc-if value="{{b.showCel}}" hint-placeholder-val="{{false}}"><span class="where t-cap sub"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg><span class="line1">{{b.cel}}</span></span></sc-if><sc-if value="{{b.showMk}}" hint-placeholder-val="{{false}}"><span class="t-cap sub line1">{{b.mk}}</span></sc-if><div class="foot"><sc-if value="{{b.rated}}" hint-placeholder-val="{{false}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><i style="width: {{b.w}}"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></i></span><span class="t-head num">{{b.score}}</span></sc-if><button class="hrt {{b.heart}}" aria-label="{{b.favAria}}" aria-pressed="{{b.fav}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"></path></svg></button></div></div></article></sc-for></sc-if><sc-if value="{{h.sk}}" hint-placeholder-val="{{false}}"><div class="tile sk"><div class="cp"><span class="skb" style="width: 120px; height: 14px"></span><span class="skb" style="width: 86px; height: 10px; margin-top: 10px"></span><span class="skb" style="width: 104px; height: 10px; margin-top: 8px"></span><div class="foot"><span class="skb" style="width: 75px; height: 10px"></span></div></div></div><div class="tile sk"><div class="cp"><span class="skb" style="width: 120px; height: 14px"></span><span class="skb" style="width: 86px; height: 10px; margin-top: 10px"></span><span class="skb" style="width: 104px; height: 10px; margin-top: 8px"></span><div class="foot"><span class="skb" style="width: 75px; height: 10px"></span></div></div></div><div class="tile sk"><div class="cp"><span class="skb" style="width: 120px; height: 14px"></span><span class="skb" style="width: 86px; height: 10px; margin-top: 10px"></span><span class="skb" style="width: 104px; height: 10px; margin-top: 8px"></span><div class="foot"><span class="skb" style="width: 75px; height: 10px"></span></div></div></div></sc-if></div></section></sc-if>
+<sc-if value="{{h.new}}" hint-placeholder-val="{{false}}"><header style="display: flex; align-items: flex-start; gap: 12px; padding: 8px 16px 0"><div class="grow" style="align-items: flex-start; gap: 4px"><h1 class="t-large">Good evening, Test</h1><span class="t-cap muted">No items yet</span></div><a href="#" aria-label="Me" style="width: 44px; height: 44px; flex: none; display: flex; align-items: center; justify-content: center; margin-right: -6px"><span class="ava">T</span></a></header>
+<div style="padding: 12px 16px 0"><div class="field" style="flex: none"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-body grow">Items, places, lists</span><button class="hsc" aria-label="Scan a barcode"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M8 8v8M12 8v8M16 8v8"></path></svg><span class="t-micro">Scan</span></button><button class="hsc" aria-label="Photo of a label"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 10a3.3 3.3 0 1 0 0 6.6 3.3 3.3 0 0 0 0-6.6z"></path></svg><span class="t-micro">Photo</span></button></div></div><div class="ef" style="padding-top: 32px"><span class="ef-disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24"><path d="M10 2h4v4l2 3v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3zM8 12h8M8 17h8"></path></svg></span><p class="ef-h">Start with one item</p><p class="t-cap sub">Snap its label and it lands here.</p><button class="btn solid t-head">Add an item</button></div></sc-if>
+</main>
+<nav class="tabs" aria-label="Main"><a href="#" class="tab on" aria-current="page"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="Add"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a></nav></sc-if>
+
+<!-- ================= DESKTOP HOME BEHIND THE DIALOG ================= -->
+<sc-if value="{{scr.desk}}" hint-placeholder-val="{{false}}"><div class="dk"><nav class="rail" aria-label="Main"><a href="#" class="tab on" aria-current="page"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V9l8-5 8 5v11h-5v-6H9v6z"></path></svg></span><span class="t-micro">Home</span></a><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg></span><span class="t-micro">Cellars</span></a><button class="plus" aria-label="Add"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 6H20M9.5 12H20M9.5 18H20M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg></span><span class="t-micro">Lists</span></a><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4L3.5 6v14L9 18l6 2 5.5-2V4L15 6zM9 4v14M15 6v14"></path></svg></span><span class="t-micro">Map</span></a><span class="sp"></span><a href="#" class="tab"><span class="tg"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM7 10h.01M11 10h.01M15 10h.01M7 14h10"></path></svg></span><span class="t-micro">Keys</span></a><a href="#" class="tab" aria-label="Me"><span class="ava">T</span><span class="t-micro">Me</span></a></nav><div class="dmain"><header class="dh" style="padding-left: 32px"><div class="grow" style="align-items: flex-start"><h1 class="t-title">Good evening, Test</h1><a href="#" class="tot" aria-label="225 bottles, see all"><span class="btn line t-head"><span class="num">225 bottles</span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></span></a></div><div class="field"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-3.6-3.6"></path></svg><span class="t-body grow">Search items, places, lists</span><span class="key t-micro">/</span></div></header>
+<div class="dbody" style="padding: 12px 32px; gap: 48px"><div class="grow" style="gap: 0"><div style="margin: 0 -16px"><div class="hchips" style="padding-top: 0"><a href="#" class="btn line sm t-body"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"></path></svg>Favorites</a><a href="#" class="btn line sm t-body"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v16l-5-4-5 4z"></path></svg>Want to try</a><a href="#" class="btn line sm t-body"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20v-6M12 20V4M18 20V10"></path></svg>Top rated</a></div><sc-if value="{{h.fin}}" hint-placeholder-val="{{false}}"><div class="hs"><a href="#" class="rows row" style="min-height: 60px"><span class="th disc"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13l2.6-8h10.8L20 13v6H4zM4 13h4.5l1.5 2.5h4l1.5-2.5H20"></path></svg></span><span class="grow"><span class="t-head">4 to finish</span><span class="t-cap sub">2 menu matches</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></div></sc-if><sc-if value="{{h.sk}}" hint-placeholder-val="{{false}}"><div class="hs sk" aria-hidden="true"><div class="rows row" style="min-height: 60px"><span class="th disc"></span><span class="grow" style="gap: 8px"><span class="skb" style="width: 84px; height: 14px"></span><span class="skb" style="width: 112px; height: 10px"></span></span></div></div></sc-if></div></div><div style="width: 520px"><h2 class="t-sec">Where are you?</h2><div class="two" style="margin-top: 12px"><button class="btn line t-head">At Home Cellar</button><button class="btn line t-head">Pick a place</button></div><div style="margin: 0 -16px"><sc-if value="{{h.row}}" hint-placeholder-val="{{false}}"><div class="hs" style="padding-top: 12px"><button class="rows row" style="width: 100%; text-align: left; min-height: 64px; padding: 5px 12px 5px 5px" aria-label="{{pick1.aria}}" onClick="{{pick1.go}}"><span class="th" aria-hidden="true"><sc-if value="{{pick1.no}}" hint-placeholder-val="{{false}}"><svg class="ic s24" viewBox="0 0 24 24" aria-hidden="true"><path d="{{pick1.g}}"></path></svg></sc-if><sc-if value="{{pick1.has}}" hint-placeholder-val="{{false}}"><img src="{{pick1.ph}}" alt=""></sc-if></span><span class="grow"><span class="t-head line1">{{pick1.n}}</span><span class="t-cap sub num line1">{{pick1.sub}}</span></span><svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></button></div></sc-if><sc-if value="{{h.sk}}" hint-placeholder-val="{{false}}"><div class="hs sk" aria-hidden="true" style="padding-top: 12px"><div class="rows row" style="min-height: 64px; padding: 5px 12px 5px 5px"><span class="th"></span><span class="grow" style="gap: 8px"><span class="skb" style="width: 168px; height: 14px"></span><span class="skb" style="width: 124px; height: 10px"></span></span></div></div></sc-if></div><div class="sec" style="margin: 24px 0 8px"><h2 class="t-sec">Open</h2><span class="t-cap muted num">34</span><a href="#" class="btn line sm t-head" aria-label="See all open bottles">See all<svg class="ic chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18l6-6-6-6"></path></svg></a></div><div class="hrail" style="padding: 0"><sc-for list="{{rail3}}" as="b" hint-placeholder-count="4"><article class="tile {{b.p}} {{b.cls}}"><span class="ph" aria-hidden="true"><sc-if value="{{b.no}}" hint-placeholder-val="{{false}}"><span class="gl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{b.g}}"></path></svg></span></sc-if><sc-if value="{{b.has}}" hint-placeholder-val="{{false}}"><img src="{{b.ph}}" alt="" draggable="false"></sc-if></span><sc-if value="{{b.hasBadge}}" hint-placeholder-val="{{false}}"><span class="pill t-micro num">{{b.badge}}</span></sc-if><sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="cnt t-micro num">{{b.mult}}</span></sc-if><a href="#" class="tl" aria-label="{{b.aria}}" onClick="{{b.go}}"></a><div class="cp"><h3 class="nm clamp2">{{b.n}}</h3><span class="t-cap sub line1">{{b.meta}}</span><sc-if value="{{b.showCel}}" hint-placeholder-val="{{false}}"><span class="where t-cap sub"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg><span class="line1">{{b.cel}}</span></span></sc-if><sc-if value="{{b.showMk}}" hint-placeholder-val="{{false}}"><span class="t-cap sub line1">{{b.mk}}</span></sc-if><div class="foot"><sc-if value="{{b.rated}}" hint-placeholder-val="{{false}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><i style="width: {{b.w}}"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></i></span><span class="t-head num">{{b.score}}</span></sc-if><button class="hrt {{b.heart}}" aria-label="{{b.favAria}}" aria-pressed="{{b.fav}}"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"></path></svg></button></div></div></article></sc-for></div></div></div></div></div>
+<div class="scrim" style="align-items: center; justify-content: center"><button class="scrim-x" aria-label="Close"></button><div class="dlg" role="dialog" aria-label="Drink tonight"><div class="sh-h dt"><div class="grow"><h2 class="t-title">Drink tonight</h2></div><button class="ibtn" aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div><div class="dpicks"><sc-for list="{{picks}}" as="b" hint-placeholder-count="4"><article class="dpick"><article class="tile {{b.p}} {{b.cls}}"><span class="ph" aria-hidden="true"><sc-if value="{{b.no}}" hint-placeholder-val="{{false}}"><span class="gl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{b.g}}"></path></svg></span></sc-if><sc-if value="{{b.has}}" hint-placeholder-val="{{false}}"><img src="{{b.ph}}" alt="" draggable="false"></sc-if></span><sc-if value="{{b.hasBadge}}" hint-placeholder-val="{{false}}"><span class="pill t-micro num">{{b.badge}}</span></sc-if><sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="cnt t-micro num">{{b.mult}}</span></sc-if><div class="cp"><h3 class="nm clamp2">{{b.n}}</h3><span class="t-cap sub line1">{{b.meta}}</span><sc-if value="{{b.showCel}}" hint-placeholder-val="{{false}}"><span class="where t-cap sub"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg><span class="line1">{{b.cel}}</span></span></sc-if><sc-if value="{{b.showMk}}" hint-placeholder-val="{{false}}"><span class="t-cap sub line1">{{b.mk}}</span></sc-if><div class="foot"><sc-if value="{{b.rated}}" hint-placeholder-val="{{false}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><i style="width: {{b.w}}"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></i></span><span class="t-head num">{{b.score}}</span></sc-if></div></div></article><a href="#" class="tl" aria-label="{{b.aria}}" onClick="{{b.go}}"></a><p>{{b.why}}</p><button class="btn solid sm t-head" aria-label="{{b.drinkAria}}" onClick="{{b.go}}">Drink this</button><button class="btn line sm t-head" aria-label="{{b.notAria}}" onClick="{{b.not}}">Not tonight</button></article></sc-for></div></div></div></div></sc-if>
+
+<!-- ================= THE SHEET ================= -->
+<sc-if value="{{sheet.on}}" hint-placeholder-val="{{false}}"><div class="scrim" style="z-index: 25"><button class="scrim-x" aria-label="Close" onClick="{{sheet.close}}"></button><div class="sheet" role="dialog" aria-label="Drink tonight"><span class="grab"></span><div class="sh-h dt"><div class="grow"><h2 class="t-title">Drink tonight</h2><sc-if value="{{sheet.hasSub}}" hint-placeholder-val="{{false}}"><span class="t-cap sub num line1" role="status">{{sheet.sub}}</span></sc-if></div><sc-if value="{{sheet.undoOn}}" hint-placeholder-val="{{false}}"><button class="btn line sm t-head" onClick="{{sheet.undo}}">Undo</button></sc-if></div><sc-if value="{{sheet.some}}" hint-placeholder-val="{{false}}"><div class="picks"><sc-for list="{{picks}}" as="b" hint-placeholder-count="4"><article class="pick"><article class="tile {{b.p}} {{b.cls}}"><span class="ph" aria-hidden="true"><sc-if value="{{b.no}}" hint-placeholder-val="{{false}}"><span class="gl"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="{{b.g}}"></path></svg></span></sc-if><sc-if value="{{b.has}}" hint-placeholder-val="{{false}}"><img src="{{b.ph}}" alt="" draggable="false"></sc-if></span><sc-if value="{{b.hasBadge}}" hint-placeholder-val="{{false}}"><span class="pill t-micro num">{{b.badge}}</span></sc-if><sc-if value="{{b.multi}}" hint-placeholder-val="{{false}}"><span class="cnt t-micro num">{{b.mult}}</span></sc-if><div class="cp"><h3 class="nm clamp2">{{b.n}}</h3><span class="t-cap sub line1">{{b.meta}}</span><sc-if value="{{b.showCel}}" hint-placeholder-val="{{false}}"><span class="where t-cap sub"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3v18M20 3v18M4 9h16M4 15h16M4 21h16M8 9V6M11 9V5M14 15v-3M9 15v-2"></path></svg><span class="line1">{{b.cel}}</span></span></sc-if><sc-if value="{{b.showMk}}" hint-placeholder-val="{{false}}"><span class="t-cap sub line1">{{b.mk}}</span></sc-if><div class="foot"><sc-if value="{{b.rated}}" hint-placeholder-val="{{false}}"><span class="stars" aria-hidden="true"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg><i style="width: {{b.w}}"><svg viewBox="0 2.1 95 19"><path d="M9.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM28.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM47.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM66.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8zM85.5 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"></path></svg></i></span><span class="t-head num">{{b.score}}</span></sc-if></div></div></article><a href="#" class="tl" aria-label="{{b.aria}}" onClick="{{b.go}}"></a><div class="why"><p>{{b.why}}</p><button class="btn solid sm t-head" aria-label="{{b.drinkAria}}" onClick="{{b.go}}">Drink this</button><button class="btn line sm t-head" aria-label="{{b.notAria}}" onClick="{{b.not}}">Not tonight</button></div></article></sc-for></div></sc-if><sc-if value="{{sheet.done}}" hint-placeholder-val="{{false}}"><div class="ef" style="padding: 32px 24px"><span class="ef-disc" aria-hidden="true"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7"></path></svg></span><p class="ef-h">Nothing else tonight</p><button class="btn solid t-head" onClick="{{sheet.again}}">Show them again</button><a href="#" class="btn line t-head">All bottles</a></div></sc-if></div></div></sc-if>
+<sc-if value="{{scr.phone}}" hint-placeholder-val="{{false}}"><div class="sb" aria-hidden="true"><span class="sb-t">9:41</span><span class="sb-i"><svg width="18" height="12" viewBox="0 0 18 12"><rect x="0" y="7.5" width="3" height="4.5" rx="1"></rect><rect x="5" y="5" width="3" height="7" rx="1"></rect><rect x="10" y="2.5" width="3" height="9.5" rx="1"></rect><rect x="15" y="0" width="3" height="12" rx="1"></rect></svg><svg width="16" height="12" viewBox="0 0 16 12"><path d="M8 12l2.6-2.9a3.6 3.6 0 0 0-5.2 0zM3.6 7.1a6.2 6.2 0 0 1 8.8 0l1.5-1.6a8.4 8.4 0 0 0-11.8 0zM.6 3.9a10.6 10.6 0 0 1 14.8 0L16 3.2l-.6-.7A12.6 12.6 0 0 0 .6 2.5L0 3.2z"></path></svg><svg width="27" height="13" viewBox="0 0 27 13"><rect class="bat-o" x=".5" y=".5" width="23" height="12" rx="3.5"></rect><rect x="2" y="2" width="20" height="9" rx="2"></rect><path d="M25 4.5v4a2 2 0 0 0 0-4z"></path></svg></span></div><span class="hind" aria-hidden="true"></span></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"state":{"editor":"enum","options":["three","home","home-one","home-skipped","at-cellar","swapped","two","done","nothing-fits","new-cellar","loading","desktop"],"default":"three"},"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":390,"height":844}}'>
+// Drink-tonight: three picks from what you own, chosen by the note's rule (run here on the
+// fixture's own bottles) and each with one reason the app knows. A row on Home opens a sheet. No AI here.
+// The bottles are the fixture's own (`full`, 2026-12-02): every bottle in the seven cellars Test owns or
+// co-owns, grouped per item and cellar as `CellarItemGroup` groups them. Counts are computed from it.
+// [cellar, kind, name, maker, year, style, stars, favorite, photo, bottles]; a bottle is
+// [days open or null, % left, 0 fine | 1 drink soon | 2 past its best, location, days since it was added]
+const CEL = {"beerfridge": "Garage Beer Fridge", "basement": "Basement Racks", "shelf": "Whisky & Amaro Shelf", "home": "Home Cellar", "pantry": "Coffee & Tea Drawer", "bar": "Bar Cart & Pantry", "lake": "Lake House Fridge"};
+const D = [
+  ["home","wine","Ridge Lytton Springs","Ridge Vineyards","2019","Zinfandel",4.5,1,null,[[null,null,0,"Rack A, row 2",420],[null,null,0,"Rack A, row 2",420]]],
+  ["home","wine","Domaine Tempier Bandol Rouge","Domaine Tempier","2018","Mourvèdre",4.5,0,null,[[null,null,0,"Rack A, row 1",300]]],
+  ["home","wine","Produttori del Barbaresco","Produttori del Barbaresco","2017","Nebbiolo",4,0,null,[[null,null,1,"Rack B, row 1",380]]],
+  ["home","wine","Cloudy Bay Sauvignon Blanc","Cloudy Bay","2023","Sauvignon blanc",3.5,0,null,[[4,40,1,null,60]]],
+  ["home","wine","Dr. Loosen Blue Slate Riesling Kabinett","Dr. Loosen","2021","Riesling",4,0,null,[[null,null,2,"Fridge door",200]]],
+  ["home","wine","Catena Zapata Malbec Argentino","Bodega Catena Zapata","2019","Malbec",4,0,null,[[2,70,0,null,150]]],
+  ["home","wine","Billecart-Salmon Brut Rosé","Billecart-Salmon",null,"Champagne",4.5,0,null,[[1,50,1,null,90]]],
+  ["home","wine","Muga Reserva Rioja","Bodegas Muga","2019","Tempranillo",3.5,0,null,[[null,null,2,"Rack B, row 3",500]]],
+  ["home","wine","Château Guiraud Sauternes","Château Guiraud","2015","Sémillon",null,0,null,[[18,60,1,null,700]]],
+  ["home","wine","Château Musar Rouge","Château Musar","2016","Red blend",4.5,0,null,[[null,null,2,"Rack A, row 3",640]]],
+  ["home","wine","Vietti Barbera d'Asti Tre Vigne","Vietti","2021","Barbera",null,0,null,[[null,null,1,"Rack B, row 2",120]]],
+  ["home","wine","López de Heredia Viña Tondonia Blanco Reserva","R. López de Heredia","2011","Blend",4.5,0,null,[[null,null,2,"Rack C",260]]],
+  ["bar","spirit","Lagavulin 16 Year Old","Lagavulin",null,"Scotch",4.5,1,null,[[400,35,1,null,540]]],
+  ["bar","spirit","Buffalo Trace Kentucky Straight Bourbon","Buffalo Trace Distillery",null,"Bourbon",3.5,0,null,[[280,55,0,null,300]]],
+  ["bar","spirit","Hendrick's Gin","Hendrick's",null,"Gin",null,0,null,[[240,60,0,null,250]]],
+  ["bar","spirit","Del Maguey Vida Mezcal","Del Maguey",null,"Mezcal",null,0,null,[[150,70,0,null,200]]],
+  ["bar","spirit","Campari","Campari",null,"Amaro",3.5,0,null,[[410,25,2,null,420]]],
+  ["bar","spirit","Carpano Antica Formula","Fratelli Branca",null,"Amaro",null,0,null,[[200,45,2,null,220]]],
+  ["bar","spirit","Plantation 3 Stars Rum","Plantation",null,"Rum",null,0,null,[[320,50,0,null,330]]],
+  ["bar","spirit","Fortaleza Blanco Tequila","Tequila Fortaleza",null,"Tequila",4.5,0,null,[[90,80,0,null,160]]],
+  ["bar","spirit","Rittenhouse Straight Rye Whisky","Heaven Hill",null,"Whiskey",null,0,null,[[60,85,0,null,100]]],
+  ["bar","spirit","Redbreast 12 Year Old","Redbreast",null,"Whiskey",4.5,0,null,[[null,null,0,null,30]]],
+  ["bar","spirit","Amaro Montenegro","Montenegro",null,"Amaro",null,0,null,[[250,40,2,null,260]]],
+  ["bar","coffee","Ethiopia Yirgacheffe Kochere","Counter Culture Coffee",null,"Yirgacheffe",4.5,1,null,[[12,45,0,null,20]]],
+  ["bar","coffee","Colombia Huila Geisha","Intelligentsia",null,"Geisha",4.5,0,null,[[6,80,0,null,9]]],
+  ["bar","coffee","Kenya Nyeri Gatomboya AA","Ruby Coffee Roasters",null,"SL28",null,0,null,[[null,null,1,null,40]]],
+  ["bar","tea","Xi Hu Long Jing Dragonwell","Seven Cups",null,"Green tea",4,0,null,[[140,30,1,null,150]]],
+  ["bar","tea","Castleton First Flush Darjeeling","Darjeeling Tea Boutique",null,"Black tea",4.5,0,null,[[90,55,0,null,100]]],
+  ["bar","tea","Yunnan Sheng Pu-erh Cake","Yunnan Sourcing",null,"Pu-erh",null,0,null,[[600,70,1,null,900]]],
+  ["bar","tea","Anxi Tieguanyin Oolong","Seven Cups",null,"Oolong",null,0,null,[[null,null,0,null,70]]],
+  ["bar","sake","Kikusui Funaguchi Nama Genshu","Kikusui Sake Co.",null,"Namazake",null,0,null,[[6,40,1,null,12]]],
+  ["bar","sake","Dassai 45 Junmai Daiginjo","Asahi Shuzo",null,"Junmai daiginjo",4.5,0,null,[[null,null,0,null,45]]],
+  ["lake","beer","Pliny the Elder","Russian River Brewing Company",null,"IPA",4.5,0,null,[[null,null,0,null,30]]],
+  ["lake","beer","Tree House Julius","Tree House Brewing Company",null,"IPA",4.5,0,null,[[null,null,0,null,20]]],
+  ["lake","beer","Hill Farmstead Edward","Hill Farmstead Brewery",null,"Pale ale",4.5,0,null,[[null,null,0,null,50]]],
+  ["lake","beer","Saison Dupont","Brasserie Dupont",null,"Saison",4.5,1,null,[[null,null,1,null,120]]],
+  ["lake","beer","Orval","Brasserie d'Orval",null,"Pale ale",4.5,0,null,[[null,null,2,null,150]]],
+  ["lake","beer","Cantillon Gueuze 100% Lambic Bio","Brasserie Cantillon",null,"Geuze",4.5,0,null,[[null,null,2,"Cellar shelf",400]]],
+  ["lake","beer","Ayinger Celebrator Doppelbock","Privatbrauerei Ayinger",null,"Doppelbock",null,0,null,[[null,null,1,null,60]]],
+  ["lake","beer","Augustiner Lagerbier Hell","Augustiner-Bräu",null,"Helles",null,0,null,[[null,null,0,null,15]]],
+  ["lake","beer","New Glarus Spotted Cow","New Glarus Brewing Co.",null,"Cream ale",3.5,0,null,[[null,null,0,null,10],[null,null,0,null,10]]],
+  ["lake","beer","Founders Breakfast Stout","Founders Brewing Co.",null,"Stout",null,0,null,[[null,null,2,null,200]]],
+  ["lake","beer","3 Floyds Zombie Dust","Three Floyds Brewing",null,"Pale ale",4,0,null,[[null,null,0,null,25]]],
+  ["lake","sake","Kubota Senju Ginjo","Asahi-Shuzo Niigata",null,"Ginjo",null,0,null,[[null,null,0,null,30]]],
+  ["basement","wine","Château Magneau Graves","Château Magneau","2011","Blend",4.5,0,"x_w000",[[null,null,0,"Rack A, row 1",368],[null,null,2,null,535]]],
+  ["basement","wine","Hallowell Cellars Hillside","Hallowell Cellars","2021","Zinfandel",4,0,null,[[null,null,0,null,218],[null,null,0,"Rack D, row 3",181]]],
+  ["basement","wine","Cascina Tessaro Vigna Alta","Cascina Tessaro","2016","Barbera",4,0,null,[[null,null,0,"Rack D, row 1",631],[null,null,2,"Rack D, row 6",237],[null,null,2,null,258]]],
+  ["home","wine","Cascina Tessaro Vigna Alta","Cascina Tessaro","2016","Barbera",4,0,null,[[null,null,0,null,274]]],
+  ["basement","wine","Clos Delorme Vieilles Vignes Cuvée Réservée Lieu-dit Les Grandes Côtes Élevé en Fût de Chêne","Clos Delorme","2024","Sauvignon blanc",4,0,null,[[null,null,1,"Rack C, row 7",225],[null,null,0,null,169]]],
+  ["basement","wine","Norton Reserva Malbec","Bodega Norton","2006","Malbec",3.5,0,"x_w004",[[null,null,0,null,624],[null,null,0,null,283]]],
+  ["home","wine","Norton Reserva Malbec","Bodega Norton","2006","Malbec",3.5,0,"x_w004",[[null,null,0,"Rack A, row 3",690]]],
+  ["basement","wine","Zlatan Otok Zlatan Crljenak","Zlatan Otok","2013","Zinfandel",2.5,0,"x_w008",[[null,null,0,"Rack A, row 2",382]]],
+  ["basement","wine","Viñedos Montalbán Viñas Viejas","Viñedos Montalbán","2019","Mourvèdre",4.5,0,null,[[null,null,0,"Rack B, row 8",688]]],
+  ["home","wine","Viñedos Montalbán Viñas Viejas","Viñedos Montalbán","2019","Mourvèdre",4.5,0,null,[[null,null,0,"Rack D, row 8",496]]],
+  ["basement","wine","Clos Floridène Graves","Clos Floridène","2011","Blend",3,0,"x_w012",[[null,null,2,null,463]]],
+  ["basement","wine","Bodega Arrieta Ladera Norte","Bodega Arrieta","2015","Malbec",5,0,null,[[null,null,0,null,278],[null,null,0,null,153]]],
+  ["basement","wine","Viña Don Francisco Grand Coupage","Viña Don Francisco","1996","Blend",4.5,0,"x_w014",[[null,null,0,"Rack A, row 7",594]]],
+  ["home","wine","Viña Don Francisco Grand Coupage","Viña Don Francisco","1996","Blend",4.5,0,"x_w014",[[null,null,0,null,547]]],
+  ["basement","wine","Weingut Lindenhof Alte Reben","Weingut Lindenhof","2023","Riesling",5,0,null,[[null,null,0,"Rack C, row 6",17],[null,null,0,null,675]]],
+  ["home","wine","Weingut Lindenhof Alte Reben","Weingut Lindenhof","2023","Riesling",5,0,null,[[null,null,0,"Rack C, row 5",652]]],
+  ["basement","wine","Clos Ferrandière Vieilles Vignes","Clos Ferrandière","2024","Sauvignon blanc",5,0,null,[[null,null,0,null,204]]],
+  ["basement","wine","Varenne & Fils Brut Réserve","Varenne & Fils","2024","Champagne",3,0,null,[[null,null,0,"Rack B, row 8",646]]],
+  ["basement","wine","Château Les Arromans Entre-Deux-Mers","Château Les Arromans","2011","Blend",3.5,0,"x_w018",[[null,null,2,"Rack B, row 8",682]]],
+  ["basement","wine","Bodegas Montalbán Reserva Familiar","Bodegas Montalbán","2022","Tempranillo",3,0,null,[[null,null,0,"Rack C, row 4",207]]],
+  ["basement","wine","Clos Brévannes Terrasses du Midi","Clos Brévannes","2025","Sauvignon blanc",3.5,0,null,[[null,null,0,"Rack D, row 2",698]]],
+  ["basement","wine","Finca Valdefrío Alto de la Cruz","Finca Valdefrío","2016","Malbec",3.5,0,null,[[null,null,0,null,11],[null,null,0,"Rack A, row 8",404]]],
+  ["basement","wine","California Square Paso Robles Red Blend","California Square","2012","Red blend",null,0,"x_w022",[[null,null,1,"Rack D, row 5",238]]],
+  ["basement","wine","Château Maucourt Terrasses du Midi","Château Maucourt","2017","Sémillon",3,0,null,[[null,null,0,null,577],[null,null,0,null,198]]],
+  ["home","wine","Château Maucourt Terrasses du Midi","Château Maucourt","2017","Sémillon",3,0,null,[[null,null,0,"Rack A, row 2",268]]],
+  ["basement","wine","Château Kfardane Cuvée des Cèdres","Château Kfardane","2015","Red blend",3.5,0,null,[[null,null,2,"Rack C, row 1",349],[null,null,0,null,584]]],
+  ["home","wine","Château Kfardane Cuvée des Cèdres","Château Kfardane","2015","Red blend",3.5,0,null,[[null,null,0,"Rack A, row 6",198]]],
+  ["basement","wine","Enebral Tinta de Toro","Enebral","2009","Tempranillo",5,0,"x_w028",[[null,null,0,"Rack B, row 7",617],[null,null,1,null,92]]],
+  ["basement","wine","Bodegas Rocamora Alto de la Cruz","Bodegas Rocamora","2023","Blend",4,0,null,[[null,null,0,"Rack A, row 7",469]]],
+  ["basement","wine","Woodward Canyon Dry White Riesling","Woodward Canyon","2006","Riesling",5,0,"x_w030",[[null,null,2,null,489]]],
+  ["basement","wine","Tenuta Marchetti-Orsoni Riserva del Fondatore","Tenuta Marchetti-Orsoni","2020","Nebbiolo",2.5,0,null,[[null,null,0,null,63],[null,null,0,null,369]]],
+  ["basement","wine","Viñedos Rocamora Viñas Viejas","Viñedos Rocamora","2022","Mourvèdre",3.5,0,null,[[null,null,0,"Rack A, row 3",163],[null,null,0,"Rack A, row 8",161]]],
+  ["basement","wine","Barefoot White Zinfandel","Barefoot",null,"Zinfandel",3,0,"x_w034",[[null,null,0,"Rack B, row 4",51]]],
+  ["basement","wine","Château Qanafar Rouge","Château Qanafar",null,"Red blend",null,0,null,[[null,null,0,"Rack C, row 1",414]]],
+  ["basement","wine","Quillan Cellars Hillside","Quillan Cellars","2022","Sauvignon blanc",null,0,null,[[null,null,1,null,447],[null,null,1,"Rack B, row 8",555],[null,null,1,null,304]]],
+  ["basement","wine","Weingut Lindenhof Kabinett trocken","Weingut Lindenhof","2022","Riesling",3.5,0,null,[[null,null,1,"Rack C, row 8",347]]],
+  ["home","wine","Weingut Lindenhof Kabinett trocken","Weingut Lindenhof","2022","Riesling",3.5,0,null,[[null,null,1,null,197]]],
+  ["basement","wine","Tom Thomson White Canoe","","2018","Blend",4,0,"x_w038",[[null,null,2,"Rack D, row 8",667]]],
+  ["basement","wine","Kantina Kokomani Shesh i Zi","Kantina Kokomani","2009","Red",3.5,0,"x_w044",[[null,null,1,null,595],[null,null,0,"Rack A, row 8",13]]],
+  ["basement","wine","Domaine Ferrandière Coteau des Fées","Domaine Ferrandière","2016","Sémillon",null,0,null,[[null,null,1,null,442]]],
+  ["basement","wine","House Red","",null,"Red blend",4,0,"x_w048",[[null,null,1,null,500]]],
+  ["basement","wine","Popov Sauvignon Blanc","Popov",null,"Sauvignon blanc",4.5,0,"x_w050",[[null,null,2,"Rack A, row 2",140]]],
+  ["basement","wine","Château Delorme Les Pierres Hautes","Château Delorme","2013","Sémillon",3.5,0,null,[[null,null,0,"Rack C, row 8",318]]],
+  ["beerfridge","beer","Rock Leopard Step Up Stout","Rock Leopard",null,"Stout",4,0,"x_b001",[[null,null,1,null,31],[null,null,1,null,31],[null,null,1,null,28]]],
+  ["beerfridge","beer","Hay Loft Pale Ale","Driftless Kettle Brewing Company",null,"Pale ale",3.5,0,null,[[null,null,0,null,8],[null,null,0,null,11]]],
+  ["beerfridge","beer","ÆRØ India Pale Ale","ÆRØ",null,"IPA",4.5,0,"x_b003",[[null,null,0,null,11]]],
+  ["beerfridge","beer","Kingfisher Pils","Burnt Orchard Lockworks Brewing Company",null,"Pilsner",5,0,null,[[null,null,0,null,13]]],
+  ["beerfridge","beer","Rothaus Hefe Weizen Zäpfle","Badische Staatsbrauerei Rothaus",null,"Hefeweizen",2.5,0,"x_b005",[[null,null,1,null,28],[null,null,0,null,6]]],
+  ["beerfridge","beer","Wild Plum Flanders Red","Northbound Kettle Brewing Company",null,"Flanders red ale",4.5,0,null,[[null,null,0,null,11]]],
+  ["beerfridge","beer","Nevel Minne","Nevel",null,"Wild beer",null,0,"x_b009",[[null,null,0,null,17]]],
+  ["beerfridge","beer","Snow Day Hefeweizen","Driftless Lockworks Brewing Company",null,"Hefeweizen",null,0,null,[[null,null,1,null,36]]],
+  ["beerfridge","beer","Morning Fog Wild Ale","Ironweed Lockworks Brewing Company",null,"Wild beer",3,0,null,[[null,null,1,null,31]]],
+  ["beerfridge","beer","Draught Pils","",null,"Pilsner",4,0,"x_b015",[[null,null,0,null,25],[null,null,2,null,127]]],
+  ["home","beer","Draught Pils","",null,"Pilsner",4,0,"x_b015",[[null,null,2,null,216]]],
+  ["beerfridge","beer","Wheat Beer on Draught","",null,"Hefeweizen",null,0,"x_b019",[[null,null,0,null,2]]],
+  ["beerfridge","beer","Slow Ferry","Driftless Signal Brewing Company",null,"Cream ale",4,0,"x_b021",[[null,null,0,null,3]]],
+  ["beerfridge","beer","Draught Stout","",null,"Stout",3,0,"x_b023",[[null,null,1,null,29],[null,null,1,null,29],[null,null,0,null,24]]],
+  ["beerfridge","beer","Fence Line Hefeweizen","Tall Pines Barn Brewing Company",null,"Hefeweizen",3,0,null,[[null,null,0,null,14]]],
+  ["beerfridge","beer","Petrus Oud Bruin","Petrus",null,"Oud bruin",4.5,0,"x_b025",[[null,null,1,null,31]]],
+  ["home","beer","Petrus Oud Bruin","Petrus",null,"Oud bruin",4.5,0,"x_b025",[[null,null,0,null,7]]],
+  ["beerfridge","beer","Slow Ferry Helles","Tall Pines Ferry Brewing Company",null,"Helles",4,0,null,[[null,null,2,null,308],[null,null,0,null,19],[null,null,1,null,115]]],
+  ["beerfridge","beer","Cut Bank Hefeweizen","Ridgeback Ferry Brewery",null,"Hefeweizen",3.5,0,null,[[null,null,1,null,29]]],
+  ["beerfridge","beer","Dog Days","Quiet Barn Brewing Company",null,"Witbier",5,0,null,[[null,null,0,null,21],[null,null,1,null,38]]],
+  ["home","beer","Dog Days","Quiet Barn Brewing Company",null,"Witbier",5,0,null,[[null,null,0,null,19]]],
+  ["beerfridge","beer","Night Swim Hefeweizen","Northbound Barn Brewing Company",null,"Hefeweizen",3,0,null,[[null,null,2,null,188],[null,null,0,null,22],[null,null,0,null,7]]],
+  ["beerfridge","beer","Coopers Best Extra Stout","Coopers Brewery",null,"Stout",4.5,0,"x_b031",[[null,null,1,null,38]]],
+  ["beerfridge","beer","Back Forty Wild Ale","Little Otter Lockworks Brewery",null,"Wild beer",3,0,null,[[null,null,0,null,12]]],
+  ["beerfridge","beer","Porch Light","Copper Kettle Brewing Company",null,"Pilsner",4,0,null,[[null,null,0,null,18],[null,null,0,null,24]]],
+  ["beerfridge","beer","Wunderbraeu Helles","Wunderbraeu",null,"Helles",3.5,0,"x_b035",[[null,null,1,null,35]]],
+  ["beerfridge","beer","Pocket Change","Ridgeback Barn Brewing Company",null,"Hefeweizen",3.5,0,null,[[null,null,0,null,2],[null,null,0,null,17]]],
+  ["beerfridge","beer","Pocket Change Wild Ale","Saltmarsh Foundry Brewing Company",null,"Wild beer",4,0,null,[[null,null,0,null,8]]],
+  ["beerfridge","beer","Corn Moon Wit","Copper Lockworks Brewing Company",null,"Witbier",4.5,0,null,[[null,null,0,null,4],[null,null,1,null,30],[null,null,0,null,15]]],
+  ["beerfridge","beer","Bellegems Bruin","",null,"Oud bruin",3.5,0,"x_b041",[[null,null,2,null,315],[null,null,0,null,19]]],
+  ["beerfridge","beer","Morning Fog","Northbound Kettle Brewing Company",null,"Pilsner",4.5,0,null,[[null,null,0,null,11]]],
+  ["beerfridge","beer","Sleeper Car Doppelbock","Saltmarsh Ferry Brewing Company",null,"Doppelbock",5,0,null,[[null,null,0,null,24],[null,null,0,null,6]]],
+  ["beerfridge","beer","Głoger Wilczy Dół","Głoger",null,"Pale ale",null,0,"x_b047",[[null,null,1,null,40]]],
+  ["beerfridge","beer","Brass Lantern Pale Ale","Ironweed Kettle Brewing Company",null,"Pale ale",3,0,null,[[null,null,2,null,123]]],
+  ["beerfridge","beer","Hay Loft Pils","Ironweed Kettle Brewing Company",null,"Pilsner",4,0,null,[[null,null,1,null,30]]],
+  ["beerfridge","beer","Boon Oude Geuze Mariage Parfait","Boon",null,"Geuze",null,0,"x_b051",[[null,null,1,null,38]]],
+  ["beerfridge","beer","Old Glory Hefeweizen","Lantern Signal Brewing Company",null,"Hefeweizen",3,0,null,[[null,null,1,null,36]]],
+  ["beerfridge","beer","Dog Days Pale Ale","Ironweed Signal Brewing Company",null,"Pale ale",3,0,null,[[null,null,1,null,40]]],
+  ["beerfridge","beer","Vogelsberger Naturbursche Helles","Vogelsberger",null,"Helles",4,0,"x_b059",[[null,null,1,null,41]]],
+  ["shelf","spirit","Tres Cerros Tequila Reposado","Tres Cerros",null,"Tequila",5,0,null,[[4,60,0,null,324]]],
+  ["shelf","spirit","Casa Valdefrío Tequila Añejo","Casa Valdefrío",null,"Tequila",3,0,"x_s001",[[null,null,0,null,405]]],
+  ["shelf","spirit","Bellacqua Amaro Riserva","Bellacqua",null,"Amaro",2.5,0,null,[[null,null,0,null,251],[null,null,0,null,390],[null,null,0,null,548]]],
+  ["shelf","spirit","Ron Zacapa Centenario XO","Ron Zacapa",null,"Rum",2.5,0,"x_s003",[[2,80,0,null,573],[null,null,0,null,435]]],
+  ["shelf","spirit","Ardcraig 8 Year Old Single Malt Sherry Cask","Ardcraig",null,"Scotch",4,0,null,[[7,40,0,null,198]]],
+  ["shelf","spirit","Corralejo Reposado","Tequila Corralejo",null,"Tequila",5,0,"x_s007",[[7,40,0,null,70]]],
+  ["shelf","spirit","Saltmarsh Dry Gin Navy Strength","Saltmarsh",null,"Gin",3,0,null,[[null,null,0,null,210]]],
+  ["shelf","spirit","Pinebluff 18 Year Old Straight Rye Bottled in Bond","Pinebluff",null,"Whiskey",3.5,0,null,[[null,null,0,null,442]]],
+  ["shelf","spirit","Corralejo Blanco","Tequila Corralejo",null,"Tequila",null,0,"x_s013",[[null,null,0,null,63]]],
+  ["home","spirit","Corralejo Blanco","Tequila Corralejo",null,"Tequila",null,0,"x_s013",[[null,null,0,null,384]]],
+  ["shelf","spirit","Black Heron Straight Rye","Black Heron",null,"Whiskey",5,0,null,[[null,null,0,null,686]]],
+  ["shelf","spirit","Fratelli Tessaro Amaro Riserva","Fratelli Tessaro",null,"Amaro",4,0,"x_s015",[[3,25,0,null,690]]],
+  ["shelf","spirit","Ardcraig 15 Year Old Single Malt Cask Strength","Ardcraig",null,"Scotch",null,0,null,[[1,60,0,null,298],[null,null,0,null,426],[null,null,0,null,346]]],
+  ["shelf","spirit","Kilbrannon 10 Year Old Single Pot Still","Kilbrannon",null,"Whiskey",5,0,null,[[null,null,0,null,76],[null,null,0,null,365]]],
+  ["shelf","spirit","Black Heron 18 Year Old Straight Rye","Black Heron",null,"Whiskey",2.5,0,null,[[null,null,0,null,237]]],
+  ["shelf","spirit","Kentucky Bourbon","",null,"Bourbon",null,0,"x_s023",[[2,80,0,null,450]]],
+  ["shelf","spirit","Ballycroft 12 Year Old Single Pot Still Sherry Cask","Ballycroft",null,"Whiskey",null,0,null,[[null,null,0,null,595],[9,80,0,null,332]]],
+  ["shelf","spirit","Glen Ostavel 15 Year Old Single Malt Port Finish","Glen Ostavel",null,"Scotch",4,0,null,[[null,null,0,null,89],[null,null,0,null,324]]],
+  ["shelf","spirit","Kasser's 51 American Whiskey","Kasser Distillers Products Corp.",null,"Whiskey",3,0,"x_s027",[[null,null,0,null,470],[null,null,0,null,386]]],
+  ["shelf","spirit","Old Lockworks 8 Year Old Straight Bourbon Single Barrel","Old Lockworks",null,"Bourbon",null,0,null,[[null,null,0,null,424]]],
+  ["home","spirit","Old Lockworks 8 Year Old Straight Bourbon Single Barrel","Old Lockworks",null,"Bourbon",null,0,null,[[3,60,0,null,147]]],
+  ["shelf","spirit","Chattanooga Whiskey 1816 Reserve","Chattanooga Whiskey Co.",null,"Whiskey",4.5,0,"x_s029",[[6,80,0,null,580]]],
+  ["pantry","coffee","Nariño Finca El Mirador","Lantern Coffee Roasters",null,"Geisha",4,0,null,[[5,25,0,null,23]]],
+  ["pantry","coffee","Victor Allen's Morning Blend","Victor Allen's",null,"Geisha",4.5,0,"x_c001",[[null,null,2,null,39]]],
+  ["pantry","coffee","Kirinyaga Finca La Ladera","Morning Signal",null,"SL28",3.5,0,null,[[null,null,2,null,67]]],
+  ["pantry","coffee","Panera Bread Light Roast","Panera Bread",null,"Bourbon",4,0,"x_c007",[[6,10,0,null,14]]],
+  ["pantry","coffee","Aceh Finca La Ladera","Morning Signal",null,"Sumatra",4.5,0,null,[[2,60,0,null,267]]],
+  ["pantry","coffee","Gold Emblem French Vanilla","Gold Emblem",null,"Sumatra",4,0,"x_c009",[[null,null,2,null,34]]],
+  ["pantry","coffee","Guji Hambela Small Holders Lot","Ostavel & Sons Roasting Co.",null,"Yirgacheffe",null,0,null,[[null,null,1,null,13],[null,null,1,null,15],[null,null,1,null,9]]],
+  ["pantry","coffee","Guji Hambela Finca La Ladera","Ostavel & Sons Roasting Co.",null,"Yirgacheffe",4.5,0,null,[[null,null,2,null,33],[null,null,1,null,3]]],
+  ["beerfridge","sake","Mizuhara Tokubetsu Honjozo Hatsuhi","Mizuhara Shuzo",null,"Tokubetsu honjozo",2.5,0,null,[[null,null,0,null,23]]],
+  ["beerfridge","sake","Hoshizora Tokubetsu Honjozo Yukidoke","Hoshizora Shuzo",null,"Tokubetsu honjozo",3,0,null,[[null,null,0,null,11]]],
+  ["beerfridge","sake","Hoshizora Tokubetsu Honjozo Kawaishi","Hoshizora Shuzo",null,"Tokubetsu honjozo",4,0,null,[[null,null,1,null,198]]],
+  ["beerfridge","sake","Tsukinoya Junmai Daiginjo Aki no Tsuki","Tsukinoya Shuzo",null,"Junmai daiginjo",4,0,null,[[null,null,0,null,17]]],
+  ["beerfridge","sake","Hoshizora Nama Genshu Yukidoke","Hoshizora Shuzo",null,"Namazake",5,0,null,[[null,null,1,null,12]]],
+  ["beerfridge","sake","Mizuhara Tokubetsu Honjozo Kawaishi","Mizuhara Shuzo",null,"Tokubetsu honjozo",4.5,0,null,[[null,null,0,null,34]]],
+  ["pantry","tea","Shaded Gyokuro, 2025 Harvest","Quiet Leaf Tea Co.",null,"Green tea",4.5,0,null,[[null,null,0,null,33],[null,null,0,null,22]]],
+  ["pantry","tea","Shaded Gyokuro, 2024 Harvest","Hillside Tea Traders",null,"Green tea",4,0,null,[[null,null,0,null,26]]],
+  ["pantry","tea","Shaded Gyokuro, 2023 Harvest","Paper Lantern Teas",null,"Green tea",3.5,0,null,[[null,null,0,null,13],[null,null,0,null,12]]],
+  ["pantry","tea","Shaded Gyokuro, 2022 Harvest","Quiet Leaf Tea Co.",null,"Green tea",5,0,null,[[null,null,0,null,34],[null,null,0,null,41],[null,null,1,null,274]]],
+  ["pantry","tea","Second Flush Estate Black, 2023 Harvest","Paper Lantern Teas",null,"Black tea",5,0,null,[[null,null,0,null,30]]],
+  ["home","tea","Second Flush Estate Black, 2023 Harvest","Paper Lantern Teas",null,"Black tea",5,0,null,[[null,null,0,null,10]]],
+  ["pantry","tea","Second Flush Estate Black, 2022 Harvest","Hillside Tea Traders",null,"Black tea",null,0,null,[[null,null,0,null,34],[7,40,0,null,25],[null,null,0,null,28]]],
+  ["pantry","tea","Dark Roast Oolong","",null,"Black tea",4,0,"x_t008",[[null,null,0,null,17]]]
+];
+const KIND = { beer: 'Beer', wine: 'Wine', spirit: 'Spirit', coffee: 'Coffee', tea: 'Tea', sake: 'Sake' };
+const G = {
+  beer: 'M5 7h10v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2zM15 10h2.5a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H15M8.5 11v5M11.5 11v5M5 7a2.5 2.5 0 0 1 2.5-3h5A2.5 2.5 0 0 1 15 7',
+  wine: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7',
+  spirit: 'M10 2h4v4l2 3v12a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9l2-3z',
+  coffee: 'M5 8h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 9h1.5a2.5 2.5 0 0 1 0 5H16M4 21h13',
+  tea: 'M5 9h11v4a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 10h1.5a2 2 0 0 1 0 4H16M4 21h13M9 3.5c0 1.5 1.5 1.5 1.5 3M12.5 3.5c0 1.5 1.5 1.5 1.5 3',
+  sake: 'M5 8h14l-2 11H7zM5 8l2-3h10l2 3'
+};
+const word = (n) => n + (n === 1 ? ' bottle' : ' bottles');
+const badge = (bs) => {
+  const n = bs.length, open = bs.filter((b) => b[0] != null), due = bs.filter((b) => b[2]);
+  if (n === 1) {
+    const b = bs[0], w = b[2] === 2 ? 'Past its best' : b[2] === 1 ? 'Drink soon' : b[0] != null ? 'Open' : '';
+    return w ? w + (b[0] != null ? ' · ' + b[1] + '%' : '') : '';
+  }
+  if (open.length) return open.length + ' of ' + n + ' open · ' + open[0][1] + '%';
+  if (!due.length) return '';
+  if (due.length < n) return due.length + ' of ' + n + ' to drink soon';
+  return due.every((b) => b[2] === 2) ? 'Past its best' : 'Drink soon';
+};
+// A tile's third line is its cellar, so a name that doesn't carry its maker says the maker beside the style
+const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae');
+const TRADE = /^(the|and|company|brewing|brewery|brouwerij|brauerei|winery|wines|vineyards?|estates?|distillery|distillers|cellars|roasters|coffee|teas?|bodegas?|domaine|chateau|weingut|cantina|sake|shuzo|house|works)$/;
+const nameless = (n, mk) => {
+  const inName = ' ' + plain(n).replace(/[^a-z0-9]+/g, ' ') + ' ';
+  return !!mk && !plain(mk).split(/[^a-z0-9]+/).some((w) => w.length > 2 && !TRADE.test(w) && inName.includes(w));
+};
+const ALL = D.map((r, i) => {
+  const [ck, t, n, mk, yr, va, st, fav, ph, bs] = r;
+  const due = badge(bs);
+  return { i, ck, t, n, mk, st, bs, count: bs.length, cel: CEL[ck], kind: KIND[t], g: G[t], ph: ph ? '../photos/' + ph + '.jpg' : '', has: !!ph, no: !ph,
+    p: ph ? 'p' : '', meta: [t === 'wine' ? yr || 'NV' : '', va].filter(Boolean).join(' · '), metaMk: [t === 'wine' ? yr || 'NV' : '', va, nameless(n, mk) ? mk : ''].filter(Boolean).join(' · '), badge: due, hasBadge: !!due, multi: bs.length > 1, mult: '×' + bs.length,
+    rated: st != null, score: st == null ? '' : st.toFixed(1), w: st == null ? '0px' : (st * 15) + 'px', heart: fav ? 'on' : '', fav: !!fav, loc: bs[0][3] || '',
+    favAria: (fav ? 'Remove ' + n + ' from favorites' : 'Favorite ' + n), aria: [n, CEL[ck], due, st == null ? '' : 'your stars ' + st].filter(Boolean).join(', ') };
+});
+const NAME = new Intl.Collator('en', { sensitivity: 'base', numeric: true });
+const byName = (a, b) => NAME.compare(a.n, b.n);
+const total = (list) => list.reduce((n, e) => n + e.count, 0);
+// Open on: a group shows only its open bottles, so its badge and count are theirs
+const opened = (list) => list.map((e) => ({ ...e, bs: e.bs.filter((b) => b[0] != null) })).filter((e) => e.bs.length)
+  .map((e) => ({ ...e, count: e.bs.length, badge: badge(e.bs), hasBadge: true, multi: e.bs.length > 1, mult: '×' + e.bs.length }));
+// [tile, item, name, cellar, kind, days open, days once open, days to its date, whose date, its kind for the rule of thumb, stars, days owned, date, % left]
+const FACTS = [[0,"w_ridge","Ridge Lytton Springs","home","wine",null,null,761,null,null,4.5,420,"2029-01-01",null],
+[1,"w_tempier","Domaine Tempier Bandol Rouge","home","wine",null,null,395,null,null,4.5,300,"2028-01-01",null],
+[2,"w_barbaresco","Produttori del Barbaresco","home","wine",null,null,45,"user","red wine",4,380,"2027-01-16",null],
+[3,"w_cloudy","Cloudy Bay Sauvignon Blanc","home","wine",4,[3,5],null,null,"white wine",3.5,60,null,40],
+[5,"w_catena","Catena Zapata Malbec Argentino","home","wine",2,null,null,null,null,4,150,null,70],
+[6,"w_billecart","Billecart-Salmon Brut Rosé","home","wine",1,[1,3],null,null,"sparkling wine",4.5,90,null,50],
+[8,"w_guiraud","Château Guiraud Sauternes","home","wine",18,[7,28],null,null,"dessert wine",null,700,null,60],
+[10,"w_vietti","Vietti Barbera d'Asti Tre Vigne","home","wine",null,null,70,"user","red wine",null,120,"2027-02-10",null],
+[12,"s_lagavulin","Lagavulin 16 Year Old","bar","spirit",400,[365,730],null,null,"Scotch",4.5,540,null,35],
+[19,"s_fortaleza","Fortaleza Blanco Tequila","bar","spirit",90,null,null,null,null,4.5,160,null,80],
+[21,"s_redbreast","Redbreast 12 Year Old","bar","spirit",null,null,null,null,null,4.5,30,null,null],
+[30,"k_funaguchi","Kikusui Funaguchi Nama Genshu","bar","sake",6,[3,7],null,null,"namazake",null,12,null,40],
+[31,"k_dassai","Dassai 45 Junmai Daiginjo","bar","sake",null,null,137,null,null,4.5,45,"2027-04-18",null],
+[32,"b_pliny","Pliny the Elder","lake","beer",null,null,142,null,null,4.5,30,"2027-04-23",null],
+[33,"b_julius","Tree House Julius","lake","beer",null,null,156,null,null,4.5,20,"2027-05-07",null],
+[34,"b_edward","Hill Farmstead Edward","lake","beer",null,null,111,null,null,4.5,50,"2027-03-23",null],
+[35,"b_dupont","Saison Dupont","lake","beer",null,null,2,"typical","beer",4.5,120,"2026-12-04",null],
+[38,"b_celebrator","Ayinger Celebrator Doppelbock","lake","beer",null,null,63,"typical","beer",null,60,"2027-02-03",null],
+[42,"b_zombie","3 Floyds Zombie Dust","lake","beer",null,null,147,null,null,4,25,"2027-04-28",null],
+[44,"x_w000","Château Magneau Graves","basement","wine",null,null,700,null,null,4.5,368,"2028-11-01",null],
+[45,"x_w001","Hallowell Cellars Hillside","basement","wine",null,null,1491,null,null,4,218,"2031-01-01",null],
+[45,"x_w001","Hallowell Cellars Hillside","basement","wine",null,null,1491,null,null,4,181,"2031-01-01",null],
+[46,"x_w002","Cascina Tessaro Vigna Alta","basement","wine",null,null,1100,null,null,4,631,"2029-12-06",null],
+[47,"x_w002","Cascina Tessaro Vigna Alta","home","wine",null,null,700,null,null,4,274,"2028-11-01",null],
+[48,"x_w003","Clos Delorme Vieilles Vignes Cuvée Réservée Lieu-dit Les Grandes Côtes Élevé en Fût de Chêne","basement","wine",null,null,45,"user","white wine",4,225,"2027-01-16",null],
+[48,"x_w003","Clos Delorme Vieilles Vignes Cuvée Réservée Lieu-dit Les Grandes Côtes Élevé en Fût de Chêne","basement","wine",null,null,400,null,null,4,169,"2028-01-06",null],
+[52,"x_w010","Viñedos Montalbán Viñas Viejas","basement","wine",null,null,761,null,null,4.5,688,"2029-01-01",null],
+[53,"x_w010","Viñedos Montalbán Viñas Viejas","home","wine",null,null,761,null,null,4.5,496,"2029-01-01",null],
+[55,"x_w013","Bodega Arrieta Ladera Norte","basement","wine",null,null,400,null,null,5,278,"2028-01-06",null],
+[55,"x_w013","Bodega Arrieta Ladera Norte","basement","wine",null,null,120,null,null,5,153,"2027-04-01",null],
+[56,"x_w014","Viña Don Francisco Grand Coupage","basement","wine",null,null,120,null,null,4.5,594,"2027-04-01",null],
+[57,"x_w014","Viña Don Francisco Grand Coupage","home","wine",null,null,1100,null,null,4.5,547,"2029-12-06",null],
+[58,"x_w015","Weingut Lindenhof Alte Reben","basement","wine",null,null,700,null,null,5,17,"2028-11-01",null],
+[58,"x_w015","Weingut Lindenhof Alte Reben","basement","wine",null,null,395,null,null,5,675,"2028-01-01",null],
+[59,"x_w015","Weingut Lindenhof Alte Reben","home","wine",null,null,400,null,null,5,652,"2028-01-06",null],
+[60,"x_w016","Clos Ferrandière Vieilles Vignes","basement","wine",null,null,120,null,null,5,204,"2027-04-01",null],
+[66,"x_w022","California Square Paso Robles Red Blend","basement","wine",null,null,45,"user","red wine",null,238,"2027-01-16",null],
+[71,"x_w028","Enebral Tinta de Toro","basement","wine",null,null,400,null,null,5,617,"2028-01-06",null],
+[71,"x_w028","Enebral Tinta de Toro","basement","wine",null,null,45,"user","red wine",5,92,"2027-01-16",null],
+[72,"x_w029","Bodegas Rocamora Alto de la Cruz","basement","wine",null,null,400,null,null,4,469,"2028-01-06",null],
+[78,"x_w036","Quillan Cellars Hillside","basement","wine",null,null,30,"typical","white wine",null,447,"2027-01-01",null],
+[78,"x_w036","Quillan Cellars Hillside","basement","wine",null,null,30,"typical","white wine",null,555,"2027-01-01",null],
+[78,"x_w036","Quillan Cellars Hillside","basement","wine",null,null,30,"typical","white wine",null,304,"2027-01-01",null],
+[79,"x_w037","Weingut Lindenhof Kabinett trocken","basement","wine",null,null,30,"typical","white wine",3.5,347,"2027-01-01",null],
+[80,"x_w037","Weingut Lindenhof Kabinett trocken","home","wine",null,null,45,"user","white wine",3.5,197,"2027-01-16",null],
+[82,"x_w044","Kantina Kokomani Shesh i Zi","basement","wine",null,null,45,"user","red wine",3.5,595,"2027-01-16",null],
+[83,"x_w045","Domaine Ferrandière Coteau des Fées","basement","wine",null,null,45,"user","dessert wine",null,442,"2027-01-16",null],
+[84,"x_w048","House Red","basement","wine",null,null,45,"user",null,4,500,"2027-01-16",null],
+[87,"x_b001","Rock Leopard Step Up Stout","beerfridge","beer",null,null,89,"typical","beer",4,31,"2027-03-01",null],
+[87,"x_b001","Rock Leopard Step Up Stout","beerfridge","beer",null,null,92,"typical","beer",4,28,"2027-03-04",null],
+[89,"x_b003","ÆRØ India Pale Ale","beerfridge","beer",null,null,109,null,null,4.5,11,"2027-03-21",null],
+[90,"x_b004","Kingfisher Pils","beerfridge","beer",null,null,107,null,null,5,13,"2027-03-19",null],
+[92,"x_b008","Wild Plum Flanders Red","beerfridge","beer",null,null,109,null,null,4.5,11,"2027-03-21",null],
+[94,"x_b010","Snow Day Hefeweizen","beerfridge","beer",null,null,87,"typical","beer",null,36,"2027-02-27",null],
+[95,"x_b012","Morning Fog Wild Ale","beerfridge","beer",null,null,89,"typical","beer",3,31,"2027-03-01",null],
+[96,"x_b015","Draught Pils","beerfridge","beer",null,null,95,null,null,4,25,"2027-03-07",null],
+[99,"x_b021","Slow Ferry","beerfridge","beer",null,null,117,null,null,4,3,"2027-03-29",null],
+[100,"x_b023","Draught Stout","beerfridge","beer",null,null,91,"typical","beer",3,29,"2027-03-03",null],
+[102,"x_b025","Petrus Oud Bruin","beerfridge","beer",null,null,89,"typical","beer",4.5,31,"2027-03-01",null],
+[103,"x_b025","Petrus Oud Bruin","home","beer",null,null,113,null,null,4.5,7,"2027-03-25",null],
+[104,"x_b026","Slow Ferry Helles","beerfridge","beer",null,null,101,null,null,4,19,"2027-03-13",null],
+[104,"x_b026","Slow Ferry Helles","beerfridge","beer",null,null,7,"typical","beer",4,115,"2026-12-09",null],
+[105,"x_b027","Cut Bank Hefeweizen","beerfridge","beer",null,null,91,"typical","beer",3.5,29,"2027-03-03",null],
+[106,"x_b028","Dog Days","beerfridge","beer",null,null,99,null,null,5,21,"2027-03-11",null],
+[106,"x_b028","Dog Days","beerfridge","beer",null,null,85,"typical","beer",5,38,"2027-02-25",null],
+[107,"x_b028","Dog Days","home","beer",null,null,101,null,null,5,19,"2027-03-13",null],
+[109,"x_b031","Coopers Best Extra Stout","beerfridge","beer",null,null,85,"typical","beer",4.5,38,"2027-02-25",null],
+[111,"x_b034","Porch Light","beerfridge","beer",null,null,102,null,null,4,18,"2027-03-14",null],
+[111,"x_b034","Porch Light","beerfridge","beer",null,null,96,null,null,4,24,"2027-03-08",null],
+[112,"x_b035","Wunderbraeu Helles","beerfridge","beer",null,null,88,"typical","beer",3.5,35,"2027-02-28",null],
+[114,"x_b039","Pocket Change Wild Ale","beerfridge","beer",null,null,112,null,null,4,8,"2027-03-24",null],
+[115,"x_b040","Corn Moon Wit","beerfridge","beer",null,null,116,null,null,4.5,4,"2027-03-28",null],
+[115,"x_b040","Corn Moon Wit","beerfridge","beer",null,null,90,"typical","beer",4.5,30,"2027-03-02",null],
+[115,"x_b040","Corn Moon Wit","beerfridge","beer",null,null,105,null,null,4.5,15,"2027-03-17",null],
+[117,"x_b042","Morning Fog","beerfridge","beer",null,null,109,null,null,4.5,11,"2027-03-21",null],
+[118,"x_b044","Sleeper Car Doppelbock","beerfridge","beer",null,null,96,null,null,5,24,"2027-03-08",null],
+[118,"x_b044","Sleeper Car Doppelbock","beerfridge","beer",null,null,114,null,null,5,6,"2027-03-26",null],
+[119,"x_b047","Głoger Wilczy Dół","beerfridge","beer",null,null,83,"typical","beer",null,40,"2027-02-23",null],
+[121,"x_b050","Hay Loft Pils","beerfridge","beer",null,null,90,"typical","beer",4,30,"2027-03-02",null],
+[122,"x_b051","Boon Oude Geuze Mariage Parfait","beerfridge","beer",null,null,85,"typical","beer",null,38,"2027-02-25",null],
+[123,"x_b054","Old Glory Hefeweizen","beerfridge","beer",null,null,87,"typical","beer",3,36,"2027-02-27",null],
+[124,"x_b055","Dog Days Pale Ale","beerfridge","beer",null,null,83,"typical","beer",3,40,"2027-02-23",null],
+[125,"x_b059","Vogelsberger Naturbursche Helles","beerfridge","beer",null,null,82,"typical","beer",4,41,"2027-02-22",null],
+[126,"x_s000","Tres Cerros Tequila Reposado","shelf","spirit",4,null,null,null,null,5,324,null,60],
+[130,"x_s006","Ardcraig 8 Year Old Single Malt Sherry Cask","shelf","spirit",7,null,null,null,null,4,198,null,40],
+[131,"x_s007","Corralejo Reposado","shelf","spirit",7,null,null,null,null,5,70,null,40],
+[136,"x_s014","Black Heron Straight Rye","shelf","spirit",null,null,null,null,null,5,686,null,null],
+[137,"x_s015","Fratelli Tessaro Amaro Riserva","shelf","spirit",3,null,null,null,null,4,690,null,25],
+[139,"x_s018","Kilbrannon 10 Year Old Single Pot Still","shelf","spirit",null,null,null,null,null,5,76,null,null],
+[139,"x_s018","Kilbrannon 10 Year Old Single Pot Still","shelf","spirit",null,null,null,null,null,5,365,null,null],
+[143,"x_s026","Glen Ostavel 15 Year Old Single Malt Port Finish","shelf","spirit",null,null,null,null,null,4,89,null,null],
+[143,"x_s026","Glen Ostavel 15 Year Old Single Malt Port Finish","shelf","spirit",null,null,null,null,null,4,324,null,null],
+[147,"x_s029","Chattanooga Whiskey 1816 Reserve","shelf","spirit",6,null,null,null,null,4.5,580,null,80],
+[158,"x_k004","Hoshizora Tokubetsu Honjozo Kawaishi","beerfridge","sake",null,null,78,"typical","tokubetsu honjozo",4,198,"2027-02-18",null],
+[159,"x_k005","Tsukinoya Junmai Daiginjo Aki no Tsuki","beerfridge","sake",null,null,164,null,null,4,17,"2027-05-15",null],
+[160,"x_k006","Hoshizora Nama Genshu Yukidoke","beerfridge","sake",null,null,80,"typical","namazake",5,12,"2027-02-20",null],
+[161,"x_k009","Mizuhara Tokubetsu Honjozo Kawaishi","beerfridge","sake",null,null,239,null,null,4.5,34,"2027-07-29",null]].map(([i, item, name, ck, t, open, win, until, src, label, stars, owned, date, left]) => ({ i, item, name, ck, t, open, win, until, src, label, stars, owned, date, left, past: false, young: false }));
+// The rule, as the note states it. A candidate is one bottle:
+// { item, name, ck, t, open: days open | null, win: [from, until] days once open | null, past, until: days to its
+//   sealed date | null, src: 'user' | 'typical', young: its window has not opened, stars, owned: days }
+const OPEN_DAYS = 14, CLOSING_DAYS = 91, STARS_MIN = 4; // CLOSING is Drink soon's three months
+const reasonOf = (b) => {
+  if (b.past || b.young || b.t === 'coffee' || b.t === 'tea') return null;
+  if (b.open != null && b.win && b.open >= b.win[0] && b.win[1] - b.open <= OPEN_DAYS) return { group: 'open', key: b.win[1] - b.open };
+  if (b.open == null && b.until != null && b.until <= CLOSING_DAYS) return { group: 'closing', key: b.until };
+  if ((b.stars || 0) >= STARS_MIN) return { group: 'stars', key: -b.stars };
+  return null;
+};
+const GROUPS = ['open', 'closing', 'stars'];
+const cmp = (a, b) => a.why.key - b.why.key || (b.stars || 0) - (a.stars || 0) || b.owned - a.owned || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0);
+// every candidate, one per item, in its group's order
+const candidates = (bottles, skipped) => {
+  const best = new Map();
+  for (const b of bottles) {
+    const why = reasonOf(b);
+    if (!why || skipped.includes(b.item)) continue;
+    const c = { ...b, why }, had = best.get(b.item);
+    const rank = (x) => (x.open != null ? 0 : 3) + GROUPS.indexOf(x.why.group);
+    if (!had || rank(c) < rank(had) || (rank(c) === rank(had) && cmp(c, had) < 0)) best.set(b.item, c);
+  }
+  return [...best.values()].sort((a, b) => GROUPS.indexOf(a.why.group) - GROUPS.indexOf(b.why.group) || cmp(a, b));
+};
+// one from each group in turn; a third of the first two's kind waits while another kind fits
+const fill = (list, picks, from) => {
+  const left = list.filter((c) => !picks.some((p) => p && p.item === c.item));
+  const kinds = picks.filter(Boolean).map((p) => p.t);
+  const full = kinds.length === 2 && kinds[0] === kinds[1] ? kinds[0] : '';
+  const order = GROUPS.slice(from).concat(GROUPS.slice(0, from));
+  for (const skip of full ? [full, ''] : ['']) for (const g of order) {
+    const hit = left.find((c) => c.why.group === g && c.t !== skip);
+    if (hit) return hit;
+  }
+  return null;
+};
+const threePicks = (list) => {
+  const picks = [];
+  for (let i = 0; i < 3; i++) { const p = fill(list, picks, i); if (p) picks.push(p); }
+  return picks;
+};
+// "Not tonight": the other two stay where they are, and the next of the same reason, or the next reason, takes the slot
+const swapped = (list, picks, slot) => {
+  const keep = picks.map((p, i) => (i === slot ? null : p));
+  const next = fill(list, keep, GROUPS.indexOf(picks[slot].why.group));
+  return next ? keep.map((p) => p || next) : keep.filter(Boolean);
+};
+
+// The words for a reason. Each says what the tile doesn't: the stars are on the tile, so a rating says how long you've had it.
+const day = (d) => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+const span = (d) => (d < 14 ? 'a week' : d < 60 ? Math.floor(d / 7) + ' weeks' : d < 330 ? Math.round(d / 30.4) + ' months'
+  : ((y) => (Math.abs(y - Math.round(y)) < 0.05 ? '' : y > Math.round(y) ? 'over ' : 'almost ') + (Math.round(y) === 1 ? 'a year' : Math.round(y) + ' years'))(d / 365.25));
+const words = (c) => (c.why.group === 'open'
+  ? (c.open === 0 ? 'Opened today' : c.open === 1 ? 'Open since yesterday' : 'Open for ' + c.open + ' days') + ', best within ' + c.win[0] + ' to ' + c.win[1]
+  : c.why.group === 'closing' ? (c.src === 'user' ? 'Drink by ' + day(c.date) + ', the date you set' : 'Usually best by ' + day(c.date) + ' for ' + c.label)
+  : 'Top rated, and yours for ' + span(c.owned));
+const at = (place) => FACTS.filter((f) => !place || f.ck === place);
+const START = {
+  three: { sheet: true }, home: {}, 'home-one': { place: 'lake', left: 1 }, 'home-skipped': { place: 'lake', left: 0 }, 'at-cellar': { sheet: true, place: 'lake' }, swapped: { sheet: true, skip: 0 },
+  two: { sheet: true, place: 'lake', left: 2 }, done: { sheet: true, place: 'lake', left: 0 }, 'nothing-fits': { none: true }, 'new-cellar': { mode: 'new' },
+  loading: { mode: 'loading' }, desktop: { desk: true }
+};
+const BASE = { sheet: false, desk: false, mode: 'ok', place: '', skipped: [], picks: [], was: null };
+const begin = (id) => {
+  const o = START[id || 'three'], all = candidates(at(o.place), []);
+  const skipped = o.left == null ? [] : all.slice(0, all.length - o.left).map((c) => c.item);
+  const s = { ...BASE, ...o, skipped, picks: o.none ? [] : threePicks(candidates(at(o.place), skipped)) };
+  return o.skip == null ? s : { ...s, ...drop(s, o.skip) };
+};
+const drop = (s, slot) => {
+  const skipped = [...s.skipped, s.picks[slot].item];
+  return { skipped, picks: swapped(candidates(at(s.place), skipped), s.picks, slot), was: { skipped: s.skipped, picks: s.picks } };
+};
+
+class Component extends DCLogic {
+  constructor() {
+    super(...arguments);
+    this.state = begin(this.props.state);
+  }
+  componentDidUpdate(prev) {
+    if (prev && prev.state !== this.props.state) this.setState(begin(this.props.state));
+  }
+  renderVals() {
+    const s = this.state, set = (o) => (e) => { if (e && e.preventDefault) e.preventDefault(); this.setState(o); };
+    const deco = (e) => ({ ...e, cls: '', showCel: true, showMk: false, multi: false, meta: e.metaMk, go: set({}) });
+    const picks = s.picks.map((c, slot) => {
+      const e = ALL[c.i], n = e.bs.length, why = words(c);
+      // the badge says only what decides the evening: a bottle already open, or one of several
+      const bits = [n > 1 ? '1 of ' + n : '', c.open != null ? 'Open · ' + c.left + '%' : ''].filter(Boolean);
+      return { ...deco(e), meta: s.place ? e.meta : e.metaMk, showCel: !s.place, showMk: !!s.place, badge: bits.join(' · '), hasBadge: bits.length > 0, why,
+        aria: e.n + ', ' + why, drinkAria: 'Drink this, ' + e.n, notAria: 'Not tonight, ' + e.n, not: (ev) => { ev.preventDefault(); this.setState(drop(s, slot)); } };
+    });
+    const late = (e) => (e.bs[0][2] === 2 ? 0 : e.bs[0][2] === 1 ? 1 : 2);
+    const open = opened(ALL).map((e) => ({ ...deco(e), late: late(e) })).sort((a, b) => a.late - b.late || b.bs[0][0] - a.bs[0][0]);
+    const first = picks[0], more = picks.length - 1, sub = 'Drink tonight' + (more > 0 ? ', and ' + more + ' more' : '');
+    const note = s.was ? 'Skipped until tomorrow' : s.place ? CEL[s.place] : '';
+    return {
+      themeCls: (this.props.theme ?? 'dark') === 'light' ? 'light' : '', W: s.desk ? '1440px' : '390px',
+      scr: { phone: !s.desk, desk: s.desk },
+      h: { full: s.mode !== 'new', new: s.mode === 'new', known: s.mode === 'ok', sk: s.mode === 'loading', row: s.mode === 'ok' && !s.none, fin: s.mode === 'ok', at: !!s.place, noAt: !s.place, place: s.place ? CEL[s.place] : '' },
+      pick1: first ? { n: first.n, g: first.g, ph: first.ph, has: first.has, no: first.no, sub, aria: sub + ': ' + first.n, go: set({ sheet: true }) }
+        : { n: 'Drink tonight', g: 'M8 3h8v5a4 4 0 0 1-8 0zM12 12v8M8.5 20h7', has: false, no: true, sub: 'All skipped until tomorrow', aria: 'Drink tonight, all skipped until tomorrow', go: set({ sheet: true }) },
+      picks, rail: open.slice(0, 4), rail3: open.slice(0, 3),
+      sheet: { on: s.sheet, some: picks.length > 0, done: s.sheet && !picks.length, close: set({ sheet: false, was: null }), hasSub: !!note, sub: note,
+        undoOn: !!s.was, undo: set({ ...(s.was || {}), was: null }), again: set({ skipped: [], picks: threePicks(candidates(at(s.place), [])), was: null }) }
+    };
+  }
+}
+</script>
+
+</body>
+</html>
