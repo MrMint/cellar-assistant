@@ -74,7 +74,9 @@ export function landing(
   );
   const href = landedHref(
     cellarId,
-    added.map((row) => row.cellarItemId ?? ""),
+    added
+      .filter((row) => (row.cellarId ?? cellarId) === cellarId)
+      .map((row) => row.cellarItemId ?? ""),
   );
   // Waiting on the person, or still reading: both end up in To finish. A
   // failed photo with no session never reached the server.
@@ -86,7 +88,10 @@ export function landing(
   const kept =
     rows.filter(
       (row) =>
-        (row.status !== "added" && row.status !== "undone") || isBack(row),
+        (row.status !== "added" &&
+          row.status !== "undone" &&
+          row.status !== "over") ||
+        isBack(row),
     ).length - unsent;
   const notSent = unsent > 0 ? `${photos(unsent)} not sent` : null;
   if (kept > 0) {

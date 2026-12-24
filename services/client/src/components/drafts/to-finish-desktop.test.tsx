@@ -321,6 +321,7 @@ const { LIST_SELECTION_KEYS } =
   await import("@/components/app/overlays/list-selection");
 const { resetLayers } = await import("@/components/app/overlays/layers");
 const { NeedsDetailsScreen } = await import("./NeedsDetailsScreen");
+const { leaveForLater } = await import("./left-for-later");
 
 const client = new Client({
   url: "http://localhost/api/graphql",
@@ -390,6 +391,7 @@ const current = () =>
   document
     .querySelector('[data-slot="draft-row"][aria-current="true"]')
     ?.querySelector(".t-body")?.textContent ?? null;
+const ROW = '[data-slot="draft-row"]';
 const rowNamed = (title: string) =>
   [...document.querySelectorAll('[data-slot="draft-row"]')].find((b) =>
     b.textContent?.includes(title),
@@ -454,6 +456,27 @@ describe("To finish on desktop: two panes (DSA-48)", () => {
     assert.match(pane()?.textContent ?? "", /First look-alike/);
     // No sheet opens over the list on desktop.
     assert.equal(document.querySelector('[data-slot="finish-one"]'), null);
+    assert.deepEqual(writes(), []);
+  });
+
+  test("R-625: back from Finish later on its form, the pane has the next draft", async () => {
+    const shown = (mode: "visible" | "hidden") =>
+      render(<React.Activity mode={mode}>{screen()}</React.Activity>);
+    await shown("visible");
+    await flush(5);
+    const [first, next] = [...document.querySelectorAll(ROW)].map(
+      (row) => row.querySelector(".t-body")?.textContent,
+    );
+    assert.equal(current(), first);
+    await shown("hidden");
+    await shown("visible");
+    await flush(5);
+    assert.equal(current(), first, "closed any other way, it is still up");
+    await shown("hidden");
+    leaveForLater(DRAFTS[0]?.id ?? "");
+    await shown("visible");
+    await flush(5);
+    assert.equal(current(), next);
     assert.deepEqual(writes(), []);
   });
 

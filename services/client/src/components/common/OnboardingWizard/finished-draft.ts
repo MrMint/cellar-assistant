@@ -40,6 +40,10 @@ export type FinishedDraft = DraftNow & {
   placed?: Placed;
   /** The ids of those that aren't in any. */
   missing: readonly string[];
+  /** The batch they went in as, when it was one. */
+  batchId?: string;
+  /** Those it put in: of its batch, else those found. */
+  bottleIds: readonly string[];
 };
 
 /** The cellar a bottle is in, and its drink. Throws, in words, unread. */
@@ -79,12 +83,13 @@ export const readFinishedDraft = async (
     (await readDraftBatch(client, onboardingId, reopenCount)).held ??
     (await readFinishBatch(client, onboardingId, reopenCount));
   if (held !== null && held.count > 0) {
+    const batch = { batchId: held.id, bottleIds: held.bottleIds };
     for (const some of chunk(held.bottleIds, AT_ONCE)) {
       const found = await Promise.all(some.map((id) => findBottle(client, id)));
       const placed = found.find((bottle) => bottle !== null);
-      if (placed != null) return { ...now, missing: [], placed };
+      if (placed != null) return { ...now, ...batch, missing: [], placed };
     }
-    return { ...now, missing: [] };
+    return { ...now, ...batch, missing: [] };
   }
   const ids = Array.from({ length: now.quantity }, (_, index) =>
     draftBottleId(onboardingId, now.reopenCount, index),
@@ -99,7 +104,12 @@ export const readFinishedDraft = async (
       else if (id !== undefined) missing.push(id);
     });
   }
-  return { ...now, missing, ...(placed === undefined ? {} : { placed }) };
+  return {
+    ...now,
+    missing,
+    bottleIds: ids.filter((id) => !missing.includes(id)),
+    ...(placed === undefined ? {} : { placed }),
+  };
 };
 
 const CONFIRMED: OnboardingStatus = "CONFIRMED";

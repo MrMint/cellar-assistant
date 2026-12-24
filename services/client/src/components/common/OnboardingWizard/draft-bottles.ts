@@ -381,6 +381,13 @@ const lookForBottles = async (
   );
 };
 
+/** The drink a bottle in the person's cellars is of. */
+export const drinkOfBottle = async (
+  client: Client,
+  bottleId: string,
+): Promise<AlreadyAdded["item"] | undefined> =>
+  (await lookForBottles(client, () => bottleId))[0]?.item;
+
 /** A batch is all one drink, so the first few of it to be found say which. */
 const someOf = async (
   client: Client,
