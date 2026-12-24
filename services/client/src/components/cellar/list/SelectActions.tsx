@@ -169,7 +169,7 @@ function ListChoices({
   onAdd: (list: ListTo, kind: KindPicks) => void;
   /** With nothing of the kind rated: rates one of them (R-615). */
   onRate: (bottle: ListBottle) => void;
-  /** With no list of the kind: makes one for them (YB-12). */
+  /** Makes one for them (YB-12), under those there are (R-626). */
   onNew: (kind: KindPicks) => void;
 }) {
   const mine = useAllMyTierLists({ active: true, fresh: true });
@@ -193,6 +193,14 @@ function ListChoices({
                 picked.filter((p) => p.type.toLowerCase() === kind.kind),
                 shelf,
               );
+        const newList = (
+          <ChoiceRow
+            slot="cellar-select-new-list"
+            name="New list"
+            icon={<Add aria-hidden className="size-5 shrink-0" />}
+            onClick={() => onNew(kind)}
+          />
+        );
         return (
           <section key={kind.kind} aria-label={kindWords(kind)}>
             <h3 className="t-cap tabular m-0 px-2 py-1 text-ink-2">
@@ -211,15 +219,18 @@ function ListChoices({
                 )}
               </>
             ) : lists.length > 0 ? (
-              lists.map((list) => (
-                <ChoiceRow
-                  key={list.id}
-                  slot="cellar-select-list-target"
-                  name={list.name}
-                  count={counts.get(list.id) ?? undefined}
-                  onClick={() => onAdd(list, kind)}
-                />
-              ))
+              <>
+                {lists.map((list) => (
+                  <ChoiceRow
+                    key={list.id}
+                    slot="cellar-select-list-target"
+                    name={list.name}
+                    count={counts.get(list.id) ?? undefined}
+                    onClick={() => onAdd(list, kind)}
+                  />
+                ))}
+                {newList}
+              </>
             ) : mine.error !== null || mine.loading ? (
               <Said>
                 {mine.error !== null
@@ -227,12 +238,7 @@ function ListChoices({
                   : "Loading your lists…"}
               </Said>
             ) : (
-              <ChoiceRow
-                slot="cellar-select-new-list"
-                name="New list"
-                icon={<Add aria-hidden className="size-5 shrink-0" />}
-                onClick={() => onNew(kind)}
-              />
+              newList
             )}
           </section>
         );

@@ -11,6 +11,23 @@ import { invalidatePages } from "@/lib/cache/invalidate-pages";
 const onAddPage = (): boolean => /\/add(?:\/|$)/.test(window.location.pathname);
 
 /**
+ * Whether the page's own entry, under `overlays` of them, has this address.
+ * `false` where the browser can't list its entries.
+ */
+const sameAddressUnder = (overlays: number): boolean => {
+  const { navigation } = window as {
+    navigation?: {
+      currentEntry?: { index: number } | null;
+      entries?: () => readonly { url: string | null }[];
+    };
+  };
+  const index = navigation?.currentEntry?.index;
+  if (index === undefined) return false;
+  const url = navigation?.entries?.()[index - overlays]?.url;
+  return url === window.location.href;
+};
+
+/**
  * R-610: where a finished add goes on to. The add page is not one to go Back
  * to then (LB49, LB51): the next page takes its place, or, when that is the
  * page it was opened from, it steps back there. In the dialog there is no add
@@ -43,6 +60,21 @@ export const landOn = (
     return;
   }
   // A sheet still up holds the entry on top: the page's own is the one to go.
+  if (overlays > 0 && !sameAddressUnder(overlays)) {
+    // R-622: the sheet dropped `?barcode=` from its own entry only. A refresh
+    // still under way as we step off it would push the address Next holds.
+    const page = window.location.pathname;
+    void invalidatePages()
+      .catch(() => {})
+      .then(() => {
+        if (window.location.pathname !== page) return;
+        // The sheet may have closed meanwhile, and taken its entry along.
+        const left = overlayEntries();
+        if (left > 0) leavePage(left);
+        afterHistorySettles(() => navigate.replace(href));
+      });
+    return;
+  }
   if (overlays > 0) leavePage(overlays);
   // Never before the refresh a save asks for (`refreshPages`): Next would push
   // the replace that a Server Action follows.

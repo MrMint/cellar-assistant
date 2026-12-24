@@ -171,6 +171,7 @@ export const WhichOneQuery = graphql(
       ... on ItemOnboarding {
         id
         status
+        confidence
         cellarId
         quantity
         itemType

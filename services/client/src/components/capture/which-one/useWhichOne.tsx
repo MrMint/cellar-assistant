@@ -421,7 +421,8 @@ export function useWhichOne({
     setCount,
     /** The one it is, and it is in that cellar already. */
     held: single?.inCellar === true ? single : undefined,
-    ranked,
+    // R-628: with no label read, the match is the person's own pick.
+    ranked: ranked && onboarding?.confidence != null,
     loaded: onboarding !== null,
     fetching,
     loadError: "Couldn’t load the look-alikes.",

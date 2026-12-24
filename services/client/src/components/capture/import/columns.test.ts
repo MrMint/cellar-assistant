@@ -339,7 +339,7 @@ describe("headers in six languages (R-459)", () => {
     kind: "Kind, Type, Typ, Art, Kategorie, Rebsorte, Catégorie, Cépage, Tipo, Categoría, Uva, Tipologia, Casta",
     style: "Style, Colour, Farbe, Stil, Couleur, Color, Estilo, Colore, Cor",
     bottles:
-      "Bottles, Qty, No. of bottles, # of bottles, Anzahl, Anzahl (Flaschen), Menge, Flaschen, Stück, Quantité, Qté, Bouteilles, Nb de bouteilles, Cantidad, Botellas, N° botellas, Nº de botellas, Quantità, Bottiglie, N. bottiglie, Quantidade, Qtd, Garrafas, Número de garrafas",
+      "Bottles, Qty, No. of bottles, # of bottles, Anzahl, Anzahl (Flaschen), Menge, Flaschen, Stück, Quantité, Qté, Bouteilles, Nb de bouteilles, Cantidad, Botellas, N° botellas, Nº de botellas, Quantità, Bottiglie, N. bottiglie, Quantidade, Qtd, Garrafas, Número de garrafas, Bags, Bag, No. of bags, Beutel, Tüten, Anzahl Beutel, Sachets, Sacs, Nb de sachets, Bolsas, Nº de bolsas, Sacchetti, Buste, N. sacchetti, Sacos, Número de sacos",
   };
   for (const [field, headers] of Object.entries(NAMES))
     it(field, () => {
