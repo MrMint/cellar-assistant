@@ -122,7 +122,16 @@ ENV FILES_S3_PUBLIC_URL=${FILES_S3_PUBLIC_URL}
 # has to be served from public/ (see scripts/copy-maplibre-worker.mjs). Skip it
 # and the image builds, starts and mounts a map that never loads a tile.
 RUN node scripts/copy-maplibre-worker.mjs
-RUN bun run --bun next build
+#
+# The compiler's cache (`.next/cache/turbopack`, 204 MB) goes in a build cache
+# mount, not a layer. In a layer it was written twice per build (this stage, then
+# the runtime COPY of services/client) and shipped in every worktree's image,
+# where `next start` never reads it. In the mount, the next build of any worktree
+# starts from it: Turbopack keys entries on content, and the path is the same in
+# every build. `sharing=private` because two builds must not write one Turbopack
+# database at once; a concurrent build gets a copy of its own.
+RUN --mount=type=cache,id=cellar-client-next-cache,target=/workspace/services/client/.next/cache,sharing=private \
+    bun run --bun next build
 
 # ---- runtime ----------------------------------------------------------------
 FROM base AS runtime

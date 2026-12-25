@@ -90,7 +90,9 @@ test("every script that starts Next copies the worker first", () => {
 });
 
 test("the client image copies the worker before `next build`", () => {
+  // Continued lines joined first: the build's RUN carries a cache mount.
   const runs = read("Dockerfile")
+    .replace(/\\\n\s*/g, " ")
     .split("\n")
     .filter((line) => line.startsWith("RUN "));
   const copy = runs.findIndex((l) => l.includes("copy-maplibre-worker.mjs"));
