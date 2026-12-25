@@ -133,7 +133,7 @@ concurrency:
 # package.json rather than leaving a comment asking someone to remember.
 env:
   BUN_VERSION: "1.5.0"
-  BIOME_VERSION: "2.6.10"
+  BIOME_VERSION: "2.6.12"
 
 jobs:
   check:
