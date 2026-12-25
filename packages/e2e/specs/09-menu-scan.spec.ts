@@ -146,7 +146,7 @@ test("a browser PUTs to the presigned URL, and a scan is created from it (E3)", 
 
   expect(
     put,
-    `the browser could not PUT to ${new URL(target.uploadUrl).origin}. Either the CSP does not permit that origin (NEXT_PUBLIC_FILE_ORIGINS / connect-src, baked at build time) or the signer is using an authority this machine cannot dial`,
+    `the browser could not PUT to ${new URL(target.uploadUrl).origin}. Either the CSP does not permit that origin (connect-src, set from FILES_S3_PUBLIC_URL when the client container starts) or the signer is using an authority this machine cannot dial`,
   ).toEqual({ status: 200, error: null });
 
   // `createMenuScan` verifies the upload itself, so this succeeding is also

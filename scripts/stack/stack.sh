@@ -2010,16 +2010,15 @@ $MINIO_BUCKET
     d_cont "services/actors/scripts/a8-acceptance.sh endpoint measures all four, both positions"
   fi
 
-  # --- The client image's baked-in CSP vs what the file origin now is ------
+  # --- The running client's CSP vs what the file origin now is ------------
   # The last silent failure in E3, and it fails with NO NETWORK REQUEST AT ALL.
-  # `FILES_S3_PUBLIC_URL` is a BUILD ARG for the client image
-  # (infra/docker-compose.yml), so a stale value does not fail at boot the way a
-  # wrong runtime variable would — it bakes a wrong `connect-src` into the
-  # image, and the browser then refuses every upload before dialling anything.
+  # The client container puts `FILES_S3_PUBLIC_URL` (infra/docker-compose.yml)
+  # into its `connect-src` when it starts, so one started before the value moved
+  # keeps the old origin, and the browser refuses every upload before dialling.
   # Nothing appears in any log on either side.
   #
   # So compare what the running image SERVES against what compose resolves the
-  # arg to now. Both halves are cheap: one header, one `compose config`.
+  # variable to now. Both halves are cheap: one header, one `compose config`.
   local client_c client_port intended served
   client_c="$(project_container cellar-stack client)"
   if [ -n "$client_c" ]; then
@@ -2036,14 +2035,14 @@ $MINIO_BUCKET
       else
         case "$served" in
           *"$intended"*)
-            d_ok "the client image's baked-in CSP allows $intended — matches what compose resolves now"
+            d_ok "the shared client's CSP allows $intended — matches what compose resolves now"
             ;;
           *)
-            d_fail "the client image's CSP does NOT allow $intended, which is what compose resolves"
-            d_cont "FILES_S3_PUBLIC_URL to now. It is a BUILD ARG, so this does not fail at boot: the"
+            d_fail "the shared client's CSP does NOT allow $intended, which is what compose resolves"
+            d_cont "FILES_S3_PUBLIC_URL to now. The container reads it once, at start, so until then the"
             d_cont "browser refuses every upload with no network request at all, and nothing is logged"
             d_cont "on either side. Served: $served"
-            d_hint "bun run stack:client:build   # rebuilds, then recreates client + client-files-loopback"
+            d_hint "bun run stack:client:up   # recreates client + client-files-loopback"
             ;;
         esac
       fi
@@ -3197,7 +3196,7 @@ cmd_client() {
     || die "client: no MinIO running in $COMPOSE_PROJECT_NAME (the image sidecar forwards to it). Run bun run dev:up."
 
   if [ "$build" -eq 1 ]; then
-    say "building the client image for $COMPOSE_PROJECT_NAME (next build inside the container; FILES_S3_PUBLIC_URL=http://localhost:$MINIO_PORT)"
+    say "building the client image for $COMPOSE_PROJECT_NAME (next build inside the container, unless another worktree already built this source)"
     client_compose build client
   fi
   say "starting client + client-files-loopback on :$WEB_PORT (api :$API_PORT, actors :$ACTORS_PORT via host.docker.internal)"

@@ -311,7 +311,7 @@ test("a browser can PUT a label image to the presigned URL (E3)", async ({
   );
   expect(
     put,
-    `the browser could not PUT to ${new URL(target.uploadUrl).origin} — either the CSP does not permit that origin (NEXT_PUBLIC_FILE_ORIGINS, baked at build time) or the signer used an authority this machine cannot dial`,
+    `the browser could not PUT to ${new URL(target.uploadUrl).origin} — either the CSP does not permit that origin (set from FILES_S3_PUBLIC_URL when the client container starts) or the signer used an authority this machine cannot dial`,
   ).toEqual({ status: 200, error: null });
 
   const verified = await api.query(
