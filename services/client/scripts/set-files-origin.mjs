@@ -25,9 +25,17 @@ export const BUILT_ORIGIN = "http://localhost:9100";
 const LOOPBACK_ORIGIN = /^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/;
 const MANIFEST = "routes-manifest.json";
 
-/** `origin` and not a longer port that starts with it (`:9100` in `:91000`). */
-const exactly = (origin) =>
-  new RegExp(`${origin.replaceAll(".", "\\.")}(?!\\d)`, "g");
+/**
+ * Replace `from` with `to`, except where a digit follows: `:9100` is also the
+ * start of `:91000`, a different port. Plain string search, not a pattern built
+ * from the value, so no character in it can match more than itself.
+ */
+const swap = (text, from, to) =>
+  text
+    .split(from)
+    .reduce((done, rest) => done + (/^\d/.test(rest) ? from : to) + rest);
+
+const names = (text, origin) => swap(text, origin, "") !== text;
 
 /**
  * Rewrite `distDir` for `wanted`; returns how many files changed. The manifest
@@ -41,8 +49,8 @@ export const setFilesOrigin = (distDir, wanted) => {
   }
   const manifest = join(distDir, MANIFEST);
   const policy = readFileSync(manifest, "utf8");
-  if (exactly(wanted).test(policy)) return 0;
-  if (!exactly(BUILT_ORIGIN).test(policy)) {
+  if (names(policy, wanted)) return 0;
+  if (!names(policy, BUILT_ORIGIN)) {
     throw new Error(
       `${manifest} names neither ${BUILT_ORIGIN} nor ${wanted}, so its CSP would block every upload. Recreate the container from a fresh image.`,
     );
@@ -55,7 +63,7 @@ export const setFilesOrigin = (distDir, wanted) => {
   let changed = 0;
   for (const path of [...files, manifest]) {
     const before = readFileSync(path, "utf8");
-    const after = before.replace(exactly(BUILT_ORIGIN), wanted);
+    const after = swap(before, BUILT_ORIGIN, wanted);
     if (after === before) continue;
     writeFileSync(path, after);
     changed += 1;
