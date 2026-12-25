@@ -357,8 +357,8 @@ jobs:
       # `test:unit` widened E2's `test:api` from `src/lib/api/*.test.ts` to all
       # of `src/lib`, which is what brings X7's client-boundary scan into CI, and
       # `test` in its package.json now lists every folder that holds tests.
-      # The runner is `bun test --isolate --timeout=30000` — that is
-      # bun's own test runner, not vitest, and both flags are load-bearing:
+      # The runner is `bun test --isolate --parallel=4 --timeout=30000` — that
+      # is bun's own test runner, not vitest, and each flag is load-bearing:
       #
       #  - `--isolate` restores what `node --test` got for free by running one
       #    process per file. Bare `bun test` shares a single global across all
@@ -372,6 +372,14 @@ jobs:
       #    hooks. Six of these files sign in inside `before()` — the operation
       #    most likely to exceed 5s against a cold stack — and a hook timeout
       #    surfaces as an unhelpful `(unnamed)` failure.
+      #
+      #  - `--parallel=4` runs four files at a time, each worker isolated as
+      #    above. Many component tests wait on real timers (debounces, the 4 s
+      #    "server hung" limits), so one file at a time the suite took 650 s
+      #    here on 2026-12-24, mostly asleep, which on a Mac was read as a hang.
+      #    Four and not one per core: the longest file
+      #    (leave-and-reopen.test.tsx, about 150 s) sets the floor, and four
+      #    workers already come close to it.
       #
       # `package.json` cannot hold comments, which is why that reasoning lives
       # here. Do not "simplify" the positional back to a glob: `bun test`

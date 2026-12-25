@@ -8,7 +8,7 @@
   "scripts": {
     "build": "node scripts/copy-maplibre-worker.mjs && bun run --bun next build",
     "build:node": "node scripts/copy-maplibre-worker.mjs && next build",
-    "test": "bun test --isolate --timeout=30000 src/lib/ src/utilities/ src/hooks/ src/components/ src/app/ src/proxy.test.ts",
+    "test": "bun test --isolate --parallel=4 --timeout=30000 src/lib/ src/utilities/ src/hooks/ src/components/ src/app/ src/proxy.test.ts",
     "typecheck": "bun check --no-script",
     "typecheck:tsc": "tsc --noEmit",
     "lint:types": "bun lint --no-script --quiet --ignore-pattern '**/*.test.ts' --ignore-pattern '**/*.test.tsx' .",

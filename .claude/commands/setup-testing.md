@@ -11,7 +11,7 @@ Set up testing for Next.js 15 with framework: $ARGUMENTS (default: jest)
 > Verified: there is **no jest** in any `package.json` here, so the default above
 > is wrong for this repo. What actually exists:
 >
-> - `services/client` → `bun test --isolate --timeout=30000 src/lib/` (bun's own
+> - `services/client` → `bun test --isolate --parallel=4 --timeout=30000 src/lib/` (bun's own
 >   runner, not jest and not vitest)
 > - `packages/db`, `packages/contracts`, `packages/policy`, `services/api`,
 >   `services/actors` → `bun run --bun vitest run`
