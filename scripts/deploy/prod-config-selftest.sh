@@ -360,6 +360,34 @@ if [ "$rc" -ne 1 ] || ! grep -q '::error::run: api.command' <<<"$out"; then
 fi
 echo "ok 9.$((n + 1)) - an overlay that drops the api command (the base's dev command returns) is refused"
 
+# 10 — the database's durability. The local lanes turn these three off
+# (POSTGRES_DURABILITY in the base file); production must refuse each of them.
+n=0
+for entry in \
+  'sets fsync=off|(p) => { p.services.postgres.command.push("-c", "fsync=off"); }' \
+  'sets --full-page-writes=off|(p) => { p.services.postgres.command.push("--full-page-writes=off"); }' \
+  'sets synchronous_commit=local|(p) => { p.services.postgres.command.push("-csynchronous_commit=local"); }' \
+  'has no postgres command to check|(p) => { delete p.services.postgres.command; }'; do
+  n=$((n + 1))
+  set +e
+  out="$(guard_mutated "${entry#*|}" 2>&1)"
+  rc=$?
+  set -e
+  if [ "$rc" -ne 1 ] || ! grep -q '::error::durability:' <<<"$out"; then
+    echo "not ok 10.$n - check-prod-config accepted a render that ${entry%%|*} (rc=$rc)" >&2
+    echo "$out" >&2
+    exit 1
+  fi
+  echo "ok 10.$n - refuses a render that ${entry%%|*}"
+done
+# And an operator's shell cannot switch them off: the overlay's list wins.
+if env POSTGRES_DURABILITY=off docker compose -f "$BASE" -f "$PROD" --env-file "$GOOD" config --format json \
+  | grep -qE '(fsync|synchronous_commit|full_page_writes)=off'; then
+  echo "not ok 10.$((n + 1)) - POSTGRES_DURABILITY=off reaches the production render" >&2
+  exit 1
+fi
+echo "ok 10.$((n + 1)) - POSTGRES_DURABILITY=off does not reach the production render"
+
 # 6 — the vhost snippets are valid nginx, in a digest-pinned nginx-proxy build.
 # Keep it in step with the image the host's edge stack runs; override with
 # NGINX_PROXY_IMAGE to test against another.

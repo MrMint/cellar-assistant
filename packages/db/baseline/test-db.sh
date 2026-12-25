@@ -21,8 +21,8 @@
 #
 # ## Template plus clone
 #
-# `build.sh` restores the baseline and applies every migration: seconds. `CREATE DATABASE ... TEMPLATE` is a file copy
-# — about a second — so the expensive build happens once into
+# `build.sh` restores the baseline and applies every migration: seconds. `CREATE DATABASE ... TEMPLATE` is a
+# copy — about a second — so the expensive build happens once into
 # `cellar_test_template`, and every `vitest run` recreates `cellar_test` from it.
 # That is what makes "each run starts from a known state" affordable.
 #
@@ -558,8 +558,22 @@ echo "==> recreating $TEST_DB from $TEMPLATE_DB"
 # template, so this is inside the lock: a concurrent run's *build* is such a
 # connection. The lock holder itself is connected to `postgres`, not to the
 # template, so it does not block this.
+#
+# On a server that does not wait for the disk (`fsync=off`, which the local lanes
+# set: POSTGRES_DURABILITY in infra/docker-compose.yml), copy by cloning: the new
+# files share the template's blocks until a test changes them, on a filesystem
+# that can (Btrfs, which OrbStack's volumes are), and nothing goes through the
+# WAL. With `fsync=on` every cloned file is flushed on its own: about 12 s against
+# 0.7 s for the default copy (2026-12-25), so there the default stays.
+CLONE_SETTING="SELECT 1"
+CLONE_STRATEGY=""
+if [[ "$(admin -At -c "SHOW fsync")" == "off" ]]; then
+  CLONE_SETTING="SET file_copy_method = clone"
+  CLONE_STRATEGY="STRATEGY FILE_COPY"
+fi
 admin -q -c "DROP DATABASE IF EXISTS \"$TEST_DB\" WITH (FORCE)" \
-  -c "CREATE DATABASE \"$TEST_DB\" TEMPLATE \"$TEMPLATE_DB\"" > /dev/null
+  -c "$CLONE_SETTING" \
+  -c "CREATE DATABASE \"$TEST_DB\" TEMPLATE \"$TEMPLATE_DB\" $CLONE_STRATEGY" > /dev/null
 
 # ---- end of critical section ------------------------------------------------
 # Released here rather than left to the EXIT trap so the next run gets in one

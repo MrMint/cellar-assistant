@@ -436,6 +436,9 @@ export_passthrough() {
   export APP_API_TOKEN="${APP_API_TOKEN:-$DEV_APP_API_TOKEN}"
 }
 
+# Local data, rebuilt by a seed: see POSTGRES_DURABILITY in infra/docker-compose.yml.
+export POSTGRES_DURABILITY="${POSTGRES_DURABILITY:-off}"
+
 compose() { docker compose -f "$COMPOSE_BASE" -f "$COMPOSE_HOSTRUN" "$@"; }
 
 # ---------------------------------------------------------------------------
