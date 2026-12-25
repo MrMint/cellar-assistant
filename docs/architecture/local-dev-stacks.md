@@ -1160,6 +1160,12 @@ and recreates it with its sidecar). For a live loop, `bun run dev` on the host.
 host:port than the binding signed. Both must be `localhost:<MINIO_PORT>`; see
 `.stack/<slug>/dapr/components/files-binding.yaml` for what your stack signs.
 
+**Postgres will not start after Docker or the Mac crashed** — expected now and
+then. The local lanes run it without waiting for the disk (`POSTGRES_DURABILITY`
+in `infra/docker-compose.yml`), which spares the SSD and gives up crash safety.
+Delete that stack's database volume, bring the stack up and seed it again. To
+keep a database you cannot rebuild, start the lane with `POSTGRES_DURABILITY=on`.
+
 **Two stacks want the same port** — see "Slot collisions". `dev:up -- --reset`
 re-derives; `CELLAR_STACK_SLOT=<n>` forces.
 

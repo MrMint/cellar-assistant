@@ -54,4 +54,7 @@ if [ -n "$container_arch" ] && [ -d "$store" ] && ls "$store" | grep -q '^sharp@
     --cpu="$container_arch" --cpu="${host_arch:-$container_arch}")
 fi
 
+# Local data, rebuilt by a seed: see POSTGRES_DURABILITY in infra/docker-compose.yml.
+export POSTGRES_DURABILITY="${POSTGRES_DURABILITY:-off}"
+
 exec docker compose -f "$COMPOSE_FILE" up -d "$@"

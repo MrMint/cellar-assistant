@@ -154,6 +154,15 @@ services:
     #   query over 250 ms, in `docker logs` (`bun run dev:logs`).
     # - track_io_timing: block read time in EXPLAIN (BUFFERS) and
     #   pg_stat_statements.
+    # - POSTGRES_DURABILITY (fsync, synchronous_commit, full_page_writes): `on`
+    #   unless a local lane's script says `off` (scripts/stack/stack.sh and
+    #   shared-up.sh). Every test run makes and drops a database, and waiting for
+    #   each to reach the disk wrote 289 GB to a laptop's SSD in four days
+    #   (2026-12-25). Off, a crash of Docker or the machine can corrupt the
+    #   cluster: rebuild it with `down --volumes`, `up` and a seed. A crash of
+    #   Postgres alone still recovers. The default is `on` so that a stack started
+    #   any other way, production above all, is never at risk;
+    #   scripts/deploy/check-prod-config.mjs refuses a production render with any off.
     # No memory sizing here: these lanes run on a laptop. Production sizes
     # memory in docker-compose.prod.yml, whose `command:` replaces this one and
     # so repeats these flags. Changing this list recreates the container once.
@@ -167,6 +176,12 @@ services:
       - log_min_duration_statement=250ms
       - -c
       - track_io_timing=on
+      - -c
+      - fsync=${POSTGRES_DURABILITY:-on}
+      - -c
+      - synchronous_commit=${POSTGRES_DURABILITY:-on}
+      - -c
+      - full_page_writes=${POSTGRES_DURABILITY:-on}
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-cellar}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cellar}

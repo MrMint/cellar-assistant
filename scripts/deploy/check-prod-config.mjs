@@ -246,11 +246,41 @@ for (const svc of ["api", "actors"]) {
 }
 for (const why of runErrors) console.error(`::error::run: ${why}`);
 
+// --- What the database promises --------------------------------------------
+//
+// The local lanes run Postgres with these off to spare a laptop's SSD
+// (POSTGRES_DURABILITY in the base file). Off in production, a crash of the host
+// can corrupt the only copy of everyone's cellar.
+const durabilityErrors = [];
+if (!Array.isArray(services.postgres?.command)) {
+  durabilityErrors.push(
+    "postgres.command is not a list in the production render, so its settings cannot be checked.",
+  );
+} else {
+  for (const arg of services.postgres.command) {
+    const [name, value] = String(arg).replace(/^(-c|--)/, "").split("=");
+    if (
+      ["fsync", "synchronous_commit", "full_page_writes"].includes(
+        name.trim().replaceAll("-", "_"),
+      ) &&
+      value?.trim() !== "on"
+    ) {
+      durabilityErrors.push(
+        `postgres runs with ${arg}; a crash could lose or corrupt data.`,
+      );
+    }
+  }
+}
+for (const why of durabilityErrors) {
+  console.error(`::error::durability: ${why}`);
+}
+
 if (
   hits.length > 0 ||
   edgeErrors.length > 0 ||
   passwordErrors.length > 0 ||
-  runErrors.length > 0
+  runErrors.length > 0 ||
+  durabilityErrors.length > 0
 )
   process.exit(1);
 console.log(
