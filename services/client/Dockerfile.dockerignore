@@ -21,6 +21,11 @@
 **/dist
 # The build produces .next inside the image; a host .next would only shadow it.
 **/.next
+# Generated in a worktree, gitignored, and made again by the build. They differ
+# between worktrees, so letting them in would give each its own build and image.
+**/next-env.d.ts
+**/*.tsbuildinfo
+services/client/public/maplibre
 .git
 
 # The backend services and the browser suite. None of them ships in the

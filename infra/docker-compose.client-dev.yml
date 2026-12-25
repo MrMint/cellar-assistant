@@ -20,8 +20,8 @@
 #   2. Everything port-shaped comes from `stack.sh resolve`'s exports:
 #      `CLIENT_PORT` is set to this worktree's `WEB_PORT` (the one origin the
 #      actors already trust, `AUTH_TRUSTED_ORIGINS`), `FILES_S3_PUBLIC_URL` to
-#      `http://localhost:<MINIO_PORT>` (a build arg: the CSP and the image
-#      origins are baked in), and the sidecar listens on `MINIO_PORT`.
+#      `http://localhost:<MINIO_PORT>` (the image's entrypoint puts it in the
+#      CSP, so every worktree runs the same image), and the sidecar listens on `MINIO_PORT`.
 #   3. The sidecar needs no change: in the same project, `minio:9000` is this
 #      worktree's MinIO on this project's network.
 #

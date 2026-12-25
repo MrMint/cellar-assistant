@@ -363,8 +363,8 @@ services:
       # what a browser on this machine can dial and therefore what every URL
       # handed to one is signed for (`FileActor.createUploadTarget`,
       # `FileActor.presignRead`). A literal rather than `${FILES_S3_ENDPOINT:-…}`
-      # because it has to agree with the `client` image's `FILES_S3_PUBLIC_URL`
-      # build arg — that build bakes the CSP — and a variable that moved only
+      # because it has to agree with the `client` service's `FILES_S3_PUBLIC_URL`
+      # — that sets its CSP — and a variable that moved only
       # one of the two would surface as a blocked upload, not a startup error.
       # `assertBareHostname` in s3-presign.ts is why host and port are separate.
       #
@@ -373,7 +373,7 @@ services:
       # in a `.env` cannot reach these processes. Compose sets the variable, and
       # bun's auto-loaded `.env` does not override a variable the environment
       # already carries — so the only way to move this authority is to edit
-      # this file, which is the same edit that moves the client build arg.
+      # this file, which is where the client's value is set too.
       # `bun run dev:doctor` warns about inherited `FILES_S3_*` because
       # `dapr run` *does* hand a caller's environment to a host process, where
       # `minio:9000` resolves to nothing.
@@ -681,15 +681,6 @@ services:
       # root package.json and packages/schema. See the Dockerfile's header.
       context: ..
       dockerfile: services/client/Dockerfile
-      args:
-        # Baked into the CSP and into NEXT_PUBLIC_FILE_ORIGINS at build time —
-        # see the ARG's comment in the Dockerfile. Must equal the origin the
-        # `actors` service signs browser-facing URLs for, i.e. FILES_S3_ENDPOINT
-        # + FILES_S3_PORT above: the browser has to dial the exact authority the
-        # URL was signed for, and `connect-src` has to permit it. Changing it
-        # needs a rebuild, not a restart: `bun run stack:client:build`
-        # (which also recreates the container and its loopback sidecar).
-        FILES_S3_PUBLIC_URL: ${FILES_S3_PUBLIC_URL:-http://localhost:9100}
     # NO `command:` — DELIBERATELY. The image's CMD is
     # `bun run --bun next start`, and a compose `command:` silently overrides
     # it; that is how this project once ran a whole "migration" on the wrong
@@ -700,6 +691,15 @@ services:
     # visibly instead:
     #   docker compose run --rm client node node_modules/.bin/next start
     environment:
+      # The one origin the browser may PUT files to. The image is built for the
+      # default and its entrypoint swaps this value into the CSP and the browser
+      # bundle at start (services/client/scripts/set-files-origin.mjs), so one
+      # image serves every worktree. Must equal the origin the `actors` service
+      # signs browser-facing URLs for, i.e. FILES_S3_ENDPOINT + FILES_S3_PORT
+      # above: the browser has to dial the exact authority the URL was signed
+      # for. Changing it needs a new container, not a rebuild:
+      # `bun run stack:client:up` (which recreates the loopback sidecar too).
+      FILES_S3_PUBLIC_URL: ${FILES_S3_PUBLIC_URL:-http://localhost:9100}
       # Server-only, never NEXT_PUBLIC_*: the browser talks to same-origin
       # proxy routes (`/api/graphql`, `/api/auth/*`) and this Next server does
       # the rest, which is what keeps `connect-src 'self'` satisfiable.

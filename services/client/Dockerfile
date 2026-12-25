@@ -105,11 +105,14 @@ WORKDIR /workspace/services/client
 # a missing `connect-src` entry fails *asymmetrically*: images still render
 # while every upload is blocked with no network request at all.
 #
-# The default is the host port `infra/docker-compose.yml` publishes MinIO on.
+# Always the default MinIO port, and deliberately NOT a build arg: each worktree's
+# MinIO has its own port, and building with it gave every worktree a compile and
+# an image of its own for one number. The entrypoint below swaps this origin for
+# the container's before the server starts (scripts/set-files-origin.mjs, whose
+# BUILT_ORIGIN must equal this line; set-files-origin.test.ts checks it).
 # `FILES_S3_PUBLIC_URL` rather than `PUBLIC_FILES_HOST` because the latter is a
 # bare hostname that the config resolves as `https://`, and local MinIO is http.
-ARG FILES_S3_PUBLIC_URL=http://localhost:9100
-ENV FILES_S3_PUBLIC_URL=${FILES_S3_PUBLIC_URL}
+ENV FILES_S3_PUBLIC_URL=http://localhost:9100
 
 # The bun path, matching services/client/package.json's `build` script
 # (`bun run --bun next build`). `--bun` is the load-bearing word: without it bun
@@ -141,9 +144,8 @@ ENV NODE_ENV=production
 # `dangerouslyAllowLocalIP` are read from THAT evaluation, not from the build's.
 # Without this the optimizer refuses every presigned item photo with 400
 # "url parameter is not allowed" even though the CSP baked at build allows the
-# host. Same default and same compose build arg as the build stage.
-ARG FILES_S3_PUBLIC_URL=http://localhost:9100
-ENV FILES_S3_PUBLIC_URL=${FILES_S3_PUBLIC_URL}
+# host. This is only the default: compose sets the real one per container.
+ENV FILES_S3_PUBLIC_URL=http://localhost:9100
 WORKDIR /workspace
 
 # The full install, devDependencies included, rather than a second
@@ -189,4 +191,7 @@ ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=/tmp/bun-transpiler-cache
 #
 # NOTE: a compose `command:` would override this. The `client` service in
 # infra/docker-compose.yml deliberately sets none — see the comment there.
+# The entrypoint, not the CMD, so the rollback above gets the right origin too.
+# `exec` leaves the server as the process that receives Docker's signals.
+ENTRYPOINT ["sh", "-c", "node scripts/set-files-origin.mjs && exec \"$@\"", "sh"]
 CMD ["bun", "run", "--bun", "next", "start"]

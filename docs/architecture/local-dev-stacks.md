@@ -247,12 +247,14 @@ the origin `AUTH_TRUSTED_ORIGINS` already trusts), so sign-in works with no extr
 wiring is `infra/docker-compose.client-dev.yml`, an overlay on the base and hostrun files under
 this worktree's own compose project: the base `client` with `GRAPHQL_API_URL` and
 `BETTER_AUTH_ORIGIN` pointed at the host-run api and actors through `host.docker.internal`, the
-`FILES_S3_PUBLIC_URL` build arg set to this worktree's MinIO port, and the
+`FILES_S3_PUBLIC_URL` set to this worktree's MinIO port, and the
 `client-files-loopback` sidecar (forwarding the container's `localhost:<MINIO_PORT>` to this
 project's `minio:9000`) recreated in the same `up`. The image is per worktree
 (`cellar-<slug>-client`). The compiler's cache is a BuildKit cache mount shared by every
 worktree, so only the first build on a machine compiles from nothing; `--no-build` reuses the
-image as it is.
+image as it is. Nothing per-worktree goes into the build, so two worktrees with the same client
+source share every layer: the second build is a cache hit. The MinIO origin goes in when the
+container starts (`services/client/scripts/set-files-origin.mjs`).
 
 `dev:client` is supported on **Docker Desktop (macOS) only** for now. The host-run api and actors
 bind 127.0.0.1, and only Docker Desktop forwards `host.docker.internal` to the host's loopback; on
@@ -996,7 +998,7 @@ backend source out, every `package.json` kept (one root lockfile means
 **Image uploads.** In the all-compose lane `FileActor` and the `files` binding
 sign URLs for `minio:9000`, which no browser can resolve — the limitation
 "Images in development" below describes, unchanged by this service. The image's
-CSP is built with `FILES_S3_PUBLIC_URL=http://localhost:9100` so `connect-src`
+CSP gets `FILES_S3_PUBLIC_URL` (`http://localhost:9100`) at start, so `connect-src`
 *allows* the published MinIO port, but a URL signed for `minio:9000` still
 cannot be fixed by an allowlist: SigV4 covers the `Host` header. Use the
 host-run lane (`bun run dev:check:images`) for anything upload-shaped.
