@@ -250,7 +250,9 @@ this worktree's own compose project: the base `client` with `GRAPHQL_API_URL` an
 `FILES_S3_PUBLIC_URL` build arg set to this worktree's MinIO port, and the
 `client-files-loopback` sidecar (forwarding the container's `localhost:<MINIO_PORT>` to this
 project's `minio:9000`) recreated in the same `up`. The image is per worktree
-(`cellar-<slug>-client`); a first build takes minutes, `--no-build` reuses it.
+(`cellar-<slug>-client`). The compiler's cache is a BuildKit cache mount shared by every
+worktree, so only the first build on a machine compiles from nothing; `--no-build` reuses the
+image as it is.
 
 `dev:client` is supported on **Docker Desktop (macOS) only** for now. The host-run api and actors
 bind 127.0.0.1, and only Docker Desktop forwards `host.docker.internal` to the host's loopback; on
@@ -608,13 +610,21 @@ If all 24 slots are occupied, `dev:up` says so and points at `dev:prune`.
 
 ```bash
 bun run dev:down                  # stop the apps, remove this project's containers
-bun run dev:down -- --volumes     # ...and its Postgres/MinIO/scheduler/otel-lgtm volumes
+bun run dev:down -- --volumes     # ...and its Postgres/MinIO/scheduler/otel-lgtm volumes, and the images built for it
 ```
 
 `--volumes` also removes the project's `otel-lgtm-data` volume: every log,
 metric and trace, and Grafana's alert state and silences. Without it they
 survive `dev:down` and any recreate of `otel-lgtm` (since 2026-09-27; see
 "Grafana in the local lanes" below).
+
+`--volumes` also removes the images compose built for this project
+(`cellar-<slug>-client`, `cellar-<slug>-postgres`), never a pulled one. Without it
+they stay, so `dev:client --no-build` still works.
+
+Containers in this lane restart at most five times (`on-failure:5` in the hostrun and
+client-dev overlays), so a broken one in a stack left behind stops instead of looping. They
+also stay down when Docker itself restarts: run `dev:up` again.
 
 `dev:down` refuses to take down the shared `cellar-stack` project unless you pass
 `--force`; use `bun run stack:down` for that lane.
@@ -627,7 +637,7 @@ whose compose file is gone:
 
 ```bash
 bun run dev:prune             # list: live vs ORPHAN
-bun run dev:prune -- --apply  # `docker compose -p <name> down --volumes --remove-orphans` each orphan
+bun run dev:prune -- --apply  # `docker compose -p <name> down --volumes --remove-orphans` each orphan, and its built images
 ```
 
 `cellar-stack` is excluded by name and never pruned. Projects that are not

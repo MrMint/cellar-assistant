@@ -766,6 +766,20 @@ cmd_wait() {
   die "stack $STACK_SLUG not ready after 180s (api=$api_ok actors-sidecar=$actors_ok actor-lookup=$actor_ok). See $STACK_DIR/logs/dapr-run.log"
 }
 
+# Remove the images compose built for PROJECT (it labels each one). Each worktree's
+# client image holds hundreds of MB of its own and nothing else removes it. By
+# label rather than `down --rmi local`, which removes nothing when the compose
+# file is gone (measured, Compose v5), and that is every project `prune` handles.
+# Untagging only: no `--force`, so an image another container uses stays.
+remove_project_images() { # remove_project_images PROJECT
+  local ref
+  docker image ls --filter "label=com.docker.compose.project=$1" --format '{{.Repository}}:{{.Tag}}' \
+    | while IFS= read -r ref; do
+        case "$ref" in *"<none>"*) continue ;; esac
+        docker image rm "$ref" >/dev/null 2>&1 || warn "could not remove image $ref"
+      done
+}
+
 cmd_down() {
   local volumes=0 force=0 args=""
   while [ $# -gt 0 ]; do
@@ -786,7 +800,14 @@ cmd_down() {
   say "stopping this stack's host processes"
   stop_run_for_stack
   say "compose down ($COMPOSE_PROJECT_NAME)"
-  if [ "$volumes" -eq 1 ]; then compose down --volumes; else compose down; fi
+  # `--volumes` means done with this stack, so its images go too. A plain `down`
+  # keeps them, so `dev:client --no-build` still works.
+  if [ "$volumes" -eq 1 ]; then
+    compose down --volumes
+    remove_project_images "$COMPOSE_PROJECT_NAME"
+  else
+    compose down
+  fi
 }
 
 cmd_logs() {
@@ -1036,13 +1057,14 @@ EOF
   fi
   if [ "$apply" -eq 0 ]; then
     printf '\nRe-run with --apply to remove:%s\n' "$orphans"
-    printf 'That runs `docker compose -p <name> down --volumes --remove-orphans` for each.\n'
+    printf 'That runs `docker compose -p <name> down --volumes --remove-orphans` for each, then removes the images built for it.\n'
     return 0
   fi
   local p
   for p in $orphans; do
     say "removing $p"
     docker compose -p "$p" down --volumes --remove-orphans || warn "could not fully remove $p"
+    remove_project_images "$p"
   done
 }
 

@@ -27,12 +27,31 @@
 # Playwright suite use) never loads this overlay. The port variables all default
 # to the base ports, so loading it with no environment set reproduces the
 # `cellar-stack` numbers.
+#
+# It also caps restarts. The base file's `unless-stopped` is right for the shared
+# lane and for production, but a worktree's stack is often left behind, and a
+# broken container then restarts for as long as Docker runs. Measured 2026-12-25:
+# two forgotten `otel-lgtm` containers and one shared `actors` had restarted
+# 5,700 to 7,600 times each, and together wrote about 800 GB a day to the host's
+# SSD. `on-failure:5` gives up after five. It also leaves the stack down when
+# Docker itself restarts; `bun run dev:up` brings it back.
+x-restart: &capped-restart
+  restart: on-failure:5
+
 services:
+  postgres:
+    <<: *capped-restart
+
+  minio:
+    <<: *capped-restart
+
   placement:
+    <<: *capped-restart
     ports:
       - "${PLACEMENT_PORT:-50005}:50005"
 
   scheduler:
+    <<: *capped-restart
     ports:
       - "${SCHEDULER_PORT:-50006}:50006"
     # The scheduler does not merely accept the address a client dialled — it
@@ -56,6 +75,7 @@ services:
       - "--override-broadcast-host-port=${SCHEDULER_BROADCAST:-127.0.0.1:50006}"
 
   otel-lgtm:
+    <<: *capped-restart
     ports:
       - "${OTLP_GRPC_PORT:-4317}:4317"
       - "${OTLP_HTTP_PORT:-4318}:4318"

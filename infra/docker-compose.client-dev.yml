@@ -28,8 +28,11 @@
 # Because the project is this worktree's, `bun run dev:down` (base + hostrun,
 # which also define `client`) removes these containers too; `stack.sh down`
 # takes the client down first explicitly.
+#
+# Restarts are capped here for the same reason as in the hostrun overlay.
 services:
   client:
+    restart: on-failure:5
     environment:
       GRAPHQL_API_URL: http://host.docker.internal:${API_PORT:?run through scripts/stack/stack.sh client}/graphql
       BETTER_AUTH_ORIGIN: http://host.docker.internal:${ACTORS_PORT:?run through scripts/stack/stack.sh client}
@@ -38,3 +41,6 @@ services:
       # loopback. On a Linux engine this maps it to the bridge IP, which does
       # NOT reach apps bound to 127.0.0.1: this lane is Docker Desktop only.
       - "host.docker.internal:host-gateway"
+
+  client-files-loopback:
+    restart: on-failure:5
