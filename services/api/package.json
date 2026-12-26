@@ -18,10 +18,10 @@
     "@pothos/core": "4.18.1",
     "@pothos/plugin-dataloader": "4.5.0",
     "@pothos/plugin-errors": "4.9.4",
-    "@pothos/plugin-relay": "4.9.0",
+    "@pothos/plugin-relay": "4.9.1",
     "dataloader": "2.2.3",
     "graphql": "catalog:",
-    "graphql-yoga": "6.1.1",
+    "graphql-yoga": "6.2.0",
     "jose": "catalog:"
   },
   "devDependencies": {
